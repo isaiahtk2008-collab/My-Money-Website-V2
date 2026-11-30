@@ -4085,7 +4085,7 @@ function deFieldHtml(x,i,val){
   }else if(x.t==='date'){
     ctrl=`<input type="date" id="de-${i}" data-dk="${esc(x.k)}" value="${esc(val)}">`;
   }else{
-    const im=x.t==='int'?'numeric':(x.t==='tel'?'tel':'text');
+    const im=x.t==='int'?'numeric':(x.t==='tel'?(/e-?mail/i.test(x.k)?'email':'tel'):'text');
     ctrl=`<input type="text" id="de-${i}" data-dk="${esc(x.k)}" inputmode="${im}" autocomplete="off"${x.sug?` list="lg-dl-${x.sug}"`:''} value="${esc(val)}">`;
   }
   return `<div class="lg-f" data-df="${esc(x.k)}">${lbl}${ctrl}<p class="lg-em" data-derr hidden></p></div>`;
@@ -7618,7 +7618,7 @@ function fieldHtml(f,i){
   }else if(f.t==='money'||f.t==='pct'){
     b=`<div class="lg-aff ${f.t}"><span>${f.t==='money'?'$':'%'}</span><input type="text" class="lg-in" id="${id}" data-k="${k}" data-ty="${f.t}" inputmode="decimal" autocomplete="off" placeholder="0.00" value="${E(v)}"></div>${f.k==='Sale Price'||f.hint?`<p class="lg-ctx" data-c="${k}"></p>`:''}`;
   }else{
-    const im=f.t==='int'?'numeric':f.t==='dec'?'decimal':f.t==='tel'?'tel':'text';
+    const im=f.t==='int'?'numeric':f.t==='dec'?'decimal':f.t==='tel'?(/e-?mail/i.test(f.k)?'email':'tel'):'text';
     b=`<input type="text" class="lg-in" id="${id}" data-k="${k}" data-ty="${f.t}" inputmode="${im}" autocomplete="off" ${f.sug?`list="lg-dl-${f.sug}"`:''} value="${E(v)}">${/^(tr:)?Serial Number$/.test(f.k)?`<p class="lg-ctx" data-c="${k}" role="status"></p>`:''}`;
   }
   return `<div class="lg-f" data-f="${k}">${lab}${b}${err}</div>`;
