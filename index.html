@@ -5379,14 +5379,14 @@ function dupeCurrent(){
 function dupeCount(){try{return dupeCurrent().groups.length}catch(e){return 0}}
 function dupeCard(){
   let m;try{m=dupeCurrent()}catch(e){m={groups:[],hidden:0,scanned:0}}
-  const E=esc,sid=store.source&&store.source.sheetId;
+  const E=esc;
   const undo=m.hidden?`<p class="hint" style="margin:10px 0 0;color:var(--muted)">${plural(m.hidden,'group')} marked "not a duplicate" on this device. <button type="button" class="btn sec" data-act="dupeundo">Show them again</button></p>`:'';
   if(!m.groups.length)return card('Duplicate check',`<div class="empty"><b>No duplicates found</b>Checked ${m.scanned||0} rows across every tab, using several fields each. Nothing is ever deleted for you.</div>${undo}`);
   const groups=m.groups.map(g=>`<div class="dupe-g ${g.level}" role="group" aria-label="${E(g.label)}: ${g.rows.length} entries that look the same">
     <div class="dupe-h"><span class="pill ${g.level==='likely'?'warn':''}">${g.level==='likely'?'Likely duplicate':'Possible duplicate'}</span><b>${E(g.label)}</b><span class="hint" style="color:var(--muted)">${E(g.sheet)}</span></div>
     <p class="hint" style="margin:4px 0 8px;color:var(--muted)">Matched on: ${E(g.why.join(', '))}</p>
     <div class="dupe-rows">${g.rows.map(x=>`<div class="dupe-r"><span class="dupe-t"><b>${E(x.title)}</b><small>${x.queued?'Waiting to send from this device':'Sheet row '+x.row}${x.id?' · ID '+E(x.id):''}${x.sub.length?' · '+E(x.sub.join(' · ')):''}</small></span>${x.openId?`<button type="button" class="btn sec" data-act="open" data-id="${E(x.openId)}">Open</button>`:''}</div>`).join('')}</div>
-    <div class="sheet-form" style="margin-top:10px"><button type="button" class="btn sec" data-act="dupeok" data-k="${E(g.k)}">Not a duplicate</button><button type="button" class="btn sec" data-act="dupecopy" data-k="${E(g.k)}">Copy row numbers</button>${sid?`<a class="btn" target="_blank" rel="noopener noreferrer" href="https://docs.google.com/spreadsheets/d/${encodeURIComponent(sid)}/edit">Open Google Sheet</a>`:''}</div></div>`).join('');
+    <div class="sheet-form" style="margin-top:10px"><button type="button" class="btn sec" data-act="dupeok" data-k="${E(g.k)}">Not a duplicate</button><button type="button" class="btn sec" data-act="dupecopy" data-k="${E(g.k)}">Copy row numbers</button></div></div>`).join('');
   return card('Duplicate check',`<p style="margin:0 0 10px"><b>${plural(m.groups.length,'group')}</b> of entries look like the same thing logged twice. Nothing has been changed or deleted. Review each one, and if it is a real repeat, press Not a duplicate. To remove one, delete it in your Google Sheet, then press Refresh.</p>${groups}${undo}`);
 }
 function dupeMark(k){try{const a=dupeDismissed();if(k&&!a.includes(k)){a.push(k);LS.set('dupe.ok',JSON.stringify(a.slice(-500)))}}catch(e){}render()}
