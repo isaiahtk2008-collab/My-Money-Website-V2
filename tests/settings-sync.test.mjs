@@ -607,6 +607,7 @@ test('Appearance reload picks up new saved choices and goes back to defaults for
 const NEWLY_COVERED = ['mm.hfx.line', 'mm.hfx.bgc', 'mm.inc.col', 'mm.expiry', 'mm.expiry.style', 'mm.kbdtips', 'mm.ap.recent'];
 // Storage keys that must stay on one device, each with the reason. Anything new that is not synced has to be listed here on purpose.
 const DEVICE_ONLY = {
+  'mm.motion': 'motion settings (animation looks and speeds) suit each screen, so they stay on this device and never touch the sheet or Apps Script', 'mm.motion.open': 'whether the Motion drawer is open on this device',
   'mm.lgUrl': 'the sheet web app link: never leaves the device', 'mm.lgSecret': 'the sheet secret: never leaves the device',
   'mm.auth.f': 'login lockout counter', 'mm.auth.u': 'login lockout time', 'mm.auth.method': 'how this device signs in',
   'mm.unlocked': 'this device is signed in right now', 'mm.signedOutNote': 'one-time sign-out message for this device',
