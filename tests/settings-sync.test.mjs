@@ -614,7 +614,8 @@ const DEVICE_ONLY = {
   'mm.rc.v1': 'this device\'s saved copy of the sheet (a cache, not a setting)',
   'mm.notif.dismissed': 'weekly reminder dismissed on this device', 'mm.expiry.snooze': 'banner snoozes on this device',
   'mm.setfold': 'which settings sections are open', 'mm.ap.drawer': 'which Appearance panel is open', 'mm.ap.drawer3': 'which Appearance panel is open',
-  'mm.ap.tab': 'which Appearance tab is open', 'mm.fold.state': 'which cards are folded right now (changes constantly)'
+  'mm.ap.tab': 'which Appearance tab is open', 'mm.fold.state': 'which cards are folded right now (changes constantly)',
+  'mm.lay.v1': 'box order and sizes from the pencil (edit layout): widths are tied to this screen, so each device keeps its own'
 };
 const SYNC_INTERNAL = ['mm.sync.m', 'mm.sync.rl'];
 const GS_NEW_KEYS_LINE = "  'mm.hfx.line', 'mm.hfx.bgc', 'mm.inc.col', 'mm.expiry', 'mm.expiry.style', 'mm.kbdtips', 'mm.ap.recent',\n";
