@@ -1777,21 +1777,22 @@ html.mm-fold-on .mm-folded > .mm-fold-btn .mm-fold-minus{display:none}
 html.mm-fold-on .mm-folded > .mm-fold-btn .mm-fold-plus{display:inline}
 html.mm-fold-on .mm-fold-rel{position:relative}
 /* corners */
-html.mm-fold-c-tl .mm-fold-btn{top:8px;left:8px}
-html.mm-fold-c-tr .mm-fold-btn{top:8px;right:8px}
-html.mm-fold-c-bl .mm-fold-btn{bottom:8px;left:8px}
-html.mm-fold-c-br .mm-fold-btn{bottom:8px;right:8px}
+/* inset matches the card's 18px padding so the button lines up with the content edge; 16px top centers the 28px button on a one-line (24px) title */
+html.mm-fold-c-tl .mm-fold-btn{top:16px;left:18px}
+html.mm-fold-c-tr .mm-fold-btn{top:16px;right:18px}
+html.mm-fold-c-bl .mm-fold-btn{bottom:16px;left:18px}
+html.mm-fold-c-br .mm-fold-btn{bottom:16px;right:18px}
 /* keep the title clear of a top button; keep content clear of a bottom button */
-html.mm-fold-on.mm-fold-c-tl .mm-fold-card > .mm-fold-head{padding-left:36px}
-html.mm-fold-on.mm-fold-c-tr .mm-fold-card > .mm-fold-head{padding-right:36px}
+html.mm-fold-on.mm-fold-c-tl .mm-fold-card > .mm-fold-head{padding-left:38px}
+html.mm-fold-on.mm-fold-c-tr .mm-fold-card > .mm-fold-head{padding-right:38px}
 html.mm-fold-on.mm-fold-c-bl .mm-fold-card,html.mm-fold-on.mm-fold-c-br .mm-fold-card{padding-bottom:calc(18px + 30px)}
 /* collapsed: only the header and the button stay */
 html.mm-fold-on .mm-folded > :not(.mm-fold-head):not(.mm-fold-btn):not(.mm-fold-prev){display:none !important}
 /* one-line preview shown under the title of a folded card (built from the card's own content, read-only) */
 .mm-fold-prev{display:none}
 html.mm-fold-on .mm-folded > .mm-fold-prev{display:block;margin-top:6px;font-size:13px;line-height:1.35;color:var(--muted,inherit);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-html.mm-fold-on.mm-fold-c-tl .mm-folded > .mm-fold-prev{padding-left:36px}
-html.mm-fold-on.mm-fold-c-tr .mm-folded > .mm-fold-prev{padding-right:36px}
+html.mm-fold-on.mm-fold-c-tl .mm-folded > .mm-fold-prev{padding-left:38px}
+html.mm-fold-on.mm-fold-c-tr .mm-folded > .mm-fold-prev{padding-right:38px}
 html.mm-fold-on .mm-folded > .mm-fold-head{margin-bottom:0}
 html.mm-fold-on.mm-fold-c-bl .mm-folded,html.mm-fold-on.mm-fold-c-br .mm-folded{padding-bottom:calc(18px + 30px)}
 @media print{.mm-fold-btn{display:none !important}}
