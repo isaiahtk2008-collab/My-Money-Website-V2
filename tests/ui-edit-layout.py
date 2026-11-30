@@ -141,7 +141,7 @@ with sync_playwright() as p:
     # ---- phone: the pencil is hidden and a saved layout is ignored ----
     lay = json.dumps({'home': {'root': {'o': ['c-recent-activity', 'c-insights'], 'w': {'c-insights': 6}, 'h': {}}}})
     b, ctx, page, errors = open_page(p, 390, 800, init=f"try{{localStorage.setItem('{KEY}',{json.dumps(lay)})}}catch(e){{}}")
-    check('phone: no pencil button', not page.locator('[data-act="layoutedit"]').first.is_visible())
+    check('phone: no pencil button at all (the six phone tool buttons stay six)', page.locator('[data-act="layoutedit"]').count() == 0 and page.locator('#tools button').count() == 6, page.locator('#tools button').count())
     check('phone: a saved layout is not applied', page.locator('[data-bx-ord],[data-bx-grid],.bx-i').count() == 0)
     check('phone: no horizontal scroll', page.evaluate('document.documentElement.scrollWidth<=innerWidth'))
     check('no page errors (phone)', not errors, errors)

@@ -7305,7 +7305,7 @@ function setupTop(){
   try{const rl=$('#rail');if(rl&&rl.scrollWidth>rl.clientWidth+1){rl.scrollLeft=__railX;const cur=rl.querySelector('.nav[aria-current="page"]');if(cur){const l=cur.offsetLeft,r=l+cur.offsetWidth,pad=16;if(l-pad<rl.scrollLeft)rl.scrollLeft=Math.max(0,l-pad);else if(r+pad>rl.scrollLeft+rl.clientWidth)rl.scrollLeft=r+pad-rl.clientWidth}}}catch(_){}
   let mf;try{mf=matchfixStatus()}catch(_){mf={cls:'',label:'Check matching',title:'Check that every device matches its sheet row',badge:''}}
   $('#tools').innerHTML=`<button class="ibtn search" data-act="palette" aria-label="Search">${ICON.search}<span>Search</span><kbd>⌘K</kbd></button>
-    <button class="ibtn" data-act="layoutedit" aria-pressed="false" aria-label="Edit layout" title="Edit layout: move and resize boxes"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+    ${(window.matchMedia&&matchMedia('(max-width:700px)').matches)?'':`<button class="ibtn" data-act="layoutedit" aria-pressed="false" aria-label="Edit layout" title="Edit layout: move and resize boxes"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>`}
     <button class="ibtn" data-act="theme" aria-label="Theme: ${S.theme}" title="Theme: ${S.theme}">${ICON[S.theme==='dark'?'moon':S.theme==='light'?'sun':'auto']}</button>
     <button class="ibtn" data-act="privacy" aria-pressed="${S.privacy}" aria-label="Hide amounts" title="Hide amounts">${S.privacy?ICON.eyeoff:ICON.eye}</button>
     <button class="ibtn${mf.cls}" data-act="matchfix" aria-label="${mf.label}" title="${mf.title}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>${mf.badge}</button>
@@ -12358,7 +12358,7 @@ setInterval(()=>{adoptInflight();if(qn()&&!document.hidden)flush(true)},60000);
       load();
       var v = viewEl(); if (!v) return;
       new MutationObserver(schedule).observe(v, { childList: true });
-      try { var mq = window.matchMedia('(max-width:700px)'); var onmq = function () { if (phone()) setEditing(false); run(); }; if (mq.addEventListener) mq.addEventListener('change', onmq); else if (mq.addListener) mq.addListener(onmq); } catch (e) {}
+      try { var mq = window.matchMedia('(max-width:700px)'); var onmq = function () { if (phone()) setEditing(false); try { if (typeof setupTop === 'function') setupTop(); } catch (e) {} run(); }; if (mq.addEventListener) mq.addEventListener('change', onmq); else if (mq.addListener) mq.addListener(onmq); } catch (e) {}
       run();
     } catch (err) {}
   }
