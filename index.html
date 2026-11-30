@@ -400,6 +400,16 @@ html.mm-guest .rail { top: calc(34px + env(safe-area-inset-top, 0px)); height: c
 @keyframes urgent-icon-glow{0%,100%{filter:drop-shadow(0 0 4px color-mix(in srgb,var(--bad) 55%,transparent))}50%{filter:drop-shadow(0 0 8px color-mix(in srgb,var(--bad) 70%,transparent))}}
 .nav.urgent span:not(.nbadge){color:var(--bad)}
 /* ===== GLOW + DRAFT STATES END ===== */
+/* ===== DUPLICATE CHECK CSS START ===== */
+.dupe-g{border:var(--ap3-w,1px) solid var(--line);border-radius:14px;padding:12px;margin:0 0 12px;background:var(--surface)}
+.dupe-g.likely{border-color:var(--bad)}
+.dupe-h{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.dupe-rows{display:flex;flex-direction:column;gap:6px}
+.dupe-r{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:8px 10px;border-radius:10px;background:var(--surface2)}
+.dupe-t{display:flex;flex-direction:column;min-width:0;gap:2px}
+.dupe-t b{overflow-wrap:anywhere}
+.dupe-t small{color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+/* ===== DUPLICATE CHECK CSS END ===== */
 </style></head><body>
 <!-- Auth Modal Overlay: Google OAuth 2.0 OR local username/password -->
 <style>
@@ -5200,13 +5210,201 @@ function dhHtml(score,col,warn,info,fixed){
         <button type="button" class="dh-stat${fixed>0?' good':''}${S.dhf==='fixed'?' on':''}" data-act="dhfilter" data-f="fixed" aria-pressed="${S.dhf==='fixed'}"><div class="dh-n">${fixed}</div><div class="dh-l">Auto-cleaned</div></button>
       </div>
     </div></div>`}
+/* ===== DUPLICATE CHECK START =====
+   Finds entries that look like the same thing logged twice, on EVERY record tab (expenses, investments, bought and sold phones / PCs /
+   accessories, inventory, Owed, Trades, Pre-IPO) and also against entries still waiting to send from this device.
+   READ-ONLY: it never writes to the sheet, never deletes or edits a row, and never changes the data the rest of the site uses. It only
+   FLAGS. One matching field is never enough: every tab needs several independent fields (or an exact timestamp) to agree.
+   "Not a duplicate" is remembered on this device only (LS 'dupe.ok'). All of it is wrapped so a failure here can never stop the page. */
+function dupeClean(v){return String(v==null?'':v).toLowerCase().replace(/[^a-z0-9]/g,'')}
+function dupeGet(r,h){if(!r||typeof r!=='object')return undefined;const t=dupeClean(h);for(const k of Object.keys(r))if(dupeClean(k)===t)return r[k];return undefined}
+function dupeFirst(r,hs){for(let i=0;i<hs.length;i++){const v=dupeGet(r,hs[i]);if(v!=null&&String(v).trim()!=='')return v}return null}
+function dupeHash(s){let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))|0;return (h>>>0).toString(36)}
+function dupeRules(){
+  const txt=(...hs)=>r=>{const v=dupeFirst(r,hs);const s=v==null?'':dupeClean(v);return s||null};
+  const ident=(...hs)=>r=>{const v=dupeFirst(r,hs);const s=v==null?'':dupeClean(v);return s.length>=6?s:null};
+  const money=(...hs)=>r=>{const n=num(dupeFirst(r,hs));return n==null||n===0?null:Math.round(n*100)/100};
+  const dec=(...hs)=>r=>{const n=num(dupeFirst(r,hs));return n==null||n===0?null:Math.round(n*1e8)/1e8};
+  const day=(...hs)=>r=>{const v=dupeFirst(r,hs);if(v==null)return null;const d=pd(v);return d&&!isNaN(d)?dkey(d):null};
+  const ts=()=>r=>{const v=dupeGet(r,'Timestamp');if(v==null||v==='')return null;const t=v instanceof Date?v.getTime():Date.parse(String(v));return isNaN(t)?null:t};
+  const rid=()=>r=>{const v=dupeGet(r,'Row ID');const s=v==null?'':String(v).trim();return s||null};
+  const open=()=>r=>String(dupeGet(r,'Status')||'').trim().toUpperCase()==='SOLD'?null:'open';
+  const brandModel=()=>r=>{const s=dupeClean([dupeGet(r,'Brand'),dupeGet(r,'Model')].filter(x=>x!=null&&String(x).trim()!=='').join(' '));return s||null};
+  const pcSerial=()=>r=>{const s=typeof pcSerialOf==='function'?pcSerialOf(r):null;const c=s?dupeClean(s):'';return c.length>=6?c:null};
+  const NEAR=15*60*1000;   /* two entries saved within 15 minutes of each other count as "entered together" */
+  const sold=(dev,price,date,buyer,okf)=>({sig:{dev,price,date,buyer,ts:ts(),rid:rid()},eq:{ts:(a,b)=>Math.abs(a-b)<=NEAR},block:['dev','rid'],ok:okf,likely:m=>m.ts||(m.dev&&m.price&&m.date)});
+  return [
+    {key:'Expenses',sheet:'Expenses',label:'Expense',
+      sig:{date:day('Date of Purchase'),amount:money('Amount'),item:txt('Item Purchased'),place:txt('Establishment'),pay:txt('Payment Method'),ts:ts(),rid:rid()},
+      eq:{ts:(a,b)=>Math.abs(a-b)<=NEAR},block:['date','rid'],
+      ok:m=>m.date&&m.amount&&(m.item||m.ts)&&m.n>=3,likely:m=>m.ts||m.n>=5,
+      title:r=>String(dupeFirst(r,['Item Purchased'])||'Expense')+(dupeFirst(r,['Establishment'])?' · '+dupeFirst(r,['Establishment']):''),
+      sub:r=>[dupeFirst(r,['Amount'])!=null?mny(num(dupeFirst(r,['Amount']))):null,(pd(dupeFirst(r,['Date of Purchase']))?fdy(pd(dupeFirst(r,['Date of Purchase']))):null)]},
+    {key:'Investments',sheet:'Investment Tracking Sheet',label:'Investment',
+      sig:{date:day('Date'),type:txt('Investment Type'),flow:money('Amount Added / Subtracted'),value:money('Total Portfolio Value'),txn:txt('Transaction Type'),ts:ts(),rid:rid()},
+      eq:{ts:(a,b)=>Math.abs(a-b)<=NEAR},block:['date','rid'],
+      ok:m=>m.date&&m.type&&(m.flow||m.value)&&m.n>=3,likely:m=>m.ts||m.n>=5,
+      title:r=>String(dupeFirst(r,['Investment Type'])||'Investment'),
+      sub:r=>[dupeFirst(r,['Amount Added / Subtracted'])!=null?mny(num(dupeFirst(r,['Amount Added / Subtracted']))):null,(pd(dupeFirst(r,['Date']))?fdy(pd(dupeFirst(r,['Date']))):null)]},
+    {key:'Phones',sheet:'Master Inventory',label:'Phone in inventory',
+      sig:{id:ident('IMEI'),label:txt('Device Label'),model:txt('Model'),price:money('Purchase Price'),date:day('Purchase Date'),seller:txt('Bought From'),open:open(),rid:rid()},
+      eq:{},block:['id','label','rid'],
+      ok:m=>((m.id||m.label)&&(m.date||m.price||m.open)&&m.n>=2),likely:m=>(m.id||m.label)&&(m.date||m.price)&&m.n>=3,
+      title:r=>String(dupeFirst(r,['Device Label','Model'])||'Phone'),sub:r=>[dupeFirst(r,['IMEI'])?'IMEI '+dupeFirst(r,['IMEI']):null,dupeFirst(r,['Purchase Price'])!=null?mny(num(dupeFirst(r,['Purchase Price']))):null]},
+    {key:'BoughtPhones',sheet:'Form Responses - Bought',label:'Bought phone',
+      sig:{id:ident('Serial Number'),model:txt('Phone Model'),price:money('Purchased Price','Purchase Price'),date:day('Purchase Date'),seller:txt('Bought From'),ts:ts(),rid:rid()},
+      eq:{ts:(a,b)=>Math.abs(a-b)<=NEAR},block:['id','date','rid'],
+      ok:m=>(m.id&&(m.date||m.price||m.ts)&&m.n>=2)||(m.model&&m.price&&m.date&&m.seller),likely:m=>m.ts||(m.id&&m.date&&m.price),
+      title:r=>String(dupeFirst(r,['Phone Model'])||'Bought phone'),sub:r=>[dupeFirst(r,['Serial Number'])?'Serial '+dupeFirst(r,['Serial Number']):null,dupeFirst(r,['Purchased Price','Purchase Price'])!=null?mny(num(dupeFirst(r,['Purchased Price','Purchase Price']))):null]},
+    {key:'PCs',sheet:'PCs',label:'PC in inventory',
+      sig:{id:pcSerial(),label:txt('Device Label'),model:txt('PC model'),price:money('Purchase Price'),date:day('Purchase Date'),seller:txt('Bought From'),open:open(),rid:rid()},
+      eq:{},block:['id','label','date','rid'],
+      ok:m=>((m.id||m.label)&&(m.date||m.price||m.open)&&m.n>=2)||(m.model&&m.price&&m.date&&m.seller),likely:m=>(m.id||m.label)&&(m.date||m.price)&&m.n>=3,
+      title:r=>String(dupeFirst(r,['Device Label','PC model'])||'PC'),sub:r=>[dupeFirst(r,['Purchase Price'])!=null?mny(num(dupeFirst(r,['Purchase Price']))):null]},
+    {key:'BoughtPCs',sheet:'Form Responses - PCs',label:'Bought PC',
+      sig:{id:pcSerial(),model:txt('PC model'),price:money('Purchase Price'),date:day('Purchase Date'),seller:txt('Bought From'),ts:ts(),rid:rid()},
+      eq:{ts:(a,b)=>Math.abs(a-b)<=NEAR},block:['id','date','rid'],
+      ok:m=>(m.id&&(m.date||m.price||m.ts)&&m.n>=2)||(m.model&&m.price&&m.date&&m.seller),likely:m=>m.ts||(m.id&&m.date&&m.price),
+      title:r=>String(dupeFirst(r,['PC model'])||'Bought PC'),sub:r=>[dupeFirst(r,['Purchase Price'])!=null?mny(num(dupeFirst(r,['Purchase Price']))):null]},
+    {key:'Accessories',sheet:'PnA',label:'Accessory in inventory',
+      sig:{id:txt('Item ID','Item Label'),type:txt('Item Type'),model:brandModel(),price:money('Purchase Price'),date:day('Date Purchased'),seller:txt('Bought From'),ts:ts(),open:open(),rid:rid()},
+      eq:{ts:(a,b)=>Math.abs(a-b)<=NEAR},block:['id','date','rid'],
+      ok:m=>(m.id&&(m.date||m.price||m.ts)&&m.n>=2)||(m.type&&m.model&&m.price&&m.date&&m.seller),likely:m=>m.ts||(m.id&&m.date&&m.price),
+      title:r=>String(dupeFirst(r,['Item Label'])||[dupeGet(r,'Brand'),dupeGet(r,'Model')].filter(Boolean).join(' ')||'Accessory'),sub:r=>[dupeFirst(r,['Purchase Price'])!=null?mny(num(dupeFirst(r,['Purchase Price']))):null]},
+    {key:'BoughtAccess',sheet:'Bought Access - Form',label:'Bought accessory',
+      sig:{id:ident('Serial Number'),type:txt('Item Type'),model:txt('Model'),price:money('Purchase Price'),date:day('Date Purchased'),seller:txt('Bought From'),ts:ts(),rid:rid()},
+      eq:{ts:(a,b)=>Math.abs(a-b)<=NEAR},block:['id','date','rid'],
+      ok:m=>(m.id&&(m.date||m.price||m.ts)&&m.n>=2)||(m.type&&m.model&&m.price&&m.date&&m.seller),likely:m=>m.ts||(m.id&&m.date&&m.price),
+      title:r=>String(dupeFirst(r,['Model'])||'Bought accessory'),sub:r=>[dupeFirst(r,['Purchase Price'])!=null?mny(num(dupeFirst(r,['Purchase Price']))):null]},
+    Object.assign({key:'SoldPhones',sheet:'Form Responses - Sold',label:'Phone sale',
+      title:r=>String(dupeFirst(r,['Device Label'])||'Phone sale'),sub:r=>[dupeFirst(r,['Sale Price'])!=null?mny(num(dupeFirst(r,['Sale Price']))):null,pd(dupeFirst(r,['Sale Date']))?fdy(pd(dupeFirst(r,['Sale Date']))):null]},
+      sold(txt('Device Label'),money('Sale Price'),day('Sale Date'),txt("Buyer's Name"),m=>m.dev&&(m.price||m.date||m.buyer||m.ts)&&m.n>=2)),
+    Object.assign({key:'SoldPCs',sheet:'Form Responses - Sold PCs',label:'PC sale',
+      title:r=>String(dupeFirst(r,['Device'])||'PC sale'),sub:r=>[dupeFirst(r,['Sale Price'])!=null?mny(num(dupeFirst(r,['Sale Price']))):null,pd(dupeFirst(r,['Sale Date']))?fdy(pd(dupeFirst(r,['Sale Date']))):null]},
+      sold(txt('Device'),money('Sale Price'),day('Sale Date'),txt('Sold to'),m=>m.dev&&(m.price||m.date||m.buyer||m.ts)&&m.n>=2)),
+    Object.assign({key:'SoldAccess',sheet:'Sold Access - Form',label:'Accessory sale',
+      title:r=>String(dupeFirst(r,['Item Sold'])||'Accessory sale'),sub:r=>[dupeFirst(r,['Sale Price'])!=null?mny(num(dupeFirst(r,['Sale Price']))):null,pd(dupeFirst(r,['Date Sold']))?fdy(pd(dupeFirst(r,['Date Sold']))):null]},
+      sold(txt('Item Sold'),money('Sale Price'),day('Date Sold'),txt("Buyer's Name"),m=>m.dev&&((m.date&&m.price)||m.ts)&&m.n>=2)),
+    {key:'Owed',sheet:'Owed',label:'Loan or deposit',
+      sig:{person:txt('Person'),item:txt('Item / Device'),amount:money('Total Amount'),date:day('Date Out'),type:txt('Type'),ts:ts(),rid:rid()},
+      eq:{ts:(a,b)=>Math.abs(a-b)<=NEAR},block:['date','rid'],
+      ok:m=>m.person&&m.amount&&m.date&&(m.item||m.ts)&&m.n>=4,likely:m=>m.ts||m.n>=6,
+      title:r=>String(dupeFirst(r,['Person'])||'Owed')+(dupeFirst(r,['Item / Device'])?' · '+dupeFirst(r,['Item / Device']):''),
+      sub:r=>[dupeFirst(r,['Total Amount'])!=null?mny(num(dupeFirst(r,['Total Amount']))):null,pd(dupeFirst(r,['Date Out']))?fdy(pd(dupeFirst(r,['Date Out']))):null]},
+    {key:'Trades',sheet:'Trades',label:'Trade',
+      sig:{sym:txt('Symbol'),date:day('Date Opened'),qty:dec('Quantity'),px:dec('Entry Price'),dir:txt('Direction'),ts:ts(),rid:rid()},
+      eq:{ts:(a,b)=>Math.abs(a-b)<=NEAR},block:['sym','rid'],
+      ok:m=>m.sym&&m.date&&m.qty&&m.px,likely:m=>m.ts||m.n>=5,
+      title:r=>String(dupeFirst(r,['Symbol'])||'Trade'),sub:r=>[dupeFirst(r,['Quantity'])!=null?'Qty '+dupeFirst(r,['Quantity']):null,pd(dupeFirst(r,['Date Opened']))?fdy(pd(dupeFirst(r,['Date Opened']))):null]},
+    {key:'PreIPO',sheet:'Pre-IPO',label:'Pre-IPO entry',
+      sig:{co:txt('Company'),date:day('Date Submitted'),shares:dec('Shares Requested','Shares Allocated'),cost:money('Cost Basis'),acct:txt('Account'),ts:ts(),rid:rid()},
+      eq:{ts:(a,b)=>Math.abs(a-b)<=NEAR},block:['co','rid'],
+      ok:m=>m.co&&m.date&&(m.shares||m.cost)&&m.n>=3,likely:m=>m.ts||m.n>=5,
+      title:r=>String(dupeFirst(r,['Company'])||'Pre-IPO'),sub:r=>[pd(dupeFirst(r,['Date Submitted']))?fdy(pd(dupeFirst(r,['Date Submitted']))):null]}
+  ];
+}
+function dupeWhy(h){const W={date:'same date',amount:'same amount',item:'same item',place:'same place',pay:'same payment method',ts:'saved within 15 minutes',rid:'same Row ID',
+  type:'same type',flow:'same amount added',value:'same portfolio value',txn:'same transaction type',id:'same serial / IMEI / ID',label:'same device label',model:'same model',
+  price:'same price',seller:'same seller',open:'both still in stock',dev:'same device',buyer:'same buyer',person:'same person',sym:'same symbol',qty:'same quantity',px:'same entry price',
+  dir:'same direction',co:'same company',shares:'same share count',cost:'same cost basis',acct:'same account'};return W[h]||h}
+/* Pure. raw = the REAL sheet rows (store.base), queue = entries waiting to send, dismissed = array of group keys the person marked "not a duplicate".
+   Returns {groups:[{k,rule,sheet,label,level,why[],rows:[{ref,row,id,title,sub,queued,openId}]}],hidden,scanned}. Never throws, never writes. */
+function dupeModel(raw,queue,dismissed){
+  const out={groups:[],hidden:0,scanned:0};
+  try{
+    if(!raw||typeof raw!=='object')return out;
+    const ok=new Set(Array.isArray(dismissed)?dismissed:[]);
+    const rules=dupeRules();
+    const idMap=(typeof store!=='undefined'&&store.D&&store.D.byId)?store.D.byId:null;
+    const openMap=new Map();
+    if(idMap){idMap.forEach((v,id)=>{if(v&&v.o&&v.o.row&&(v.type==='expense'||v.type==='item'||v.type==='invest')){const sh=v.type==='expense'?'Expenses':v.type==='invest'?'Investment Tracking Sheet':v.o.sheet;openMap.set(sh+'|'+v.o.row,id)}})}
+    rules.forEach(rule=>{
+      const tab=raw[rule.key];const sheetRows=(tab&&Array.isArray(tab.rows))?tab.rows:[];
+      const rows=sheetRows.map((r,i)=>({r,ref:'r'+(i+2),row:i+2,queued:false}));
+      (Array.isArray(queue)?queue:[]).forEach((q,i)=>{
+        if(!q||q.tab!==rule.sheet||!q.values||typeof q.values!=='object')return;
+        const r=Object.assign({},q.values);if(dupeGet(r,'Timestamp')==null&&q.ts)r.Timestamp=new Date(q.ts).toISOString();
+        rows.push({r,ref:'q'+i,row:null,queued:true});
+      });
+      if(rows.length<2)return;
+      out.scanned+=rows.length;
+      const names=Object.keys(rule.sig);
+      rows.forEach(x=>{x.s={};names.forEach(n=>{try{x.s[n]=rule.sig[n](x.r)}catch(e){x.s[n]=null}})});
+      const blocks=new Map();
+      rows.forEach((x,i)=>{(rule.block||[]).forEach(b=>{const v=x.s[b];if(v==null)return;const k=b+'|'+v;if(!blocks.has(k))blocks.set(k,[]);blocks.get(k).push(i)})});
+      const seen=new Set(),pairs=[];
+      blocks.forEach(list=>{
+        if(list.length<2||list.length>60)return;   /* a block this big is a shared value (a common date), not a duplicate: never flag it from one field */
+        for(let a=0;a<list.length;a++)for(let b=a+1;b<list.length;b++){
+          const i=list[a],j=list[b],k=i+'|'+j;if(seen.has(k))continue;seen.add(k);
+          const A=rows[i],B=rows[j];if(A.queued&&B.queued)continue;
+          const m={n:0},hit=[];
+          names.forEach(n=>{const x=A.s[n],y=B.s[n];if(x==null||y==null)return;const eq=(rule.eq&&rule.eq[n])||((p,q)=>p===q);if(eq(x,y)){m[n]=true;m.n++;hit.push(n)}});
+          if(m.n<2)continue;   /* never from a single field */
+          if(m.rid&&m.n>=2||rule.ok(m))pairs.push({i,j,hit,likely:!!(rule.likely(m)||(m.rid&&m.n>=2))});
+        }
+      });
+      if(!pairs.length)return;
+      const par=rows.map((_,i)=>i),find=x=>par[x]===x?x:(par[x]=find(par[x]));
+      pairs.forEach(p=>{par[find(p.i)]=find(p.j)});
+      const groups=new Map();
+      pairs.forEach(p=>{const g=find(p.i);if(!groups.has(g))groups.set(g,{idx:new Set(),hit:new Set(),likely:false});const o=groups.get(g);o.idx.add(p.i);o.idx.add(p.j);p.hit.forEach(h=>o.hit.add(h));if(p.likely)o.likely=true});
+      groups.forEach(g=>{
+        const members=[...g.idx].sort((a,b)=>a-b).map(i=>rows[i]);
+        const fp=members.map(x=>names.map(n=>x.s[n]==null?'':x.s[n]).join('~')+(x.queued?'~q':'')).sort().join('||');
+        const k=rule.key+'|'+dupeHash(fp);
+        if(ok.has(k)){out.hidden++;return}
+        out.groups.push({k,rule:rule.key,sheet:rule.sheet,label:rule.label,level:g.likely?'likely':'possible',
+          why:[...g.hit].map(dupeWhy),
+          rows:members.map(x=>{let title='',sub=[];try{title=rule.title(x.r)}catch(e){title=rule.label}try{sub=(rule.sub(x.r)||[]).filter(Boolean)}catch(e){}
+            const rd=dupeGet(x.r,'Row ID');return{ref:x.ref,row:x.row,id:rd==null||String(rd).trim()===''?null:String(rd).trim(),title:String(title||rule.label),sub,queued:x.queued,openId:x.row?(openMap.get(rule.sheet+'|'+x.row)||null):null}})});
+      });
+    });
+    out.groups.sort((a,b)=>(a.level===b.level?0:a.level==='likely'?-1:1));
+  }catch(e){return {groups:[],hidden:0,scanned:0,error:true}}
+  return out;
+}
+function dupeDismissed(){try{const a=JSON.parse(LS.get('dupe.ok')||'[]');return Array.isArray(a)?a.filter(x=>typeof x==='string').slice(-500):[]}catch(e){return []}}
+function dupeQueue(){try{const a=JSON.parse(LS.get('lg.q')||'[]');return Array.isArray(a)?a:[]}catch(e){return []}}
+var _dupeMemo=null;
+/* Cached on the sheet data, the waiting queue and the dismissed list, so redrawing the menu never re-scans an unchanged sheet. */
+function dupeCurrent(){
+  try{
+    const raw=(typeof store!=='undefined')&&(store.base||store.raw);if(!raw)return {groups:[],hidden:0,scanned:0};
+    const q=dupeQueue(),dis=dupeDismissed(),sig=q.length+'|'+q.map(x=>x&&x.id).join(',')+'#'+dis.join(',');
+    if(_dupeMemo&&_dupeMemo.raw===raw&&_dupeMemo.D===store.D&&_dupeMemo.sig===sig)return _dupeMemo.m;
+    const m=dupeModel(raw,q,dis);_dupeMemo={raw,D:store.D,sig,m};return m;
+  }catch(e){return {groups:[],hidden:0,scanned:0}}
+}
+function dupeCount(){try{return dupeCurrent().groups.length}catch(e){return 0}}
+function dupeCard(){
+  let m;try{m=dupeCurrent()}catch(e){m={groups:[],hidden:0,scanned:0}}
+  const E=esc,sid=store.source&&store.source.sheetId;
+  const undo=m.hidden?`<p class="hint" style="margin:10px 0 0;color:var(--muted)">${plural(m.hidden,'group')} marked "not a duplicate" on this device. <button type="button" class="btn sec" data-act="dupeundo">Show them again</button></p>`:'';
+  if(!m.groups.length)return card('Duplicate check',`<div class="empty"><b>No duplicates found</b>Checked ${m.scanned||0} rows across every tab, using several fields each. Nothing is ever deleted for you.</div>${undo}`);
+  const groups=m.groups.map(g=>`<div class="dupe-g ${g.level}" role="group" aria-label="${E(g.label)}: ${g.rows.length} entries that look the same">
+    <div class="dupe-h"><span class="pill ${g.level==='likely'?'warn':''}">${g.level==='likely'?'Likely duplicate':'Possible duplicate'}</span><b>${E(g.label)}</b><span class="hint" style="color:var(--muted)">${E(g.sheet)}</span></div>
+    <p class="hint" style="margin:4px 0 8px;color:var(--muted)">Matched on: ${E(g.why.join(', '))}</p>
+    <div class="dupe-rows">${g.rows.map(x=>`<div class="dupe-r"><span class="dupe-t"><b>${E(x.title)}</b><small>${x.queued?'Waiting to send from this device':'Sheet row '+x.row}${x.id?' · ID '+E(x.id):''}${x.sub.length?' · '+E(x.sub.join(' · ')):''}</small></span>${x.openId?`<button type="button" class="btn sec" data-act="open" data-id="${E(x.openId)}">Open</button>`:''}</div>`).join('')}</div>
+    <div class="sheet-form" style="margin-top:10px"><button type="button" class="btn sec" data-act="dupeok" data-k="${E(g.k)}">Not a duplicate</button><button type="button" class="btn sec" data-act="dupecopy" data-k="${E(g.k)}">Copy row numbers</button>${sid?`<a class="btn" target="_blank" rel="noopener noreferrer" href="https://docs.google.com/spreadsheets/d/${encodeURIComponent(sid)}/edit">Open Google Sheet</a>`:''}</div></div>`).join('');
+  return card('Duplicate check',`<p style="margin:0 0 10px"><b>${plural(m.groups.length,'group')}</b> of entries look like the same thing logged twice. Nothing has been changed or deleted. Review each one, and if it is a real repeat, press Not a duplicate. To remove one, delete it in your Google Sheet, then press Refresh.</p>${groups}${undo}`);
+}
+function dupeMark(k){try{const a=dupeDismissed();if(k&&!a.includes(k)){a.push(k);LS.set('dupe.ok',JSON.stringify(a.slice(-500)))}}catch(e){}render()}
+function dupeRestore(){try{LS.set('dupe.ok','[]')}catch(e){}render()}
+function dupeCopy(k){
+  try{const g=dupeCurrent().groups.find(x=>x.k===k);if(!g)return;
+    const text=g.sheet+': rows '+g.rows.filter(x=>x.row).map(x=>x.row).join(', ')+(g.rows.some(x=>x.queued)?' (plus 1 waiting to send)':'');
+    const fail=()=>toast('Could not copy. Select the numbers manually.');
+    if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(text).then(()=>toast('Row numbers copied'),fail);else fail()}catch(e){}}
+/* ===== DUPLICATE CHECK END ===== */
 function vData(){
   const D=store.D,src=store.source;
   const warn=sum(D.issues.filter(x=>x.sev==='warn'),x=>x.rows.length),info=sum(D.issues.filter(x=>x.sev==='info'),x=>x.rows.length);
   const score=Math.max(0,Math.round(100-warn*3-info*.15));const col=score>=90?'var(--good)':score>=70?'var(--warn)':'var(--bad)';
   const bySheet=[...groupBy(D.issues,x=>x.sheet).entries()];
   const dhQ=(()=>{try{const a=JSON.parse(LS.get('lg.q')||'[]');return Array.isArray(a)?a.length:0}catch(e){return 0}})();
-  const html=`<div class="grid g2">
+  let dupeHtml='';try{dupeHtml=dupeCard()}catch(e){dupeHtml=''}
+  const html=`${dupeHtml}<div class="grid g2">
     ${card('Data health',dhHtml(score,col,warn,info,sum(D.issues.filter(x=>x.sev==='fixed'),x=>x.rows.length)))}
     ${card('Rows loaded',`<div class="dh-rows">${Object.entries(D.counts).map(([k,v])=>`<div class="dh-row"><b>${v}</b><span>${k}</span><small>${esc(TABS[k])}</small></div>`).join('')}</div>`)}
   </div>
@@ -7103,7 +7301,7 @@ function setupTop(){
   $('#sub').textContent=S.view==='home'?new Date().toLocaleDateString('en-CA',{weekday:'long',month:'long',day:'numeric'})+' · '+((store.source.kind==='embedded'||mmIsDemoGuest())?'Demo data, not your numbers':store.source.name+', '+ago(store.syncedAt)):SUBS[S.view];
   document.title='My Money';
   let __railX=0;try{__railX=$('#rail').scrollLeft||0}catch(_){}
-  $('#rail').innerHTML=`<button type="button" class="logo" data-sec="open" aria-label="Security &amp; Settings" title="Security &amp; Settings">$</button>`+((od)=>{try{od=owedModel(store.base||store.raw).totals.overdue||0}catch(e){od=0}return navOrder().map(v=>{const urg=v==='owed'&&od>0;return `<button class="nav${urg?' urgent':''}" data-act="go" data-v="${v}" ${S.view===v?'aria-current="page"':''}${urg?` aria-label="Owed, ${od} overdue"`:''}>${ICON[VIEW_ICON[v]]}<span>${VIEW_LABEL[v]}</span>${urg?`<i class="nbadge" aria-hidden="true">${od>99?'99+':od}</i>`:''}</button>`}).join('')})()+'<span class="sp"></span>'+(navIsCustom()?'<button type="button" class="navreset" data-act="navreset" title="Put the menu back in the original order">Reset order</button>':'');
+  $('#rail').innerHTML=`<button type="button" class="logo" data-sec="open" aria-label="Security &amp; Settings" title="Security &amp; Settings">$</button>`+((od,dp)=>{try{od=owedModel(store.base||store.raw).totals.overdue||0}catch(e){od=0}try{dp=dupeCount()}catch(e){dp=0}return navOrder().map(v=>{const cnt=v==='owed'?od:v==='data'?dp:0,urg=cnt>0;return `<button class="nav${urg?' urgent':''}" data-act="go" data-v="${v}" ${S.view===v?'aria-current="page"':''}${urg?` aria-label="${v==='owed'?'Owed, '+cnt+' overdue':'Data, '+cnt+(cnt===1?' possible duplicate':' possible duplicates')}"`:''}>${ICON[VIEW_ICON[v]]}<span>${VIEW_LABEL[v]}</span>${urg?`<i class="nbadge" aria-hidden="true">${cnt>99?'99+':cnt}</i>`:''}</button>`}).join('')})()+'<span class="sp"></span>'+(navIsCustom()?'<button type="button" class="navreset" data-act="navreset" title="Put the menu back in the original order">Reset order</button>':'');
   try{const rl=$('#rail');if(rl&&rl.scrollWidth>rl.clientWidth+1){rl.scrollLeft=__railX;const cur=rl.querySelector('.nav[aria-current="page"]');if(cur){const l=cur.offsetLeft,r=l+cur.offsetWidth,pad=16;if(l-pad<rl.scrollLeft)rl.scrollLeft=Math.max(0,l-pad);else if(r+pad>rl.scrollLeft+rl.clientWidth)rl.scrollLeft=r+pad-rl.clientWidth}}}catch(_){}
   let mf;try{mf=matchfixStatus()}catch(_){mf={cls:'',label:'Check matching',title:'Check that every device matches its sheet row',badge:''}}
   $('#tools').innerHTML=`<button class="ibtn search" data-act="palette" aria-label="Search">${ICON.search}<span>Search</span><kbd>⌘K</kbd></button>
@@ -7188,6 +7386,9 @@ document.addEventListener('click',e=>{
     case 'connect':connectSheet();break;
     case 'useemb':{LS.set('sheetId','');store.load(EmbeddedSource).then(()=>toast('Using the embedded snapshot'));break}
     case 'refresh':doRefresh();break;
+    case 'dupeok':dupeMark(d.k);break;
+    case 'dupeundo':dupeRestore();break;
+    case 'dupecopy':dupeCopy(d.k);break;
     case 'dhfilter':S.dhf=(d.f==='all'||S.dhf===d.f)?'all':d.f;render();break;
     case 'rowdel':openRowDelete(d.id);break;
     case 'rowdelgo':deleteRowGo(d.id);break;
