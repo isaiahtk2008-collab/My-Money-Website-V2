@@ -12367,4 +12367,332 @@ setInterval(()=>{adoptInflight();if(qn()&&!document.hidden)flush(true)},60000);
 })();
 </script>
 
+<style id="mm-motion-css">
+/* Motion: smoother tab changes, drag-and-drop and panels. Look only: never touches entries or the Google Sheet.
+   Everything keys off :root[data-mmo], so removing that attribute (or ENABLED = false in the script) restores the old behaviour. */
+:root[data-mmo] :is(button,.chip-b,.btn,.ibtn,.card,summary,select,input,textarea,.m3-card,.li,.bar,.ins,.hfx-pv){transition-timing-function:var(--mmo-e) !important}
+/* panels and pop-ups (drawers, sheets, the Security & Settings panel) */
+:root[data-mmo] .drawer{animation-duration:var(--mmo-pd) !important;animation-timing-function:var(--mmo-e) !important}
+:root[data-mmo] .overlay{animation:mmo-scrim var(--mmo-pd) var(--mmo-e) both}
+@keyframes mmo-scrim{from{opacity:0}}
+@keyframes mmo-fade{from{opacity:0}}
+@keyframes mmo-scale{from{opacity:0;transform:scale(.93)}}
+@keyframes mmo-rise{from{opacity:0;transform:translateY(34px)}}
+@keyframes mmo-drop{from{opacity:0;transform:translateY(-34px)}}
+:root[data-mmo-panel="fade"] .drawer{animation-name:mmo-fade !important}
+:root[data-mmo-panel="scale"] .drawer{animation-name:mmo-scale !important}
+:root[data-mmo-panel="rise"] .drawer{animation-name:mmo-rise !important}
+:root[data-mmo-panel="drop"] .drawer{animation-name:mmo-drop !important}
+:root[data-mmo-panel="none"] .drawer,:root[data-mmo-panel="none"] .overlay{animation:none !important}
+/* drag and drop: the box you hold lifts using the separate scale / rotate properties, so they never fight the slide animation (which uses transform) */
+:root[data-mmo] body.bx-edit .bx-ed{transition:scale var(--mmo-fd) var(--mmo-e),rotate var(--mmo-fd) var(--mmo-e),box-shadow var(--mmo-fd) var(--mmo-e),opacity var(--mmo-fd) var(--mmo-e)}
+:root[data-mmo-lift="off"] body.bx-edit .bx-ed.bx-drag{opacity:1}
+:root[data-mmo-lift="soft"] body.bx-edit .bx-ed.bx-drag{opacity:.9;box-shadow:0 8px 24px rgba(0,0,0,.28);z-index:7}
+:root[data-mmo-lift="lift"] body.bx-edit .bx-ed.bx-drag{opacity:.96;scale:1.012;box-shadow:0 18px 44px rgba(0,0,0,.4);z-index:7}
+:root[data-mmo-lift="pop"] body.bx-edit .bx-ed.bx-drag{opacity:.97;scale:1.03;rotate:-.4deg;box-shadow:0 26px 60px rgba(0,0,0,.5);z-index:7}
+:root[data-mmo] body.bx-edit .bx-ed.bx-rsz{box-shadow:0 0 0 2px var(--accent)}
+/* lighter effects while dragging: no live blur behind cards, so every frame stays cheap */
+:root.mmo-dragging .bx-ed{will-change:transform}
+:root.mmo-dragging[data-mmo-lite] :is(.card,.m3-card){-webkit-backdrop-filter:none !important;backdrop-filter:none !important}
+:root.mmo-dragging[data-mmo-lite] .bx-ed *{transition-property:none !important}
+/* Motion drawer in Appearance */
+#hfx-card #mmo-drawer .ap3-bgsub{margin-top:12px}
+#hfx-card #mmo-drawer .lg-chips{margin-top:6px}
+#hfx-card #mmo-drawer .lg-f{margin-top:14px}
+</style>
+<script id="mm-motion-js">
+/* Motion: one engine for smooth tab changes, drag-and-drop layout animation and panels, plus a "Motion" drawer in Settings > Appearance.
+   - Tab changes: the new page's boxes animate in (10 styles, speed, easing, cascade). Only when you change tab, never on a data refresh.
+   - Drag, resize and arrow-key moves in the pencil layout editor: every box glides to its new spot (FLIP, GPU transforms), pointer moves are
+     handled once per frame, and live blur is paused while you drag.
+   - Panels and pop-ups: slide, fade, scale, rise or drop, with their own speed.
+   Saved on this device only (key mm.motion). Not synced and never sent anywhere, so it cannot touch the sheet or the Apps Script.
+   Honors the device's "reduce motion" setting. Fully wrapped: a failure here can never break the page. */
+(function () {
+  var ENABLED = true;   /* one-line off switch */
+  var K = 'mm.motion', K_OPEN = 'mm.motion.open';
+  var EASE = { smooth: 'cubic-bezier(.22,1,.36,1)', gentle: 'cubic-bezier(.65,0,.35,1)', snappy: 'cubic-bezier(.2,.9,.2,1)', bouncy: 'cubic-bezier(.34,1.56,.64,1)', linear: 'linear' };
+  var EASE_L = [['smooth', 'Smooth'], ['gentle', 'Gentle'], ['snappy', 'Snappy'], ['bouncy', 'Bouncy'], ['linear', 'Linear']];
+  var PAGE_L = [['none', 'None'], ['fade', 'Fade'], ['rise', 'Rise'], ['drop', 'Drop'], ['slide', 'Slide'], ['zoom', 'Zoom in'], ['zoomout', 'Settle'], ['blur', 'Focus'], ['tilt', 'Tilt']];
+  var STAG_L = [['off', 'Off'], ['subtle', 'Subtle'], ['cascade', 'Cascade']];
+  var LIFT_L = [['off', 'None'], ['soft', 'Soft'], ['lift', 'Lifted'], ['pop', 'Pop']];
+  var PANEL_L = [['slide', 'Slide'], ['fade', 'Fade'], ['scale', 'Scale'], ['rise', 'Rise'], ['drop', 'Drop'], ['none', 'None']];
+  var STAG_MS = { off: 0, subtle: 22, cascade: 46 };
+  var RANGE = { pageMs: [0, 1200], flipMs: [0, 800], panelMs: [0, 800] };
+  var DEF = { preset: 'smooth', page: 'rise', pageMs: 380, ease: 'smooth', stagger: 'subtle', flipMs: 320, lift: 'lift', panel: 'slide', panelMs: 260, lite: true };
+  var PRESETS = {
+    smooth:    { label: 'Smooth',    v: { page: 'rise',    pageMs: 380, ease: 'smooth', stagger: 'subtle',  flipMs: 320, lift: 'lift', panel: 'slide', panelMs: 260 } },
+    snappy:    { label: 'Snappy',    v: { page: 'fade',    pageMs: 170, ease: 'snappy', stagger: 'off',     flipMs: 190, lift: 'soft', panel: 'slide', panelMs: 170 } },
+    silky:     { label: 'Silky',     v: { page: 'rise',    pageMs: 560, ease: 'gentle', stagger: 'subtle',  flipMs: 440, lift: 'lift', panel: 'fade',  panelMs: 360 } },
+    cinematic: { label: 'Cinematic', v: { page: 'zoomout', pageMs: 760, ease: 'smooth', stagger: 'cascade', flipMs: 560, lift: 'pop',  panel: 'scale', panelMs: 440 } },
+    playful:   { label: 'Playful',   v: { page: 'zoom',    pageMs: 440, ease: 'bouncy', stagger: 'cascade', flipMs: 440, lift: 'pop',  panel: 'scale', panelMs: 340 } },
+    instant:   { label: 'Instant',   v: { page: 'none',    pageMs: 0,   ease: 'smooth', stagger: 'off',     flipMs: 0,   lift: 'off',  panel: 'none',  panelMs: 0 } }
+  };
+  function has(list, v) { for (var i = 0; i < list.length; i++) if (list[i][0] === v) return true; return false; }
+  function num(v, r, d) { v = Number(v); if (!isFinite(v)) return d; return Math.min(r[1], Math.max(r[0], Math.round(v))); }
+  /* turns anything saved (or tampered with) into a safe settings object */
+  function clean(o) {
+    var s = {}, k; if (!o || typeof o !== 'object' || Array.isArray(o)) o = {};
+    s.preset = (o.preset === 'custom' || PRESETS[o.preset]) ? o.preset : DEF.preset;
+    s.page = has(PAGE_L, o.page) ? o.page : DEF.page;
+    s.ease = EASE[o.ease] ? o.ease : DEF.ease;
+    s.stagger = STAG_MS.hasOwnProperty(o.stagger) ? o.stagger : DEF.stagger;
+    s.lift = has(LIFT_L, o.lift) ? o.lift : DEF.lift;
+    s.panel = has(PANEL_L, o.panel) ? o.panel : DEF.panel;
+    for (k in RANGE) s[k] = num(o[k], RANGE[k], DEF[k]);
+    s.lite = o.lite === false ? false : true;
+    return s;
+  }
+  /* animation keyframes for a page style; dir is +1 (forward tab) or -1 (back) and only matters for "slide" */
+  function frames(style, dir) {
+    var d = dir < 0 ? -1 : 1;
+    switch (style) {
+      case 'fade': return [{ opacity: 0 }, { opacity: 1 }];
+      case 'rise': return [{ opacity: 0, transform: 'translateY(18px)' }, { opacity: 1, transform: 'none' }];
+      case 'drop': return [{ opacity: 0, transform: 'translateY(-18px)' }, { opacity: 1, transform: 'none' }];
+      case 'slide': return [{ opacity: 0, transform: 'translateX(' + (d * 30) + 'px)' }, { opacity: 1, transform: 'none' }];
+      case 'zoom': return [{ opacity: 0, transform: 'scale(.93)' }, { opacity: 1, transform: 'none' }];
+      case 'zoomout': return [{ opacity: 0, transform: 'scale(1.05)' }, { opacity: 1, transform: 'none' }];
+      case 'blur': return [{ opacity: 0, filter: 'blur(10px)' }, { opacity: 1, filter: 'none' }];
+      case 'tilt': return [{ opacity: 0, transform: 'perspective(900px) rotateX(7deg) translateY(16px)' }, { opacity: 1, transform: 'none' }];
+      default: return null;
+    }
+  }
+  /* FLIP delta: how far a box must start from its final spot. A box inside a moving parent only animates the difference, so nothing moves twice. */
+  function flipDelta(f, l, fp, lp) {
+    var dx = f.left - l.left, dy = f.top - l.top;
+    if (fp && lp) { dx -= (fp.left - lp.left); dy -= (fp.top - lp.top); }
+    return { x: dx, y: dy };
+  }
+  function pageDelay(i, mode) { return Math.min(i * (STAG_MS[mode] || 0), 360); }
+
+  if (typeof document === 'undefined') { try { window.__mmMotionPure = { clean: clean, frames: frames, flipDelta: flipDelta, pageDelay: pageDelay, PRESETS: PRESETS, DEF: DEF, EASE: EASE }; } catch (e) {} return; }
+  if (!ENABLED || window.__mmMotion) return;
+
+  var cfg = clean(DEF), root = document.documentElement;
+  function ls(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function reduced() { try { return window.matchMedia('(prefers-reduced-motion:reduce)').matches; } catch (e) { return false; } }
+  function load() { try { var raw = ls(K); cfg = clean(raw ? JSON.parse(raw) : DEF); } catch (e) { cfg = clean(DEF); } }
+  function save() { try { lsSet(K, JSON.stringify(cfg)); } catch (e) {} }
+  function apply() {
+    try {
+      root.setAttribute('data-mmo', '1');
+      root.style.setProperty('--mmo-e', EASE[cfg.ease]);
+      root.style.setProperty('--mmo-pd', cfg.panelMs + 'ms');
+      root.style.setProperty('--mmo-fd', Math.max(cfg.flipMs, 1) + 'ms');
+      root.setAttribute('data-mmo-panel', cfg.panel);
+      root.setAttribute('data-mmo-lift', cfg.lift);
+      if (cfg.lite) root.setAttribute('data-mmo-lite', '1'); else root.removeAttribute('data-mmo-lite');
+    } catch (e) {}
+  }
+
+  /* ---------- 1. tab changes ---------- */
+  var lastView = null;
+  function viewIndex(v) { try { return VIEW_NAMES.indexOf(v); } catch (e) { return -1; } }
+  function targets(view) {
+    var out = [];
+    Array.prototype.forEach.call(view.children, function (ch) {
+      if (ch.hidden || ch.classList.contains('bx-ui') || /^(SCRIPT|STYLE)$/.test(ch.tagName)) return;
+      if (ch.classList.contains('grid') && ch.children.length) Array.prototype.forEach.call(ch.children, function (g) { if (!g.hidden && !g.classList.contains('bx-ui')) out.push(g); });
+      else out.push(ch);
+    });
+    return out.slice(0, 30);
+  }
+  function enter(dir) {
+    try {
+      if (reduced() || !cfg.pageMs || cfg.page === 'none') return;
+      var view = document.getElementById('view'); if (!view || typeof view.animate !== 'function') return;
+      var kf = frames(cfg.page, dir); if (!kf) return;
+      var list = targets(view);
+      list.forEach(function (el, i) {
+        try { el.animate(kf, { duration: cfg.pageMs, easing: EASE[cfg.ease], delay: pageDelay(i, cfg.stagger), fill: 'backwards' }); } catch (e) {}
+      });
+    } catch (e) {}
+  }
+  function wrapRender() {
+    try {
+      if (typeof window.render !== 'function' || window.render.__mmo) return;
+      var orig = window.render;
+      var wrapped = function () {
+        var prev = lastView, out = orig.apply(this, arguments), v = null;
+        try {
+          v = (typeof S === 'object' && S) ? S.view : null;
+          var ready = !!(document.getElementById('view') && document.getElementById('view').children.length);
+          if (ready && v && prev !== null && v !== prev) { var a = viewIndex(prev), b = viewIndex(v); enter(b >= a ? 1 : -1); }
+          if (ready) lastView = v;
+        } catch (e) {}
+        return out;
+      };
+      wrapped.__mmo = true; window.render = wrapped;
+      try { lastView = (typeof S === 'object' && S && document.getElementById('view') && document.getElementById('view').children.length) ? S.view : null; } catch (e) {}
+    } catch (e) {}
+  }
+
+  /* ---------- 2. layout editor: glide to the new spot ---------- */
+  var running = new Map(), dragging = false, pend = null, moveRaf = 0, lastMove = null, injecting = false;
+  function editing() { return document.body && document.body.classList.contains('bx-edit'); }
+  function snapshot() {
+    var m = new Map(), v = document.getElementById('view'); if (!v) return m;
+    Array.prototype.forEach.call(v.querySelectorAll('.bx-ed'), function (el) { m.set(el, el.getBoundingClientRect()); });
+    return m;
+  }
+  function parentOf(el, map) { var p = el.parentElement; while (p) { if (map.has(p)) return p; p = p.parentElement; } return null; }
+  function play(first) {
+    try {
+      if (!first || !first.size || reduced() || !cfg.flipMs) return;
+      running.forEach(function (a) { try { a.cancel(); } catch (e) {} }); running.clear();
+      var lasts = new Map(); first.forEach(function (_, el) { if (el.isConnected) lasts.set(el, el.getBoundingClientRect()); });
+      lasts.forEach(function (l, el) {
+        var f = first.get(el), p = parentOf(el, lasts), d = flipDelta(f, l, p ? first.get(p) : null, p ? lasts.get(p) : null);
+        if (Math.abs(d.x) < 0.5 && Math.abs(d.y) < 0.5) return;
+        var a = el.animate([{ transform: 'translate(' + d.x + 'px,' + d.y + 'px)' }, { transform: 'translate(0,0)' }], { duration: cfg.flipMs, easing: EASE[cfg.ease] });
+        running.set(el, a);
+        a.onfinish = a.oncancel = function () { if (running.get(el) === a) running.delete(el); };
+      });
+    } catch (e) {}
+  }
+  function playSoon(first) { if (!first) return; var f = first; requestAnimationFrame(function () { play(f); }); }
+  function flushMove() {
+    if (moveRaf) { try { cancelAnimationFrame(moveRaf); } catch (x) {} moveRaf = 0; }
+    var e = lastMove; lastMove = null; if (!e || !dragging) return;
+    var first = snapshot();
+    try {
+      injecting = true;
+      document.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, cancelable: true, pointerId: e.pointerId, pointerType: e.pointerType, isPrimary: e.isPrimary, clientX: e.clientX, clientY: e.clientY, screenX: e.screenX, screenY: e.screenY, buttons: e.buttons, view: window }));
+    } catch (err) {} finally { injecting = false; }
+    play(first);
+  }
+  window.addEventListener('pointerdown', function (e) {
+    try {
+      if (!editing() || e.button !== 0 || !e.target.closest || !e.target.closest('.bx-ui')) return;
+      dragging = true; root.classList.add('mmo-dragging');
+    } catch (err) {}
+  }, true);
+  window.addEventListener('pointermove', function (e) {
+    try {
+      if (injecting || !dragging) return;
+      e.stopImmediatePropagation();   /* the page's handler gets one move per frame (below), not one per mouse sample */
+      lastMove = e;
+      if (!moveRaf) moveRaf = requestAnimationFrame(flushMove);
+    } catch (err) {}
+  }, true);
+  function endDrag() {
+    try { if (dragging && lastMove) flushMove(); } catch (e) {}
+    dragging = false; lastMove = null; if (moveRaf) { try { cancelAnimationFrame(moveRaf); } catch (e) {} moveRaf = 0; }
+    root.classList.remove('mmo-dragging');
+  }
+  window.addEventListener('pointerup', endDrag, true); window.addEventListener('pointercancel', endDrag, true); window.addEventListener('blur', endDrag);
+  /* arrow-key moves and "Reset this page" glide too */
+  window.addEventListener('keydown', function (e) {
+    try { if (editing() && e.target && e.target.classList && e.target.classList.contains('bx-ui') && /^Arrow/.test(e.key)) playSoon(snapshot()); } catch (err) {}
+  }, true);
+  window.addEventListener('click', function (e) {
+    try { if (editing() && e.target.closest && e.target.closest('[data-bx-do="reset"]')) playSoon(snapshot()); } catch (err) {}
+  }, true);
+
+  /* ---------- 3. Settings > Appearance > Motion ---------- */
+  function chips(group, list, cur) {
+    var h = '<div class="lg-chips" role="group" aria-label="' + group + '">';
+    list.forEach(function (it) { h += '<button type="button" class="chip-b" data-mmo-set="' + group + ':' + it[0] + '" aria-pressed="' + (cur === it[0] ? 'true' : 'false') + '">' + it[1] + '</button>'; });
+    return h + '</div>';
+  }
+  function fmtMs(k) { return cfg[k] === 0 ? 'Instant' : cfg[k] + ' ms'; }
+  function slider(k, label, hint) {
+    var r = RANGE[k];
+    return '<div class="lg-f ap3-row"><div class="ap3-rowhead"><label class="lg-l" for="mmo-' + k + '">' + label + '</label><output id="mmo-' + k + '-v" for="mmo-' + k + '">' + fmtMs(k) + '</output></div>' +
+      '<div class="ap3-sl"><input type="range" id="mmo-' + k + '" data-mmo-r="' + k + '" min="' + r[0] + '" max="' + r[1] + '" step="10" value="' + cfg[k] + '" aria-label="' + label + '"></div><small class="hint">' + hint + '</small></div>';
+  }
+  function drawerHtml() {
+    var open = ls(K_OPEN) === '1', pre = [];
+    Object.keys(PRESETS).forEach(function (k) { pre.push([k, PRESETS[k].label]); });
+    var h = '<details class="hfx-drawer" id="mmo-drawer"' + (open ? ' open' : '') + '><summary class="hfx-drawer-sum"><span class="hfx-drawer-t">Motion</span><span class="hfx-drawer-s">Page transitions, drag feel, panels, speed and easing</span></summary><div class="hfx-drawer-body">';
+    h += '<div class="lg-f"><div class="lg-l">Preset</div>' + chips('preset', pre, cfg.preset) + '<small class="hint">One tap sets everything below. Change any option after to make it your own.</small></div>';
+    h += '<div class="lg-f"><div class="lg-l">Page transition</div>' + chips('page', PAGE_L, cfg.page) + '<small class="hint">How a page appears when you switch tabs. Slide follows the direction you move.</small></div>';
+    h += slider('pageMs', 'Page transition speed', 'How long a page takes to settle. Lower is snappier.');
+    h += '<div class="lg-f"><div class="lg-l">Cascade</div>' + chips('stagger', STAG_L, cfg.stagger) + '<small class="hint">Boxes arrive one after another instead of all at once.</small></div>';
+    h += '<div class="lg-f"><div class="lg-l">Easing</div>' + chips('ease', EASE_L, cfg.ease) + '<small class="hint">The motion curve for everything on this page. Smooth is soft at both ends, Bouncy overshoots a little.</small></div>';
+    h += '<div class="lg-f"><div class="lg-l">Drag lift</div>' + chips('lift', LIFT_L, cfg.lift) + '<small class="hint">How the box you hold looks while you move it in layout edit mode (the pencil).</small></div>';
+    h += slider('flipMs', 'Drag glide speed', 'How fast the other boxes slide out of the way. Instant makes them jump.');
+    h += '<div class="lg-f"><div class="lg-l">Panels and pop-ups</div>' + chips('panel', PANEL_L, cfg.panel) + '</div>';
+    h += slider('panelMs', 'Panel speed', 'Speed of the settings panel, drawers and sheets.');
+    h += '<div class="lg-f"><div class="lg-l">Performance</div><div class="lg-chips"><button type="button" class="chip-b" data-mmo-lite="1" aria-pressed="' + (cfg.lite ? 'true' : 'false') + '">Lighter effects while dragging</button></div><small class="hint">Pauses the frosted blur behind cards while you drag, so it stays smooth on slower devices.</small></div>';
+    h += '<div class="ap3-drawer-actions"><button type="button" class="chip-b" data-mmo-play="1">Play a preview</button><button type="button" class="chip-b" data-mmo-reset="1">Reset motion</button></div>';
+    h += '<small class="hint" data-mmo-note role="status"></small>';
+    h += '<small class="hint">Saved on this device only. If your device is set to reduce motion, pages and boxes appear without animation.</small>';
+    return h + '</div></details>';
+  }
+  function syncUi() {
+    try {
+      var d = document.getElementById('mmo-drawer'); if (!d) return;
+      Array.prototype.forEach.call(d.querySelectorAll('[data-mmo-set]'), function (b) {
+        var p = b.getAttribute('data-mmo-set').split(':'); b.setAttribute('aria-pressed', cfg[p[0]] === p[1] ? 'true' : 'false');
+      });
+      Object.keys(RANGE).forEach(function (k) {
+        var i = d.querySelector('#mmo-' + k), o = d.querySelector('#mmo-' + k + '-v');
+        if (i && document.activeElement !== i) i.value = String(cfg[k]); if (o) o.textContent = fmtMs(k);
+      });
+      var l = d.querySelector('[data-mmo-lite]'); if (l) l.setAttribute('aria-pressed', cfg.lite ? 'true' : 'false');
+      var n = d.querySelector('[data-mmo-note]'); if (n) n.textContent = reduced() ? 'Your device is set to reduce motion, so animations are paused. Your choices are still saved.' : '';
+    } catch (e) {}
+  }
+  function changed() { cfg.preset = 'custom'; save(); apply(); syncUi(); }
+  function usePreset(name) {
+    if (!PRESETS[name]) return;
+    var v = PRESETS[name].v, k; for (k in v) cfg[k] = v[k]; cfg.preset = name; save(); apply(); syncUi();
+  }
+  function inject() {
+    try {
+      var c = document.getElementById('hfx-card'); if (!c || c.querySelector('#mmo-drawer')) return;
+      var a = c.querySelector('#ap3-drawer') || c.querySelector('#hfx-drawer'); if (!a) return;
+      a.insertAdjacentHTML(c.querySelector('#ap3-drawer') ? 'afterend' : 'beforebegin', drawerHtml());
+      syncUi();
+    } catch (e) {}
+  }
+  var injRaf = 0; function injectSoon() { if (injRaf) return; injRaf = requestAnimationFrame(function () { injRaf = 0; inject(); }); }
+  function inDrawer(t) { return t && t.closest ? t.closest('#mmo-drawer') : null; }
+  document.addEventListener('click', function (e) {
+    try {
+      if (!inDrawer(e.target)) return;
+      var b = e.target.closest('button'); if (!b) return;
+      var s = b.getAttribute('data-mmo-set');
+      if (s) {
+        var p = s.split(':');
+        if (p[0] === 'preset') { usePreset(p[1]); }
+        else { cfg[p[0]] = p[1]; changed(); if (p[0] === 'page' || p[0] === 'ease' || p[0] === 'stagger') enter(1); }
+        e.preventDefault(); return;
+      }
+      if (b.hasAttribute('data-mmo-lite')) { cfg.lite = !cfg.lite; changed(); return; }
+      if (b.hasAttribute('data-mmo-play')) { enter(1); return; }
+      if (b.hasAttribute('data-mmo-reset')) { cfg = clean(DEF); save(); apply(); syncUi(); return; }
+    } catch (err) {}
+  });
+  document.addEventListener('input', function (e) {
+    try {
+      var t = e.target; if (!t || !t.getAttribute || !inDrawer(t)) return;
+      var k = t.getAttribute('data-mmo-r'); if (!k || !RANGE[k]) return;
+      cfg[k] = num(t.value, RANGE[k], DEF[k]); cfg.preset = 'custom'; save(); apply(); syncUi();
+    } catch (err) {}
+  });
+  document.addEventListener('change', function (e) {
+    try { var t = e.target; if (t && t.getAttribute && inDrawer(t) && t.getAttribute('data-mmo-r') === 'pageMs') enter(1); } catch (err) {}
+  });
+  document.addEventListener('toggle', function (e) {
+    try { if (e.target && e.target.id === 'mmo-drawer') lsSet(K_OPEN, e.target.open ? '1' : '0'); } catch (err) {}
+  }, true);
+
+  function start() {
+    try {
+      load(); apply(); wrapRender();
+      var ov = document.getElementById('overlay') || document.body;
+      new MutationObserver(injectSoon).observe(ov, { childList: true, subtree: true });
+      try { if (window.matchMedia) { var mq = window.matchMedia('(prefers-reduced-motion:reduce)'); var f = function () { syncUi(); }; if (mq.addEventListener) mq.addEventListener('change', f); } } catch (e) {}
+      injectSoon();
+      window.__mmMotion = { get cfg() { return cfg; }, apply: apply, usePreset: usePreset, enter: enter, play: play, snapshot: snapshot };
+    } catch (err) {}
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+})();
+</script>
+
 </body></html>
