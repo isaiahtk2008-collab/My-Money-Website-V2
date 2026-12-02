@@ -161,12 +161,15 @@ function kv(pairs) {
   pairs.forEach(([k, v]) => { if (v !== '' && v != null) dl.append(h('dt', null, k), h('dd', null, v)); });
   return dl;
 }
+function title(f) { return f['Model'] || ('Link from ' + (f['Source Site'] || 'site')); }
 function findFields(f) {
-  return kv([['Status', pill(f['Status'])], ['Type', f['Listing Type']], ['Item', f['Item']], ['Asking', money(f['Asking Price'])], ['Negotiated', money(f['Negotiated Price'])],
-    ['Listing', f['Listing URL'] ? h('a', { href: f['Listing URL'], target: '_blank', rel: 'noopener noreferrer' }, f['Source Site'] || 'Open link') : ''],
-    ['Location', f['Location']], ['Storage / RAM', f['Storage/RAM']], ['CPU / GPU', f['CPU/GPU']], ['Color', f['Color']], ['Condition', f['Condition']], ['Included', f['Included']],
-    ['Seller account', f['Seller Account']], ['Why a deal', f['Why A Deal']], ['Meetup time', f['Meetup At']], ['Meetup place', f['Meetup Location']], ['Seller name', f['Seller Name']],
-    ['Seller phone', f['Seller Phone']], ['Seller address', f['Seller Address']], ['Reason', f['Rejection Reason']], ['Sent', fmt(f['Submitted At'])]]);
+  const L = [['Status', pill(f['Status'])], ['Type', f['Listing Type']], ['Device', f['Device Type']], ['Model', f['Model']], ['Asking', money(f['Asking Price'])], ['Reduced to', money(f['Purchase Price'])],
+    ['Listing', f['Listing URL'] ? h('a', { href: f['Listing URL'], target: '_blank', rel: 'noopener noreferrer' }, f['Source Site'] || 'Open link') : '']];
+  ['Color', 'Condition', 'Storage (GB)', 'Original Box', 'Case', 'Charger', 'Screen Condition', 'RAM', 'CPU (and specs)', 'GPU 1 (and specs)', 'GPU 2 (and specs)', 'Storage (SSD, HDD or NVME)', 'Screen Size, Hertz',
+    'Specs', 'Connection Type', 'Included Accessories'].forEach(k => L.push([k, f[k]]));
+  L.push(['Quick note', f['Quick Note']], ['Meetup time', f['Meetup At']], ['Bought from', f['Bought From']], ['Seller phone / email', f['Phone Number / Email']], ['Meetup place / address', f['Meetup Location / Address']],
+    ['Reason', f['Rejection Reason']], ['Sent', fmt(f['Submitted At'])]);
+  return kv(L);
 }
 function noteThread(findId, notes, admin, reload) {
   const wrap = h('div');
@@ -208,9 +211,16 @@ function timeline(hist, admin) {
 }
 
 /* ---------- finder screens ---------- */
+const CONDS = ['', 'New', 'Used - Like New', 'Used - Good', 'Used - Fair', 'Used - Bad', 'Unusable-Parts'];
+const YN = ['', 'Yes', 'No'];
+const TYPE_FIELDS = {
+  'Phone': [['storageGb', 'Storage (GB)'], ['originalBox', 'Original Box', YN], ['caseIncl', 'Case', YN], ['charger', 'Charger', YN], ['screenCondition', 'Screen Condition']],
+  'PC / Laptop': [['ram', 'RAM'], ['cpu', 'CPU (and specs)'], ['gpu1', 'GPU 1 (and specs)'], ['gpu2', 'GPU 2 (and specs)'], ['storageType', 'Storage (SSD, HDD or NVME)'], ['screenSize', 'Screen Size, Hertz'], ['charger', 'Original Charger', YN]],
+  'Accessory': [['specs', 'Specs'], ['connectionType', 'Connection Type'], ['includedAccessories', 'Included Accessories']]
+};
 function sendForm() {
   const box = h('div');
-  const st = { type: 'sent' };
+  const st = { type: 'sent', dev: '' };
   const out = h('div');
   const dupBox = h('div');
   const url = h('input', { id: 'url', type: 'url', inputmode: 'url', placeholder: 'https://...', autocomplete: 'off', required: true });
@@ -224,16 +234,28 @@ function sendForm() {
     dupBox.append(j.duplicate ? msg('err', 'Already submitted.') : msg('good', 'Not submitted yet (' + j.site + ').'));
   }
   url.addEventListener('change', checkDup);
-  const f = (id, label, props) => [h('label', { for: id }, label), h('input', Object.assign({ id: id, maxlength: '300' }, props || {}))];
+  const f = (id, label, props) => h('div', null, h('label', { for: id }, label), h('input', Object.assign({ id: id, maxlength: '300' }, props || {})));
+  const sel = (id, label, opts) => h('div', null, h('label', { for: id }, label), h('select', { id: id }, ...opts.map(o => h('option', { value: o }, o || 'Choose...'))));
   const typeBox = h('div', { role: 'radiogroup', 'aria-label': 'Listing type' });
   const extra = h('div');
+  const devBox = h('div');
+  function drawDev() {
+    devBox.textContent = '';
+    const flds = TYPE_FIELDS[st.dev] || [];
+    devBox.append(h('div', null, ...flds.map(([k, l, o]) => o ? sel('x_' + k, l, o) : f('x_' + k, l))));
+  }
   function drawExtra() {
     extra.textContent = '';
+    const q = $('#quick', box); if (q) q.style.display = st.type === 'sent' ? '' : 'none';
     if (st.type === 'sent') return;
     extra.append(h('div', null, h('h3', null, 'Negotiated details'),
-      f('neg', 'Price reduced to ($)', { inputmode: 'decimal' }), f('meetAt', 'Meetup date and time', { placeholder: 'e.g. Sat Dec 6, 5:00 PM' }),
-      f('sName', 'Seller name'), f('sPhone', 'Seller phone (any format)', { inputmode: 'tel' }),
-      f('meetLoc', 'Meetup location (default: Tim Hortons, 3060 Artesian Dr)'), f('sAddr', 'Seller address (only if the meetup is at their place)')));
+      sel('dev', 'What kind of item is it?', ['', 'Phone', 'PC / Laptop', 'Accessory']),
+      f('model', 'Model', { placeholder: 'Exact model' }), f('ask', 'Asking price ($)', { inputmode: 'decimal' }), f('price', 'Price reduced to ($)', { inputmode: 'decimal' }),
+      f('meetAt', 'Meetup date and time', { placeholder: 'e.g. Sat Dec 6, 5:00 PM' }),
+      f('bf', 'Seller name'), f('ph', 'Seller phone or email (any format)', { inputmode: 'tel' }),
+      f('ml', 'Meetup location / address (or the seller address if at their place)'),
+      f('color', 'Color'), sel('cond', 'Condition', CONDS), devBox));
+    $('#dev', extra).addEventListener('change', e => { st.dev = e.target.value; drawDev(); });
   }
   LISTING.forEach(([k, t, d]) => typeBox.append(h('label', { class: 'opt' }, h('input', { type: 'radio', name: 'lt', value: k, checked: k === 'sent', onchange: () => { st.type = k; drawExtra(); } }), h('span', null, h('b', null, t), h('div', { class: 'mute' }, d)))));
   const db = h('input', { type: 'checkbox', id: 'db' });
@@ -241,17 +263,17 @@ function sendForm() {
   const form = h('form', { onsubmit: e => e.preventDefault() },
     h('label', { for: 'url' }, 'Link to listing'), url, dupBox,
     h('label', null, 'What did you do?'), typeBox,
-    f('item', 'Item (exact model)', { required: true }), f('ask', 'Asking price ($)', { inputmode: 'decimal', required: true }), f('loc', 'Location'),
-    h('div', { class: 'row' }, h('div', null, f('sr', 'Storage / RAM')), h('div', null, f('cg', 'CPU / GPU (laptops, desktops)')), h('div', null, f('col', 'Color'))),
-    f('cond', 'Condition (scratches, battery health if shown)'), f('inc', 'Included (charger, box, cable)'), f('sa', 'Seller account (age, reviews)'), f('why', 'Why it is a deal (target vs asking)'),
+    h('div', { id: 'quick' }, f('qn', 'What is it? (optional, one line)', { placeholder: 'e.g. iPhone 13, 128GB, good price' })),
     extra, h('label', { class: 'opt', style: 'margin-top:14px' }, db, h('span', null, DEALBREAKERS)), h('div', { style: 'margin-top:14px' }, submit), out);
   form.addEventListener('submit', async () => {
     out.textContent = '';
     if (dupState === true) { out.append(msg('err', 'Already submitted.')); return; }
     submit.disabled = true;
     const v = id => { const e = $('#' + id, form); return e ? e.value : ''; };
-    const j = await api('submit', { url: url.value.trim(), listingType: st.type, dealbreakersConfirmed: db.checked, item: v('item'), askingPrice: v('ask'), location: v('loc'), storageRam: v('sr'), cpuGpu: v('cg'), color: v('col'),
-      condition: v('cond'), included: v('inc'), sellerAccount: v('sa'), whyDeal: v('why'), negotiatedPrice: v('neg'), meetupAt: v('meetAt'), sellerName: v('sName'), sellerPhone: v('sPhone'), meetupLocation: v('meetLoc'), sellerAddress: v('sAddr') });
+    const body = { url: url.value.trim(), listingType: st.type, dealbreakersConfirmed: db.checked, deviceType: v('dev'), model: st.type === 'sent' ? v('qn') : v('model'), askingPrice: v('ask'), purchasePrice: v('price'), meetupAt: v('meetAt'),
+      boughtFrom: v('bf'), phone: v('ph'), meetupLocation: v('ml'), color: v('color'), condition: v('cond') };
+    (TYPE_FIELDS[st.dev] || []).forEach(([k]) => { body[k] = v('x_' + k); });
+    const j = await api('submit', body);
     submit.disabled = false;
     if (j.ok) { box.textContent = ''; box.append(msg('good', 'Lead sent. You can follow it under My leads.'), h('button', { class: 'btn', onclick: () => { S.tab = 'mine'; render(); } }, 'Go to My leads')); return; }
     out.append(msg('err', j.message || 'Could not send.'));
@@ -266,7 +288,7 @@ async function myLeads(box) {
   if (!j.ok) { box.append(msg('err', j.message || 'Could not load.')); return; }
   if (!j.finds.length) { box.append(h('p', { class: 'mute' }, 'No leads yet. Send your first one.')); return; }
   j.finds.forEach(f => box.append(h('div', { class: 'card click', tabindex: '0', role: 'button', onclick: () => { S.openFind = f['Find ID']; render(); }, onkeydown: e => { if (e.key === 'Enter') { S.openFind = f['Find ID']; render(); } } },
-    h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, f['Item']), pill(f['Status'])), h('div', { class: 'mute' }, money(f['Asking Price']) + ' - ' + f['Listing Type'] + ' - ' + fmt(f['Submitted At'])))));
+    h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, title(f)), pill(f['Status'])), h('div', { class: 'mute' }, money(f['Asking Price']) + ' - ' + f['Listing Type'] + ' - ' + fmt(f['Submitted At'])))));
 }
 async function findDetail(box, admin) {
   box.textContent = 'Loading...';
@@ -275,7 +297,7 @@ async function findDetail(box, admin) {
   const back = h('button', { class: 'btn', onclick: () => { S.openFind = null; render(); } }, 'Back');
   if (!j.ok) { box.append(back, msg('err', 'Could not open that lead.')); return; }
   const reload = () => findDetail(box, admin);
-  box.append(back, h('div', { class: 'card' }, h('h2', null, j.find['Item']), admin ? h('div', { class: 'mute' }, 'Sent by ' + j.find['Finder Name'] + ' (' + j.find['Finder ID'] + ')' + (j.find['Reopened Count'] > 0 ? ' - reopened ' + j.find['Reopened Count'] + 'x' : '')) : null, findFields(j.find)));
+  box.append(back, h('div', { class: 'card' }, h('h2', null, title(j.find)), admin ? h('div', { class: 'mute' }, 'Sent by ' + j.find['Finder Name'] + ' (' + j.find['Finder ID'] + ')' + (j.find['Reopened Count'] > 0 ? ' - reopened ' + j.find['Reopened Count'] + 'x' : '')) : null, findFields(j.find)));
   if (admin) {
     const reason = h('input', { id: 'reason', maxlength: '300', placeholder: 'Reason (optional)' });
     const err = h('div');
@@ -315,8 +337,8 @@ async function queue(box) {
   if (!j.ok) { list.append(msg('err', 'Could not load.')); return; }
   if (!j.finds.length) list.append(h('p', { class: 'mute' }, 'Nothing here.'));
   j.finds.forEach(f => list.append(h('div', { class: 'card click', tabindex: '0', role: 'button', onclick: () => { S.openFind = f['Find ID']; render(); }, onkeydown: e => { if (e.key === 'Enter') { S.openFind = f['Find ID']; render(); } } },
-    h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, f['Item']), pill(f['Status'])),
-    h('div', { class: 'mute' }, money(f['Asking Price']) + (f['Negotiated Price'] ? ' > ' + money(f['Negotiated Price']) : '') + ' - ' + f['Listing Type'] + ' - ' + f['Finder Name'] + ' - ' + fmt(f['Submitted At'])))));
+    h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, title(f)), pill(f['Status'])),
+    h('div', { class: 'mute' }, money(f['Asking Price']) + (f['Purchase Price'] ? ' > ' + money(f['Purchase Price']) : '') + ' - ' + f['Listing Type'] + ' - ' + f['Finder Name'] + ' - ' + fmt(f['Submitted At'])))));
 }
 async function finders(box) {
   box.textContent = 'Loading...';

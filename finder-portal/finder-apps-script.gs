@@ -29,6 +29,15 @@ const DEFAULT_DAILY_CAP = 30;           // leads one finder can send per 24 h (F
 const MAX_TEXT = 500;
 const STATUSES = ['Pending', 'Accepted', 'Rejected'];
 const LISTING_TYPES = { sent: 'Sent', negotiated: 'Sent - negotiated', delivered: 'Sent - negotiated, seller delivers' };
+const DEVICE_TYPES = ['Phone', 'PC / Laptop', 'Accessory'];
+const CONDITIONS = ['New', 'Used - Like New', 'Used - Good', 'Used - Fair', 'Used - Bad', 'Unusable-Parts'];
+// Column names match the Bought forms (Form Responses - Bought / PCs / Bought Access - Form) so the two can be merged later.
+const FIELD_KEY = { 'Model': 'model', 'Color': 'color', 'Condition': 'condition', 'Storage (GB)': 'storageGb', 'Original Box': 'originalBox', 'Case': 'caseIncl', 'Charger': 'charger',
+  'Screen Condition': 'screenCondition', 'RAM': 'ram', 'CPU (and specs)': 'cpu', 'GPU 1 (and specs)': 'gpu1', 'GPU 2 (and specs)': 'gpu2', 'Storage (SSD, HDD or NVME)': 'storageType',
+  'Screen Size, Hertz': 'screenSize', 'Specs': 'specs', 'Connection Type': 'connectionType', 'Included Accessories': 'includedAccessories',
+  'Bought From': 'boughtFrom', 'Phone Number / Email': 'phone', 'Meetup Location / Address': 'meetupLocation', 'Quick Note': 'quickNote' };
+const DETAIL_FIELDS = Object.keys(FIELD_KEY);
+const FIND_PUBLIC = ['Find ID', 'Submitted At', 'Listing URL', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Asking Price', 'Purchase Price', 'Meetup At', 'Over 45 Min Flag', 'Rejection Reason', 'Purchased'].concat(DETAIL_FIELDS);
 const PUBLIC_ACTIONS = ['submitted', 'status_changed', 'reopened', 'note_added', 'note_edited', 'consent', 'activated'];
 
 /* ---------- small helpers ---------- */
@@ -198,7 +207,7 @@ function log2_(m) { if (typeof Logger !== 'undefined') Logger.log(m); }
 function selfCheck() {
   const need = {
     'Finders': ['Finder ID', 'Name', 'Password Hash', 'Salt', 'Active', 'Consent Given', 'Failed Attempts', 'Locked Until'],
-    'Finds': ['Find ID', 'Submitted At', 'Finder ID', 'Listing URL', 'Dup Key', 'Status', 'Item', 'Asking Price', 'Rejection Reason', 'Row ID'],
+    'Finds': ['Find ID', 'Submitted At', 'Finder ID', 'Listing URL', 'Dup Key', 'Status', 'Device Type', 'Asking Price', 'Purchase Price', 'Meetup At', 'Dealbreakers Confirmed', 'Rejection Reason', 'Row ID'].concat(DETAIL_FIELDS),
     'Finder Notes': ['Note ID', 'Find ID', 'Visibility', 'Text', 'Supersedes Note ID', 'Hidden'],
     'Finder History': ['Event ID', 'Timestamp', 'Action', 'Acting As'],
     'Finder Rates': ['Tier', 'Amount CAD', 'Effective From'],
@@ -334,8 +343,7 @@ function adminLogin_(body) {
 function publicFind_(r) {
   // Everything a finder may see about their OWN lead. The duplicate key is never sent.
   const o = {};
-  ['Find ID', 'Submitted At', 'Listing URL', 'Source Site', 'Listing Type', 'Status', 'Item', 'Asking Price', 'Location', 'Storage/RAM', 'CPU/GPU', 'Color', 'Condition', 'Included', 'Seller Account', 'Why A Deal',
-    'Negotiated Price', 'Meetup At', 'Seller Name', 'Seller Phone', 'Seller Address', 'Meetup Location', 'Over 45 Min Flag', 'Rejection Reason', 'Purchased'].forEach(k => { o[k] = r[k] || ''; });
+  FIND_PUBLIC.forEach(k => { o[k] = r[k] || ''; });
   return o;
 }
 function checkDup_(url) {
@@ -355,40 +363,36 @@ function submit_(c, body) {
   const type = LISTING_TYPES[body.listingType];
   if (!type) return { ok: false, error: 'invalid', message: 'Choose a listing type.' };
   if (body.dealbreakersConfirmed !== true) return { ok: false, error: 'invalid', message: 'Confirm the deal-breaker check first.' };
-  const item = clean_(body.item, 150);
-  const asking = clean_(body.askingPrice, 20).replace(/[$,\s]/g, '');
-  if (!item) return { ok: false, error: 'invalid', message: 'Enter the exact model.' };
-  if (!/^\d+(\.\d{1,2})?$/.test(asking)) return { ok: false, error: 'invalid', message: 'Enter the asking price as a number.' };
   const pre = body.listingType !== 'sent';
-  let neg = '', meetAt = '', sName = '', sPhone = '', sAddr = '', meetLoc = '';
+  // Link-only leads need nothing but the link (+ the deal-breaker box). Everything else is optional there.
+  const o = {};
+  DETAIL_FIELDS.forEach(k => { o[k] = clean_(body[FIELD_KEY[k]], k === 'Quick Note' ? 400 : 200); });
+  const asking = clean_(body.askingPrice, 20).replace(/[$,\s]/g, '');
+  if (asking && !/^\d+(\.\d{1,2})?$/.test(asking)) return { ok: false, error: 'invalid', message: 'Enter the asking price as a number.' };
+  let price = '', meetAt = '';
   if (pre) {
-    neg = clean_(body.negotiatedPrice, 20).replace(/[$,\s]/g, '');
+    const dt = DEVICE_TYPES.indexOf(clean_(body.deviceType, 20)) >= 0 ? clean_(body.deviceType, 20) : '';
+    price = clean_(body.purchasePrice, 20).replace(/[$,\s]/g, '');
     meetAt = clean_(body.meetupAt, 40);
-    sName = clean_(body.sellerName, 100);
-    sPhone = clean_(body.sellerPhone, 40);          // any phone format is accepted
-    sAddr = clean_(body.sellerAddress, 200);
-    meetLoc = clean_(body.meetupLocation, 200);
-    if (!/^\d+(\.\d{1,2})?$/.test(neg) || !meetAt || !sName || !sPhone || !(meetLoc || sAddr))
-      return { ok: false, error: 'invalid', message: 'Negotiated leads need the price, meetup time, seller name, seller phone and a meetup location or seller address.' };
-  }
+    if (!dt || !o['Model'] || !/^\d+(\.\d{1,2})?$/.test(price) || !meetAt || !o['Bought From'] || !o['Phone Number / Email'] || !o['Meetup Location / Address'])
+      return { ok: false, error: 'invalid', message: 'Negotiated leads need the type, model, price reduced to, seller name, seller phone, meetup time and meetup location or address.' };
+    o['Device Type'] = dt;
+  } else { o['Device Type'] = DEVICE_TYPES.indexOf(clean_(body.deviceType, 20)) >= 0 ? clean_(body.deviceType, 20) : ''; }
+  if (o['Condition'] && CONDITIONS.indexOf(o['Condition']) < 0) o['Condition'] = '';
   const cap = parseInt(getSetting_('daily_cap', String(DEFAULT_DAILY_CAP)), 10) || DEFAULT_DAILY_CAP;
   const since = Date.now() - 86400000;
   const mine = readTab_(TAB.finds).rows.filter(r => r['Finder ID'] === c.id && Date.parse(r['Submitted At']) > since).length;
   if (mine >= cap) return { ok: false, error: 'cap', message: 'Daily limit of ' + cap + ' leads reached. Try again tomorrow.' };
   const f = findFinder_(c.id);
   const id = newId_('F');
-  appendObj_(TAB.finds, {
-    'Find ID': id, 'Submitted At': nowIso_(), 'Finder ID': c.id, 'Finder Name': f ? f['Name'] : '', 'Listing URL': d._p.url, 'Dup Key': d._p.key, 'Source Site': d._p.site,
-    'Listing Type': type, 'Status': 'Pending', 'Item': item, 'Asking Price': asking, 'Location': clean_(body.location, 100), 'Storage/RAM': clean_(body.storageRam, 100),
-    'CPU/GPU': clean_(body.cpuGpu, 150), 'Color': clean_(body.color, 60), 'Condition': clean_(body.condition, 300), 'Included': clean_(body.included, 200),
-    'Seller Account': clean_(body.sellerAccount, 200), 'Why A Deal': clean_(body.whyDeal, 400), 'Dealbreakers Confirmed': 'yes',
-    'Negotiated Price': neg, 'Meetup At': meetAt, 'Seller Name': sName, 'Seller Phone': sPhone, 'Seller Address': sAddr, 'Meetup Location': meetLoc,
-    'Reopened Count': '0', 'Row ID': id
-  });
-  log_(c, id, c.id, 'submitted', '', type + ' | ' + item + ' | $' + asking, '');
+  const row = { 'Find ID': id, 'Submitted At': nowIso_(), 'Finder ID': c.id, 'Finder Name': f ? f['Name'] : '', 'Listing URL': d._p.url, 'Dup Key': d._p.key, 'Source Site': d._p.site,
+    'Listing Type': type, 'Status': 'Pending', 'Asking Price': asking, 'Dealbreakers Confirmed': 'yes', 'Purchase Price': price, 'Meetup At': meetAt, 'Reopened Count': '0', 'Row ID': id };
+  DETAIL_FIELDS.concat(['Device Type']).forEach(k => { row[k] = o[k]; });
+  appendObj_(TAB.finds, row);
+  log_(c, id, c.id, 'submitted', '', type + ' | ' + (o['Model'] || d._p.site) + (asking ? ' | $' + asking : ''), '');
   // Flag for YOU only (never blocks, never shown to the finder): negotiated more than the allowed amount below asking.
-  if (pre && parseFloat(asking) - parseFloat(neg) > parseFloat(getSetting_('max_below_asking', '150')))
-    log_(c, id, c.id, 'flag_price_gap', asking, neg, 'negotiated more than ' + getSetting_('max_below_asking', '150') + ' below asking');
+  if (pre && asking && parseFloat(asking) - parseFloat(price) > parseFloat(getSetting_('max_below_asking', '150')))
+    log_(c, id, c.id, 'flag_price_gap', asking, price, 'negotiated more than ' + getSetting_('max_below_asking', '150') + ' below asking');
   return { ok: true, findId: id };
 }
 function myFinds_(c) {

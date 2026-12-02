@@ -12,7 +12,7 @@ import { HEADERS, makeEnv } from './helpers/finder-mock.mjs';
 
 function rows(env, tab) { const g = env.grids[tab]; const h = g[0]; return g.slice(1).filter(r => r.some(c => c !== '' && c !== undefined)).map(r => Object.fromEntries(h.map((k, i) => [k, r[i] === undefined ? '' : r[i]]))); }
 
-const lead = (over = {}) => ({ action: 'submit', listingType: 'sent', dealbreakersConfirmed: true, item: 'Samsung Galaxy S23 Ultra', askingPrice: '480', location: 'Brampton', storageRam: '256GB', color: 'Green', ...over });
+const lead = (over = {}) => ({ action: 'submit', listingType: 'sent', dealbreakersConfirmed: true, model: 'Samsung Galaxy S23 Ultra', askingPrice: '480', storageGb: '256', color: 'Green', ...over });
 
 let passed = 0;
 function t(name, fn) { fn(); passed++; console.log('ok -', name); }
@@ -198,14 +198,14 @@ t('bad links and bad fields are refused; formulas are neutralized; weird phone f
   assert.equal(env.post({ token: f.token, ...lead({ url: 'https://www.kijiji.ca/v-x/1700000001', dealbreakersConfirmed: false }) }).error, 'invalid');
   assert.equal(env.post({ token: f.token, ...lead({ url: 'https://www.kijiji.ca/v-x/1700000001', listingType: 'bogus' }) }).error, 'invalid');
   assert.equal(rows(env, 'Finds').length, 0);
-  const ok = env.post({ token: f.token, ...lead({ url: 'https://www.kijiji.ca/v-x/1700000002', item: '=HYPERLINK("http://evil","x")', color: '@SUM(1)' }) });
+  const ok = env.post({ token: f.token, ...lead({ url: 'https://www.kijiji.ca/v-x/1700000002', model: '=HYPERLINK("http://evil","x")', color: '@SUM(1)' }) });
   assert.equal(ok.ok, true);
   const r = rows(env, 'Finds')[0];
-  assert.ok(r['Item'].startsWith("'="));
+  assert.ok(r['Model'].startsWith("'="));
   assert.ok(r['Color'].startsWith("'@"));
-  const neg = env.post({ token: f.token, ...lead({ url: 'https://www.kijiji.ca/v-x/1700000003', listingType: 'negotiated', negotiatedPrice: '400', meetupAt: '2026-12-05 17:00', sellerName: 'Pat', sellerPhone: '(905) 555-0199 ext 2', meetupLocation: 'Tim Hortons, 3060 Artesian Dr' }) });
+  const neg = env.post({ token: f.token, ...lead({ url: 'https://www.kijiji.ca/v-x/1700000003', listingType: 'negotiated', purchasePrice: '400', meetupAt: '2026-12-05 17:00', boughtFrom: 'Pat', phone: '(905) 555-0199 ext 2', meetupLocation: 'Tim Hortons, 3060 Artesian Dr', deviceType: 'Phone' }) });
   assert.equal(neg.ok, true);
-  assert.equal(rows(env, 'Finds')[1]['Seller Phone'], '(905) 555-0199 ext 2');
+  assert.equal(rows(env, 'Finds')[1]['Phone Number / Email'], '(905) 555-0199 ext 2');
 });
 
 t('negotiated and delivered leads require the extra fields', () => {
@@ -221,7 +221,7 @@ t('negotiated and delivered leads require the extra fields', () => {
 t('price gap over $150 is flagged for the admin only; the lead is still accepted into the queue', () => {
   const { env, adm, mk } = setup();
   const f = mk('Sam');
-  const s = env.post({ token: f.token, ...lead({ url: 'https://www.kijiji.ca/v-x/1700000010', listingType: 'negotiated', askingPrice: '600', negotiatedPrice: '300', meetupAt: 'Sat 2pm', sellerName: 'Pat', sellerPhone: '9055550199', sellerAddress: '1 Main St' }) });
+  const s = env.post({ token: f.token, ...lead({ url: 'https://www.kijiji.ca/v-x/1700000010', listingType: 'negotiated', askingPrice: '600', purchasePrice: '300', meetupAt: 'Sat 2pm', boughtFrom: 'Pat', phone: '9055550199', meetupLocation: '1 Main St', deviceType: 'Phone' }) });
   assert.equal(s.ok, true);
   const fd = env.post({ action: 'get_find', token: f.token, findId: s.findId });
   assert.equal(fd.history.some(h => h.action === 'flag_price_gap'), false);
@@ -383,3 +383,18 @@ t('logout ends a session; GET reveals nothing', () => {
 });
 
 console.log('\n' + passed + ' tests passed');
+
+t('link-only lead needs nothing but the link and the deal-breaker box; negotiated PC stores Bought-form columns', () => {
+  const { env, mk } = setup();
+  const f = mk('Sam');
+  const bare = env.post({ action: 'submit', token: f.token, url: 'https://www.kijiji.ca/v-x/1800000001', listingType: 'sent', dealbreakersConfirmed: true });
+  assert.equal(bare.ok, true);
+  assert.equal(rows(env, 'Finds')[0]['Status'], 'Pending');
+  const pc = env.post({ action: 'submit', token: f.token, url: 'https://www.kijiji.ca/v-x/1800000002', listingType: 'negotiated', dealbreakersConfirmed: true, deviceType: 'PC / Laptop', model: 'Dell G15', purchasePrice: '500',
+    meetupAt: 'Sat 2pm', boughtFrom: 'Pat', phone: '905 555 0100', meetupLocation: 'Tim Hortons', ram: '16GB', cpu: 'i7-12700H', gpu1: 'RTX 3060', condition: 'Used - Good' });
+  assert.equal(pc.ok, true);
+  const r = rows(env, 'Finds')[1];
+  assert.equal(r['RAM'], '16GB'); assert.equal(r['CPU (and specs)'], 'i7-12700H'); assert.equal(r['Condition'], 'Used - Good'); assert.equal(r['Purchase Price'], '500');
+  const noType = env.post({ action: 'submit', token: f.token, url: 'https://www.kijiji.ca/v-x/1800000003', listingType: 'negotiated', dealbreakersConfirmed: true, model: 'x', purchasePrice: '5', meetupAt: 'a', boughtFrom: 'b', phone: '1', meetupLocation: 'c' });
+  assert.equal(noType.error, 'invalid');
+});
