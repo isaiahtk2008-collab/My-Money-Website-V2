@@ -88,8 +88,10 @@ async function api(action, data) {
   let j;
   try {
     const r = await fetch(apiUrl(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), redirect: 'follow' });
-    j = await r.json();
-  } catch (e) { return { ok: false, error: 'network', message: 'Cannot reach the server. Check your connection and try again.' }; }
+    const txt = await r.text();
+    try { j = JSON.parse(txt); }
+    catch (pe) { return { ok: false, error: 'not-json', message: 'The server answered, but not with data (HTTP ' + r.status + '). In Apps Script, open Deploy > Manage deployments and check it is a Web app with "Who has access: Anyone".' }; }
+  } catch (e) { return { ok: false, error: 'network', message: 'Cannot reach the server (' + (e && e.message ? e.message : 'network error') + '). Check your connection and that the script link at the top of this page is the right one.' }; }
   if (j && j.error === 'auth' && S.token) { signOut(true); }
   return j;
 }
@@ -147,7 +149,9 @@ function renderAuth(notice) {
     box.append(tabs, f, out);
   }
   draw();
-  app.append(h('h2', null, 'Welcome'), h('p', { class: 'mute' }, 'Send resale leads and see where each one stands.'), notice ? msg('warn', notice) : null, box);
+  app.append(h('h2', null, 'Welcome'), h('p', { class: 'mute' }, 'Send resale leads and see where each one stands.'));
+  if (notice) app.append(msg('warn', notice));
+  app.append(box);
 }
 
 /* ---------- shared pieces ---------- */
@@ -183,7 +187,9 @@ function noteThread(findId, notes, admin, reload) {
   const ta = h('textarea', { maxlength: '1000', 'aria-label': 'New note', placeholder: 'Add a note' });
   const vis = admin ? h('select', { 'aria-label': 'Who can see this note' }, h('option', { value: 'shared' }, 'Shared with the finder'), h('option', { value: 'private' }, 'Private (only me)')) : null;
   const err = h('div');
-  wrap.append(h('label', null, 'Add a note'), ta, vis, err, h('button', { class: 'btn pri', style: 'margin-top:8px', onclick: async e => {
+  wrap.append(h('label', null, 'Add a note'), ta);
+  if (vis) wrap.append(vis);
+  wrap.append(err, h('button', { class: 'btn pri', style: 'margin-top:8px', onclick: async e => {
     if (!ta.value.trim()) return;
     e.target.disabled = true;
     const j = await api(admin ? 'admin_add_note' : 'add_note', { findId: findId, text: ta.value, visibility: vis ? vis.value : 'shared' });
