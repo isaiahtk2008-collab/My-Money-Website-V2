@@ -47,6 +47,20 @@ t('script refuses any tab outside the six finder tabs', () => {
   assert.throws(() => env.ctx.tab_('Master Inventory'), /not allowed/);
 });
 
+t('setupAdminPassword refuses to run while the placeholder is still in place (never sets the placeholder as the password)', () => {
+  const env = makeEnv();
+  const logs = [];
+  env.ctx.Logger = { log: m => logs.push(m) };
+  assert.equal(env.ctx.setupAdminPassword(), false);
+  assert.equal(env.props['fp.admin'], undefined);
+  assert.match(logs[0], /NOT SAVED/);
+  env.ctx.selfCheck();
+  assert.match(logs[1], /SELF CHECK FAILED/);
+  env.ctx.setAdminPassword('correct-horse-battery');
+  env.ctx.selfCheck();
+  assert.equal(logs[2], 'SELF CHECK OK');
+});
+
 t('admin password: short one refused, stored only as hash', () => {
   const env = makeEnv();
   assert.throws(() => env.ctx.setAdminPassword('short'), /at least 10/);

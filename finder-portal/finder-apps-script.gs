@@ -1,16 +1,21 @@
 // Finder Portal script (Phase 1). This is its OWN Apps Script project (script.google.com > New project). It is NOT the dashboard script.
 // It opens your sheet by ID and can ONLY touch these six tabs: Finders, Finds, Finder Notes, Finder History, Finder Rates, Finder Settings.
 // Every other tab (Expenses, Master Inventory, Owed, ...) is unreachable from this script: tab_() refuses any name that is not in TAB.
+/* ================= EDIT THESE TWO LINES (the only parts you ever change) ================= */
+const SHEET_ID = 'PASTE-SHEET-ID';                                  // the long text in your sheet's link, between /d/ and /edit
+const ADMIN_PASSWORD_TO_SET = 'TYPE-YOUR-ADMIN-PASSWORD-HERE';       // 10+ characters. Used ONLY when you run setupAdminPassword. Erase it afterwards.
+/* ================= END OF THE PART YOU EDIT ================= */
+
 // HOW TO INSTALL (do this on the TESTING copy of the sheet first):
-//   1. script.google.com > New project. Paste this whole file. Put your sheet's ID in SHEET_ID below (the long text in the sheet's link).
-//   2. Edit setupAdminPassword() below: type your admin password between the quotes, run it ONCE, then delete the password text and save.
-//   3. Run selfCheck() once. It confirms all six tabs and their headers exist. Click Allow when Google asks for permission.
-//   4. Deploy > New deployment > Web app > Execute as: Me > Who has access: Anyone. Copy the /exec link into finder-portal/index.html (API_URL).
+//   1. Paste this whole file into a new project at script.google.com. Fill in the two lines above and press Save (Ctrl+S).
+//   2. In the toolbar pick  setupAdminPassword  and press Run. Click Allow when Google asks. The Execution log must say: Admin password saved.
+//      Then ERASE your password from the line above and Save again.
+//   3. Pick  selfCheck  and press Run. The Execution log must say: SELF CHECK OK
+//   4. Deploy > New deployment > Web app > Execute as: Me > Who has access: Anyone. Copy the /exec link into finder-portal/index.html (API_URL_SETTING).
 // Finders never get a Google sign-in. They get a Finder ID and a one-time invite code from you, then choose their own password.
 // Your admin password also works on ANY finder account (every use is recorded in Finder History as "admin acting as").
 // Passwords are stored as salted hashes. Nothing is ever deleted from Finder History or Finder Notes (edits add a new row; old text stays).
 
-const SHEET_ID = 'PASTE-SHEET-ID';
 const TAB = { finders: 'Finders', finds: 'Finds', notes: 'Finder Notes', history: 'Finder History', rates: 'Finder Rates', settings: 'Finder Settings' };
 const FINDER_SESSION_HOURS = 24 * 14;
 const ADMIN_SESSION_HOURS = 12;
@@ -181,8 +186,14 @@ function adminPwOk_(pw) {
     return !!(a && a.salt && a.hash && safeEq_(hashPw_(String(pw || ''), a.salt), a.hash));
   } catch (e) { return false; }
 }
-// EDIT, RUN ONCE, THEN ERASE THE PASSWORD TEXT AND SAVE.
-function setupAdminPassword() { return setAdminPassword('TYPE-YOUR-ADMIN-PASSWORD-HERE'); }
+// Run this once from the editor (pick it in the toolbar, press Run). It reads ADMIN_PASSWORD_TO_SET at the top of the file.
+function setupAdminPassword() {
+  if (ADMIN_PASSWORD_TO_SET === 'TYPE-YOUR-ADMIN-PASSWORD-HERE') { log2_('NOT SAVED: type your password on the ADMIN_PASSWORD_TO_SET line at the top, press Save, then run this again.'); return false; }
+  setAdminPassword(ADMIN_PASSWORD_TO_SET);
+  log2_('Admin password saved. Now erase your password from the ADMIN_PASSWORD_TO_SET line at the top and press Save.');
+  return true;
+}
+function log2_(m) { if (typeof Logger !== 'undefined') Logger.log(m); }
 
 function selfCheck() {
   const need = {
@@ -198,7 +209,9 @@ function selfCheck() {
     try { const t = readTab_(n); need[n].forEach(h => { if (t.head.indexOf(h) < 0) problems.push(n + ': missing column ' + h); }); } catch (e) { problems.push(String(e.message || e)); }
   });
   if (!props_().getProperty(ADMIN_KEY)) problems.push('Admin password not set yet (run setupAdminPassword once).');
-  return problems.length ? { ok: false, problems: problems } : { ok: true };
+  if (problems.length) { log2_('SELF CHECK FAILED:\n- ' + problems.join('\n- ')); return { ok: false, problems: problems }; }
+  log2_('SELF CHECK OK');
+  return { ok: true };
 }
 
 /* ---------- duplicate key: the same listing gets the same key however the link is written ---------- */

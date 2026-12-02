@@ -7,8 +7,8 @@ A separate site and script for your finders (scouts). It does NOT change the das
 
 ## Set up on the TESTING copy of the sheet first
 1. script.google.com > New project. Paste `finder-apps-script.gs`. Set `SHEET_ID` to the testing sheet's ID.
-2. Edit `setupAdminPassword()` (10+ characters), run it once, then erase the password text and save. Keep your private copy of the script out of GitHub.
-3. Run `selfCheck()`. It must return `{ ok: true }`.
+2. Fill in the two lines at the very top (`SHEET_ID`, `ADMIN_PASSWORD_TO_SET`), Save, pick `setupAdminPassword` in the toolbar and Run (log says "Admin password saved."). Then erase your password from that line and Save again. Keep your private copy of the script out of GitHub.
+3. Pick `selfCheck` and Run. The log must say `SELF CHECK OK`.
 4. Deploy > New deployment > Web app > Execute as: Me > Anyone. Paste the `/exec` link into `API_URL_SETTING` in `index.html`.
 5. Host `finder-portal/` on GitHub Pages (or any static host). Open it, choose Admin, sign in, add a finder.
 
