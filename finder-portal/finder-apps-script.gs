@@ -37,8 +37,10 @@ const FIELD_KEY = { 'Model': 'model', 'Color': 'color', 'Condition': 'condition'
   'Screen Size, Hertz': 'screenSize', 'Specs': 'specs', 'Connection Type': 'connectionType', 'Included Accessories': 'includedAccessories',
   'Bought From': 'boughtFrom', 'Phone Number / Email': 'phone', 'Meetup Location / Address': 'meetupLocation', 'Quick Note': 'quickNote' };
 const DETAIL_FIELDS = Object.keys(FIELD_KEY);
-const FIND_PUBLIC = ['Find ID', 'Submitted At', 'Listing URL', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Asking Price', 'Purchase Price', 'Meetup At', 'Over 45 Min Flag', 'Rejection Reason', 'Purchased'].concat(DETAIL_FIELDS);
-const PUBLIC_ACTIONS = ['submitted', 'status_changed', 'reopened', 'note_added', 'note_edited', 'consent', 'activated'];
+const FIND_PUBLIC = ['Find ID', 'Submitted At', 'Listing URL', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Asking Price', 'Purchase Price', 'Meetup At', 'Over 45 Min Flag', 'Rejection Reason', 'Purchased', 'Purchase Date', 'Pay Amount', 'Paid At'].concat(DETAIL_FIELDS);
+const PUBLIC_ACTIONS = ['submitted', 'status_changed', 'reopened', 'note_added', 'note_edited', 'consent', 'activated', 'purchased', 'purchase_undone', 'paid', 'unpaid'];
+const DEFAULT_RATES = { sent: 10, negotiated: 15, delivered: 25 };       // CAD; change them in the Rates screen, never here
+const ADMIN_ONLY_FIELDS = ['Final Buy Price', 'Pay Tier', 'Pay Override CAD'];
 
 /* ---------- small helpers ---------- */
 function hex_(bytes) { return bytes.map(b => ((b < 0 ? b + 256 : b) + 256).toString(16).slice(1)).join(''); }
@@ -462,12 +464,12 @@ function setPrefs_(c, body) {
 function adminFinds_(body) {
   const st = clean_(body.status, 20);
   const rows = readTab_(TAB.finds).rows.filter(r => !st || r['Status'] === st).sort((a, b) => (a['Submitted At'] < b['Submitted At'] ? 1 : -1));
-  return { ok: true, finds: rows.map(r => { const o = publicFind_(r); o['Finder ID'] = r['Finder ID']; o['Finder Name'] = r['Finder Name']; o['Reopened Count'] = r['Reopened Count']; return o; }) };
+  return { ok: true, finds: rows.map(r => { const o = publicFind_(r); o['Finder ID'] = r['Finder ID']; o['Finder Name'] = r['Finder Name']; o['Reopened Count'] = r['Reopened Count']; ADMIN_ONLY_FIELDS.forEach(k => { o[k] = r[k] || ''; }); return o; }) };
 }
 function adminGetFind_(c, body) {
   const r = readTab_(TAB.finds).rows.find(x => x['Find ID'] === clean_(body.findId, 40));
   if (!r) return { ok: false, error: 'not-found' };
-  const o = publicFind_(r); o['Finder ID'] = r['Finder ID']; o['Finder Name'] = r['Finder Name']; o['Dup Key'] = r['Dup Key']; o['Reopened Count'] = r['Reopened Count'];
+  const o = publicFind_(r); o['Finder ID'] = r['Finder ID']; o['Finder Name'] = r['Finder Name']; o['Dup Key'] = r['Dup Key']; o['Reopened Count'] = r['Reopened Count']; ADMIN_ONLY_FIELDS.forEach(k => { o[k] = r[k] || ''; });
   return { ok: true, find: o, notes: notesFor_(r['Find ID'], true), history: historyFor_(r['Find ID'], true) };
 }
 // reason is OPTIONAL: you can reject (or accept) without giving one. Reopening a rejected link is logged.
@@ -527,6 +529,131 @@ function adminFinders_() {
 /* ---------- entry point ---------- */
 function doGet() { return json({ ok: true, service: 'finder-portal' }); }      // reveals nothing
 
+
+/* ---------- phase 2: purchases, pay, rates, scoreboard ---------- */
+function tierKey_(label) { return Object.keys(LISTING_TYPES).filter(k => LISTING_TYPES[k] === label)[0] || 'sent'; }
+function rateTable_() { return readTab_(TAB.rates).rows; }
+function rateFor_(key, atIso) {
+  // The newest rate that was already in effect at that moment. Past purchases keep the pay they were given.
+  let best = null;
+  rateTable_().forEach(r => {
+    if (r['Tier'] !== key || !(r['Effective From'] <= atIso)) return;
+    if (!best || r['Effective From'] >= best['Effective From']) best = r;
+  });
+  return best ? parseFloat(best['Amount CAD']) : DEFAULT_RATES[key];
+}
+function money_(v, max) {
+  const t = clean_(v, 20).replace(/[$,\s]/g, '');
+  if (!/^\d+(\.\d{1,2})?$/.test(t) || parseFloat(t) > max) return null;
+  return String(parseFloat(t));
+}
+function findRow_(id) { return readTab_(TAB.finds).rows.find(x => x['Find ID'] === clean_(id, 40)); }
+function adminMarkPurchased_(c, body) {
+  const r = findRow_(body.findId);
+  if (!r) return { ok: false, error: 'not-found' };
+  if (r['Status'] !== 'Accepted') return { ok: false, error: 'invalid', message: 'Only an Accepted lead can be marked as bought.' };
+  if (r['Purchased'] === 'yes') return { ok: false, error: 'invalid', message: 'Already marked as bought.' };
+  const date = clean_(body.date, 10) || nowIso_().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, error: 'invalid', message: 'Enter the purchase date as YYYY-MM-DD.' };
+  let finalPrice = '';
+  if (clean_(body.finalPrice, 20)) { finalPrice = money_(body.finalPrice, 100000); if (finalPrice === null) return { ok: false, error: 'invalid', message: 'Enter the price you paid as a number.' }; }
+  let override = '';
+  if (clean_(body.overrideAmount, 20)) { override = money_(body.overrideAmount, 1000); if (override === null) return { ok: false, error: 'invalid', message: 'Enter the pay override as a number (0 to 1000).' }; }
+  const key = tierKey_(r['Listing Type']);
+  const auto = rateFor_(key, nowIso_());
+  const pay = override !== '' ? parseFloat(override) : auto;
+  const reason = clean_(body.reason, 300);
+  setCell_(TAB.finds, r._row, 'Purchased', 'yes');
+  setCell_(TAB.finds, r._row, 'Purchase Date', date);
+  setCell_(TAB.finds, r._row, 'Final Buy Price', finalPrice);
+  setCell_(TAB.finds, r._row, 'Pay Tier', key);
+  setCell_(TAB.finds, r._row, 'Pay Override CAD', override);
+  setCell_(TAB.finds, r._row, 'Pay Amount', String(pay));
+  log_(c, r['Find ID'], r['Finder ID'], 'purchased', '', '$' + pay + ' earned (' + (override !== '' ? 'override' : LISTING_TYPES[key]) + ')', override !== '' ? 'standard pay was $' + auto + (reason ? '; ' + reason : '') : reason);
+  if (finalPrice !== '') log_(c, r['Find ID'], r['Finder ID'], 'buy_price_recorded', '', '$' + finalPrice, '');
+  return { ok: true, pay: pay, tier: key };
+}
+function adminUnpurchase_(c, body) {
+  const r = findRow_(body.findId);
+  if (!r) return { ok: false, error: 'not-found' };
+  if (r['Purchased'] !== 'yes') return { ok: false, error: 'invalid', message: 'This lead is not marked as bought.' };
+  if (r['Paid At']) return { ok: false, error: 'invalid', message: 'Already paid. Undo the payment first.' };
+  const reason = clean_(body.reason, 300);
+  ['Purchased', 'Purchase Date', 'Final Buy Price', 'Pay Tier', 'Pay Override CAD', 'Pay Amount'].forEach(k => setCell_(TAB.finds, r._row, k, ''));
+  log_(c, r['Find ID'], r['Finder ID'], 'purchase_undone', '$' + r['Pay Amount'], '', reason);
+  return { ok: true };
+}
+function adminMarkPaid_(c, body) {
+  const ids = (Array.isArray(body.findIds) ? body.findIds : [body.findId]).map(x => clean_(x, 40)).filter(Boolean).slice(0, 200);
+  const all = readTab_(TAB.finds).rows;
+  let n = 0, total = 0;
+  ids.forEach(id => {
+    const r = all.find(x => x['Find ID'] === id);
+    if (!r || r['Purchased'] !== 'yes' || r['Paid At']) return;
+    setCell_(TAB.finds, r._row, 'Paid At', nowIso_());
+    log_(c, r['Find ID'], r['Finder ID'], 'paid', '', '$' + r['Pay Amount'], clean_(body.note, 200));
+    n++; total += parseFloat(r['Pay Amount']) || 0;
+  });
+  return { ok: true, marked: n, total: total };
+}
+function adminUnpaid_(c, body) {
+  const r = findRow_(body.findId);
+  if (!r || !r['Paid At']) return { ok: false, error: 'not-found' };
+  setCell_(TAB.finds, r._row, 'Paid At', '');
+  log_(c, r['Find ID'], r['Finder ID'], 'unpaid', '$' + r['Pay Amount'], '', clean_(body.reason, 300));
+  return { ok: true };
+}
+function payRow_(r) {
+  return { findId: r['Find ID'], title: r['Model'] || ('Link from ' + r['Source Site']), type: r['Listing Type'], date: r['Purchase Date'], amount: parseFloat(r['Pay Amount']) || 0, paidAt: r['Paid At'], finderId: r['Finder ID'], finderName: r['Finder Name'] };
+}
+function sumPay_(list) {
+  const earned = list.reduce((a, x) => a + x.amount, 0), paid = list.filter(x => x.paidAt).reduce((a, x) => a + x.amount, 0);
+  return { earned: earned, paid: paid, owing: earned - paid };
+}
+function statsFor_(rows) {
+  return { sent: rows.length, pending: rows.filter(r => r['Status'] === 'Pending').length, accepted: rows.filter(r => r['Status'] === 'Accepted').length, rejected: rows.filter(r => r['Status'] === 'Rejected').length,
+    bought: rows.filter(r => r['Purchased'] === 'yes').length };
+}
+function myPayouts_(c) {
+  const mine = readTab_(TAB.finds).rows.filter(r => r['Finder ID'] === c.id);
+  const list = mine.filter(r => r['Purchased'] === 'yes').map(payRow_).sort((a, b) => (a.date < b.date ? 1 : -1));
+  return { ok: true, items: list, totals: sumPay_(list), stats: statsFor_(mine) };
+}
+function adminPayouts_() {
+  const rows = readTab_(TAB.finds).rows;
+  const finders = readTab_(TAB.finders).rows;
+  const out = finders.map(f => {
+    const mine = rows.filter(r => r['Finder ID'] === f['Finder ID']);
+    const list = mine.filter(r => r['Purchased'] === 'yes').map(payRow_).sort((a, b) => (a.date < b.date ? 1 : -1));
+    return { finderId: f['Finder ID'], name: f['Name'], items: list, totals: sumPay_(list), stats: statsFor_(mine) };
+  });
+  return { ok: true, finders: out };
+}
+function adminScoreboard_() {
+  const p = adminPayouts_().finders.map(f => ({ finderId: f.finderId, name: f.name, sent: f.stats.sent, accepted: f.stats.accepted, rejected: f.stats.rejected, bought: f.stats.bought,
+    acceptRate: (f.stats.accepted + f.stats.rejected) ? Math.round(100 * f.stats.accepted / (f.stats.accepted + f.stats.rejected)) : 0, earned: f.totals.earned, owing: f.totals.owing }));
+  p.sort((a, b) => b.bought - a.bought || b.accepted - a.accepted || b.sent - a.sent);
+  return { ok: true, board: p };
+}
+function adminRates_() {
+  const now = nowIso_();
+  const cur = {}; Object.keys(DEFAULT_RATES).forEach(k => { cur[k] = rateFor_(k, now); });
+  const hist = rateTable_().sort((a, b) => (a['Effective From'] < b['Effective From'] ? 1 : -1)).map(r => ({ tier: r['Tier'], amount: r['Amount CAD'], from: r['Effective From'], by: r['Set By'] }));
+  return { ok: true, current: cur, labels: LISTING_TYPES, history: hist };
+}
+function adminSetRate_(c, body) {
+  const key = clean_(body.tier, 20);
+  if (!DEFAULT_RATES.hasOwnProperty(key)) return { ok: false, error: 'invalid', message: 'Unknown pay tier.' };
+  const amt = money_(body.amount, 500);
+  if (amt === null) return { ok: false, error: 'invalid', message: 'Enter the new pay as a number (0 to 500).' };
+  const now = nowIso_();
+  const old = rateFor_(key, now);
+  if (parseFloat(amt) === old) return { ok: true, unchanged: true };
+  appendObj_(TAB.rates, { 'Tier': key, 'Label': LISTING_TYPES[key], 'Amount CAD': amt, 'Effective From': now, 'Set By': c.actorId || 'admin', 'Row ID': newId_('R') });
+  log_(c, '', '', 'rate_changed', LISTING_TYPES[key] + ' $' + old, '$' + amt, 'applies to purchases from now on');
+  return { ok: true };
+}
+
 function doPost(e) {
   const lock = LockService.getScriptLock();
   let held = false;
@@ -554,6 +681,14 @@ function doPost(e) {
         case 'admin_add_finder': return json(adminAddFinder_(c, body));
         case 'admin_reset_finder': return json(adminResetFinder_(c, body));
         case 'admin_set_active': return json(adminSetActive_(c, body));
+        case 'admin_mark_purchased': return json(adminMarkPurchased_(c, body));
+        case 'admin_unpurchase': return json(adminUnpurchase_(c, body));
+        case 'admin_mark_paid': return json(adminMarkPaid_(c, body));
+        case 'admin_unpaid': return json(adminUnpaid_(c, body));
+        case 'admin_payouts': return json(adminPayouts_());
+        case 'admin_scoreboard': return json(adminScoreboard_());
+        case 'admin_rates': return json(adminRates_());
+        case 'admin_set_rate': return json(adminSetRate_(c, body));
       }
       return json({ ok: false, error: 'unknown' });
     }
@@ -563,6 +698,7 @@ function doPost(e) {
       case 'check_dup': { const d = checkDup_(body.url); return json(d.ok ? { ok: true, duplicate: d.duplicate, site: d.site } : d); }
       case 'submit': return json(submit_(c, body));
       case 'my_finds': return json(myFinds_(c));
+      case 'my_payouts': return json(myPayouts_(c));
       case 'get_find': return json(getFind_(c, body));
       case 'add_note': return json(addNote_(c, body, false));
       case 'edit_note': return json(editNote_(c, body, false));

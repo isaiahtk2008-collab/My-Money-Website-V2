@@ -24,3 +24,8 @@ A separate site and script for your finders (scouts). It does NOT change the das
 - Rejected links stay blocked; you can reopen one (logged, counted). A rejection reason is optional.
 - Finder History and Finder Notes are append-only. Edited notes keep the old text.
 - To sign every device out: run `revokeAllSessions()`.
+
+## Phase 2 (pay, rates, scoreboard)
+- Finds tab gains these columns (add them at the end of the header row if your tab was made earlier): `Final Buy Price`, `Pay Tier`, `Pay Amount`, `Paid At`; the old `Pay Tier Override` column is renamed `Pay Override CAD`. `Purchased` and `Purchase Date` are used now.
+- Pay is set only when you press "Mark as bought" on an Accepted lead: Sent = $10, negotiated = $15, seller delivers = $25 (edit under Payouts > Pay rates). The amount is frozen at purchase.
+- Everything (bought, paid, undone, rate changes) is written to Finder History. Run `selfCheck` after pasting the script.

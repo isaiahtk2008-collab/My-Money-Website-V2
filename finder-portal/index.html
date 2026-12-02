@@ -168,7 +168,9 @@ function findFields(f) {
   ['Color', 'Condition', 'Storage (GB)', 'Original Box', 'Case', 'Charger', 'Screen Condition', 'RAM', 'CPU (and specs)', 'GPU 1 (and specs)', 'GPU 2 (and specs)', 'Storage (SSD, HDD or NVME)', 'Screen Size, Hertz',
     'Specs', 'Connection Type', 'Included Accessories'].forEach(k => L.push([k, f[k]]));
   L.push(['Quick note', f['Quick Note']], ['Meetup time', f['Meetup At']], ['Bought from', f['Bought From']], ['Seller phone / email', f['Phone Number / Email']], ['Meetup place / address', f['Meetup Location / Address']],
-    ['Reason', f['Rejection Reason']], ['Sent', fmt(f['Submitted At'])]);
+    ['Reason', f['Rejection Reason']], ['Bought', f['Purchased'] === 'yes' ? 'Yes, ' + f['Purchase Date'] : ''], ['Pay earned', f['Purchased'] === 'yes' ? money(f['Pay Amount']) : ''],
+    ['Paid', f['Purchased'] === 'yes' ? (f['Paid At'] ? fmt(f['Paid At']) : 'Not yet') : ''], ['You paid (admin)', f['Final Buy Price'] ? money(f['Final Buy Price']) : ''],
+    ['Pay tier (admin)', f['Pay Tier'] ? f['Pay Tier'] + (f['Pay Override CAD'] ? ' - overridden' : '') : ''], ['Sent', fmt(f['Submitted At'])]);
   return kv(L);
 }
 function noteThread(findId, notes, admin, reload) {
@@ -208,6 +210,102 @@ function timeline(hist, admin) {
     w.append(h('div', { class: 'tl' }, fmt(x.at) + ' - ' + (x.actor === 'admin' ? 'Admin' : 'Finder') + (admin && x.actingAs ? ' (acting as ' + x.actingAs + ')' : '') + ' - ' + what));
   });
   return w;
+}
+
+
+/* ---------- money helpers ---------- */
+function csvCell(v) {
+  let t = v == null ? '' : String(v);
+  if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;                  // a spreadsheet must never run a cell as a formula
+  return '"' + t.replace(/"/g, '""') + '"';
+}
+function downloadCsv(name, header, rows) {
+  const text = [header].concat(rows).map(r => r.map(csvCell).join(',')).join('\r\n');
+  const url = URL.createObjectURL(new Blob(['﻿' + text], { type: 'text/csv' }));
+  const a = h('a', { href: url, download: name }); document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+const today = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const cad = n => '$' + (Math.round((+n || 0) * 100) / 100).toFixed(2).replace(/\.00$/, '');
+function totalsBar(t) { return h('div', { class: 'row' }, h('div', { class: 'card' }, h('div', { class: 'mute' }, 'Earned'), h('b', null, cad(t.earned))), h('div', { class: 'card' }, h('div', { class: 'mute' }, 'Paid'), h('b', null, cad(t.paid))), h('div', { class: 'card' }, h('div', { class: 'mute' }, 'Owed to you'), h('b', null, cad(t.owing)))); }
+function payList(items, onOpen) {
+  const w = h('div');
+  if (!items.length) w.append(h('p', { class: 'mute' }, 'Nothing earned yet. You earn pay when the deal goes through.'));
+  items.forEach(x => w.append(h('div', { class: 'card' + (onOpen ? ' click' : ''), onclick: onOpen ? () => onOpen(x) : null },
+    h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, x.title), h('b', null, cad(x.amount))),
+    h('div', { class: 'mute' }, x.type + ' - bought ' + x.date + ' - ' + (x.paidAt ? 'paid ' + fmt(x.paidAt) : 'not paid yet')))));
+  return w;
+}
+function exportPay(name, items, withFinder) {
+  downloadCsv(name, (withFinder ? ['Finder'] : []).concat(['Date bought', 'Item', 'Listing type', 'Pay (CAD)', 'Paid on']),
+    items.map(x => (withFinder ? [x.finderName] : []).concat([x.date, x.title, x.type, x.amount, x.paidAt ? x.paidAt.slice(0, 10) : ''])));
+}
+async function earnings(box) {
+  box.textContent = 'Loading...';
+  const j = await api('my_payouts');
+  box.textContent = '';
+  if (!j.ok) { box.append(msg('err', 'Could not load.')); return; }
+  const s = j.stats;
+  box.append(totalsBar(j.totals), h('div', { class: 'card' }, h('h3', null, 'Your numbers'), h('div', { class: 'mute' }, s.sent + ' sent - ' + s.accepted + ' accepted - ' + s.rejected + ' rejected - ' + s.pending + ' waiting - ' + s.bought + ' bought')),
+    h('div', { class: 'row', style: 'justify-content:space-between;align-items:center' }, h('h3', null, 'Payout history'), h('button', { class: 'btn', onclick: () => exportPay('my-payouts.csv', j.items, false) }, 'Export CSV')),
+    payList(j.items, x => { S.openFind = x.findId; render(); }));
+}
+async function payouts(box) {
+  box.textContent = 'Loading...';
+  const [j, r] = await Promise.all([api('admin_payouts'), api('admin_rates')]);
+  box.textContent = '';
+  if (!j.ok || !r.ok) { box.append(msg('err', 'Could not load.')); return; }
+  const rateCard = h('div', { class: 'card' }, h('h3', null, 'Pay rates (CAD)'), h('div', { class: 'mute' }, 'A new rate applies to purchases from now on. Pay already earned never changes.'));
+  Object.keys(r.current).forEach(k => {
+    const inp = h('input', { id: 'rate_' + k, inputmode: 'decimal', value: String(r.current[k]), 'aria-label': r.labels[k] });
+    const note = h('span', { class: 'mute' });
+    rateCard.append(h('label', { for: 'rate_' + k }, r.labels[k]), h('div', { class: 'row' }, inp, h('button', { class: 'btn', onclick: async () => {
+      const x = await api('admin_set_rate', { tier: k, amount: inp.value }); note.textContent = x.ok ? (x.unchanged ? 'No change.' : 'Saved.') : (x.message || 'Could not save.'); if (x.ok && !x.unchanged) setTimeout(() => render(), 600);
+    } }, 'Save'), note));
+  });
+  box.append(rateCard);
+  const all = [].concat(...j.finders.map(f => f.items));
+  box.append(h('div', { class: 'row', style: 'justify-content:space-between;align-items:center' }, h('h3', null, 'By finder'), h('button', { class: 'btn', onclick: () => exportPay('all-payouts.csv', all, true) }, 'Export everything (CSV)')));
+  j.finders.forEach(f => {
+    const owing = f.items.filter(x => !x.paidAt);
+    const msgBox = h('div');
+    box.append(h('div', { class: 'card' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, f.name + ' (' + f.finderId + ')'), h('span', { class: owing.length ? '' : 'mute' }, 'Owed ' + cad(f.totals.owing))),
+      h('div', { class: 'mute' }, 'Earned ' + cad(f.totals.earned) + ' - paid ' + cad(f.totals.paid) + ' - ' + f.stats.bought + ' bought'),
+      h('div', { class: 'row', style: 'margin-top:8px' },
+        owing.length ? h('button', { class: 'btn ok', onclick: async e => {
+          if (!confirm('Mark ' + owing.length + ' lead(s) as paid to ' + f.name + ' (' + cad(f.totals.owing) + ')? This is recorded in the history.')) return;
+          e.target.disabled = true; const x = await api('admin_mark_paid', { findIds: owing.map(o => o.findId) }); if (x.ok) render(); else { e.target.disabled = false; msgBox.append(msg('err', x.message || 'Failed.')); }
+        } }, 'Mark all owing as paid') : null,
+        f.items.length ? h('button', { class: 'btn', onclick: () => exportPay(f.name.replace(/[^\w-]+/g, '_') + '-payouts.csv', f.items, true) }, 'Export CSV') : null), msgBox,
+      f.items.length ? payList(f.items, x => { S.openFind = x.findId; render(); }) : null));
+  });
+}
+async function scoreboard(box) {
+  box.textContent = 'Loading...';
+  const j = await api('admin_scoreboard');
+  box.textContent = '';
+  if (!j.ok) { box.append(msg('err', 'Could not load.')); return; }
+  if (!j.board.length) box.append(h('p', { class: 'mute' }, 'No finders yet.'));
+  j.board.forEach((x, i) => box.append(h('div', { class: 'card' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, (i + 1) + '. ' + x.name), h('span', null, x.bought + ' bought')),
+    h('div', { class: 'mute' }, x.sent + ' sent - ' + x.accepted + ' accepted - ' + x.rejected + ' rejected - accept rate ' + x.acceptRate + '% - earned ' + cad(x.earned) + ' - owed ' + cad(x.owing)))));
+}
+function boughtPanel(j, reload) {
+  const f = j.find, err = h('div');
+  if (f['Status'] !== 'Accepted') return null;
+  if (f['Purchased'] === 'yes') {
+    return h('div', { class: 'card' }, h('h3', null, 'Bought and pay'), h('div', null, 'Pay earned: ' + cad(f['Pay Amount']) + ' - ' + (f['Paid At'] ? 'paid ' + fmt(f['Paid At']) : 'not paid yet')),
+      h('div', { class: 'row', style: 'margin-top:8px' },
+        f['Paid At'] ? h('button', { class: 'btn', onclick: async () => { const r = prompt('Why are you undoing the payment? (optional)', ''); if (r == null) return; const x = await api('admin_unpaid', { findId: f['Find ID'], reason: r }); if (x.ok) reload(); else { err.textContent = ''; err.append(msg('err', x.message || 'Failed.')); } } }, 'Undo paid')
+          : h('button', { class: 'btn ok', onclick: async () => { const x = await api('admin_mark_paid', { findId: f['Find ID'] }); if (x.ok) reload(); else { err.textContent = ''; err.append(msg('err', x.message || 'Failed.')); } } }, 'Mark paid'),
+        !f['Paid At'] ? h('button', { class: 'btn bad', onclick: async () => { const r = prompt('Why are you undoing the purchase? (optional)', ''); if (r == null) return; const x = await api('admin_unpurchase', { findId: f['Find ID'], reason: r }); if (x.ok) reload(); else { err.textContent = ''; err.append(msg('err', x.message || 'Failed.')); } } }, 'Undo bought') : null), err);
+  }
+  const fp = h('input', { id: 'fp', inputmode: 'decimal', placeholder: 'Optional' }), dt = h('input', { id: 'bd', type: 'date', value: today() }), ov = h('input', { id: 'ov', inputmode: 'decimal', placeholder: 'Leave empty for the standard pay' }), rs = h('input', { id: 'rs', maxlength: '300', placeholder: 'Optional' });
+  return h('div', { class: 'card' }, h('h3', null, 'Bought this one?'), h('div', { class: 'mute' }, 'Pay is only earned when you actually buy. It is set from the listing type and kept even if rates change later.'),
+    h('label', { for: 'fp' }, 'Price you paid ($)'), fp, h('label', { for: 'bd' }, 'Date bought'), dt, h('label', { for: 'ov' }, 'Pay override ($)'), ov, h('label', { for: 'rs' }, 'Override reason'), rs,
+    h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn pri', onclick: async e => {
+      e.target.disabled = true; const x = await api('admin_mark_purchased', { findId: f['Find ID'], finalPrice: fp.value, date: dt.value, overrideAmount: ov.value, reason: rs.value }); e.target.disabled = false;
+      if (x.ok) reload(); else { err.textContent = ''; err.append(msg('err', x.message || 'Failed.')); }
+    } }, 'Mark as bought')), err);
 }
 
 /* ---------- finder screens ---------- */
@@ -305,6 +403,7 @@ async function findDetail(box, admin) {
     box.append(h('div', { class: 'card' }, h('h3', null, 'Decision'), h('label', { for: 'reason' }, 'Reason (optional, shown to the finder if you reject)'), reason,
       h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn ok', onclick: setSt('Accepted') }, 'Accept'), h('button', { class: 'btn bad', onclick: setSt('Rejected') }, 'Reject'),
         h('button', { class: 'btn', onclick: setSt('Pending') }, j.find['Status'] === 'Rejected' ? 'Reopen' : 'Set to pending')), err));
+    const bp = boughtPanel(j, reload); if (bp) box.append(bp);
     const flags = j.history.filter(x => x.action === 'flag_price_gap');
     if (flags.length) box.append(msg('warn', 'Price gap flag: negotiated more than the allowed amount below asking ($' + flags[0].from + ' to $' + flags[0].to + ').'));
   }
@@ -371,7 +470,7 @@ function render(notice) {
   $('#who').textContent = '';
   $('#who').append(acting ? 'Admin, acting as ' + S.asFinder + ' ' : (S.role === 'admin' ? 'Admin ' : S.name + ' '), h('button', { class: 'btn', onclick: () => signOut(false) }, 'Sign out'));
   const content = h('div');
-  const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['finders', 'Finders']] : [['send', 'Send a lead'], ['mine', 'My leads'], ['profile', 'Profile']];
+  const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['payouts', 'Payouts'], ['board', 'Scoreboard'], ['finders', 'Finders']] : [['send', 'Send a lead'], ['mine', 'My leads'], ['earn', 'Earnings'], ['profile', 'Profile']];
   const bar = h('div', { class: 'tabs', role: 'tablist' }, tabsFor.map(([k, t]) => h('button', { class: 'tab', role: 'tab', 'aria-selected': String(S.tab === k && !S.openFind), onclick: () => { S.tab = k; S.openFind = null; render(); } }, t)));
   if (acting) app.append(msg('warn', 'You are acting as a finder. Everything you do is recorded as "admin acting as ' + S.asFinder + '".'), h('button', { class: 'btn', onclick: () => { S.asFinder = ''; S.tab = 'queue'; S.openFind = null; render(); } }, 'Back to admin'));
   app.append(bar, content);
@@ -382,6 +481,9 @@ function render(notice) {
   else if (S.tab === 'profile') profile(content);
   else if (S.tab === 'queue') queue(content);
   else if (S.tab === 'finders') finders(content);
+  else if (S.tab === 'payouts') payouts(content);
+  else if (S.tab === 'board') scoreboard(content);
+  else if (S.tab === 'earn') earnings(content);
 }
 (function boot() {
   const role = store('fp.role'), tok = store('fp.token');

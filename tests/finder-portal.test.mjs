@@ -398,3 +398,96 @@ t('link-only lead needs nothing but the link and the deal-breaker box; negotiate
   const noType = env.post({ action: 'submit', token: f.token, url: 'https://www.kijiji.ca/v-x/1800000003', listingType: 'negotiated', dealbreakersConfirmed: true, model: 'x', purchasePrice: '5', meetupAt: 'a', boughtFrom: 'b', phone: '1', meetupLocation: 'c' });
   assert.equal(noType.error, 'invalid');
 });
+
+// ---------- phase 2 ----------
+function mkLead(env, f, n, type, extra = {}) {
+  const base = { url: 'https://www.kijiji.ca/v-x/19000000' + n, listingType: type, askingPrice: '500' };
+  const neg = type === 'sent' ? {} : { deviceType: 'Phone', purchasePrice: '450', meetupAt: 'Sat 2pm', boughtFrom: 'Pat', phone: '9055550100', meetupLocation: 'Tim Hortons' };
+  const r = env.post({ token: f.token, ...lead({ ...base, ...neg, ...extra }) });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  return r.findId;
+}
+const accept = (env, adm, id) => assert.equal(env.post({ action: 'admin_set_status', token: adm.token, findId: id, status: 'Accepted' }).ok, true);
+
+t('pay tiers set automatically (10 / 15 / 25), only for Accepted leads, only once', () => {
+  const { env, adm, mk } = setup();
+  const f = mk('Sam');
+  const a = mkLead(env, f, 1, 'sent'), b = mkLead(env, f, 2, 'negotiated'), c = mkLead(env, f, 3, 'delivered');
+  assert.equal(env.post({ action: 'admin_mark_purchased', token: adm.token, findId: a }).ok, false);   // still Pending
+  [a, b, c].forEach(id => accept(env, adm, id));
+  const pay = id => env.post({ action: 'admin_mark_purchased', token: adm.token, findId: id, finalPrice: '300', date: '2026-12-03' });
+  assert.equal(pay(a).pay, 10); assert.equal(pay(b).pay, 15); assert.equal(pay(c).pay, 25);
+  assert.equal(pay(a).ok, false);                                           // not twice
+  const mine = env.post({ action: 'my_payouts', token: f.token });
+  assert.equal(mine.totals.earned, 50); assert.equal(mine.totals.owing, 50); assert.equal(mine.items.length, 3);
+  assert.equal(mine.stats.bought, 3);
+  const fv = env.post({ action: 'get_find', token: f.token, findId: a });
+  assert.equal(fv.find['Pay Amount'], '10');
+  assert.equal(fv.find['Final Buy Price'], undefined);                      // what YOU paid is never shown to the finder
+  assert.equal(fv.find['Pay Tier'], undefined);
+  assert.equal(JSON.stringify(fv).includes('buy_price_recorded'), false);
+});
+
+t('manual pay override beats the tier, is logged with the standard amount, and validates', () => {
+  const { env, adm, mk } = setup();
+  const f = mk('Sam'); const id = mkLead(env, f, 4, 'sent'); accept(env, adm, id);
+  assert.equal(env.post({ action: 'admin_mark_purchased', token: adm.token, findId: id, overrideAmount: 'abc' }).ok, false);
+  const r = env.post({ action: 'admin_mark_purchased', token: adm.token, findId: id, overrideAmount: '40', reason: 'big find' });
+  assert.equal(r.pay, 40);
+  const h = env.post({ action: 'admin_get_find', token: adm.token, findId: id }).history.find(x => x.action === 'purchased');
+  assert.match(h.reason, /standard pay was \$10/);
+  assert.equal(env.post({ action: 'my_payouts', token: f.token }).totals.earned, 40);
+});
+
+t('changing a rate affects only later purchases; past pay stays frozen; rate change is logged', () => {
+  const { env, adm, mk } = setup();
+  const f = mk('Sam'); const a = mkLead(env, f, 5, 'sent'), b = mkLead(env, f, 6, 'sent'); accept(env, adm, a); accept(env, adm, b);
+  assert.equal(env.post({ action: 'admin_mark_purchased', token: adm.token, findId: a }).pay, 10);
+  assert.equal(env.post({ action: 'admin_set_rate', token: adm.token, tier: 'sent', amount: '12' }).ok, true);
+  assert.equal(env.post({ action: 'admin_set_rate', token: adm.token, tier: 'sent', amount: '-3' }).ok, false);
+  assert.equal(env.post({ action: 'admin_set_rate', token: adm.token, tier: 'bogus', amount: '5' }).ok, false);
+  assert.equal(env.post({ action: 'admin_mark_purchased', token: adm.token, findId: b }).pay, 12);
+  const items = env.post({ action: 'my_payouts', token: f.token }).items.map(x => x.amount).sort();
+  assert.deepEqual(items, [10, 12]);
+  const rt = env.post({ action: 'admin_rates', token: adm.token });
+  assert.equal(rt.current.sent, 12); assert.equal(rt.current.delivered, 25);
+  assert.ok(rows(env, 'Finder History').some(h => h['Action'] === 'rate_changed'));
+});
+
+t('payments: mark paid, owing drops, unpaid restores, buying cannot be undone once paid, finders cannot touch any of it', () => {
+  const { env, adm, mk } = setup();
+  const f = mk('Sam'), g = mk('Alex');
+  const a = mkLead(env, f, 7, 'negotiated'); const b = mkLead(env, g, 8, 'sent'); accept(env, adm, a); accept(env, adm, b);
+  env.post({ action: 'admin_mark_purchased', token: adm.token, findId: a }); env.post({ action: 'admin_mark_purchased', token: adm.token, findId: b });
+  for (const act of ['admin_mark_purchased', 'admin_mark_paid', 'admin_payouts', 'admin_set_rate', 'admin_scoreboard', 'admin_rates', 'admin_unpaid', 'admin_unpurchase'])
+    assert.notEqual(env.post({ action: act, token: f.token, findId: b, findIds: [b], tier: 'sent', amount: '99' }).ok, true, act);
+  assert.equal(env.post({ action: 'admin_mark_paid', token: adm.token, findIds: [a] }).total, 15);
+  assert.equal(env.post({ action: 'admin_mark_paid', token: adm.token, findIds: [a] }).marked, 0);        // no double pay
+  const mine = env.post({ action: 'my_payouts', token: f.token });
+  assert.equal(mine.totals.paid, 15); assert.equal(mine.totals.owing, 0); assert.ok(mine.items[0].paidAt);
+  assert.equal(env.post({ action: 'admin_unpurchase', token: adm.token, findId: a }).ok, false);          // paid
+  assert.equal(env.post({ action: 'admin_unpaid', token: adm.token, findId: a, reason: 'mis-click' }).ok, true);
+  assert.equal(env.post({ action: 'my_payouts', token: f.token }).totals.owing, 15);
+  assert.equal(env.post({ action: 'admin_unpurchase', token: adm.token, findId: a, reason: 'deal fell through' }).ok, true);
+  assert.equal(env.post({ action: 'my_payouts', token: f.token }).items.length, 0);
+  // Alex never sees Sam's money
+  const alex = env.post({ action: 'my_payouts', token: g.token });
+  assert.equal(alex.items.length, 1); assert.equal(alex.items[0].amount, 10);
+  const hist = rows(env, 'Finder History').filter(h => h['Find ID'] === a).map(h => h['Action']);
+  for (const x of ['purchased', 'paid', 'unpaid', 'purchase_undone']) assert.ok(hist.includes(x), x);
+});
+
+t('scoreboard and admin payouts count every finder correctly', () => {
+  const { env, adm, mk } = setup();
+  const f = mk('Sam'), g = mk('Alex');
+  const a = mkLead(env, f, 9, 'sent'), b = mkLead(env, f, 10, 'sent'), c = mkLead(env, g, 11, 'sent');
+  accept(env, adm, a); env.post({ action: 'admin_set_status', token: adm.token, findId: b, status: 'Rejected' });
+  env.post({ action: 'admin_mark_purchased', token: adm.token, findId: a });
+  const sb = env.post({ action: 'admin_scoreboard', token: adm.token }).board;
+  const sam = sb.find(x => x.name === 'Sam'), alex = sb.find(x => x.name === 'Alex');
+  assert.deepEqual([sam.sent, sam.accepted, sam.rejected, sam.bought, sam.acceptRate, sam.earned], [2, 1, 1, 1, 50, 10]);
+  assert.deepEqual([alex.sent, alex.bought, alex.earned], [1, 0, 0]);
+  assert.equal(sb[0].name, 'Sam');
+  const ap = env.post({ action: 'admin_payouts', token: adm.token }).finders.find(x => x.name === 'Sam');
+  assert.equal(ap.totals.owing, 10);
+});
