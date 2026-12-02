@@ -27,7 +27,7 @@ const LOCK_MINUTES = 15;
 const GLOBAL_FAIL_MAX = 30;             // wrong passwords across ALL accounts in LOCK_MINUTES before every login is paused
 const DEFAULT_DAILY_CAP = 30;           // leads one finder can send per 24 h (Finder Settings key daily_cap changes it)
 const MAX_TEXT = 500;
-const STATUSES = ['Pending', 'Accepted', 'Rejected'];
+const STATUSES = ['Pending', 'In negotiation', 'Accepted', 'Rejected'];
 const LISTING_TYPES = { sent: 'Sent', negotiated: 'Sent - negotiated', delivered: 'Sent - negotiated, seller delivers' };
 const DEVICE_TYPES = ['Phone', 'PC / Laptop', 'Accessory'];
 const CONDITIONS = ['New', 'Used - Like New', 'Used - Good', 'Used - Fair', 'Used - Bad', 'Unusable-Parts'];
@@ -477,11 +477,11 @@ function adminSetStatus_(c, body) {
   const r = readTab_(TAB.finds).rows.find(x => x['Find ID'] === clean_(body.findId, 40));
   if (!r) return { ok: false, error: 'not-found' };
   const to = clean_(body.status, 20);
-  if (STATUSES.indexOf(to) < 0) return { ok: false, error: 'invalid', message: 'Status must be Pending, Accepted or Rejected.' };
+  if (STATUSES.indexOf(to) < 0) return { ok: false, error: 'invalid', message: 'Status must be Pending, In negotiation, Accepted or Rejected.' };
   const from = r['Status'];
   if (from === to) return { ok: true, unchanged: true };
   const reason = clean_(body.reason, 300);
-  const reopen = from === 'Rejected' && to === 'Pending';
+  const reopen = from === 'Rejected' && to !== 'Rejected';
   setCell_(TAB.finds, r._row, 'Status', to);
   setCell_(TAB.finds, r._row, 'Rejection Reason', to === 'Rejected' ? reason : '');
   if (reopen) setCell_(TAB.finds, r._row, 'Reopened Count', String((parseInt(r['Reopened Count'], 10) || 0) + 1));

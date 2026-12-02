@@ -491,3 +491,16 @@ t('scoreboard and admin payouts count every finder correctly', () => {
   const ap = env.post({ action: 'admin_payouts', token: adm.token }).finders.find(x => x.name === 'Sam');
   assert.equal(ap.totals.owing, 10);
 });
+
+t('"In negotiation" is a real status: finder sees it, reopening from Rejected into it is counted, bad statuses are refused', () => {
+  const { env, adm, mk } = setup();
+  const f = mk('Sam'); const id = mkLead(env, f, 20, 'sent');
+  assert.equal(env.post({ action: 'admin_set_status', token: adm.token, findId: id, status: 'In negotiation' }).ok, true);
+  assert.equal(env.post({ action: 'my_finds', token: f.token }).finds[0]['Status'], 'In negotiation');
+  assert.equal(env.post({ action: 'admin_finds', token: adm.token, status: 'In negotiation' }).finds.length, 1);
+  assert.equal(env.post({ action: 'admin_mark_purchased', token: adm.token, findId: id }).ok, false);     // pay still needs Accepted
+  env.post({ action: 'admin_set_status', token: adm.token, findId: id, status: 'Rejected' });
+  env.post({ action: 'admin_set_status', token: adm.token, findId: id, status: 'In negotiation' });
+  assert.equal(env.post({ action: 'admin_get_find', token: adm.token, findId: id }).find['Reopened Count'], '1');
+  assert.equal(env.post({ action: 'admin_set_status', token: adm.token, findId: id, status: 'Maybe' }).ok, false);
+});

@@ -1246,6 +1246,8 @@ button.logo:hover{filter:brightness(1.1)}
 .m3-scope .hint { color: var(--md-sys-color-on-surface-variant) !important; }
 .nav{display:flex;flex-direction:column;align-items:center;gap:3px;width:60px;padding:8px 0 6px;border-radius:16px;color:var(--muted);font-size:10.5px;font-weight:600}
 .nav svg{width:22px;height:22px}
+.navlink{display:flex;flex-direction:column;align-items:center;gap:3px;width:60px;padding:8px 0 6px;border-radius:16px;color:var(--muted);font-size:10.5px;font-weight:600;text-decoration:none}
+.navlink svg{width:22px;height:22px}.navlink:hover{background:var(--surface2);color:var(--ink)}
 .nav:hover{background:var(--surface2)}
 .nav[aria-current="page"]{background:var(--accent-soft);color:var(--accent)}
 .rail .sp{flex:1}
@@ -1469,6 +1471,7 @@ details.iss p{color:var(--muted);margin:8px 0 0 2px;font-size:13px}
 .sheet-form input{flex:1;min-width:220px}
 .kbdgrid{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;align-items:center}
 @media (max-width:720px){
+  .navlink{display:none}
   .app{grid-template-columns:minmax(0,1fr);padding-bottom:calc(66px + env(safe-area-inset-bottom,0px))}
   .rail{position:fixed;top:auto;bottom:0;left:0;right:0;height:auto;flex-direction:row;justify-content:space-around;padding:6px max(6px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(6px,env(safe-area-inset-left,0px));border-right:0;border-top:var(--ap3-w,1px) solid var(--ap3-lc,var(--line));z-index:70}
   .logo,.rail .sp{display:none}
@@ -7302,7 +7305,7 @@ function setupTop(){
   $('#sub').textContent=S.view==='home'?new Date().toLocaleDateString('en-CA',{weekday:'long',month:'long',day:'numeric'})+' · '+((store.source.kind==='embedded'||mmIsDemoGuest())?'Demo data, not your numbers':store.source.name+', '+ago(store.syncedAt)):SUBS[S.view];
   document.title='My Money';
   let __railX=0;try{__railX=$('#rail').scrollLeft||0}catch(_){}
-  $('#rail').innerHTML=`<button type="button" class="logo" data-sec="open" aria-label="Security &amp; Settings" title="Security &amp; Settings">$</button>`+((od,dp)=>{try{od=owedModel(store.base||store.raw).totals.overdue||0}catch(e){od=0}try{dp=dupeCount()}catch(e){dp=0}return navOrder().map(v=>{const cnt=v==='owed'?od:v==='data'?dp:0,urg=cnt>0;return `<button class="nav${urg?' urgent':''}" data-act="go" data-v="${v}" ${S.view===v?'aria-current="page"':''}${urg?` aria-label="${v==='owed'?'Owed, '+cnt+' overdue':'Data, '+cnt+(cnt===1?' possible duplicate':' possible duplicates')}"`:''}>${ICON[VIEW_ICON[v]]}<span>${VIEW_LABEL[v]}</span>${urg?`<i class="nbadge" aria-hidden="true">${cnt>99?'99+':cnt}</i>`:''}</button>`}).join('')})()+'<span class="sp"></span>'+(navIsCustom()?'<button type="button" class="navreset" data-act="navreset" title="Put the menu back in the original order">Reset order</button>':'');
+  $('#rail').innerHTML=`<button type="button" class="logo" data-sec="open" aria-label="Security &amp; Settings" title="Security &amp; Settings">$</button>`+((od,dp)=>{try{od=owedModel(store.base||store.raw).totals.overdue||0}catch(e){od=0}try{dp=dupeCount()}catch(e){dp=0}return navOrder().map(v=>{const cnt=v==='owed'?od:v==='data'?dp:0,urg=cnt>0;return `<button class="nav${urg?' urgent':''}" data-act="go" data-v="${v}" ${S.view===v?'aria-current="page"':''}${urg?` aria-label="${v==='owed'?'Owed, '+cnt+' overdue':'Data, '+cnt+(cnt===1?' possible duplicate':' possible duplicates')}"`:''}>${ICON[VIEW_ICON[v]]}<span>${VIEW_LABEL[v]}</span>${urg?`<i class="nbadge" aria-hidden="true">${cnt>99?'99+':cnt}</i>`:''}</button>`}).join('')})()+`<a class="navlink" href="finder-portal/" target="_blank" rel="noopener" title="Open the Finder Portal in a new tab">${ICON.user}<span>Finders</span></a>`+'<span class="sp"></span>'+(navIsCustom()?'<button type="button" class="navreset" data-act="navreset" title="Put the menu back in the original order">Reset order</button>':'');
   try{const rl=$('#rail');if(rl&&rl.scrollWidth>rl.clientWidth+1){rl.scrollLeft=__railX;const cur=rl.querySelector('.nav[aria-current="page"]');if(cur){const l=cur.offsetLeft,r=l+cur.offsetWidth,pad=16;if(l-pad<rl.scrollLeft)rl.scrollLeft=Math.max(0,l-pad);else if(r+pad>rl.scrollLeft+rl.clientWidth)rl.scrollLeft=r+pad-rl.clientWidth}}}catch(_){}
   let mf;try{mf=matchfixStatus()}catch(_){mf={cls:'',label:'Check matching',title:'Check that every device matches its sheet row',badge:''}}
   $('#tools').innerHTML=`<button class="ibtn search" data-act="palette" aria-label="Search">${ICON.search}<span>Search</span><kbd>⌘K</kbd></button>
@@ -9964,6 +9967,10 @@ function secHtml(){
 <section class="m3-card">
   <div class="m3-card-head"><span class="m3-icon" aria-hidden="true">account_circle</span><div><div class="m3-card-title">Google Account Connection</div><div class="m3-card-sub">Sign-in status and account</div></div></div>
   <div data-sec-root class="m3-row"><div><b>${who}</b><small style="display:block">Google sign-in works on any device and is limited to ${E(A.allowedEmail||'')}</small></div><button class="btn sec" data-sec="signout">Sign out</button></div>
+</section>
+<section class="m3-card">
+  <div class="m3-card-head"><span class="m3-icon" aria-hidden="true">group</span><div><div class="m3-card-title">Finder Portal</div><div class="m3-card-sub">Where your finders send leads, and where you review them</div></div></div>
+  <div class="m3-row"><div><small style="display:block">Opens in a new tab with its own sign-in</small></div><a class="btn sec" href="finder-portal/" target="_blank" rel="noopener">Open Finder Portal</a></div>
 </section>
 <section class="m3-card">
   <div class="m3-card-head"><span class="m3-icon" aria-hidden="true">lock</span><div><div class="m3-card-title">Local Security</div><div class="m3-card-sub">Username and password</div></div></div>

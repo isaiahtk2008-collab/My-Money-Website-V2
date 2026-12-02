@@ -28,7 +28,7 @@ input[type=checkbox],input[type=radio]{width:auto;margin-right:8px}
 textarea{min-height:72px;resize:vertical}
 .row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1 1 150px}
 .st{display:inline-block;border-radius:999px;padding:2px 10px;font-size:13px;border:1px solid currentColor}
-.st.Pending{color:var(--warn)}.st.Accepted{color:var(--ok)}.st.Rejected{color:var(--bad)}
+.st.Pending{color:var(--warn)}.st.In-negotiation{color:var(--acc)}.st.Accepted{color:var(--ok)}.st.Rejected{color:var(--bad)}
 .mute{color:var(--mute);font-size:14px}.msg{padding:10px 12px;border-radius:10px;margin:10px 0;border:1px solid var(--line)}
 .msg.err{color:var(--bad);border-color:var(--bad)}.msg.good{color:var(--ok);border-color:var(--ok)}.msg.warn{color:var(--warn);border-color:var(--warn)}
 .opt{display:flex;align-items:flex-start;padding:10px;border:1px solid var(--line);border-radius:10px;margin:6px 0;cursor:pointer}
@@ -155,7 +155,7 @@ function renderAuth(notice) {
 }
 
 /* ---------- shared pieces ---------- */
-function pill(s) { return h('span', { class: 'st ' + s }, s); }
+function pill(s) { return h('span', { class: 'st ' + String(s).replace(/\s+/g, '-') }, s); }
 function kv(pairs) {
   const dl = h('dl', { class: 'kv' });
   pairs.forEach(([k, v]) => { if (v !== '' && v != null) dl.append(h('dt', null, k), h('dd', null, v)); });
@@ -402,6 +402,7 @@ async function findDetail(box, admin) {
     const setSt = to => async () => { const r = await api('admin_set_status', { findId: S.openFind, status: to, reason: reason.value }); if (r.ok) reload(); else { err.textContent = ''; err.append(msg('err', r.message || 'Failed.')); } };
     box.append(h('div', { class: 'card' }, h('h3', null, 'Decision'), h('label', { for: 'reason' }, 'Reason (optional, shown to the finder if you reject)'), reason,
       h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn ok', onclick: setSt('Accepted') }, 'Accept'), h('button', { class: 'btn bad', onclick: setSt('Rejected') }, 'Reject'),
+        h('button', { class: 'btn', onclick: setSt('In negotiation') }, 'In negotiation'),
         h('button', { class: 'btn', onclick: setSt('Pending') }, j.find['Status'] === 'Rejected' ? 'Reopen' : 'Set to pending')), err));
     const bp = boughtPanel(j, reload); if (bp) box.append(bp);
     const flags = j.history.filter(x => x.action === 'flag_price_gap');
@@ -428,7 +429,7 @@ async function profile(box) {
 
 /* ---------- admin screens ---------- */
 async function queue(box) {
-  const bar = h('div', { class: 'tabs' }, ['Pending', 'Accepted', 'Rejected', 'All'].map(s => h('button', { class: 'tab', 'aria-selected': String(S.filter === s), onclick: () => { S.filter = s; render(); } }, s)));
+  const bar = h('div', { class: 'tabs' }, ['Pending', 'In negotiation', 'Accepted', 'Rejected', 'All'].map(s => h('button', { class: 'tab', 'aria-selected': String(S.filter === s), onclick: () => { S.filter = s; render(); } }, s)));
   const list = h('div', null, 'Loading...');
   box.textContent = ''; box.append(bar, list);
   const j = await api('admin_finds', { status: S.filter === 'All' ? '' : S.filter });
