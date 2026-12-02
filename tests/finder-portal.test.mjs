@@ -1,0 +1,371 @@
+// Run with: node tests/finder-portal.test.mjs
+// Loads finder-portal/finder-apps-script.gs against a mocked sheet and checks sign-in, lockouts, duplicates, access limits,
+// notes, history, and that NOTHING outside the six finder tabs is ever read or written.
+import fs from 'node:fs';
+import vm from 'node:vm';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+
+import { HEADERS, makeEnv } from './helpers/finder-mock.mjs';
+
+function rows(env, tab) { const g = env.grids[tab]; const h = g[0]; return g.slice(1).filter(r => r.some(c => c !== '' && c !== undefined)).map(r => Object.fromEntries(h.map((k, i) => [k, r[i] === undefined ? '' : r[i]]))); }
+
+const lead = (over = {}) => ({ action: 'submit', listingType: 'sent', dealbreakersConfirmed: true, item: 'Samsung Galaxy S23 Ultra', askingPrice: '480', location: 'Brampton', storageRam: '256GB', color: 'Green', ...over });
+
+let passed = 0;
+function t(name, fn) { fn(); passed++; console.log('ok -', name); }
+
+// ---------- setup shared by most tests ----------
+function setup() {
+  const env = makeEnv();
+  env.ctx.setAdminPassword('correct-horse-battery');
+  const adm = env.post({ action: 'admin_login', password: 'correct-horse-battery' });
+  assert.equal(adm.ok, true);
+  const mk = name => {
+    const a = env.post({ action: 'admin_add_finder', token: adm.token, name });
+    assert.equal(a.ok, true);
+    const act = env.post({ action: 'activate', finderId: a.finderId, inviteCode: a.inviteCode, password: 'my-own-password-1', consent: true, consentNote: 'parent ok' });
+    assert.equal(act.ok, true, JSON.stringify(act));
+    return { id: a.finderId, token: act.token, invite: a.inviteCode };
+  };
+  return { env, adm, mk };
+}
+
+t('selfCheck passes once tabs and admin password exist', () => {
+  const env = makeEnv();
+  assert.equal(env.ctx.selfCheck().ok, false);
+  env.ctx.setAdminPassword('correct-horse-battery');
+  assert.equal(env.ctx.selfCheck().ok, true);
+});
+
+t('script refuses any tab outside the six finder tabs', () => {
+  const { env } = setup();
+  assert.throws(() => env.ctx.tab_('Expenses'), /not allowed/);
+  assert.throws(() => env.ctx.tab_('Owed'), /not allowed/);
+  assert.throws(() => env.ctx.tab_('Master Inventory'), /not allowed/);
+});
+
+t('admin password: short one refused, stored only as hash', () => {
+  const env = makeEnv();
+  assert.throws(() => env.ctx.setAdminPassword('short'), /at least 10/);
+  env.ctx.setAdminPassword('correct-horse-battery');
+  assert.ok(!env.props['fp.admin'].includes('correct-horse-battery'));
+});
+
+t('add finder, invite activates once, password stored hashed, consent recorded with history', () => {
+  const { env, adm } = setup();
+  const a = env.post({ action: 'admin_add_finder', token: adm.token, name: 'Sam' });
+  assert.match(a.finderId, /^FND-/);
+  assert.equal(a.inviteCode.length, 10);
+  const f0 = rows(env, 'Finders')[0];
+  assert.ok(f0['Password Hash'].startsWith('INVITE:'));
+  assert.ok(!JSON.stringify(f0).includes(a.inviteCode));                       // invite code itself is never stored
+  const noConsent = env.post({ action: 'activate', finderId: a.finderId, inviteCode: a.inviteCode, password: 'my-own-password-1' });
+  assert.equal(noConsent.error, 'consent');
+  const weak = env.post({ action: 'activate', finderId: a.finderId, inviteCode: a.inviteCode, password: 'short', consent: true });
+  assert.equal(weak.error, 'weak');
+  const ok = env.post({ action: 'activate', finderId: a.finderId, inviteCode: a.inviteCode, password: 'my-own-password-1', consent: true, consentNote: 'Parent OK' });
+  assert.equal(ok.ok, true);
+  const f1 = rows(env, 'Finders')[0];
+  assert.equal(f1['Consent Given'], 'yes');
+  assert.ok(f1['Consent At']);
+  assert.ok(!f1['Password Hash'].startsWith('INVITE:'));
+  assert.ok(!JSON.stringify(f1).includes('my-own-password-1'));
+  const again = env.post({ action: 'activate', finderId: a.finderId, inviteCode: a.inviteCode, password: 'another-password-2', consent: true });
+  assert.equal(again.ok, false);                                               // invite is single use
+  const h = rows(env, 'Finder History').map(r => r['Action']);
+  assert.ok(h.includes('finder_created') && h.includes('consent') && h.includes('activated'));
+});
+
+t('login: right password works, wrong one fails, 5 wrong locks the account, admin password still gets in (and is logged)', () => {
+  const { env, mk } = setup();
+  const f = mk('Sam');
+  assert.equal(env.post({ action: 'login', finderId: f.id, password: 'my-own-password-1' }).ok, true);
+  for (let i = 0; i < 5; i++) assert.equal(env.post({ action: 'login', finderId: f.id, password: 'nope-' + i }).ok, false);
+  const locked = env.post({ action: 'login', finderId: f.id, password: 'my-own-password-1' });
+  assert.equal(locked.error, 'locked');
+  const viaAdmin = env.post({ action: 'login', finderId: f.id, password: 'correct-horse-battery' });
+  assert.equal(viaAdmin.ok, true);
+  assert.equal(viaAdmin.adminActing, true);
+  assert.ok(rows(env, 'Finder History').some(r => r['Action'] === 'admin_login_as_finder' && r['Acting As'] === f.id));
+  // a session made with the admin password writes history as admin, acting as the finder
+  const s = env.post({ action: 'submit', token: viaAdmin.token, ...lead({ url: 'https://www.facebook.com/marketplace/item/111222333/' }) });
+  assert.equal(s.ok, true);
+  const ev = rows(env, 'Finder History').find(r => r['Action'] === 'submitted');
+  assert.equal(ev['Actor Role'], 'admin');
+  assert.equal(ev['Acting As'], f.id);
+});
+
+t('unknown Finder ID and wrong password give the same generic answer', () => {
+  const { env, mk } = setup();
+  const f = mk('Sam');
+  const a = env.post({ action: 'login', finderId: 'FND-NOPE', password: 'x'.repeat(12) });
+  const b = env.post({ action: 'login', finderId: f.id, password: 'x'.repeat(12) });
+  assert.deepEqual([a.error, a.message], [b.error, b.message]);
+});
+
+t('global throttle pauses every login after too many wrong attempts anywhere', () => {
+  const { env, mk } = setup();
+  const f = mk('Sam');
+  for (let i = 0; i < 30; i++) env.post({ action: 'login', finderId: 'FND-' + i, password: 'x'.repeat(12) });
+  const r = env.post({ action: 'login', finderId: f.id, password: 'my-own-password-1' });
+  assert.equal(r.error, 'busy');
+});
+
+t('no token, bad token, deactivated finder: all refused', () => {
+  const { env, adm, mk } = setup();
+  const f = mk('Sam');
+  assert.equal(env.post({ action: 'my_finds' }).error, 'auth');
+  assert.equal(env.post({ action: 'my_finds', token: 'garbage' }).error, 'auth');
+  assert.equal(env.post({ action: 'admin_finds', token: 'garbage' }).error, 'auth');
+  assert.equal(env.post({ action: 'admin_set_active', token: adm.token, finderId: f.id, active: false }).ok, true);
+  assert.equal(env.post({ action: 'my_finds', token: f.token }).error, 'auth');
+  assert.equal(env.post({ action: 'login', finderId: f.id, password: 'my-own-password-1' }).ok, false);
+});
+
+t('a finder token can never reach admin actions', () => {
+  const { env, mk } = setup();
+  const f = mk('Sam');
+  ['admin_finds', 'admin_finders', 'admin_add_finder', 'admin_set_status', 'admin_get_find', 'admin_reset_finder', 'admin_set_active', 'admin_add_note'].forEach(a => {
+    const r = env.post({ action: a, token: f.token, name: 'x', findId: 'x', finderId: f.id, status: 'Accepted' });
+    assert.equal(r.ok, false, a);
+    assert.equal(r.error, 'unknown', a);
+  });
+});
+
+t('submit: link saved, row has Pending, history written, dup key never shown to the finder', () => {
+  const { env, mk } = setup();
+  const f = mk('Sam');
+  const s = env.post({ token: f.token, ...lead({ url: 'https://www.facebook.com/marketplace/item/987654321/?ref=search&tracking=abc' }) });
+  assert.equal(s.ok, true);
+  const r = rows(env, 'Finds')[0];
+  assert.equal(r['Status'], 'Pending');
+  assert.equal(r['Dup Key'], 'fb:987654321');
+  assert.equal(r['Source Site'], 'Facebook');
+  assert.equal(r['Finder ID'], f.id);
+  const mine = env.post({ action: 'my_finds', token: f.token });
+  assert.equal(mine.finds.length, 1);
+  assert.equal(JSON.stringify(mine).includes('fb:987654321'), false);
+});
+
+t('duplicates: same Facebook item in different link shapes, and Kijiji, are caught; finder only sees "Already submitted"', () => {
+  const { env, mk } = setup();
+  const a = mk('Sam'), b = mk('Alex');
+  assert.equal(env.post({ token: a.token, ...lead({ url: 'https://www.facebook.com/marketplace/item/555666777/' }) }).ok, true);
+  for (const u of ['https://m.facebook.com/marketplace/item/555666777', 'https://facebook.com/marketplace/item/555666777/?ref=x#frag', 'HTTPS://WWW.FACEBOOK.COM/marketplace/item/555666777/?foo=bar']) {
+    const d = env.post({ action: 'check_dup', token: b.token, url: u });
+    assert.equal(d.duplicate, true, u);
+    const s = env.post({ token: b.token, ...lead({ url: u }) });
+    assert.deepEqual([s.ok, s.error, s.message], [false, 'duplicate', 'Already submitted.']);
+  }
+  assert.equal(rows(env, 'Finds').length, 1);
+  assert.equal(env.post({ token: a.token, ...lead({ url: 'https://www.kijiji.ca/v-cell-phone/mississauga/samsung-s23/1700123456' }) }).ok, true);
+  assert.equal(env.post({ token: b.token, ...lead({ url: 'https://kijiji.ca/v-cell-phone/other-slug/1700123456?x=1' }) }).error, 'duplicate');
+  const other = env.post({ action: 'check_dup', token: b.token, url: 'https://www.facebook.com/marketplace/item/999000111/' });
+  assert.equal(other.duplicate, false);
+  // each blocked attempt is recorded against the ORIGINAL lead so first credit can be proven
+  const blocked = rows(env, 'Finder History').filter(r => r['Action'] === 'duplicate_blocked');
+  assert.equal(blocked.length, 4);
+  const finds = rows(env, 'Finds');
+  assert.ok(blocked.every(r => r['Finder ID'] === b.id));
+  blocked.forEach(r => assert.equal(finds.find(f => f['Find ID'] === r['Find ID'])['Dup Key'], r['New Value']));   // points at the original lead with the same key
+  assert.equal(blocked.filter(r => r['Find ID'] === finds[0]['Find ID']).length, 3);
+  assert.equal(blocked.filter(r => r['Find ID'] === finds[1]['Find ID']).length, 1);
+});
+
+t('bad links and bad fields are refused; formulas are neutralized; weird phone formats accepted', () => {
+  const { env, mk } = setup();
+  const f = mk('Sam');
+  assert.equal(env.post({ token: f.token, ...lead({ url: 'javascript:alert(1)' }) }).error, 'bad-url');
+  assert.equal(env.post({ token: f.token, ...lead({ url: 'not a link' }) }).error, 'bad-url');
+  assert.equal(env.post({ token: f.token, ...lead({ url: 'https://www.kijiji.ca/v-x/1700000001', askingPrice: 'abc' }) }).error, 'invalid');
+  assert.equal(env.post({ token: f.token, ...lead({ url: 'https://www.kijiji.ca/v-x/1700000001', dealbreakersConfirmed: false }) }).error, 'invalid');
+  assert.equal(env.post({ token: f.token, ...lead({ url: 'https://www.kijiji.ca/v-x/1700000001', listingType: 'bogus' }) }).error, 'invalid');
+  assert.equal(rows(env, 'Finds').length, 0);
+  const ok = env.post({ token: f.token, ...lead({ url: 'https://www.kijiji.ca/v-x/1700000002', item: '=HYPERLINK("http://evil","x")', color: '@SUM(1)' }) });
+  assert.equal(ok.ok, true);
+  const r = rows(env, 'Finds')[0];
+  assert.ok(r['Item'].startsWith("'="));
+  assert.ok(r['Color'].startsWith("'@"));
+  const neg = env.post({ token: f.token, ...lead({ url: 'https://www.kijiji.ca/v-x/1700000003', listingType: 'negotiated', negotiatedPrice: '400', meetupAt: '2026-12-05 17:00', sellerName: 'Pat', sellerPhone: '(905) 555-0199 ext 2', meetupLocation: 'Tim Hortons, 3060 Artesian Dr' }) });
+  assert.equal(neg.ok, true);
+  assert.equal(rows(env, 'Finds')[1]['Seller Phone'], '(905) 555-0199 ext 2');
+});
+
+t('negotiated and delivered leads require the extra fields', () => {
+  const { env, mk } = setup();
+  const f = mk('Sam');
+  for (const lt of ['negotiated', 'delivered']) {
+    const r = env.post({ token: f.token, ...lead({ url: 'https://www.kijiji.ca/v-x/17001' + (lt === 'delivered' ? '1' : '2') + '000', listingType: lt }) });
+    assert.equal(r.error, 'invalid');
+  }
+  assert.equal(rows(env, 'Finds').length, 0);
+});
+
+t('price gap over $150 is flagged for the admin only; the lead is still accepted into the queue', () => {
+  const { env, adm, mk } = setup();
+  const f = mk('Sam');
+  const s = env.post({ token: f.token, ...lead({ url: 'https://www.kijiji.ca/v-x/1700000010', listingType: 'negotiated', askingPrice: '600', negotiatedPrice: '300', meetupAt: 'Sat 2pm', sellerName: 'Pat', sellerPhone: '9055550199', sellerAddress: '1 Main St' }) });
+  assert.equal(s.ok, true);
+  const fd = env.post({ action: 'get_find', token: f.token, findId: s.findId });
+  assert.equal(fd.history.some(h => h.action === 'flag_price_gap'), false);
+  const ad = env.post({ action: 'admin_get_find', token: adm.token, findId: s.findId });
+  assert.equal(ad.history.some(h => h.action === 'flag_price_gap'), true);
+});
+
+t('daily cap stops runaway submissions', () => {
+  const { env, mk } = setup();
+  env.grids['Finder Settings'].push(['daily_cap', '2', '']);
+  const f = mk('Sam');
+  assert.equal(env.post({ token: f.token, ...lead({ url: 'https://www.kijiji.ca/v-x/1700000021' }) }).ok, true);
+  assert.equal(env.post({ token: f.token, ...lead({ url: 'https://www.kijiji.ca/v-x/1700000022' }) }).ok, true);
+  assert.equal(env.post({ token: f.token, ...lead({ url: 'https://www.kijiji.ca/v-x/1700000023' }) }).error, 'cap');
+});
+
+t('finders see only their own leads and cannot open anyone else\'s', () => {
+  const { env, mk } = setup();
+  const a = mk('Sam'), b = mk('Alex');
+  const s = env.post({ token: a.token, ...lead({ url: 'https://www.kijiji.ca/v-x/1700000031' }) });
+  assert.equal(env.post({ action: 'my_finds', token: b.token }).finds.length, 0);
+  assert.equal(env.post({ action: 'get_find', token: b.token, findId: s.findId }).error, 'not-found');
+  assert.equal(env.post({ action: 'add_note', token: b.token, findId: s.findId, text: 'hi' }).error, 'not-found');
+  assert.equal(env.post({ action: 'get_find', token: a.token, findId: s.findId }).ok, true);
+});
+
+t('status: reject WITHOUT a reason works; reason is shown when given; rejected links stay blocked; reopen is logged and counted', () => {
+  const { env, adm, mk } = setup();
+  const a = mk('Sam'), b = mk('Alex');
+  const url = 'https://www.facebook.com/marketplace/item/424242424/';
+  const s = env.post({ token: a.token, ...lead({ url }) });
+  const r1 = env.post({ action: 'admin_set_status', token: adm.token, findId: s.findId, status: 'Rejected' });
+  assert.equal(r1.ok, true);
+  assert.equal(rows(env, 'Finds')[0]['Rejection Reason'], '');
+  assert.equal(env.post({ token: b.token, ...lead({ url }) }).error, 'duplicate');          // rejected links are blocked for everyone
+  assert.equal(env.post({ token: a.token, ...lead({ url }) }).error, 'duplicate');
+  const re = env.post({ action: 'admin_set_status', token: adm.token, findId: s.findId, status: 'Pending', reason: 'seller dropped price' });
+  assert.equal(re.ok, true);
+  assert.equal(rows(env, 'Finds')[0]['Reopened Count'], '1');
+  env.post({ action: 'admin_set_status', token: adm.token, findId: s.findId, status: 'Rejected', reason: 'Price too high' });
+  const view = env.post({ action: 'get_find', token: a.token, findId: s.findId });
+  assert.equal(view.find['Status'], 'Rejected');
+  assert.equal(view.find['Rejection Reason'], 'Price too high');
+  const acts = rows(env, 'Finder History').filter(h => h['Find ID'] === s.findId).map(h => h['Action']);
+  assert.deepEqual(acts.filter(x => x !== 'duplicate_blocked'), ['submitted', 'status_changed', 'reopened', 'status_changed']);
+  assert.equal(env.post({ action: 'admin_set_status', token: adm.token, findId: s.findId, status: 'Bogus' }).error, 'invalid');
+  // accepted clears any old reason
+  env.post({ action: 'admin_set_status', token: adm.token, findId: s.findId, status: 'Accepted' });
+  assert.equal(rows(env, 'Finds')[0]['Rejection Reason'], '');
+});
+
+t('notes: shared thread both sides; private notes admin-only; finder cannot make a private note; edits keep the old text', () => {
+  const { env, adm, mk } = setup();
+  const a = mk('Sam');
+  const s = env.post({ token: a.token, ...lead({ url: 'https://www.kijiji.ca/v-x/1700000041' }) });
+  const n1 = env.post({ action: 'add_note', token: a.token, findId: s.findId, text: 'Seller says it has a case', visibility: 'private' });
+  assert.equal(n1.ok, true);
+  assert.equal(rows(env, 'Finder Notes')[0]['Visibility'], 'shared');                        // forced shared
+  env.post({ action: 'admin_add_note', token: adm.token, findId: s.findId, text: 'Looks good', visibility: 'shared' });
+  env.post({ action: 'admin_add_note', token: adm.token, findId: s.findId, text: 'PRIVATE: watch this seller', visibility: 'private' });
+  const fview = env.post({ action: 'get_find', token: a.token, findId: s.findId });
+  assert.deepEqual(fview.notes.map(n => n.text), ['Seller says it has a case', 'Looks good']);
+  assert.equal(JSON.stringify(fview).includes('PRIVATE'), false);
+  assert.equal(fview.history.some(h => h.action.startsWith('private')), false);
+  const aview = env.post({ action: 'admin_get_find', token: adm.token, findId: s.findId });
+  assert.equal(aview.notes.length, 3);
+  const ed = env.post({ action: 'edit_note', token: a.token, noteId: n1.noteId, text: 'Seller says it has a case and charger' });
+  assert.equal(ed.ok, true);
+  const all = rows(env, 'Finder Notes');
+  assert.equal(all.length, 4);
+  assert.equal(all[0]['Text'], 'Seller says it has a case');                                 // old text is still there
+  assert.equal(all[0]['Hidden'], 'superseded');
+  assert.equal(all[3]['Supersedes Note ID'], n1.noteId);
+  assert.deepEqual(env.post({ action: 'get_find', token: a.token, findId: s.findId }).notes.map(n => n.text), ['Looks good', 'Seller says it has a case and charger']);
+  // a finder cannot edit the admin's note
+  const adminNote = all.find(n => n['Author ID'] === 'admin' && n['Visibility'] === 'shared');
+  assert.equal(env.post({ action: 'edit_note', token: a.token, noteId: adminNote['Note ID'], text: 'hacked' }).error, 'forbidden');
+});
+
+t('admin can act as a finder; history shows who really did it', () => {
+  const { env, adm, mk } = setup();
+  const a = mk('Sam');
+  const r = env.post({ action: 'my_finds', token: adm.token, asFinder: a.id });
+  assert.equal(r.ok, true);
+  const s = env.post({ token: adm.token, asFinder: a.id, ...lead({ url: 'https://www.kijiji.ca/v-x/1700000051' }) });
+  assert.equal(s.ok, true);
+  const ev = rows(env, 'Finder History').find(h => h['Action'] === 'submitted');
+  assert.deepEqual([ev['Actor Role'], ev['Acting As'], ev['Finder ID']], ['admin', a.id, a.id]);
+});
+
+t('profile and notification toggles (push and email) switch on and off', () => {
+  const { env, mk } = setup();
+  const a = mk('Sam');
+  assert.equal(env.post({ action: 'profile', token: a.token }).pushOn, false);
+  let p = env.post({ action: 'set_prefs', token: a.token, pushOn: true, emailOn: true, email: 'sam@example.com' });
+  assert.deepEqual([p.pushOn, p.emailOn, p.email], [true, true, 'sam@example.com']);
+  p = env.post({ action: 'set_prefs', token: a.token, pushOn: false });
+  assert.deepEqual([p.pushOn, p.emailOn], [false, true]);
+  assert.equal(p.payByDays, 'TBD');
+});
+
+t('admin reset issues a new invite, clears the lock, old password stops working', () => {
+  const { env, adm, mk } = setup();
+  const a = mk('Sam');
+  const rs = env.post({ action: 'admin_reset_finder', token: adm.token, finderId: a.id });
+  assert.equal(rs.ok, true);
+  assert.equal(env.post({ action: 'login', finderId: a.id, password: 'my-own-password-1' }).ok, false);
+  const act = env.post({ action: 'activate', finderId: a.id, inviteCode: rs.inviteCode, password: 'brand-new-password', consent: true });
+  assert.equal(act.ok, true);
+  assert.equal(env.post({ action: 'login', finderId: a.id, password: 'brand-new-password' }).ok, true);
+});
+
+t('history is append-only: row count never drops and earlier rows never change', () => {
+  const { env, adm, mk } = setup();
+  const a = mk('Sam');
+  const s = env.post({ token: a.token, ...lead({ url: 'https://www.kijiji.ca/v-x/1700000061' }) });
+  const snap = JSON.stringify(rows(env, 'Finder History'));
+  const n0 = rows(env, 'Finder History').length;
+  env.post({ action: 'admin_set_status', token: adm.token, findId: s.findId, status: 'Accepted' });
+  env.post({ action: 'admin_set_status', token: adm.token, findId: s.findId, status: 'Rejected', reason: 'x' });
+  env.post({ action: 'add_note', token: a.token, findId: s.findId, text: 'hello' });
+  const after = rows(env, 'Finder History');
+  assert.ok(after.length > n0);
+  assert.equal(JSON.stringify(after.slice(0, n0)), snap);
+});
+
+t('admin lists, filters leads and sees finders with consent info', () => {
+  const { env, adm, mk } = setup();
+  const a = mk('Sam');
+  const s1 = env.post({ token: a.token, ...lead({ url: 'https://www.kijiji.ca/v-x/1700000071' }) });
+  env.post({ token: a.token, ...lead({ url: 'https://www.kijiji.ca/v-x/1700000072' }) });
+  env.post({ action: 'admin_set_status', token: adm.token, findId: s1.findId, status: 'Accepted' });
+  assert.equal(env.post({ action: 'admin_finds', token: adm.token, status: 'Pending' }).finds.length, 1);
+  assert.equal(env.post({ action: 'admin_finds', token: adm.token }).finds.length, 2);
+  const fl = env.post({ action: 'admin_finders', token: adm.token }).finders[0];
+  assert.deepEqual([fl.activated, fl.consentGiven, fl.leads], [true, 'yes', 2]);
+  assert.equal(JSON.stringify(env.post({ action: 'admin_finders', token: adm.token })).includes('Hash'), false);
+});
+
+t('only the six finder tabs are ever read or written; other tabs untouched', () => {
+  const { env, adm, mk } = setup();
+  const a = mk('Sam');
+  env.post({ token: a.token, ...lead({ url: 'https://www.kijiji.ca/v-x/1700000081' }) });
+  env.post({ action: 'admin_finds', token: adm.token });
+  const allowed = new Set(Object.keys(HEADERS));
+  [...env.touched, ...env.written].forEach(n => assert.ok(allowed.has(n), 'touched ' + n));
+  assert.deepEqual(env.sentinel['Expenses'], [['SENTINEL']]);
+  assert.deepEqual(env.sentinel['Owed'], [['SENTINEL']]);
+  assert.deepEqual(env.sentinel['Master Inventory'], [['SENTINEL']]);
+});
+
+t('logout ends a session; GET reveals nothing', () => {
+  const { env, mk } = setup();
+  const a = mk('Sam');
+  assert.equal(env.post({ action: 'my_finds', token: a.token }).ok, true);
+  env.post({ action: 'logout', token: a.token });
+  assert.equal(env.post({ action: 'my_finds', token: a.token }).error, 'auth');
+  assert.deepEqual(JSON.parse(env.ctx.doGet().text), { ok: true, service: 'finder-portal' });
+});
+
+console.log('\n' + passed + ' tests passed');
