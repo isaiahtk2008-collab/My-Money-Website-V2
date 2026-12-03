@@ -25,7 +25,7 @@ try:
             pg.add_init_script("window.Chart=function(){return{destroy(){},update(){},resize(){}}};window.Chart.register=function(){};window.Chart.defaults={font:{},plugins:{legend:{labels:{}}}};")
             pg.goto(f'http://localhost:{PORT}/index.html?demo=1')
             pg.wait_for_function("typeof store!=='undefined' && store.D && store.D.expenses.length>3")
-            check(f'{name}: 8 screens plus Finders in the menu', pg.locator('#rail button.nav').count() == 9)
+            check(f'{name}: 8 screens plus Finders and Tasks in the menu', pg.locator('#rail button.nav').count() == 10)
             if name == 'desktop': pg.click('#rail button.nav[data-v=finders]')
             else: pg.tap('#secbtn'); pg.wait_for_selector('#overlay button[data-act=finders]'); pg.tap('#overlay button[data-act=finders]')
             pg.wait_for_selector('#fpslot > div')
