@@ -66,7 +66,7 @@ const LISTING = [
   ['delivered', 'Negotiated, and the seller will deliver', 'You negotiated and the seller will bring it to the buyer.']
 ];
 const DEALBREAKERS = 'This listing is NOT from a shop or store, NOT heavily damaged or partial, NOT repaired, the seller is NOT asking for money up front, it is NOT a Surface Laptop with 8GB RAM, and I checked the seller\'s account history.';
-const S = { role: null, token: '', name: '', finderId: '', asFinder: '', tab: 'send', filter: 'Pending', openFind: null };
+const S = { draft: null, role: null, token: '', name: '', finderId: '', asFinder: '', tab: 'send', filter: 'Pending', openFind: null };
 
 function h(tag, props, ...kids) {
   const e = document.createElement(tag);
@@ -375,9 +375,27 @@ const TYPE_FIELDS = {
   'PC / Laptop': [['ram', 'RAM'], ['cpu', 'CPU (and specs)'], ['gpu1', 'GPU 1 (and specs)'], ['gpu2', 'GPU 2 (and specs)'], ['storageType', 'Storage (SSD, HDD or NVME)'], ['screenSize', 'Screen Size, Hertz'], ['charger', 'Original Charger', YN]],
   'Accessory': [['specs', 'Specs'], ['connectionType', 'Connection Type'], ['includedAccessories', 'Included Accessories']]
 };
+/* drafts: kept on this device only (nothing is sent until the lead is submitted) */
+function draftKey() { return 'fp.drafts.' + (S.asFinder || S.finderId || 'me'); }
+function loadDrafts() { try { const a = JSON.parse(localStorage.getItem(draftKey()) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+function saveDrafts(a) { try { localStorage.setItem(draftKey(), JSON.stringify(a.slice(0, 30))); return true; } catch (e) { return false; } }
+function draftsScreen(box) {
+  const list = loadDrafts();
+  box.append(h('h2', null, 'Drafts'), h('p', { class: 'mute' }, 'Saved on this phone or computer only. Open one to finish it.'));
+  if (!list.length) { box.append(h('div', { class: 'card mute' }, 'No drafts yet. On "Send a lead", press Save draft to keep one for later.')); return; }
+  list.forEach(d => {
+    const v = d.vals || {};
+    const title = v.model || v.qn || (v.url ? v.url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 50) : 'Untitled draft');
+    const del = h('button', { class: 'btn bad', type: 'button', onclick: () => { if (del.dataset.sure !== '1') { del.dataset.sure = '1'; del.textContent = 'Really delete?'; return; } saveDrafts(loadDrafts().filter(x => x.id !== d.id)); render(); } }, 'Delete');
+    box.append(h('div', { class: 'card' }, h('b', null, title), h('div', { class: 'mute' }, 'Saved ' + fmt(d.savedAt)),
+      h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn pri', type: 'button', onclick: () => { S.draft = d; S.tab = 'send'; render(); } }, 'Continue'), del)));
+  });
+}
 function sendForm() {
   const box = h('div');
   const st = { type: 'sent', dev: '' };
+  const draft = S.draft; S.draft = null;
+  let curId = draft ? draft.id : null, wantPick = null;
   const out = h('div');
   const dupBox = h('div');
   const url = h('input', { id: 'url', type: 'url', inputmode: 'url', placeholder: 'https://...', autocomplete: 'off', required: true });
@@ -440,13 +458,19 @@ function sendForm() {
       times.append(h('div', { class: 'slots', role: 'group', 'aria-label': 'Times' }, j.slots[pick.d].map(t => h('button', { type: 'button', class: 'slot', 'aria-pressed': String(pick.t === t), onclick: () => { pick.t = t; drawTimes(); } }, fmtT(t)))));
     }
     drawCal();
+    if (wantPick && wantPick.d && j.slots[wantPick.d]) {
+      mi = months.indexOf(wantPick.d.slice(0, 7));
+      pick = { d: wantPick.d, t: j.slots[wantPick.d].indexOf(wantPick.t) >= 0 ? wantPick.t : '' };
+      drawCal(); drawTimes();
+    }
+    wantPick = null;
     slotBox.append(cal, chosen, times);
   }
   const devBox = h('div');
   function drawDev() {
     devBox.textContent = '';
     const flds = TYPE_FIELDS[st.dev] || [];
-    devBox.append(h('div', null, ...flds.map(([k, l, o]) => o ? sel('x_' + k, l, o) : f('x_' + k, l))));
+    devBox.append(h('div', null, ...flds.map(([k, l, o]) => o ? sel('x_' + k, l + ' (optional)', o) : f('x_' + k, l + ' (optional)'))));
   }
   function drawExtra() {
     extra.textContent = '';
@@ -454,11 +478,11 @@ function sendForm() {
     if (st.type === 'sent') return;
     extra.append(h('div', null, h('h3', null, 'Negotiated details'),
       sel('dev', 'What kind of item is it?', ['', 'Phone', 'PC / Laptop', 'Accessory']),
-      f('model', 'Model', { placeholder: 'Exact model' }), f('ask', 'Asking price ($)', { inputmode: 'decimal' }), f('price', 'Price reduced to ($)', { inputmode: 'decimal' }),
+      f('model', 'Model', { placeholder: 'Exact model' }), f('ask', 'Asking price ($) (optional)', { inputmode: 'decimal' }), f('price', 'Price reduced to ($)', { inputmode: 'decimal' }),
       f('bf', 'Seller name'), f('ph', 'Seller phone or email (any format)', { inputmode: 'tel' }),
       f('ml', 'Meetup location / address (or the seller address if at their place)'),
       h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn', type: 'button', id: 'chk', onclick: checkTimes }, 'Check meetup times')), slotBox,
-      f('color', 'Color'), sel('cond', 'Condition', CONDS), devBox));
+      f('color', 'Color (optional)'), sel('cond', 'Condition (optional)', CONDS), devBox));
     $('#dev', extra).addEventListener('change', e => { st.dev = e.target.value; drawDev(); });
     $('#ml', extra).addEventListener('change', () => { if ($('#ml', extra).value.trim()) checkTimes(); });
     $('#ml', extra).addEventListener('input', () => { slotBox.textContent = ''; slotData = null; pick = { d: '', t: '' }; });
@@ -466,11 +490,20 @@ function sendForm() {
   LISTING.forEach(([k, t, d]) => typeBox.append(h('label', { class: 'opt' }, h('input', { type: 'radio', name: 'lt', value: k, checked: k === 'sent', onchange: () => { st.type = k; drawExtra(); } }), h('span', null, h('b', null, t), h('div', { class: 'mute' }, d)))));
   const db = h('input', { type: 'checkbox', id: 'db' });
   const submit = h('button', { class: 'btn pri', type: 'submit' }, 'Send lead');
+  const saveBtn = h('button', { class: 'btn', type: 'button', onclick: () => {
+    const vals = {};
+    $$('input,select,textarea', form).forEach(e => { if (e.id && e.type !== 'checkbox' && e.type !== 'radio') vals[e.id] = e.value; });
+    if (!Object.keys(vals).some(k => vals[k])) { out.textContent = ''; out.append(msg('err', 'Nothing to save yet.')); return; }
+    curId = curId || 'd' + Date.now().toString(36);
+    const rec = { id: curId, savedAt: new Date().toISOString(), type: st.type, dev: st.dev, vals: vals, pick: { d: pick.d, t: pick.t } };
+    const all = loadDrafts().filter(x => x.id !== curId); all.unshift(rec);
+    out.textContent = ''; out.append(saveDrafts(all) ? msg('good', 'Draft saved on this device. Find it under Drafts.') : msg('err', 'Could not save the draft (browser storage is blocked).'));
+  } }, 'Save draft');
   const form = h('form', { onsubmit: e => e.preventDefault() },
     h('label', { for: 'url' }, 'Link to listing'), url, dupBox,
     h('label', null, 'What did you do?'), typeBox,
     h('div', { id: 'quick' }, f('qn', 'What is it? (optional, one line)', { placeholder: 'e.g. iPhone 13, 128GB, good price' })),
-    extra, h('label', { class: 'opt', style: 'margin-top:14px' }, db, h('span', null, DEALBREAKERS)), h('div', { style: 'margin-top:14px' }, submit), out);
+    extra, h('label', { class: 'opt', style: 'margin-top:14px' }, db, h('span', null, DEALBREAKERS)), h('div', { class: 'row', style: 'margin-top:14px' }, submit, saveBtn), out);
   form.addEventListener('submit', async () => {
     out.textContent = '';
     if (dupState === true) { out.append(msg('err', 'Already submitted.')); return; }
@@ -482,11 +515,21 @@ function sendForm() {
     (TYPE_FIELDS[st.dev] || []).forEach(([k]) => { body[k] = v('x_' + k); });
     const j = await api('submit', body);
     submit.disabled = false;
-    if (j.ok) { box.textContent = ''; box.append(msg('good', 'Lead sent. You can follow it under My leads.'), h('button', { class: 'btn', onclick: () => { S.tab = 'mine'; render(); } }, 'Go to My leads')); return; }
+    if (j.ok) { if (curId) saveDrafts(loadDrafts().filter(x => x.id !== curId)); box.textContent = ''; box.append(msg('good', 'Lead sent. You can follow it under My leads.'), h('button', { class: 'btn', onclick: () => { S.tab = 'mine'; render(); } }, 'Go to My leads')); return; }
     out.append(msg('err', j.message || 'Could not send.'));
     if (j.error === 'slot-taken') checkTimes();
   });
   box.append(form);
+  if (draft) {
+    st.type = draft.type; st.dev = draft.dev;
+    $$('input[name=lt]', form).forEach(r => { r.checked = r.value === draft.type; });
+    drawExtra();
+    if (st.dev && $('#dev', extra)) { $('#dev', extra).value = st.dev; drawDev(); }
+    Object.keys(draft.vals || {}).forEach(id => { const e = $('#' + id, form); if (e) e.value = draft.vals[id]; });
+    if (draft.vals && draft.vals.url) checkDup();
+    if (st.type !== 'sent' && draft.vals && draft.vals.ml && draft.vals.ml.trim()) { wantPick = draft.pick; checkTimes(); }
+    out.append(msg('good', 'Draft opened. Tick the box at the bottom again before sending.'));
+  }
   return box;
 }
 async function myLeads(box) {
@@ -589,13 +632,14 @@ function render(notice) {
   $('#who').textContent = '';
   $('#who').append(acting ? 'Admin, acting as ' + S.asFinder + ' ' : (S.role === 'admin' ? 'Admin ' : S.name + ' '), h('button', { class: 'btn', onclick: () => signOut(false) }, 'Sign out'));
   const content = h('div');
-  const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['board', 'Scoreboard'], ['finders', 'Finders']] : [['send', 'Send a lead'], ['mine', 'My leads'], ['earn', 'Earnings'], ['profile', 'Profile']];
+  const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['board', 'Scoreboard'], ['finders', 'Finders']] : [['send', 'Send a lead'], ['drafts', 'Drafts' + (loadDrafts().length ? ' (' + loadDrafts().length + ')' : '')], ['mine', 'My leads'], ['earn', 'Earnings'], ['profile', 'Profile']];
   const bar = h('div', { class: 'tabs', role: 'tablist' }, tabsFor.map(([k, t]) => h('button', { class: 'tab', role: 'tab', 'aria-selected': String(S.tab === k && !S.openFind), onclick: () => { S.tab = k; S.openFind = null; render(); } }, t)));
   if (acting) app.append(msg('warn', 'You are acting as a finder. Everything you do is recorded as "admin acting as ' + S.asFinder + '".'), h('button', { class: 'btn', onclick: () => { S.asFinder = ''; S.tab = 'queue'; S.openFind = null; render(); } }, 'Back to admin'));
   app.append(bar, content);
   const adminView = S.role === 'admin' && !acting;
   if (S.openFind) findDetail(content, adminView);
   else if (S.tab === 'send') content.append(sendForm());
+  else if (S.tab === 'drafts') draftsScreen(content);
   else if (S.tab === 'mine') myLeads(content);
   else if (S.tab === 'profile') profile(content);
   else if (S.tab === 'queue') queue(content);
