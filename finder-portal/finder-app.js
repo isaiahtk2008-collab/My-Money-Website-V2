@@ -81,29 +81,39 @@ function h(tag, props, ...kids) {
   kids.flat(9).forEach(c => { if (c == null || c === false) return; e.append(c.nodeType ? c : document.createTextNode(String(c))); });
   return e;
 }
-let ROOT = null;
+let ROOT = null, FLUSH = null;
 const $ = (s, r) => (r || ROOT).querySelector(s);
 const $$ = (s, r) => Array.from((r || ROOT).querySelectorAll(s));
 function store(k, v) { try { if (v === undefined) return sessionStorage.getItem(k); if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (e) { return null; } }
 function fmt(iso) { const d = new Date(iso); return isNaN(d) ? (iso || '') : d.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }); }
 function money(v) { return v === '' || v == null ? '' : '$' + v; }
 
-// Speed: screens that only read data are remembered for 45 seconds, and any change clears them, so switching tabs is instant. Right after sign-in the usual screens are fetched quietly in the background.
-const READS = ['my_finds', 'my_payouts', 'profile', 'get_find', 'admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_alerts', 'admin_push', 'admin_rates', 'price_guide', 'admin_price_guide'];
+// Speed: screens that only read data are remembered for 2 minutes and quietly refreshed in the background every minute, so tabs open instantly and stay current. A change clears only the screens it affects (a new lead clears the lead lists, not Profile).
+const READS = ['my_finds', 'my_payouts', 'profile', 'get_find', 'admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_alerts', 'admin_push', 'admin_rates', 'meet_slots'];
+const FRESH_MS = 120000;
+const AFFECTS = { submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
 const CACHE = new Map();
 function cacheKey(action, data) { return [action, JSON.stringify(data || {}), S.token, S.asFinder].join('|'); }
-async function api(action, data) {
+function clearCache(actions) { if (!actions) { CACHE.clear(); return; } CACHE.forEach((v, k) => { if (actions.indexOf(k.split('|')[0]) >= 0) CACHE.delete(k); }); }
+async function api(action, data, force) {
   const reading = READS.indexOf(action) >= 0, ck = reading ? cacheKey(action, data) : '';
-  if (reading) { const hit = CACHE.get(ck); if (hit && Date.now() - hit.t < 45000) return JSON.parse(hit.j); }
+  if (reading && !force) { const hit = CACHE.get(ck); if (hit && Date.now() - hit.t < FRESH_MS) return JSON.parse(hit.j); }
   const j = await apiRaw(action, data);
   if (reading && j && j.ok) CACHE.set(ck, { t: Date.now(), j: JSON.stringify(j) });
-  else if (!reading && action !== 'check_dup' && action !== 'meet_slots') CACHE.clear();
+  else if (!reading && action !== 'check_dup') clearCache(AFFECTS[action]);
   return j;
 }
-function prefetch() {
-  const list = S.role === 'admin' && !S.asFinder ? [['admin_finds', { status: 'Pending' }], ['admin_avail'], ['admin_payouts'], ['admin_scoreboard'], ['admin_finders']] : [['my_finds'], ['my_payouts'], ['profile'], ['price_guide']];
+function screenList() { return S.role === 'admin' && !S.asFinder ? [['admin_finds', { status: 'Pending' }], ['admin_avail'], ['admin_payouts'], ['admin_scoreboard'], ['admin_finders']] : [['my_finds'], ['my_payouts'], ['profile']]; }
+function prefetch(force) {
+  const list = screenList();
   let i = 0; const tok = S.token;
-  (function next() { if (S.token !== tok || i >= list.length) return; const [a, d] = list[i++]; api(a, d).then(() => setTimeout(next, 200), () => setTimeout(next, 200)); })();
+  // The reads no longer queue behind each other on the server, so they go out together.
+  list.forEach(([a, d]) => { if (S.token === tok) api(a, d, force).catch(() => { }); });
+}
+let WARM = null;
+function startWarm() {
+  if (WARM) return;
+  WARM = setInterval(() => { if (!S.token || document.hidden || OUT.run) return; prefetch(true); }, 60000);
 }
 async function apiRaw(action, data) {
   const body = Object.assign({ action: action }, data || {});
@@ -121,6 +131,7 @@ async function apiRaw(action, data) {
   return j;
 }
 function signOut(expired) {
+  CACHE.clear();
   if (S.token && !expired) api('logout');
   S.role = null; S.token = ''; S.name = ''; S.finderId = ''; S.asFinder = ''; S.openFind = null;
   store('fp.role', null); store('fp.token', null); store('fp.name', null); store('fp.fid', null);
@@ -131,7 +142,7 @@ function signedIn(role, j) {
   store('fp.role', role); store('fp.token', j.token); store('fp.name', S.name); store('fp.fid', S.finderId);
   S.tab = role === 'admin' ? 'queue' : 'send'; S.openFind = null;
   render();
-  setTimeout(() => { prefetch(); pump(); }, 400);
+  setTimeout(() => { prefetch(); pump(); startWarm(); }, 400);
 }
 function msg(kind, text) { return h('div', { class: 'msg ' + kind, role: kind === 'err' ? 'alert' : 'status' }, text); }
 
@@ -493,6 +504,56 @@ function draftsScreen(box) {
       h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn pri', type: 'button', onclick: () => { S.draft = d; S.tab = 'send'; render(); } }, 'Continue'), del)));
   });
 }
+/* ---------- price guide (from the finders' "RESALE NOTES" doc, Price Targets and Add-ons tabs; all prices CAD). To change a target, edit the numbers here. lo/hi are the target range; low:true marks "low priority". ---------- */
+const PRICE_GUIDE = [
+  { n: 'Google Pixel 9', a: ['pixel 9'], lo: 200, hi: 250, low: true, k: 'Phone' },
+  { n: 'Google Pixel 10', a: ['pixel 10'], lo: 400, hi: 400, k: 'Phone' },
+  { n: 'Google Pixel 9 Pro', a: ['pixel 9 pro'], lo: 350, hi: 400, k: 'Phone' },
+  { n: 'Google Pixel 10 Pro', a: ['pixel 10 pro'], lo: 775, hi: 900, low: true, k: 'Phone' },
+  { n: 'Google Pixel 9 Pro XL', a: ['pixel 9 pro xl'], lo: 425, hi: 450, k: 'Phone' },
+  { n: 'Samsung Galaxy S23', a: ['s23'], lo: 150, hi: 200, k: 'Phone' },
+  { n: 'Samsung Galaxy S24', a: ['s24'], lo: 300, hi: 300, k: 'Phone' },
+  { n: 'Samsung Galaxy S25', a: ['s25'], lo: 400, hi: 450, k: 'Phone' },
+  { n: 'Samsung Galaxy S22 Ultra', a: ['s22 ultra'], lo: 250, hi: 250, k: 'Phone' },
+  { n: 'Samsung Galaxy S23 Ultra', a: ['s23 ultra'], lo: 375, hi: 450, k: 'Phone' },
+  { n: 'Samsung Galaxy S24 Ultra', a: ['s24 ultra'], lo: 550, hi: 600, k: 'Phone' },
+  { n: 'Samsung Galaxy S25 Ultra', a: ['s25 ultra'], lo: 725, hi: 800, low: true, k: 'Phone' },
+  { n: 'Samsung Galaxy Z Flip 6', a: ['z flip 6', 'flip 6'], lo: 300, hi: 325, low: true, k: 'Phone' },
+  { n: 'Samsung Galaxy Z Flip 7', a: ['z flip 7', 'flip 7'], lo: 400, hi: 425, low: true, k: 'Phone' },
+  { n: 'Samsung Galaxy Z Fold 4', a: ['z fold 4', 'fold 4'], lo: 400, hi: 400, low: true, k: 'Phone' },
+  { n: 'Microsoft Surface Laptop 3 (i5)', a: ['surface laptop 3 i5'], lo: 200, hi: 200, k: 'PC / Laptop', note: 'Never buy 8GB RAM models.' },
+  { n: 'Microsoft Surface Laptop 3 (i7)', a: ['surface laptop 3 i7'], lo: 250, hi: 250, k: 'PC / Laptop', note: 'Never buy 8GB RAM models.' },
+  { n: 'Microsoft Surface Laptop 4 (i5)', a: ['surface laptop 4 i5'], lo: 275, hi: 275, k: 'PC / Laptop', note: 'Never buy 8GB RAM models.' },
+  { n: 'Microsoft Surface Laptop 4 (i7)', a: ['surface laptop 4 i7'], lo: 325, hi: 325, k: 'PC / Laptop', note: 'Never buy 8GB RAM models.' },
+  { n: 'Asus Vivobook 15 (RTX 3050 only)', a: ['vivobook 15'], lo: 450, hi: 475, k: 'PC / Laptop', note: 'RTX 3050 models only. OLED is worth more.' },
+  { n: 'RTX 2050 laptop', a: ['rtx 2050'], lo: 300, hi: 350, k: 'PC / Laptop' },
+  { n: 'RTX 2060 laptop', a: ['rtx 2060'], lo: 300, hi: 350, k: 'PC / Laptop' },
+  { n: 'RTX 2070 laptop', a: ['rtx 2070'], lo: 325, hi: 375, k: 'PC / Laptop' },
+  { n: 'RTX 3050 laptop', a: ['rtx 3050'], lo: 400, hi: 450, k: 'PC / Laptop' },
+  { n: 'RTX 3060 laptop', a: ['rtx 3060'], lo: 400, hi: 450, k: 'PC / Laptop' },
+  { n: 'RTX 3070 laptop', a: ['rtx 3070'], lo: 450, hi: 475, k: 'PC / Laptop' },
+  { n: 'RTX 3080 laptop', a: ['rtx 3080'], lo: 450, hi: 500, k: 'PC / Laptop' },
+  { n: 'RTX 4050 laptop', a: ['rtx 4050'], lo: 600, hi: 675, k: 'PC / Laptop' },
+  { n: 'RTX 4060 laptop', a: ['rtx 4060'], lo: 650, hi: 725, k: 'PC / Laptop' },
+  { n: 'MacBook Air M1', a: ['macbook air m1'], lo: 400, hi: 450, k: 'PC / Laptop' },
+  { n: 'MacBook Air M2', a: ['macbook air m2'], lo: 525, hi: 600, k: 'PC / Laptop' },
+  { n: 'MacBook Pro M1', a: ['macbook pro m1'], lo: 450, hi: 500, k: 'PC / Laptop' },
+  { n: 'MacBook Pro M2', a: ['macbook pro m2'], lo: 550, hi: 650, k: 'PC / Laptop' }
+];
+// Add-ons with a dollar amount in the doc are added up. The others are reminders only (the doc gives no amount, so none is invented).
+const ADD_NOTES = ['Higher RAM (16GB is the default; 24GB or 32GB+ is worth more, laptops especially)', 'Clean case', 'Charging cable (OEM or high-wattage is best)', 'OEM fast charger / brick (missing on a laptop lowers the price)', 'Original box (matching IMEI or serial sticker is a plus)', 'Convenient meetup, low travel'];
+const DEDUCT_NOTES = ['Missing S Pen', 'Deep screen scratches', 'Weak battery health', 'Carrier locked', 'Heavy travel or hassle', 'Missing charger (gaming laptops especially: significant)'];
+const normG = t => ' ' + String(t || '').toLowerCase().replace(/[^a-z0-9+ ]+/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
+function guideFor(text) {
+  const t = normG(text); if (t.trim().length < 2) return null;
+  let best = null, bl = 0;
+  PRICE_GUIDE.forEach(g => g.a.forEach(a => { if (t.indexOf(' ' + a + ' ') >= 0 && a.length > bl) { best = g; bl = a.length; } }));
+  if (!best) { // Surface or other models typed without the CPU: offer the i5 line
+    PRICE_GUIDE.forEach(g => { const base = g.n.toLowerCase().replace(/\s*\(.*\)/, ''); if (/\(/.test(g.n) && t.indexOf(' ' + base + ' ') >= 0 && base.length > bl) { best = g; bl = base.length; } });
+  }
+  return best;
+}
+function cadR(lo, hi) { return lo === hi ? '$' + lo : '$' + lo + ' to $' + hi; }
 function sendForm() {
   const box = h('div');
   const st = { type: 'sent', dev: '' };
@@ -570,6 +631,49 @@ function sendForm() {
     wantPick = null;
     slotBox.append(cal, chosen, times);
   }
+  /* price guide panel: target range for the model typed, plus add-ons that raise the offer room */
+  const guideBox = h('div');
+  const GS = { color: false, stor: 0, touched: {} };
+  let gcur = null;
+  const modelText = () => { const e = $(st.type === 'sent' ? '#qn' : '#model', form); return e ? e.value : ''; };
+  function guideCalc() {
+    const g = gcur, r = $('#gr', guideBox); if (!g || !r) return;
+    let lo = g.lo, hi = g.hi;
+    if (GS.color) { lo += 10; hi += 15; }
+    if (GS.stor > 0) { lo += 20 * Math.min(GS.stor, 3); hi += 20 * Math.min(GS.stor, 3); }
+    if (GS.stor >= 3) { lo += 25; hi += 45; }
+    r.textContent = '';
+    r.append(h('div', null, h('b', null, 'Offer room with these add-ons: ' + cadR(lo, hi))));
+    const num = id => { const e = $('#' + id, form); const v = e ? parseFloat(String(e.value).replace(/[$,\s]/g, '')) : NaN; return isNaN(v) ? null : v; };
+    const ask = num('ask'), red = num('price');
+    if (ask !== null) r.append(h('div', { class: 'mute' }, 'Asking $' + ask + (ask <= hi ? (ask <= lo ? ': at or under your offer room, good.' : ': inside your offer room.') : ': $' + Math.round(ask - hi) + ' above the top of your offer room.') + ' You can ask for at most $150 off, so the lowest you can negotiate to is $' + Math.max(0, Math.round(ask - 150)) + '.'));
+    if (red !== null) r.append(h('div', { class: red > hi ? 'msg warn' : 'mute' }, 'Price reduced to $' + red + (red > hi ? ': this is $' + Math.round(red - hi) + ' above your offer room. Check with me before agreeing.' : ': within your offer room.')));
+  }
+  function guideAuto() {
+    const c = $('#color', form), sv = $('#x_storageGb', form);
+    if (c && !GS.touched.color && c.value.trim()) { GS.color = !/^(space |midnight |graphite |phantom )?(black|gr[ae]y|silver)\b/i.test(c.value.trim()); const cb = $('#g_color', guideBox); if (cb) cb.checked = GS.color; }
+    if (sv && !GS.touched.stor && sv.value.trim()) { const n = parseFloat(sv.value), tb = /tb/i.test(sv.value) ? 1024 : n; if (!isNaN(tb)) { GS.stor = tb >= 1000 ? 3 : tb >= 512 ? 2 : tb >= 256 ? 1 : 0; const se = $('#g_stor', guideBox); if (se) se.value = String(GS.stor); } }
+  }
+  function drawGuide() {
+    const g = guideFor(modelText());
+    if (!g) { guideBox.textContent = ''; gcur = null; return; }
+    if (g !== gcur) {
+      gcur = g; GS.color = false; GS.stor = 0; GS.touched = {};
+      const li = arr => h('ul', { style: 'margin:4px 0 0;padding-left:20px' }, arr.map(x => h('li', { class: 'mute' }, x)));
+      guideBox.textContent = '';
+      guideBox.append(h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Price guide: ' + g.n),
+        h('div', null, 'Target: ', h('b', null, cadR(g.lo, g.hi)), g.low ? ' (low priority)' : ''), g.note ? h('div', { class: 'mute' }, g.note) : null,
+        h('h3', null, 'Add-ons (room to offer more)'),
+        h('label', { class: 'opt' }, h('input', { type: 'checkbox', id: 'g_color', onchange: e => { GS.color = e.target.checked; GS.touched.color = true; guideCalc(); } }), h('span', null, 'Non-standard color (anything but black or grey), phones especially: +$10 to +$15')),
+        g.k === 'Phone' ? h('div', null, h('label', { for: 'g_stor' }, 'Storage (128GB is the default)'), h('select', { id: 'g_stor', onchange: e => { GS.stor = parseInt(e.target.value, 10); GS.touched.stor = true; guideCalc(); } },
+          [['0', '128GB or less'], ['1', '256GB: +$20'], ['2', '512GB: +$40'], ['3', '1TB or more: +$60, and $25 to $45 more']].map(([v, t]) => h('option', { value: v }, t)))) : null,
+        h('div', { class: 'mute', style: 'margin-top:8px' }, 'Also worth more (no fixed amount, use your judgment):'), li(ADD_NOTES),
+        h('h3', null, 'Deductions to look for'), li(DEDUCT_NOTES.filter(x => g.k === 'Phone' || !/S Pen|Carrier/.test(x))),
+        h('div', { id: 'gr', 'aria-live': 'polite', style: 'margin-top:10px' })));
+      guideAuto();
+    }
+    guideCalc();
+  }
   const devBox = h('div');
   function drawDev() {
     devBox.textContent = '';
@@ -579,17 +683,19 @@ function sendForm() {
   function drawExtra() {
     extra.textContent = '';
     const q = $('#quick', box); if (q) q.style.display = st.type === 'sent' ? '' : 'none';
-    if (st.type === 'sent') return;
+    if (st.type === 'sent') { const qb = $('#quick', box); if (qb) qb.append(guideBox); drawGuide(); return; }
     extra.append(h('div', null, h('h3', null, 'Negotiated details'),
       sel('dev', 'What kind of item is it?', ['', 'Phone', 'PC / Laptop', 'Accessory']),
       f('model', 'Model', { placeholder: 'Exact model', list: 'models' }), f('ask', 'Asking price ($) (optional)', { inputmode: 'decimal' }), f('price', 'Price reduced to ($)', { inputmode: 'decimal' }),
       f('bf', 'Seller name'), f('ph', 'Seller phone or email (any format)', { inputmode: 'tel' }),
-      f('ml', 'Meetup location / address (or the seller address if at their place)'),
+      f('ml', 'Meetup location / address (or the seller address if at their place)', { list: 'places' }),
       h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn', type: 'button', id: 'chk', onclick: checkTimes }, 'Check meetup times')), slotBox,
       f('color', 'Color (optional)'), sel('cond', 'Condition (optional)', CONDS), devBox));
+    $('#price', extra).parentNode.after(guideBox);
     $('#dev', extra).addEventListener('change', e => { st.dev = e.target.value; drawDev(); });
     $('#ml', extra).addEventListener('change', () => { if ($('#ml', extra).value.trim()) checkTimes(); });
     $('#ml', extra).addEventListener('input', () => { slotBox.textContent = ''; slotData = null; pick = { d: '', t: '' }; });
+    drawGuide();
   }
   LISTING.forEach(([k, t, d]) => typeBox.append(h('label', { class: 'opt' }, h('input', { type: 'radio', name: 'lt', value: k, checked: k === 'sent', onchange: () => { st.type = k; drawExtra(); } }), h('span', null, h('b', null, t), h('div', { class: 'mute' }, d)))));
   const db = h('input', { type: 'checkbox', id: 'db' });
@@ -633,6 +739,7 @@ function sendForm() {
     const nb = $('#app'); if (nb) nb.prepend(msg('good', 'Added to the send queue. Start the next one.'));
   });
   box.append(form);
+  $('#quick', form).append(guideBox);
   const restore = (rec, notice) => {
     st.type = rec.type; st.dev = rec.dev;
     $$('input[name=lt]', form).forEach(r => { r.checked = r.value === rec.type; });
@@ -641,16 +748,34 @@ function sendForm() {
     Object.keys(rec.vals || {}).forEach(id => { const e = $('#' + id, form); if (e && id !== 'db') e.value = rec.vals[id]; });
     if (rec.vals && rec.vals.url) checkDup();
     if (st.type !== 'sent' && rec.vals && rec.vals.ml && rec.vals.ml.trim()) { wantPick = rec.pick; checkTimes(); }
+    drawGuide();
     if (notice) out.append(msg('good', notice));
   };
   // Never lose what was typed: it is kept on this device as you type, and comes back if the page is swiped away, refreshed or closed.
   let saveT = null;
   const autosave = () => { clearTimeout(saveT); saveT = setTimeout(() => { const sn = snapshot(); lsSet(curKey(), hasContent(sn) ? sn : null); }, 350); };
   form.addEventListener('input', autosave); form.addEventListener('change', autosave);
+  form.addEventListener('input', e => {
+    const id = e.target && e.target.id;
+    if (id === 'qn' || id === 'model') drawGuide();
+    else if (id === 'color' || id === 'x_storageGb') { guideAuto(); guideCalc(); }
+    else if (id === 'ask' || id === 'price') guideCalc();
+  });
+  // Picking a model from the price guide fills in the item type.
+  form.addEventListener('change', e => {
+    const id = e.target && e.target.id; if (id !== 'model') return;
+    const g = guideFor(e.target.value), d = $('#dev', extra);
+    if (g && d && !d.value) { d.value = g.k; st.dev = g.k; drawDev(); }
+  });
+  // Save at once (no waiting) the moment the page is hidden, swiped away or closed (listeners are added once, in host()).
+  FLUSH = () => { if (!form.isConnected) return; clearTimeout(saveT); const sn = snapshot(); if (hasContent(sn)) lsSet(curKey(), sn); };
   // Autofill: models you sent before are suggested, and picking one fills in the details you gave last time (only empty boxes).
   const recents = lsGet(recentKey(), []);
-  const dl = h('datalist', { id: 'models' }, recents.map(r => h('option', { value: (r.vals || {}).model || (r.vals || {}).qn || '' })));
-  form.append(dl);
+  const seen = new Set(), names = [];
+  recents.map(r => (r.vals || {}).model || (r.vals || {}).qn || '').concat(PRICE_GUIDE.map(g => g.n)).forEach(n => { const k = n.toLowerCase(); if (n && !seen.has(k)) { seen.add(k); names.push(n); } });
+  const dl = h('datalist', { id: 'models' }, names.map(n => h('option', { value: n })));
+  const places = ['3060 Artesian Dr, Mississauga, ON'].concat(recents.map(r => (r.vals || {}).ml || '')).filter((x, i, a) => x && a.indexOf(x) === i);
+  form.append(dl, h('datalist', { id: 'places' }, places.map(n => h('option', { value: n }))));
   form.addEventListener('change', e => {
     const t = e.target; if (!t || (t.id !== 'model' && t.id !== 'qn')) return;
     const m = String(t.value || '').trim().toLowerCase(); if (!m) return;
@@ -679,7 +804,7 @@ async function myLeads(box) {
 }
 async function findDetail(box, admin) {
   box.textContent = 'Loading...';
-  const j = await api(admin ? 'admin_get_find' : 'get_find', { findId: S.openFind });
+  const [j, al] = await Promise.all([api(admin ? 'admin_get_find' : 'get_find', { findId: S.openFind }), admin ? api('admin_alerts') : null]);
   box.textContent = '';
   const back = h('button', { class: 'btn', onclick: () => { S.openFind = null; render(); } }, 'Back');
   if (!j.ok) { box.append(back, msg('err', 'Could not open that lead.')); return; }
@@ -699,7 +824,7 @@ async function findDetail(box, admin) {
       h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn ok', onclick: setSt('Accepted') }, 'Accept'), h('button', { class: 'btn bad', onclick: setSt('Rejected') }, 'Reject'),
         h('button', { class: 'btn', onclick: setSt('In negotiation') }, 'In negotiation'),
         h('button', { class: 'btn', onclick: setSt('Pending') }, j.find['Status'] === 'Rejected' ? 'Reopen' : 'Set to pending')), err));
-    if (admin) { const al = await api('admin_alerts'); const cp = al.ok ? checklistPanel(j, reload, al.items, al.outcomes) : null; if (cp) box.append(cp); }
+    if (admin) { const cp = al.ok ? checklistPanel(j, reload, al.items, al.outcomes) : null; if (cp) box.append(cp); }
     const bp = boughtPanel(j, reload); if (bp) box.append(bp);
     const far = j.history.filter(x => x.action === 'flag_far');
     if (far.length) box.append(msg('warn', 'Far away: ' + far[0].to + '. Higher chance of rejection; the finder was warned.'));
@@ -818,12 +943,16 @@ function host(embed) {
   if (embed) HOST.className = 'fp-embed';
   ['keydown', 'keyup', 'keypress'].forEach(t => HOST.addEventListener(t, e => e.stopPropagation()));
   addEventListener('beforeunload', e => { if (S.token && lsGet(outKey(), []).length) { e.preventDefault(); e.returnValue = ''; } });
+  addEventListener('pagehide', () => { if (FLUSH) FLUSH(); }); document.addEventListener('visibilitychange', () => { if (document.hidden && FLUSH) FLUSH(); });
+  // A sideways swipe from the screen edge is the browser's Back gesture and would leave the page. Block it here: pan only up/down, and swallow touches that start at the very edge.
+  HOST.style.touchAction = 'pan-y pinch-zoom';
+  HOST.addEventListener('touchstart', e => { const t = e.touches && e.touches[0]; if (t && (t.clientX < 22 || t.clientX > innerWidth - 22) && e.cancelable) e.preventDefault(); }, { passive: false });
   ROOT = HOST.attachShadow({ mode: 'open' });
   ROOT.append(h('style', null, CSS), h('header', { class: 'top' }, h('b', null, 'Finder Portal'), h('span', { id: 'who', class: 'mute' })), h('div', { id: 'outbox', class: 'wrap', style: 'padding-bottom:0' }), h('main', { class: 'wrap', id: 'app', 'aria-live': 'polite' }));
   const role = store('fp.role'), tok = store('fp.token');
   if (role && tok) { S.role = role; S.token = tok; S.name = store('fp.name') || ''; S.finderId = store('fp.fid') || ''; S.tab = role === 'admin' ? 'queue' : 'send'; }
   render();
-  if (S.token) setTimeout(() => { prefetch(); pump(); drawOutbox(); }, 400);
+  if (S.token) setTimeout(() => { prefetch(); pump(); drawOutbox(); startWarm(); }, 400);
   return HOST;
 }
 window.FinderApp = { host: host };

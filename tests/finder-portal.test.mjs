@@ -895,6 +895,37 @@ t('usernames: a first pick is free, changing it is allowed once every 7 days, th
   assert.equal(env.post({ action: 'admin_set_username', token: adm.token, finderId: lee.id, username: 'by_boss' }).ok, true);   // admin override never limited
 });
 
+t('speed: only requests that change the sheet wait for the script lock; reads, duplicate checks and meetup times never do', () => {
+  const { env, adm, mk } = setup();
+  const f = mk('Sam');
+  let locks = 0; env.ctx.LockService = { getScriptLock: () => ({ waitLock() { locks++; }, releaseLock() {} }) };
+  for (const a of ['my_finds', 'profile', 'my_payouts', 'check_dup', 'meet_slots']) { env.post({ action: a, token: f.token, url: 'https://www.kijiji.ca/v-phone/z/9', location: '3060 Artesian Dr, Mississauga' }); }
+  for (const a of ['admin_finds', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_rates', 'admin_alerts', 'admin_push']) env.post({ action: a, token: adm.token });
+  assert.equal(locks, 0, 'a read took the lock ' + locks + ' times');
+  env.post({ action: 'submit', token: f.token, url: 'https://www.kijiji.ca/v-phone/z/10', listingType: 'sent', dealbreakersConfirmed: true, model: 'S23' });
+  assert.equal(locks, 1, 'a write must still take the lock');
+  env.post({ action: 'admin_push', token: adm.token, enable: true });
+  assert.equal(locks, 2, 'turning phone alerts on changes the sheet, so it takes the lock');
+});
+
+t('speed: phone and email alerts are sent only after the lock is released, and still go out before the answer returns', () => {
+  const { env, adm, mk } = setup();
+  const f = mk('Sam');
+  env.post({ action: 'admin_push', token: adm.token, enable: true });
+  env.post({ action: 'admin_set_alerts', token: adm.token, settings: { alert_email: 'me@example.com' } });
+  const order = []; let held = false;
+  env.ctx.LockService = { getScriptLock: () => ({ waitLock() { held = true; }, releaseLock() { held = false; order.push('released'); } }) };
+  const mailSend = env.ctx.MailApp.sendEmail; env.ctx.MailApp.sendEmail = (...a) => { order.push(held ? 'mail-while-locked' : 'mail'); return mailSend(...a); };
+  const fetchOrig = env.ctx.UrlFetchApp.fetch; env.ctx.UrlFetchApp.fetch = (...a) => { order.push(held ? 'push-while-locked' : 'push'); return fetchOrig(...a); };
+  const before = env.pushes.length, mailBefore = env.mail.length;
+  const r = env.post({ action: 'submit', token: f.token, url: 'https://www.kijiji.ca/v-phone/z/11', listingType: 'sent', dealbreakersConfirmed: true, model: 'S23' });
+  assert.equal(r.ok, true);
+  assert.ok(env.pushes.length > before, 'the push alert still goes out');
+  assert.ok(env.mail.length > mailBefore, 'the email alert still goes out');
+  assert.ok(!order.some(x => /while-locked/.test(x)), 'an outside call ran while the lock was held: ' + order.join(','));
+  assert.ok(order.indexOf('released') < order.indexOf('push') && order.indexOf('released') < order.indexOf('mail'), order.join(','));
+});
+
 t('speed guard: each request stays within a small number of sheet operations (each one costs real time on Google)', () => {
   const { env, adm, mk } = setup();
   const f = mk('Sam');

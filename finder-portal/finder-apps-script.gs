@@ -959,7 +959,9 @@ function portalLine_() { const u = clean_(p4_('portal_url'), 200); return u ? '\
 function sendAlert_(subject, text) {
   const to = clean_(p4_('alert_email'), 120);
   if (!to || String(p4_('alerts')).toLowerCase() !== 'yes' || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) return false;
-  try { MailApp.sendEmail(to, String(subject).slice(0, 150), String(text).slice(0, 4000)); return true; } catch (e) { return false; }
+  const send = () => MailApp.sendEmail(to, String(subject).slice(0, 150), String(text).slice(0, 4000));
+  if (DEFER_) { DEFER_.push(send); return true; }
+  try { send(); return true; } catch (e) { return false; }
 }
 function meetDate_(at) { return /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(at || '') ? parseLocal_(at.slice(0, 10), hm_(at.slice(11))) : null; }
 // Google Calendar: an Accepted lead with a meetup gets an event on your default calendar; it is moved or removed when the lead changes. Never throws.
@@ -1052,8 +1054,9 @@ function installTimer() {
 /* ---------- phase 5: phone push notifications (via ntfy.sh, a free push service) ---------- */
 // Each person gets a long random topic name. Anyone who knows the name could read that topic, so messages are kept short and never contain links, seller details or prices.
 function newTopic_() { return 'fp-' + (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '').slice(0, 32); }
-function pushTo_(topic, title, text) {
+function pushTo_(topic, title, text, now) {
   if (!/^fp-[a-f0-9]{32}$/.test(String(topic || ''))) return false;
+  if (DEFER_ && !now) { DEFER_.push(() => pushTo_(topic, title, text, true)); return true; }
   try {
     const res = UrlFetchApp.fetch('https://ntfy.sh/' + topic, { method: 'post', payload: String(text).slice(0, 300), headers: { Title: String(title).replace(/[^\x20-\x7e]/g, '').slice(0, 60), Priority: 'default' }, muteHttpExceptions: true });
     return !res || !res.getResponseCode || res.getResponseCode() < 300;
@@ -1065,10 +1068,11 @@ function notifyFinder_(finderId, title, text) {
   try {
     const f = findFinder_(finderId); if (!f) return;
     if (f['Push On'] === 'yes' && f['Push Topic']) pushTo_(f['Push Topic'], title, text);
-    if (f['Email On'] === 'yes' && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f['Email'] || '')) { try { MailApp.sendEmail(f['Email'], title, text); } catch (e) { } }
+    if (f['Email On'] === 'yes' && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f['Email'] || '')) { const em = f['Email'], send = () => { try { MailApp.sendEmail(em, title, text); } catch (e) { } }; if (DEFER_) DEFER_.push(send); else send(); }
   } catch (e) { }
 }
 function pushTest_(c) {
+  DEFER_ = null;   // a test must report whether it really got through, so it is sent right now
   const f = findFinder_(c.id);
   if (!f || f['Push On'] !== 'yes' || !f['Push Topic']) return { ok: false, error: 'invalid', message: 'Turn on push notifications in your Profile first.' };
   return pushTo_(f['Push Topic'], 'Test', 'This is a test alert from the Finder Portal.') ? { ok: true } : { ok: false, error: 'push', message: 'Could not send the test. Try again in a minute.' };
@@ -1080,11 +1084,23 @@ function adminPush_(c, body) {
   return { ok: true, on: !!t, topic: t };
 }
 function adminPushTest_() {
+  DEFER_ = null;
   return notifyAdmin_('Test', 'This is a test alert from the Finder Portal.') ? { ok: true } : { ok: false, error: 'push', message: 'Turn on phone alerts first, or try again in a minute.' };
 }
 
+// Speed: only requests that CHANGE the sheet wait in the single-file line (the script lock). Plain reads (tab screens, duplicate check, meetup times) run straight away, so one lead being saved never stalls everyone else's screens.
+const READ_ONLY_ACTIONS = ['check_dup', 'meet_slots', 'my_finds', 'my_payouts', 'profile', 'get_find', 'price_guide', 'admin_finds', 'admin_get_find', 'admin_finders', 'admin_payouts', 'admin_scoreboard', 'admin_rates', 'admin_alerts', 'admin_avail', 'admin_price_guide'];
+function needsLock_(a, body) {
+  if (READ_ONLY_ACTIONS.indexOf(a) >= 0) return false;
+  if (a === 'admin_push' && body && body.enable === undefined) return false;   // just reading the phone-alert status
+  return true;
+}
+// Slow outside calls (phone push, email) are sent AFTER the lock is released, still before the answer goes back, so they never hold up other requests.
+let DEFER_ = null;
+function flushDeferred_() { const q = DEFER_ || []; DEFER_ = null; q.forEach(fn => { try { fn(); } catch (e) { } }); }
 function doPost(e) {
   memoReset_();
+  DEFER_ = [];
   const lock = LockService.getScriptLock();
   let held = false;
   try {
@@ -1093,7 +1109,7 @@ function doPost(e) {
     if (!body || typeof body !== 'object') return json({ ok: false, error: 'bad json' });
     const a = String(body.action || '');
     if (a === 'ping') return json({ ok: true });
-    lock.waitLock(20000); held = true;
+    if (needsLock_(a, body)) { lock.waitLock(20000); held = true; }
     if (a === 'activate') return json(activate_(body));
     if (a === 'login') return json(login_(body));
     if (a === 'admin_login') return json(adminLogin_(body));
@@ -1151,5 +1167,6 @@ function doPost(e) {
     return json({ ok: false, error: 'server', message: 'Something went wrong. Nothing was lost; try again.' });
   } finally {
     if (held) { try { lock.releaseLock(); } catch (x) { } }
+    flushDeferred_();
   }
 }
