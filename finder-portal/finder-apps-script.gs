@@ -737,6 +737,62 @@ function adminSetRate_(c, body) {
 }
 
 
+/* ---------- price guide (targets, add-on amounts, deductions) kept in Finder Settings so you can edit it from the portal ---------- */
+const GUIDE_KEY = 'price_guide';
+const GUIDE_KINDS = ['Phone', 'PC / Laptop', 'Accessory'];
+const GUIDE_CFG_KEYS = ['colorLo', 'colorHi', 'storStep', 'tbLo', 'tbHi', 'maxOff'];
+function guideNum_(v, hi) { const n = parseFloat(String(v === undefined || v === null ? '' : v).replace(/[$,\s]/g, '')); return isNaN(n) || n < 0 || n > hi ? null : Math.round(n * 100) / 100; }
+function guideClean_(g) {
+  const bad = m => ({ ok: false, error: 'invalid', message: m });
+  if (!g || typeof g !== 'object' || !Array.isArray(g.items) || !g.cfg || typeof g.cfg !== 'object') return bad('The price guide is not in the right shape.');
+  if (g.items.length < 1 || g.items.length > 200) return bad('Keep between 1 and 200 models in the guide.');
+  const items = [], seen = {};
+  for (let i = 0; i < g.items.length; i++) {
+    const it = g.items[i] || {}, n = clean_(it.n, 80);
+    if (!n) return bad('Row ' + (i + 1) + ' needs a name.');
+    if (seen[n.toLowerCase()]) return bad('"' + n + '" is in the guide twice.');
+    seen[n.toLowerCase()] = 1;
+    const a = (Array.isArray(it.a) ? it.a : []).map(x => clean_(x, 40).toLowerCase().replace(/[^a-z0-9+ ]+/g, ' ').replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 6);
+    if (!a.length) return bad('"' + n + '" needs at least one match word (what a finder might type).');
+    const lo = guideNum_(it.lo, 20000), hi = guideNum_(it.hi, 20000);
+    if (lo === null || hi === null || hi < lo) return bad('"' + n + '": enter the low and high price as numbers (high at least the low).');
+    if (GUIDE_KINDS.indexOf(it.k) < 0) return bad('"' + n + '": pick the item type.');
+    items.push({ n: n, a: a, lo: lo, hi: hi, low: it.low === true, k: it.k, note: clean_(it.note, 200) });
+  }
+  const cfg = {};
+  for (const k of GUIDE_CFG_KEYS) { const v = guideNum_(g.cfg[k], 2000); if (v === null) return bad('Add-on amount "' + k + '" must be a number.'); cfg[k] = v; }
+  if (cfg.colorHi < cfg.colorLo || cfg.tbHi < cfg.tbLo) return bad('In each add-on range the high amount must be at least the low amount.');
+  const list = x => (Array.isArray(x) ? x : []).map(v => clean_(v, 200)).filter(Boolean).slice(0, 20);
+  const out = { items: items, cfg: cfg, addNotes: list(g.addNotes), deductNotes: list(g.deductNotes) };
+  if (JSON.stringify(out).length > 40000) return bad('The guide is too long. Remove some models or shorten notes.');
+  return { ok: true, guide: out };
+}
+function priceGuide_() {
+  const raw = getSetting_(GUIDE_KEY, '');
+  if (!raw || !String(raw).trim()) return { ok: true, guide: null };
+  try { const g = guideClean_(JSON.parse(raw)); return { ok: true, guide: g.ok ? g.guide : null }; } catch (e) { return { ok: true, guide: null }; }
+}
+function adminSetPriceGuide_(c, body) {
+  const old = priceGuide_().guide;
+  let val = '', summary;
+  if (body.reset === true) summary = 'back to the built-in guide';
+  else {
+    const g = guideClean_(body.guide);
+    if (!g.ok) return g;
+    val = JSON.stringify(g.guide);
+    const was = {}; (old ? old.items : []).forEach(x => { was[x.n] = x; });
+    const ch = [];
+    g.guide.items.forEach(x => { const w = was[x.n]; if (!w) ch.push('+' + x.n + ' ' + x.lo + '-' + x.hi); else if (w.lo !== x.lo || w.hi !== x.hi) ch.push(x.n + ' ' + w.lo + '-' + w.hi + ' to ' + x.lo + '-' + x.hi); delete was[x.n]; });
+    Object.keys(was).forEach(n => ch.push('-' + n));
+    summary = g.guide.items.length + ' models' + (ch.length ? '; ' + ch.join(', ').slice(0, 230) : '; targets unchanged (add-ons or notes edited)');
+  }
+  const r = readTab_(TAB.settings).rows.find(x => x['Key'] === GUIDE_KEY);
+  if (r) { setCell_(TAB.settings, r._row, 'Value', val); setCell_(TAB.settings, r._row, 'Updated At', nowIso_()); }
+  else appendObj_(TAB.settings, { 'Key': GUIDE_KEY, 'Value': val, 'Updated At': nowIso_() });
+  log_(c, '', '', 'price_guide_changed', old ? old.items.length + ' models' : 'built-in guide', summary, '');
+  return { ok: true };
+}
+
 /* ---------- setup: creates the finder tabs on whichever sheet SHEET_ID points to (additive only) ---------- */
 function setupTabs() {
   memoReset_();
@@ -1145,11 +1201,14 @@ function doPost(e) {
         case 'admin_add_rule': return json(adminAddRule_(c, body));
         case 'admin_remove_rule': return json(adminRemoveRule_(c, body));
         case 'admin_set_rate': return json(adminSetRate_(c, body));
+        case 'admin_set_price_guide': return json(adminSetPriceGuide_(c, body));
+        case 'price_guide': return json(priceGuide_());
       }
       return json({ ok: false, error: 'unknown' });
     }
     switch (a) {
       case 'profile': return json(profile_(c));
+      case 'price_guide': return json(priceGuide_());
       case 'set_prefs': return json(setPrefs_(c, body));
       case 'check_dup': { const d = checkDup_(body.url); return json(d.ok ? { ok: true, duplicate: d.duplicate, site: d.site } : d); }
       case 'submit': return json(submit_(c, body));

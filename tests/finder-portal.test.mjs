@@ -926,6 +926,30 @@ t('speed: phone and email alerts are sent only after the lock is released, and s
   assert.ok(order.indexOf('released') < order.indexOf('push') && order.indexOf('released') < order.indexOf('mail'), order.join(','));
 });
 
+t('price guide: you edit it, finders only read it, bad input is refused, every change is logged, reset goes back to the built-in guide', () => {
+  const { env, adm, mk } = setup();
+  const f = mk('Sam');
+  assert.equal(env.post({ action: 'price_guide', token: f.token }).guide, null, 'nothing saved yet means the site uses its built-in guide');
+  const good = { items: [{ n: 'Samsung Galaxy S23 Ultra', a: ['S23 Ultra'], lo: 380, hi: 460, k: 'Phone', low: false, note: '' }, { n: 'Pixel 9', a: ['pixel 9'], lo: '200', hi: '250', k: 'Phone', low: true, note: 'x' }],
+    cfg: { colorLo: 10, colorHi: 15, storStep: 25, tbLo: 25, tbHi: 45, maxOff: 150 }, addNotes: ['Clean case', ''], deductNotes: ['Weak battery'] };
+  const r = env.post({ action: 'admin_set_price_guide', token: adm.token, guide: good });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const got = env.post({ action: 'price_guide', token: f.token }).guide;
+  assert.equal(got.items[0].a[0], 's23 ultra', 'match words are lower-cased');
+  assert.equal(got.items[1].lo, 200); assert.equal(got.items[1].low, true); assert.equal(got.cfg.storStep, 25); assert.deepEqual(got.addNotes, ['Clean case']);
+  assert.equal(env.post({ action: 'price_guide', token: adm.token }).guide.items.length, 2, 'you can read it too');
+  assert.notEqual(env.post({ action: 'admin_set_price_guide', token: f.token, guide: good }).ok, true, 'a finder cannot change it');
+  const bads = [{ ...good, items: [] }, { ...good, items: [{ ...good.items[0], hi: 100 }] }, { ...good, items: [{ ...good.items[0], k: 'Car' }] }, { ...good, items: [{ ...good.items[0], a: [] }] },
+    { ...good, items: [good.items[0], good.items[0]] }, { ...good, cfg: { ...good.cfg, maxOff: 'lots' } }, { ...good, cfg: { ...good.cfg, colorLo: 20 } }, null];
+  bads.forEach((b, i) => assert.equal(env.post({ action: 'admin_set_price_guide', token: adm.token, guide: b }).ok, false, 'bad guide #' + i + ' was accepted'));
+  assert.equal(env.post({ action: 'price_guide', token: f.token }).guide.items.length, 2, 'bad edits changed nothing');
+  const hist = rows(env, 'Finder History').filter(x => x['Action'] === 'price_guide_changed');
+  assert.equal(hist.length, 1); assert.ok(/S23 Ultra 380-460/.test(hist[0]['New Value']) && /2 models/.test(hist[0]['New Value']), hist[0]['New Value']);
+  assert.equal(env.post({ action: 'admin_set_price_guide', token: adm.token, reset: true }).ok, true);
+  assert.equal(env.post({ action: 'price_guide', token: f.token }).guide, null);
+  assert.equal(rows(env, 'Finder History').filter(x => x['Action'] === 'price_guide_changed').length, 2);
+});
+
 t('speed guard: each request stays within a small number of sheet operations (each one costs real time on Google)', () => {
   const { env, adm, mk } = setup();
   const f = mk('Sam');
