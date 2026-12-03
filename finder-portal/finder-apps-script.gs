@@ -20,7 +20,7 @@ const TAB = { finders: 'Finders', finds: 'Finds', notes: 'Finder Notes', history
 // Every column the script uses. setupTabs() creates missing tabs and APPENDS missing columns to the end of the header row. It never changes or deletes anything else.
 const TAB_HEADERS = {
   'Finders': ['Finder ID', 'Name', 'Password Hash', 'Salt', 'Active', 'Created At', 'Consent Given', 'Consent At', 'Consent Note', 'Email', 'Push On', 'Email On', 'Last Login', 'Failed Attempts', 'Locked Until', 'Row ID'],
-  'Finds': ['Find ID', 'Submitted At', 'Finder ID', 'Finder Name', 'Listing URL', 'Dup Key', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Model', 'Asking Price', 'Purchase Price', 'Meetup At', 'Bought From', 'Phone Number / Email', 'Meetup Location / Address', 'Color', 'Condition', 'Storage (GB)', 'Original Box', 'Case', 'Charger', 'Screen Condition', 'RAM', 'CPU (and specs)', 'GPU 1 (and specs)', 'GPU 2 (and specs)', 'Storage (SSD, HDD or NVME)', 'Screen Size, Hertz', 'Specs', 'Connection Type', 'Included Accessories', 'Quick Note', 'Dealbreakers Confirmed', 'Travel Minutes', 'Over 45 Min Flag', 'Rejection Reason', 'Reopened Count', 'Purchased', 'Purchase Date', 'Final Buy Price', 'Pay Tier', 'Pay Amount', 'Pay Override CAD', 'Paid At', 'Row ID'],
+  'Finds': ['Find ID', 'Submitted At', 'Finder ID', 'Finder Name', 'Listing URL', 'Dup Key', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Model', 'Asking Price', 'Purchase Price', 'Meetup At', 'Bought From', 'Phone Number / Email', 'Meetup Location / Address', 'Color', 'Condition', 'Storage (GB)', 'Original Box', 'Case', 'Charger', 'Screen Condition', 'RAM', 'CPU (and specs)', 'GPU 1 (and specs)', 'GPU 2 (and specs)', 'Storage (SSD, HDD or NVME)', 'Screen Size, Hertz', 'Specs', 'Connection Type', 'Included Accessories', 'Quick Note', 'Dealbreakers Confirmed', 'Travel Minutes', 'Over 45 Min Flag', 'Rejection Reason', 'Reopened Count', 'Purchased', 'Purchase Date', 'Final Buy Price', 'Pay Tier', 'Pay Amount', 'Pay Override CAD', 'Paid At', 'Row ID', 'Meetup Checklist', 'Meetup Outcome', 'Calendar Event ID'],
   'Finder Notes': ['Note ID', 'Find ID', 'Created At', 'Author Role', 'Author ID', 'Visibility', 'Text', 'Supersedes Note ID', 'Hidden'],
   'Finder History': ['Event ID', 'Timestamp', 'Find ID', 'Finder ID', 'Actor Role', 'Actor ID', 'Acting As', 'Action', 'Old Value', 'New Value', 'Reason'],
   'Finder Rates': ['Tier', 'Label', 'Amount CAD', 'Effective From', 'Set By', 'Row ID'],
@@ -51,7 +51,7 @@ const DETAIL_FIELDS = Object.keys(FIELD_KEY);
 const FIND_PUBLIC = ['Find ID', 'Submitted At', 'Listing URL', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Asking Price', 'Purchase Price', 'Meetup At', 'Over 45 Min Flag', 'Rejection Reason', 'Purchased', 'Purchase Date', 'Pay Amount', 'Paid At'].concat(DETAIL_FIELDS);
 const PUBLIC_ACTIONS = ['submitted', 'status_changed', 'reopened', 'note_added', 'note_edited', 'consent', 'activated', 'purchased', 'purchase_undone', 'paid', 'unpaid'];
 const DEFAULT_RATES = { sent: 10, negotiated: 15, delivered: 25 };       // CAD; change them in the Rates screen, never here
-const ADMIN_ONLY_FIELDS = ['Final Buy Price', 'Pay Tier', 'Pay Override CAD', 'Travel Minutes'];
+const ADMIN_ONLY_FIELDS = ['Final Buy Price', 'Pay Tier', 'Pay Override CAD', 'Travel Minutes', 'Meetup Checklist', 'Meetup Outcome'];
 
 /* ---------- small helpers ---------- */
 function hex_(bytes) { return bytes.map(b => ((b < 0 ? b + 256 : b) + 256).toString(16).slice(1)).join(''); }
@@ -413,6 +413,7 @@ function submit_(c, body) {
   // Flag for YOU only (never blocks, never shown to the finder): negotiated more than the allowed amount below asking.
   if (pre && asking && parseFloat(asking) - parseFloat(price) > parseFloat(getSetting_('max_below_asking', '150')))
     log_(c, id, c.id, 'flag_price_gap', asking, price, 'negotiated more than ' + getSetting_('max_below_asking', '150') + ' below asking');
+  sendAlert_('New finder lead: ' + (o['Model'] || d._p.site), (f ? f['Name'] : c.id) + ' sent a ' + LISTING_TYPES[type] + ' lead.\n' + d._p.url + (asking ? '\nAsking $' + asking : '') + (price ? ' / reduced to $' + price : '') + (meetAt ? '\nMeetup: ' + meetAt + ' at ' + o['Meetup Location / Address'] + (far && far.over ? '\nFAR AWAY: ' + far.minutes + ' minutes' : '') : '') + portalLine_());
   return { ok: true, findId: id };
 }
 function myFinds_(c) {
@@ -506,6 +507,7 @@ function adminSetStatus_(c, body) {
   setCell_(TAB.finds, r._row, 'Rejection Reason', to === 'Rejected' ? reason : '');
   if (reopen) setCell_(TAB.finds, r._row, 'Reopened Count', String((parseInt(r['Reopened Count'], 10) || 0) + 1));
   log_(c, r['Find ID'], r['Finder ID'], reopen ? 'reopened' : 'status_changed', from, to, reason);
+  calSync_(r, to);
   return { ok: true, status: to };
 }
 function adminAddFinder_(c, body) {
@@ -885,6 +887,105 @@ function clashFor_(find) {
   return hit ? 'Too close to another accepted meetup (' + hit.title + ' with ' + hit.who + ' at ' + hit.at + '). You need ' + buf + ' minutes between meetups.' : null;
 }
 
+/* ---------- phase 4: email alerts, auto-expire, meetup checklist, Google Calendar ---------- */
+const P4_DEFAULTS = { alert_email: '', alerts: 'yes', portal_url: '', expire_days: '3', calendar_sync: 'yes', reminder_hours: '2' };
+const CHECKLIST_ITEMS = ['Seller confirmed the time', 'Cash ready', 'Directions saved', 'Item checked on site', 'Photos taken'];
+const OUTCOMES = ['Bought', 'Seller no-show', 'Seller cancelled', 'Rescheduled', 'Passed on it'];
+const SYSTEM_CTX = { actor: 'system', actorId: 'timer', actingAs: '' };
+function p4_(k) { return getSetting_(k, P4_DEFAULTS[k]); }
+function portalLine_() { const u = clean_(p4_('portal_url'), 200); return u ? '\nOpen the portal: ' + u : ''; }
+// Email to YOU only (Finder Settings key alert_email). Never throws: a failed email must not stop a lead being saved.
+function sendAlert_(subject, text) {
+  const to = clean_(p4_('alert_email'), 120);
+  if (!to || String(p4_('alerts')).toLowerCase() !== 'yes' || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) return false;
+  try { MailApp.sendEmail(to, String(subject).slice(0, 150), String(text).slice(0, 4000)); return true; } catch (e) { return false; }
+}
+function meetDate_(at) { return /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(at || '') ? parseLocal_(at.slice(0, 10), hm_(at.slice(11))) : null; }
+// Google Calendar: an Accepted lead with a meetup gets an event on your default calendar; it is moved or removed when the lead changes. Never throws.
+function calSync_(r, status) {
+  if (String(p4_('calendar_sync')).toLowerCase() !== 'yes') return;
+  try {
+    const cal = CalendarApp.getDefaultCalendar(), old = r['Calendar Event ID'];
+    if (old) { try { const ev = cal.getEventById(old); if (ev) ev.deleteEvent(); } catch (e) { } setCell_(TAB.finds, r._row, 'Calendar Event ID', ''); }
+    const start = meetDate_(r['Meetup At']);
+    if (status !== 'Accepted' || !start) return;
+    const end = new Date(start.getTime() + Math.max(15, cfgNum_('pickup_minutes')) * 60000);
+    const ev = cal.createEvent('Meetup: ' + (r['Model'] || r['Source Site'] || 'lead') + ' (' + (r['Finder Name'] || '') + ')', start, end, {
+      location: r['Meetup Location / Address'] || '',
+      description: ['Seller: ' + (r['Bought From'] || ''), 'Contact: ' + (r['Phone Number / Email'] || ''), 'Asking: ' + (r['Asking Price'] || '') + ' / reduced to: ' + (r['Purchase Price'] || ''), r['Listing URL'] || ''].join('\n') });
+    setCell_(TAB.finds, r._row, 'Calendar Event ID', ev.getId());
+  } catch (e) { }
+}
+function adminChecklist_(c, body) {
+  const r = findRow_(body.findId);
+  if (!r) return { ok: false, error: 'not-found' };
+  const items = (Array.isArray(body.items) ? body.items : []).map(x => String(x)).filter(x => CHECKLIST_ITEMS.indexOf(x) >= 0);
+  const outcome = clean_(body.outcome, 30);
+  if (outcome && OUTCOMES.indexOf(outcome) < 0) return { ok: false, error: 'invalid', message: 'Pick one of the outcomes shown.' };
+  const oldItems = r['Meetup Checklist'] || '', oldOut = r['Meetup Outcome'] || '';
+  setCell_(TAB.finds, r._row, 'Meetup Checklist', items.join('|'));
+  setCell_(TAB.finds, r._row, 'Meetup Outcome', outcome);
+  if (oldItems !== items.join('|')) log_(c, r['Find ID'], r['Finder ID'], 'checklist', oldItems, items.join('|'), '');
+  if (oldOut !== outcome) log_(c, r['Find ID'], r['Finder ID'], 'meetup_outcome', oldOut, outcome, '');
+  return { ok: true };
+}
+function adminAlerts_() {
+  const o = {}; Object.keys(P4_DEFAULTS).forEach(k => { o[k] = p4_(k); });
+  return { ok: true, settings: o, items: CHECKLIST_ITEMS, outcomes: OUTCOMES };
+}
+function adminSetAlerts_(c, body) {
+  const s = body.settings || {}, out = {};
+  if (s.alert_email !== undefined) { const v = clean_(s.alert_email, 120); if (v && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) return { ok: false, error: 'invalid', message: 'That email address does not look right.' }; out.alert_email = v; }
+  if (s.alerts !== undefined) out.alerts = s.alerts === 'no' ? 'no' : 'yes';
+  if (s.calendar_sync !== undefined) out.calendar_sync = s.calendar_sync === 'no' ? 'no' : 'yes';
+  if (s.portal_url !== undefined) { const v = clean_(s.portal_url, 200); if (v && !/^https:\/\//.test(v)) return { ok: false, error: 'invalid', message: 'The portal link must start with https://' }; out.portal_url = v; }
+  const num = (k, lo, hi) => { if (s[k] === undefined) return true; const n = parseFloat(s[k]); if (isNaN(n) || n < lo || n > hi) return false; out[k] = String(n); return true; };
+  if (!(num('expire_days', 0, 60) && num('reminder_hours', 0, 48))) return { ok: false, error: 'invalid', message: 'Expire days must be 0 to 60 and reminder hours 0 to 48 (0 turns it off).' };
+  Object.keys(out).forEach(k => setSetting_(c, k, out[k] === '' ? ' ' : out[k]));
+  return { ok: true };
+}
+// Runs every hour from the timer: (1) Pending leads nobody answered are rejected after expire_days, (2) one reminder email before each accepted meetup.
+function hourlyJob_() {
+  const ctx = SYSTEM_CTX, report = { expired: 0, reminded: 0 };
+  const days = parseFloat(p4_('expire_days')) || 0, rows = readTab_(TAB.finds).rows, now = Date.now();
+  if (days > 0) rows.forEach(r => {
+    if (r['Status'] !== 'Pending') return;
+    const t = Date.parse(r['Submitted At']);
+    if (isNaN(t) || now - t < days * 86400000) return;
+    setCell_(TAB.finds, r._row, 'Status', 'Rejected');
+    setCell_(TAB.finds, r._row, 'Rejection Reason', 'Expired: nobody answered in ' + days + ' days');
+    log_(ctx, r['Find ID'], r['Finder ID'], 'status_changed', 'Pending', 'Rejected', 'Expired: nobody answered in ' + days + ' days');
+    calSync_(r, 'Rejected');
+    report.expired++;
+  });
+  const hrs = parseFloat(p4_('reminder_hours')) || 0;
+  if (hrs > 0) {
+    const sent = {}; readTab_(TAB.history).rows.forEach(h => { if (h['Action'] === 'reminder_sent') sent[h['Find ID']] = 1; });
+    readTab_(TAB.finds).rows.forEach(r => {
+      if (r['Status'] !== 'Accepted' || r['Purchased'] === 'yes' || sent[r['Find ID']]) return;
+      const d = meetDate_(r['Meetup At']); if (!d) return;
+      const left = d.getTime() - now;
+      if (left <= 0 || left > hrs * 3600000) return;
+      if (sendAlert_('Meetup soon: ' + (r['Model'] || 'lead') + ' at ' + r['Meetup At'].slice(11), 'In about ' + Math.max(1, Math.round(left / 60000)) + ' minutes.\n' + (r['Meetup Location / Address'] || '') + '\nSeller: ' + (r['Bought From'] || '') + ' ' + (r['Phone Number / Email'] || '') + '\n' + (r['Listing URL'] || '') + portalLine_())) {
+        log_(ctx, r['Find ID'], r['Finder ID'], 'reminder_sent', '', r['Meetup At'], ''); report.reminded++;
+      }
+    });
+  }
+  return report;
+}
+function hourlyJob() {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try { const r = hourlyJob_(); log2_('HOURLY JOB: expired ' + r.expired + ', reminders sent ' + r.reminded); } finally { try { lock.releaseLock(); } catch (x) { } }
+}
+// Run this once. It adds the hourly timer (and does nothing if the timer already exists).
+function installTimer() {
+  const have = ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'hourlyJob');
+  if (have.length) { log2_('TIMER ALREADY ON: nothing changed.'); return; }
+  ScriptApp.newTrigger('hourlyJob').timeBased().everyHours(1).create();
+  log2_('TIMER ON: hourlyJob will run every hour (it expires unanswered leads and sends meetup reminders).');
+}
+
 function doPost(e) {
   const lock = LockService.getScriptLock();
   let held = false;
@@ -919,6 +1020,9 @@ function doPost(e) {
         case 'admin_payouts': return json(adminPayouts_());
         case 'admin_scoreboard': return json(adminScoreboard_());
         case 'admin_rates': return json(adminRates_());
+        case 'admin_alerts': return json(adminAlerts_());
+        case 'admin_set_alerts': return json(adminSetAlerts_(c, body));
+        case 'admin_checklist': return json(adminChecklist_(c, body));
         case 'admin_avail': return json(adminAvail_());
         case 'admin_set_avail': return json(adminSetAvail_(c, body));
         case 'admin_add_rule': return json(adminAddRule_(c, body));

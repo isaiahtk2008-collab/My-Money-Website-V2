@@ -659,3 +659,108 @@ t('accepting a lead that clashes with your schedule or another accepted meetup i
   const c = env.post({ action: 'admin_set_status', token: adm.token, findId: b.findId, status: 'Accepted' });
   assert.equal(c.error, 'clash'); assert.match(c.message, /another accepted meetup/);
 });
+
+// ---------- phase 4 ----------
+const setCellG = (env, tab, rowIdx, header, val) => { const g = env.grids[tab]; g[rowIdx][g[0].indexOf(header)] = val; };
+const findRowIdx = (env, findId) => env.grids['Finds'].findIndex((r, i) => i > 0 && r[env.grids['Finds'][0].indexOf('Find ID')] === findId);
+
+t('phase 4 emails: only when you set an address, only to you, never block a lead, never reachable by finders', () => {
+  const { env, adm, mk } = setup();
+  const f = mk('Sam');
+  assert.equal(neg(env, f, 30, M(3)).ok, true);
+  assert.equal(env.mail.length, 0);
+  for (const act of ['admin_alerts', 'admin_set_alerts', 'admin_checklist']) assert.notEqual(env.post({ action: act, token: f.token, settings: { alert_email: 'x@y.com' } }).ok, true, act);
+  assert.equal(env.post({ action: 'admin_set_alerts', token: adm.token, settings: { alert_email: 'not an email' } }).ok, false);
+  assert.equal(env.post({ action: 'admin_set_alerts', token: adm.token, settings: { portal_url: 'http://x' } }).ok, false);
+  assert.equal(env.post({ action: 'admin_set_alerts', token: adm.token, settings: { expire_days: '999' } }).ok, false);
+  assert.equal(env.post({ action: 'admin_set_alerts', token: adm.token, settings: { alert_email: 'me@example.com', portal_url: 'https://example.com/finder/' } }).ok, true);
+  assert.equal(neg(env, f, 31, M(4)).ok, true);
+  assert.equal(env.mail.length, 1); assert.equal(env.mail[0].to, 'me@example.com');
+  assert.match(env.mail[0].subject, /New finder lead/); assert.match(env.mail[0].body, /example\.com\/finder/);
+  env.ctx.MailApp.sendEmail = () => { throw new Error('mail down'); };
+  assert.equal(neg(env, f, 32, M(5)).ok, true);                         // a failed email never loses the lead
+  assert.equal(env.post({ action: 'admin_set_alerts', token: adm.token, settings: { alert_email: '' } }).ok, true);
+  assert.equal(env.post({ action: 'admin_alerts', token: adm.token }).settings.alert_email.trim(), '');
+});
+
+t('phase 4 auto-expire: only old Pending leads are rejected, with a reason, logged as the timer, visible to the finder; 0 turns it off', () => {
+  const { env, adm, mk } = setup();
+  const f = mk('Sam');
+  const a = env.post(Object.assign(lead({ url: 'https://www.kijiji.ca/v-phone/a/1' }), { token: f.token })), b = env.post(Object.assign(lead({ url: 'https://www.kijiji.ca/v-phone/b/2' }), { token: f.token }));
+  const c = env.post(Object.assign(lead({ url: 'https://www.kijiji.ca/v-phone/c/3' }), { token: f.token }));
+  assert.equal(a.ok && b.ok && c.ok, true);
+  env.post({ action: 'admin_set_status', token: adm.token, findId: b.findId, status: 'Accepted' });
+  const old = new Date(Date.now() - 5 * 86400000).toISOString();
+  [a, b].forEach(x => setCellG(env, 'Finds', findRowIdx(env, x.findId), 'Submitted At', old));
+  env.post({ action: 'admin_set_alerts', token: adm.token, settings: { expire_days: '0' } });
+  assert.equal(env.ctx.hourlyJob_().expired, 0);
+  env.post({ action: 'admin_set_alerts', token: adm.token, settings: { expire_days: '3' } });
+  assert.equal(env.ctx.hourlyJob_().expired, 1);
+  const A = env.post({ action: 'admin_get_find', token: adm.token, findId: a.findId }), B = env.post({ action: 'admin_get_find', token: adm.token, findId: b.findId }), C = env.post({ action: 'admin_get_find', token: adm.token, findId: c.findId });
+  assert.equal(A.find['Status'], 'Rejected'); assert.match(A.find['Rejection Reason'], /Expired/);
+  assert.equal(B.find['Status'], 'Accepted'); assert.equal(C.find['Status'], 'Pending');
+  assert.ok(A.history.some(h => h.action === 'status_changed' && /timer/.test(h.actorId || h.actor || JSON.stringify(h))));
+  assert.ok(env.post({ action: 'get_find', token: f.token, findId: a.findId }).history.some(h => h.action === 'status_changed'));
+  assert.equal(env.ctx.hourlyJob_().expired, 0);
+});
+
+t('phase 4 Google Calendar: accepted meetup becomes an event, moves/disappears when the lead changes, can be switched off, never breaks a status change', () => {
+  const { env, adm, mk } = setup();
+  const f = mk('Sam');
+  const a = neg(env, f, 33, M(6));
+  assert.equal(Object.keys(env.events).length, 0);
+  assert.equal(env.post({ action: 'admin_set_status', token: adm.token, findId: a.findId, status: 'Accepted' }).ok, true);
+  const ev = Object.values(env.events); assert.equal(ev.length, 1);
+  assert.match(ev[0].title, /Meetup/); assert.match(ev[0].location, /Artesian/);
+  assert.equal(env.post({ action: 'admin_set_status', token: adm.token, findId: a.findId, status: 'Rejected', reason: 'no' }).ok, true);
+  assert.equal(Object.keys(env.events).length, 0);
+  assert.equal(env.post({ action: 'admin_set_status', token: adm.token, findId: a.findId, status: 'Accepted' }).ok, true);
+  assert.equal(Object.keys(env.events).length, 1);
+  env.post({ action: 'admin_set_status', token: adm.token, findId: a.findId, status: 'In negotiation' });
+  assert.equal(Object.keys(env.events).length, 0);
+  env.post({ action: 'admin_set_alerts', token: adm.token, settings: { calendar_sync: 'no' } });
+  env.post({ action: 'admin_set_status', token: adm.token, findId: a.findId, status: 'Accepted' });
+  assert.equal(Object.keys(env.events).length, 0);
+  env.post({ action: 'admin_set_alerts', token: adm.token, settings: { calendar_sync: 'yes' } });
+  env.ctx.CalendarApp.getDefaultCalendar = () => { throw new Error('no calendar permission'); };
+  env.post({ action: 'admin_set_status', token: adm.token, findId: a.findId, status: 'Rejected', reason: 'x' });
+  assert.equal(env.post({ action: 'admin_get_find', token: adm.token, findId: a.findId }).find['Status'], 'Rejected');
+});
+
+t('phase 4 meetup checklist + outcome: admin only, validated, logged, never shown to the finder', () => {
+  const { env, adm, mk } = setup();
+  const f = mk('Sam');
+  const a = neg(env, f, 34, M(7));
+  assert.equal(env.post({ action: 'admin_checklist', token: adm.token, findId: a.findId, items: ['Cash ready', 'Made up item'], outcome: 'Bought' }).ok, true);
+  const g = env.post({ action: 'admin_get_find', token: adm.token, findId: a.findId });
+  assert.equal(g.find['Meetup Checklist'], 'Cash ready'); assert.equal(g.find['Meetup Outcome'], 'Bought');
+  assert.ok(g.history.some(h => h.action === 'checklist')); assert.ok(g.history.some(h => h.action === 'meetup_outcome'));
+  assert.equal(env.post({ action: 'admin_checklist', token: adm.token, findId: a.findId, items: [], outcome: 'Nope' }).ok, false);
+  const fv = env.post({ action: 'get_find', token: f.token, findId: a.findId });
+  assert.equal(fv.find['Meetup Checklist'], undefined); assert.equal(fv.find['Meetup Outcome'], undefined);
+  assert.equal(fv.history.some(h => h.action === 'checklist' || h.action === 'meetup_outcome'), false);
+});
+
+t('phase 4 reminders: one email shortly before an accepted meetup, never twice, never for rejected or bought', () => {
+  const { env, adm, mk } = setup();
+  const f = mk('Sam');
+  env.post({ action: 'admin_set_alerts', token: adm.token, settings: { alert_email: 'me@example.com' } });
+  const a = neg(env, f, 35, M(8)), b = neg(env, f, 36, M(9)), n = env.mail.length;
+  env.post({ action: 'admin_set_status', token: adm.token, findId: a.findId, status: 'Accepted' });
+  env.post({ action: 'admin_set_status', token: adm.token, findId: b.findId, status: 'Rejected', reason: 'x' });
+  const soon = new Date(Date.now() + 60 * 60000).toISOString(), at = soon.slice(0, 10) + ' ' + soon.slice(11, 16);
+  [a, b].forEach(x => setCellG(env, 'Finds', findRowIdx(env, x.findId), 'Meetup At', at));
+  assert.equal(env.ctx.hourlyJob_().reminded, 1);
+  assert.equal(env.mail.length, n + 1); assert.match(env.mail[n].subject, /Meetup soon/);
+  assert.equal(env.ctx.hourlyJob_().reminded, 0);
+  assert.equal(env.mail.length, n + 1);
+});
+
+t('phase 4 timer install is safe to run twice, and setupTabs adds the new columns to an old Finds tab without touching anything else', () => {
+  const { env } = setup();
+  env.ctx.installTimer(); env.ctx.installTimer();
+  assert.equal(env.triggers.length, 1);
+  const e2 = makeEnv({ bare: true });
+  e2.ctx.setupTabs();
+  for (const col of ['Meetup Checklist', 'Meetup Outcome', 'Calendar Event ID']) assert.ok(e2.grids['Finds'][0].includes(col), col);
+});

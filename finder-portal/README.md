@@ -38,3 +38,14 @@ A separate site and script for your finders (scouts). It does NOT change the das
 - More than 45 min (setting) from the flag origin (default 3060 Artesian Dr): the finder is warned on the form, the lead is marked "Far away", and you see a warning on the lead.
 - Accepting a lead that clashes with your schedule or another accepted meetup stops with an "Accept anyway" button (logged as clash_override).
 - To move from the testing copy to the main sheet: change `SHEET_ID`, Save, run `setupTabs`, run `selfCheck` (must say SELF CHECK OK), then Deploy > Manage deployments > edit > New version. The Google account that deploys must be able to edit the main sheet.
+
+## Phase 4: email alerts, auto-expire, meetup checklist, Google Calendar
+
+Paste the new script, run `setupTabs` (adds 3 columns at the far right of Finds: Meetup Checklist, Meetup Outcome, Calendar Event ID), run `installTimer` once (hourly timer), then `selfCheck`. Google will ask for permission to send email as you, use your calendar and run on a timer: those are the new features. Redeploy a New version.
+
+- Alerts, expiry and calendar are set in the portal: Schedule tab > "Alerts, expiry and calendar". Emails go only to the address you type there.
+- Pending leads nobody answered are rejected after N days (default 3, 0 = never) with the reason "Expired". Accepted and In negotiation leads are never expired.
+- One reminder email goes out N hours before an accepted meetup (default 2, 0 = never), never twice.
+- Accepting a lead with a meetup puts it on your default Google Calendar; rejecting or un-accepting removes it.
+- On an accepted lead you get a checklist (seller confirmed, cash ready, directions saved, item checked, photos taken) and a "How did it go?" outcome. Finders never see either.
+- A failed email or calendar call never blocks a lead or a status change.
