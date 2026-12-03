@@ -16,6 +16,13 @@ export function startPreview(port = 8765, adminPw = 'preview-admin-pass') {
     const u = (req.url || '/').split('?')[0];
     if (req.method === 'GET' && u === '/') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(fs.readFileSync(page)); return; }
     if (req.method === 'GET' && (u === '/finder-app.js' || u === '/start.js')) { res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' }); res.end(fs.readFileSync(path.join(here, '..', '..', 'finder-portal', u.slice(1)))); return; }
+    const om = /^\/ocr\/([\w.-]+)$/.exec(u);
+    if (req.method === 'GET' && om) {
+      const f = path.join(here, '..', '..', 'finder-portal', 'ocr', om[1]);
+      if (!fs.existsSync(f)) { res.writeHead(404); res.end(); return; }
+      const ty = om[1].endsWith('.wasm') ? 'application/wasm' : om[1].endsWith('.js') ? 'text/javascript' : 'application/gzip';
+      res.writeHead(200, { 'Content-Type': ty }); res.end(fs.readFileSync(f)); return;
+    }
     if (req.method === 'POST' && u === '/api') {
       let b = '';
       req.on('data', d => { b += d; });

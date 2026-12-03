@@ -1265,4 +1265,31 @@ t('pay reference: saved on paid, shown to the finder, cleared when un-paid', () 
   env.post({ action: 'admin_unpaid', token: adm.token, findId: a.findId });
   assert.equal(env.post({ action: 'my_payouts', token: sam.token }).items[0].ref, '');
 });
+
+/* ================= Autofill: link preview ================= */
+const page = (head) => ({ getResponseCode: () => 200, getContentText: () => '<html><head>' + head + '</head><body></body></html>', getHeaders: () => ({}) });
+t('link preview: reads title, description and price from the preview tags; a login wall reads as "not found"; unknown sites are never fetched', () => {
+  const { env, mk } = setup();
+  const sam = mk('Sam'); let fetched = 0;
+  env.stubs.fetch = (url) => { fetched++; return url.includes('kijiji') ? page('<meta property="og:title" content="iPhone 13 128GB &amp; case"><meta property="og:description" content="Barely used, Mississauga"><meta property="product:price:amount" content="450.00">') : page('<title>Facebook</title><meta property="og:description" content="Log in or sign up to view">'); };
+  const k = env.post({ action: 'link_preview', token: sam.token, url: 'https://www.kijiji.ca/v-cell-phone/mississauga/iphone/1234567890' });
+  assert.deepEqual([k.ok, k.found, k.title, k.price], [true, true, 'iPhone 13 128GB & case', '450.00']);
+  const f = env.post({ action: 'link_preview', token: sam.token, url: 'https://www.facebook.com/marketplace/item/9988776655/' });
+  assert.deepEqual([f.ok, f.found], [true, false]);
+  const before = fetched;
+  const o = env.post({ action: 'link_preview', token: sam.token, url: 'https://evil.example.com/item/1' });
+  assert.equal(o.found, false); assert.equal(fetched, before, 'unknown hosts are not fetched');
+  assert.equal(env.post({ action: 'link_preview', url: 'https://www.kijiji.ca/v-x/1234567890' }).ok, false, 'must be signed in');
+  assert.equal(env.post({ action: 'link_preview', token: sam.token, url: 'http://169.254.169.254/' }).ok, false);
+});
+t('link preview: a Facebook share link is resolved only when it redirects to a real Marketplace item', () => {
+  const { env, mk } = setup();
+  const sam = mk('Sam');
+  env.stubs.fetch = (url, o) => url.includes('/share/') ? (o.followRedirects === false ? { getResponseCode: () => 302, getHeaders: () => ({ Location: 'https://www.facebook.com/marketplace/item/555666777/?ref=share' }), getContentText: () => '' } : page('')) : page('<meta property="og:title" content="Dell XPS 13 - $500"><meta property="og:description" content="Great shape">');
+  const r = env.post({ action: 'link_preview', token: sam.token, url: 'https://www.facebook.com/share/1A3G3Xubwb/' });
+  assert.deepEqual([r.found, r.url, r.title], [true, 'https://www.facebook.com/marketplace/item/555666777/', 'Dell XPS 13 - $500']);
+  env.stubs.fetch = () => ({ getResponseCode: () => 302, getHeaders: () => ({ Location: 'https://www.facebook.com/login/?next=x' }), getContentText: () => '' });
+  const n = env.post({ action: 'link_preview', token: sam.token, url: 'https://www.facebook.com/share/ZZZ999/' });
+  assert.deepEqual([n.ok, n.found, n.shareLink], [true, false, true]);
+});
 console.log('\n' + passed + ' tests passed');

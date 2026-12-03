@@ -168,3 +168,18 @@ After pasting the script: put `SHEET_ID` back, Save, **run `setupTabs`** (adds `
 - **Appearance** (finder Profile, admin "Appearance" tab): theme (device, light, dark), five accent colours, comfortable or compact spacing. Saved on that device only. Not applied inside the dashboard, which keeps its own colours.
 - **Skeleton loaders** instead of "Loading...", softer elevation and larger touch targets, visible keyboard focus, arrow keys move between tabs, no full-page screen-reader announcements, animations off for people who ask for reduced motion.
 - Backend: `admin_finds` now also returns status `counts`. Paste the new script and deploy a New version (no new tab or column this time).
+
+## Autofill: "Fill it in for me" (no AI, plain rules)
+
+On the Send a lead screen, under the link box, a scout can get the details filled in without typing, by any of these:
+
+1. **The link itself.** When the link is pasted, the script reads the page's preview tags (title, description, price) the way a browser would. Works on Kijiji, eBay and Craigslist. Facebook often shows scripts a login page, so it may not work there: the app then says so and offers the other ways. A `facebook.com/share/...` link is followed to the real Marketplace link when Facebook allows it.
+2. **Paste the listing text.** Copy the text in the Facebook app, paste it into the box, tap Fill from text.
+3. **Add a screenshot.** The text is read on the scout's own phone (tesseract.js, files in `finder-portal/ocr/`, loaded only when used; nothing is uploaded). The first use downloads about 6 MB, then it is remembered.
+4. **Share to the portal.** When the portal is installed on an Android phone, Share > Finder Portal sends the link (and any text) straight in. iPhone does not support this.
+
+Only empty boxes are filled, filled boxes get a green outline so the scout checks them, and "Price reduced to" is never guessed. The rules live in `parseListingText` in `finder-app.js` and are tested by `node tests/finder-autofill.test.mjs`.
+
+**Test what Facebook returns for your account:** in the Apps Script editor open `testLinkPreview`, put a real Marketplace link in `TEST_URL`, run it, then View > Logs. If it shows a title and price, method 1 works for Facebook too.
+
+After pasting the script: put `SHEET_ID` back on the top line, Save, deploy a New version (no new tabs or columns).
