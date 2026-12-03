@@ -19,7 +19,7 @@ const ADMIN_PASSWORD_TO_SET = 'TYPE-YOUR-ADMIN-PASSWORD-HERE';       // 10+ char
 const TAB = { finders: 'Finders', finds: 'Finds', notes: 'Finder Notes', history: 'Finder History', rates: 'Finder Rates', settings: 'Finder Settings', avail: 'Finder Availability' };
 // Every column the script uses. setupTabs() creates missing tabs and APPENDS missing columns to the end of the header row. It never changes or deletes anything else.
 const TAB_HEADERS = {
-  'Finders': ['Finder ID', 'Name', 'Password Hash', 'Salt', 'Active', 'Created At', 'Consent Given', 'Consent At', 'Consent Note', 'Email', 'Push On', 'Email On', 'Last Login', 'Failed Attempts', 'Locked Until', 'Row ID'],
+  'Finders': ['Finder ID', 'Name', 'Password Hash', 'Salt', 'Active', 'Created At', 'Consent Given', 'Consent At', 'Consent Note', 'Email', 'Push On', 'Email On', 'Last Login', 'Failed Attempts', 'Locked Until', 'Row ID', 'Push Topic'],
   'Finds': ['Find ID', 'Submitted At', 'Finder ID', 'Finder Name', 'Listing URL', 'Dup Key', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Model', 'Asking Price', 'Purchase Price', 'Meetup At', 'Bought From', 'Phone Number / Email', 'Meetup Location / Address', 'Color', 'Condition', 'Storage (GB)', 'Original Box', 'Case', 'Charger', 'Screen Condition', 'RAM', 'CPU (and specs)', 'GPU 1 (and specs)', 'GPU 2 (and specs)', 'Storage (SSD, HDD or NVME)', 'Screen Size, Hertz', 'Specs', 'Connection Type', 'Included Accessories', 'Quick Note', 'Dealbreakers Confirmed', 'Travel Minutes', 'Over 45 Min Flag', 'Rejection Reason', 'Reopened Count', 'Purchased', 'Purchase Date', 'Final Buy Price', 'Pay Tier', 'Pay Amount', 'Pay Override CAD', 'Paid At', 'Row ID', 'Meetup Checklist', 'Meetup Outcome', 'Calendar Event ID'],
   'Finder Notes': ['Note ID', 'Find ID', 'Created At', 'Author Role', 'Author ID', 'Visibility', 'Text', 'Supersedes Note ID', 'Hidden'],
   'Finder History': ['Event ID', 'Timestamp', 'Find ID', 'Finder ID', 'Actor Role', 'Actor ID', 'Acting As', 'Action', 'Old Value', 'New Value', 'Reason'],
@@ -414,6 +414,7 @@ function submit_(c, body) {
   if (pre && asking && parseFloat(asking) - parseFloat(price) > parseFloat(getSetting_('max_below_asking', '150')))
     log_(c, id, c.id, 'flag_price_gap', asking, price, 'negotiated more than ' + getSetting_('max_below_asking', '150') + ' below asking');
   sendAlert_('New finder lead: ' + (o['Model'] || d._p.site), (f ? f['Name'] : c.id) + ' sent a ' + LISTING_TYPES[type] + ' lead.\n' + d._p.url + (asking ? '\nAsking $' + asking : '') + (price ? ' / reduced to $' + price : '') + (meetAt ? '\nMeetup: ' + meetAt + ' at ' + o['Meetup Location / Address'] + (far && far.over ? '\nFAR AWAY: ' + far.minutes + ' minutes' : '') : '') + portalLine_());
+  notifyAdmin_('New finder lead', (f ? f['Name'] : 'A finder') + ' sent a ' + LISTING_TYPES[type] + ' lead' + (meetAt ? ' with a meetup on ' + meetAt.slice(0, 10) : '') + '.');
   return { ok: true, findId: id };
 }
 function myFinds_(c) {
@@ -469,11 +470,14 @@ function editNote_(c, body, adminRoute) {
 }
 function profile_(c) {
   const f = findFinder_(c.id);
-  return { ok: true, finderId: c.id, name: f['Name'], pushOn: f['Push On'] === 'yes', emailOn: f['Email On'] === 'yes', email: f['Email'], payByDays: getSetting_('pay_by_days', 'TBD'), adminActing: c.actor === 'admin' };
+  return { ok: true, finderId: c.id, name: f['Name'], pushOn: f['Push On'] === 'yes', pushTopic: f['Push On'] === 'yes' ? f['Push Topic'] || '' : '', emailOn: f['Email On'] === 'yes', email: f['Email'], payByDays: getSetting_('pay_by_days', 'TBD'), adminActing: c.actor === 'admin' };
 }
 function setPrefs_(c, body) {
   const f = findFinder_(c.id);
-  if (typeof body.pushOn === 'boolean') setCell_(TAB.finders, f._row, 'Push On', body.pushOn ? 'yes' : 'no');
+  if (typeof body.pushOn === 'boolean') {
+    setCell_(TAB.finders, f._row, 'Push On', body.pushOn ? 'yes' : 'no');
+    if (body.pushOn && !f['Push Topic']) setCell_(TAB.finders, f._row, 'Push Topic', newTopic_());
+  }
   if (typeof body.emailOn === 'boolean') setCell_(TAB.finders, f._row, 'Email On', body.emailOn ? 'yes' : 'no');
   if (typeof body.email === 'string') setCell_(TAB.finders, f._row, 'Email', clean_(body.email, 120));
   return profile_(c);
@@ -508,6 +512,7 @@ function adminSetStatus_(c, body) {
   if (reopen) setCell_(TAB.finds, r._row, 'Reopened Count', String((parseInt(r['Reopened Count'], 10) || 0) + 1));
   log_(c, r['Find ID'], r['Finder ID'], reopen ? 'reopened' : 'status_changed', from, to, reason);
   calSync_(r, to);
+  if (to !== 'Pending') notifyFinder_(r['Finder ID'], 'Lead update', 'Your lead' + (r['Model'] ? ' (' + String(r['Model']).slice(0, 40) + ')' : '') + ' is now: ' + to + '.');
   return { ok: true, status: to };
 }
 function adminAddFinder_(c, body) {
@@ -615,6 +620,7 @@ function adminMarkPaid_(c, body) {
     setCell_(TAB.finds, r._row, 'Paid At', nowIso_());
     log_(c, r['Find ID'], r['Finder ID'], 'paid', '', '$' + r['Pay Amount'], clean_(body.note, 200));
     n++; total += parseFloat(r['Pay Amount']) || 0;
+    notifyFinder_(r['Finder ID'], 'You got paid', 'A lead you found was marked paid: $' + r['Pay Amount'] + '. Open the portal to see your earnings.');
   });
   return { ok: true, marked: n, total: total };
 }
@@ -956,6 +962,7 @@ function hourlyJob_() {
     setCell_(TAB.finds, r._row, 'Rejection Reason', 'Expired: nobody answered in ' + days + ' days');
     log_(ctx, r['Find ID'], r['Finder ID'], 'status_changed', 'Pending', 'Rejected', 'Expired: nobody answered in ' + days + ' days');
     calSync_(r, 'Rejected');
+    notifyFinder_(r['Finder ID'], 'Lead update', 'Your lead' + (r['Model'] ? ' (' + String(r['Model']).slice(0, 40) + ')' : '') + ' expired because nobody answered in time.');
     report.expired++;
   });
   const hrs = parseFloat(p4_('reminder_hours')) || 0;
@@ -969,6 +976,7 @@ function hourlyJob_() {
       if (sendAlert_('Meetup soon: ' + (r['Model'] || 'lead') + ' at ' + r['Meetup At'].slice(11), 'In about ' + Math.max(1, Math.round(left / 60000)) + ' minutes.\n' + (r['Meetup Location / Address'] || '') + '\nSeller: ' + (r['Bought From'] || '') + ' ' + (r['Phone Number / Email'] || '') + '\n' + (r['Listing URL'] || '') + portalLine_())) {
         log_(ctx, r['Find ID'], r['Finder ID'], 'reminder_sent', '', r['Meetup At'], ''); report.reminded++;
       }
+      else if (notifyAdmin_('Meetup soon', (r['Model'] || 'Lead') + ' at ' + r['Meetup At'].slice(11) + '. Open the portal for the details.')) { log_(ctx, r['Find ID'], r['Finder ID'], 'reminder_sent', '', r['Meetup At'], 'push'); report.reminded++; }
     });
   }
   return report;
@@ -984,6 +992,40 @@ function installTimer() {
   if (have.length) { log2_('TIMER ALREADY ON: nothing changed.'); return; }
   ScriptApp.newTrigger('hourlyJob').timeBased().everyHours(1).create();
   log2_('TIMER ON: hourlyJob will run every hour (it expires unanswered leads and sends meetup reminders).');
+}
+
+/* ---------- phase 5: phone push notifications (via ntfy.sh, a free push service) ---------- */
+// Each person gets a long random topic name. Anyone who knows the name could read that topic, so messages are kept short and never contain links, seller details or prices.
+function newTopic_() { return 'fp-' + (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, '').slice(0, 32); }
+function pushTo_(topic, title, text) {
+  if (!/^fp-[a-f0-9]{32}$/.test(String(topic || ''))) return false;
+  try {
+    const res = UrlFetchApp.fetch('https://ntfy.sh/' + topic, { method: 'post', payload: String(text).slice(0, 300), headers: { Title: String(title).replace(/[^\x20-\x7e]/g, '').slice(0, 60), Priority: 'default' }, muteHttpExceptions: true });
+    return !res || !res.getResponseCode || res.getResponseCode() < 300;
+  } catch (e) { return false; }
+}
+function notifyAdmin_(title, text) { return pushTo_(String(getSetting_('admin_push_topic', '')).trim(), title, text); }
+// To a finder: phone push and/or email, only if THEY turned it on in their Profile. Never throws.
+function notifyFinder_(finderId, title, text) {
+  try {
+    const f = findFinder_(finderId); if (!f) return;
+    if (f['Push On'] === 'yes' && f['Push Topic']) pushTo_(f['Push Topic'], title, text);
+    if (f['Email On'] === 'yes' && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f['Email'] || '')) { try { MailApp.sendEmail(f['Email'], title, text); } catch (e) { } }
+  } catch (e) { }
+}
+function pushTest_(c) {
+  const f = findFinder_(c.id);
+  if (!f || f['Push On'] !== 'yes' || !f['Push Topic']) return { ok: false, error: 'invalid', message: 'Turn on push notifications in your Profile first.' };
+  return pushTo_(f['Push Topic'], 'Test', 'This is a test alert from the Finder Portal.') ? { ok: true } : { ok: false, error: 'push', message: 'Could not send the test. Try again in a minute.' };
+}
+function adminPush_(c, body) {
+  let t = String(getSetting_('admin_push_topic', '')).trim();
+  if (body.enable === true && !t) { t = newTopic_(); setSetting_(c, 'admin_push_topic', t); }
+  if (body.enable === false && t) { setSetting_(c, 'admin_push_topic', ' '); t = ''; }
+  return { ok: true, on: !!t, topic: t };
+}
+function adminPushTest_() {
+  return notifyAdmin_('Test', 'This is a test alert from the Finder Portal.') ? { ok: true } : { ok: false, error: 'push', message: 'Turn on phone alerts first, or try again in a minute.' };
 }
 
 function doPost(e) {
@@ -1020,6 +1062,8 @@ function doPost(e) {
         case 'admin_payouts': return json(adminPayouts_());
         case 'admin_scoreboard': return json(adminScoreboard_());
         case 'admin_rates': return json(adminRates_());
+        case 'admin_push': return json(adminPush_(c, body));
+        case 'admin_push_test': return json(adminPushTest_());
         case 'admin_alerts': return json(adminAlerts_());
         case 'admin_set_alerts': return json(adminSetAlerts_(c, body));
         case 'admin_checklist': return json(adminChecklist_(c, body));
@@ -1037,6 +1081,7 @@ function doPost(e) {
       case 'check_dup': { const d = checkDup_(body.url); return json(d.ok ? { ok: true, duplicate: d.duplicate, site: d.site } : d); }
       case 'submit': return json(submit_(c, body));
       case 'my_finds': return json(myFinds_(c));
+      case 'push_test': return json(pushTest_(c));
       case 'my_payouts': return json(myPayouts_(c));
       case 'meet_slots': return json(meetSlots_(c, body));
       case 'get_find': return json(getFind_(c, body));

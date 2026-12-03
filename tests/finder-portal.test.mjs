@@ -764,3 +764,73 @@ t('phase 4 timer install is safe to run twice, and setupTabs adds the new column
   e2.ctx.setupTabs();
   for (const col of ['Meetup Checklist', 'Meetup Outcome', 'Calendar Event ID']) assert.ok(e2.grids['Finds'][0].includes(col), col);
 });
+
+// ---------- phase 5 ----------
+t('phase 5 phone alerts (finder): off by default, private random code, alerts only to the owner, short and free of seller details, failures never block anything', () => {
+  const { env, adm, mk } = setup();
+  const sam = mk('Sam'), lee = mk('Lee');
+  assert.equal(env.post({ action: 'profile', token: sam.token }).pushTopic, '');
+  const a = neg(env, sam, 40, M(3), undefined, { boughtFrom: 'Secret Seller', phone: '905-555-0100' });
+  env.post({ action: 'admin_set_status', token: adm.token, findId: a.findId, status: 'In negotiation' });
+  assert.equal(env.pushes.length, 0);                                           // nothing until the finder opts in
+  assert.equal(env.post({ action: 'push_test', token: sam.token }).ok, false);
+  const on = env.post({ action: 'set_prefs', token: sam.token, pushOn: true });
+  assert.match(on.pushTopic, /^fp-[a-f0-9]{32}$/);
+  assert.equal(env.post({ action: 'profile', token: lee.token }).pushTopic, '');
+  assert.equal(env.post({ action: 'set_prefs', token: sam.token, pushOn: true }).pushTopic, on.pushTopic);   // the code is stable
+  assert.equal(env.post({ action: 'push_test', token: sam.token }).ok, true);
+  env.pushes.length = 0;
+  env.post({ action: 'admin_set_status', token: adm.token, findId: a.findId, status: 'Accepted' });
+  assert.equal(env.pushes.length, 1); assert.ok(env.pushes[0].url.endsWith('/' + on.pushTopic));
+  assert.doesNotMatch(env.pushes[0].body, /Secret Seller|905|http|\$/); assert.match(env.pushes[0].body, /Accepted/);
+  env.post({ action: 'admin_mark_purchased', token: adm.token, findId: a.findId, finalPrice: '400' });
+  env.pushes.length = 0;
+  env.post({ action: 'admin_mark_paid', token: adm.token, findId: a.findId });
+  assert.equal(env.pushes.length, 1); assert.match(env.pushes[0].title, /paid/i);
+  const b = neg(env, lee, 41, M(4));
+  env.pushes.length = 0;
+  env.post({ action: 'admin_set_status', token: adm.token, findId: b.findId, status: 'Rejected', reason: 'x' });
+  assert.equal(env.pushes.length, 0);                                           // Lee never opted in
+  env.ctx.UrlFetchApp.fetch = () => { throw new Error('ntfy down'); };
+  assert.equal(env.post({ action: 'admin_set_status', token: adm.token, findId: b.findId, status: 'Pending' }).ok, true);
+  assert.equal(neg(env, sam, 42, M(5)).ok, true);
+  assert.equal(env.post({ action: 'set_prefs', token: sam.token, pushOn: false }).pushTopic, '');
+  env.ctx.UrlFetchApp.fetch = (u) => { env.pushes.push({ url: u }); return { getResponseCode: () => 200 }; };
+  env.pushes.length = 0; env.post({ action: 'admin_set_status', token: adm.token, findId: b.findId, status: 'Accepted' });
+  assert.equal(env.pushes.length, 0);
+});
+
+t('phase 5 finder email alerts: only when they turn it on and gave a valid address', () => {
+  const { env, adm, mk } = setup();
+  const sam = mk('Sam');
+  const a = neg(env, sam, 43, M(3));
+  env.post({ action: 'set_prefs', token: sam.token, emailOn: true, email: 'not-an-email' });
+  env.post({ action: 'admin_set_status', token: adm.token, findId: a.findId, status: 'In negotiation' });
+  assert.equal(env.mail.length, 0);
+  env.post({ action: 'set_prefs', token: sam.token, emailOn: true, email: 'sam@example.com' });
+  env.post({ action: 'admin_set_status', token: adm.token, findId: a.findId, status: 'Accepted' });
+  assert.equal(env.mail.length, 1); assert.equal(env.mail[0].to, 'sam@example.com'); assert.doesNotMatch(env.mail[0].body, /http/);
+});
+
+t('phase 5 phone alerts (admin): own private code, new leads and reminders push to it, can be turned off, finders cannot touch it', () => {
+  const { env, adm, mk } = setup();
+  const sam = mk('Sam');
+  for (const act of ['admin_push', 'admin_push_test']) assert.notEqual(env.post({ action: act, token: sam.token, enable: true }).ok, true, act);
+  assert.equal(env.post({ action: 'admin_push_test', token: adm.token }).ok, false);
+  const on = env.post({ action: 'admin_push', token: adm.token, enable: true });
+  assert.equal(on.on, true); assert.match(on.topic, /^fp-[a-f0-9]{32}$/);
+  assert.equal(env.post({ action: 'admin_push', token: adm.token }).topic, on.topic);
+  env.pushes.length = 0;
+  const a = neg(env, sam, 44, M(3));
+  assert.equal(env.pushes.length, 1); assert.ok(env.pushes[0].url.endsWith('/' + on.topic)); assert.doesNotMatch(env.pushes[0].body, /http|\$/);
+  env.post({ action: 'admin_set_status', token: adm.token, findId: a.findId, status: 'Accepted' });
+  const soon = new Date(Date.now() + 45 * 60000).toISOString();
+  const g = env.grids['Finds'], ri = g.findIndex((r, i) => i > 0 && r[g[0].indexOf('Find ID')] === a.findId); g[ri][g[0].indexOf('Meetup At')] = soon.slice(0, 10) + ' ' + soon.slice(11, 16);
+  env.pushes.length = 0;
+  assert.equal(env.ctx.hourlyJob_().reminded, 1); assert.equal(env.pushes.length, 1);
+  assert.equal(env.post({ action: 'admin_push', token: adm.token, enable: false }).on, false);
+  env.pushes.length = 0; neg(env, sam, 45, M(6));
+  assert.equal(env.pushes.length, 0);
+  env.pushes.length = 0; env.ctx.pushTo_('../../evil', 't', 'x'); env.ctx.pushTo_('fp-zz', 't', 'x');
+  assert.equal(env.pushes.length, 0);                                           // a malformed code never reaches the network
+});

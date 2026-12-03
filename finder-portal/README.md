@@ -49,3 +49,13 @@ Paste the new script, run `setupTabs` (adds 3 columns at the far right of Finds:
 - Accepting a lead with a meetup puts it on your default Google Calendar; rejecting or un-accepting removes it.
 - On an accepted lead you get a checklist (seller confirmed, cash ready, directions saved, item checked, photos taken) and a "How did it go?" outcome. Finders never see either.
 - A failed email or calendar call never blocks a lead or a status change.
+
+## Phase 5: phone notifications
+
+Paste the new script, run `setupTabs` (adds a Push Topic column at the far right of Finders), run `selfCheck`, redeploy a New version. Google will ask for one more permission: contacting an outside web service (ntfy.sh).
+
+- Uses ntfy.sh, a free push service with a free app (iPhone and Android). Each person has a private random code; they subscribe to it in the ntfy app. No accounts, no cost, nothing to host.
+- Finders turn it on in Profile > Phone notifications > Save, then follow the 4 steps shown (with a Send test button). They get a short alert when a lead is accepted, rejected, expired or paid. A finder can also turn on email alerts the same way.
+- You turn yours on under Schedule > "Phone alerts for you": new lead and upcoming meetup alerts.
+- Alerts are short and generic on purpose (no links, prices or seller details), because ntfy.sh is a public service and anyone who learns a code could read that one topic. A finder or you can turn it off, which makes the old code stop receiving anything.
+- A failed push or email never blocks a lead or a status change.
