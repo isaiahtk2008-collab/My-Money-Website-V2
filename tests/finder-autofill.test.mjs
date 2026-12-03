@@ -22,4 +22,37 @@ t('conditions: broken parts, sealed, cracked', () => {
   assert.equal(P('Galaxy S22\n$250\nCracked back glass').cond, 'Used - Bad');
 });
 t('empty or junk text gives nothing and never throws', () => { assert.equal(JSON.stringify(P('')), '{}'); assert.equal(JSON.stringify(P(null)), '{}'); P('😀😀😀 \n\n  $'); });
+const pick = (r, ...k) => k.map(x => r[x]);
+const is = (txt, keys, want) => assert.equal(JSON.stringify(pick(P(txt), ...keys)), JSON.stringify(want), txt);
+t('shorthand specs: "i7 11th gen", "16 gigs ram", "3050ti", "i5 10300H"', () => {
+  is('Dell G15 Gaming Laptop\n$650\ni7 11th gen, 16 gigs ram, 1TB SSD, 3050ti, 15.6 120hz', ['cpu', 'ram', 'storageGb', 'gpu1'], ['i7 11th gen', '16GB', '1024', 'RTX 3050 Ti']);
+  is('Acer Nitro 5\nCA$550\nIntel Core i5 10300H\nGTX 1650\n8GB DDR4\n256 GB SSD', ['cpu', 'ram', 'storageGb'], ['i5 10300H', '8GB', '256']);
+});
+t('memory and storage written without labels, and graphics memory is neither', () => {
+  is('MacBook Air M1 8GB 256GB\n$500', ['ram', 'storageGb', 'cpu'], ['8GB', '256', 'Apple M1']);
+  is('Samsung S23 Ultra 12/256\n$600', ['dev', 'ram', 'storageGb'], ['Phone', '12GB', '256']);
+  is('Surface Laptop 4\n$450\n16gb/512gb', ['ram', 'storageGb'], ['16GB', '512']);
+  is('ThinkPad\n$400\ni7-1185G7', ['cpu'], ['i7-1185G7']);
+  is('Custom PC\n$800\nRyzen 5 3600, RTX 2060 6GB, 16GB DDR4, 1TB NVMe', ['ram', 'storageGb', 'gpu1'], ['16GB', '1024', 'RTX 2060']);
+});
+t('"not cracked" and "never used for gaming" do not set a wrong condition', () => {
+  is('Galaxy S23\n$600\nScreen not cracked, no scratches or dents', ['cond'], [null]);
+  is('Pixel 8\n$350\nnever used for gaming, works great', ['cond'], ['Used - Good']);
+  is('Pixel 8\n$350\nNo scratches but back is cracked', ['cond'], ['Used - Bad']);
+});
+t('screenshot clutter is not the name, $1 is not a price, a GPU-like price is not a GPU', () => {
+  is('9:41\n5G 82%\n< Marketplace\nHP Pavilion Gaming Laptop\nCA$475', ['model', 'price'], ['HP Pavilion Gaming Laptop', '475']);
+  is('Surface Laptop 4\n$1\nasking 450', ['price'], ['450']);
+  is('Gaming desktop\n$3050 ti included', ['gpu1'], [null]);
+});
+t('Marketplace screenshot text: name above the price, Facebook condition field, seller box ignored', () => {
+  is('Findfriends 35\nSamsung s24 128GB\n*Refurbished\nCA$400\nListed 5 days ago in Mississauga, ON\nDetails\nCondition Used - like Is Unlocked Yes\nnew (Y/N)\nGot it brand new Refurbished\nSeller information\nRed Green', ['model', 'dev', 'cond', 'color'], ['Samsung s24 128GB *Refurbished', 'Phone', 'Used - Like New', null]);
+  is('Samsung ultra 24, 256GB\nCA$660 CA$800\nListed 2 days ago in Guelph, ON\nCondition Used - like\nnew\nIn Titanium\nBlack. Includes the original box.', ['model', 'price', 'dev', 'color', 'originalBox'], ['Samsung ultra 24, 256GB', '660', 'Phone', 'Titanium Black', 'Yes']);
+});
+t('computer screenshot: words from the photo beside the details are dropped', () => {
+  const line = (...w) => ({ words: w.map(([text, x0]) => ({ text, bbox: { x0, y0: 0, x1: x0 + 40, y1: 20 } })) });
+  const out = win.FinderApp.column([line(['NNN', 40], ['Pixel', 800], ['8', 860]), line(['RRR', 90], ['CA$300', 801]), line(['Listed', 800], ['a', 850], ['day', 870], ['ago', 900])], 'raw');
+  assert.equal(out, 'Pixel 8\nCA$300\nListed a day ago');
+  assert.equal(win.FinderApp.column([line(['Pixel', 10])], 'raw'), 'raw');
+});
 console.log('\n' + n + ' autofill tests passed');
