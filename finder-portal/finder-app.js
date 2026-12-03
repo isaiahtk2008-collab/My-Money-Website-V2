@@ -111,6 +111,53 @@ h2{font-size:22px;font-weight:600}h3{font-size:17px;font-weight:600}
 :host(:not(.fp-embed)) .bar{bottom:72px}
 .kv{grid-template-columns:104px 1fr}
 }
+/* ---- inside the dashboard: same shapes as the dashboard's own cards, chips, buttons and fields. Its theme variables (colours, outline, roundness) reach in here. ---- */
+.row>.st{flex:0 0 auto;align-self:center}
+.row>span.row{flex:1 1 auto;flex-wrap:nowrap;align-items:center;min-width:0}.row>span.row>*{flex:0 1 auto}
+:host(.fp-embed){--p-card:var(--surface,#161a21);--p-r:calc(12px * var(--ap3-rf,1));--p-r2:calc(20px * var(--ap3-rf,1));--p-e1:var(--shadow,none);--p-e2:var(--shadow,none);--p-edge:var(--ap3-w,1px) solid var(--ap3-lc,var(--line,#2a303b));--p-tap:36px;font-size:14px;line-height:1.5;font-feature-settings:"tnum" 1}
+:host(.fp-embed) .wrap{max-width:1100px;margin:0;padding:0 0 24px}
+:host(.fp-embed) header.top{display:none}
+:host(.fp-embed) .fpbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:0 0 14px}
+:host(.fp-embed) .fpbar .tabs{display:flex;flex-wrap:nowrap;gap:6px;margin:0;padding:2px;overflow-x:auto;max-width:100%;scrollbar-width:none}
+:host(.fp-embed) .fpwho{display:flex;gap:10px;align-items:center;margin-left:auto;color:var(--p-mute);font-size:12.5px;font-weight:600}
+:host(.fp-embed) :is(.tab,.chip,.slot){min-height:32px;height:auto;padding:5px 13px;border-radius:calc(18px * var(--ap3-rf,1));border:var(--p-edge);background:var(--p-card);color:var(--p-mute);font-weight:600;font-size:13px;white-space:nowrap;box-shadow:none}
+:host(.fp-embed) :is(.tab[aria-selected=true],.chip[aria-pressed=true],.slot[aria-pressed=true]){background:var(--accent-soft,#16294a);color:var(--accent,#7fb0ff);border-color:var(--accent,#7fb0ff)}
+:host(.fp-embed) .btn{min-height:36px;padding:6px 16px;border:0;border-radius:var(--p-r);background:var(--surface2,#1f242d);color:var(--p-text);font-weight:700;font-size:13.5px;box-shadow:none}
+:host(.fp-embed) .btn:hover:not(:disabled){filter:brightness(1.1)}
+:host(.fp-embed) .btn.pri{background:var(--p-acc);color:var(--accent-ink,#fff)}
+:host(.fp-embed) .btn.bad{background:var(--bad-soft,transparent);color:var(--p-bad)}
+:host(.fp-embed) .btn.ok{background:var(--good-soft,transparent);color:var(--p-ok)}
+:host(.fp-embed) .fpwho .btn{min-height:32px;padding:4px 12px}
+:host(.fp-embed) .card{border:var(--p-edge);padding:18px;margin:0 0 14px}
+:host(.fp-embed) .card.click:hover{border-color:var(--p-acc);transform:none}
+:host(.fp-embed) :is(h2,h3){font-weight:700;letter-spacing:-.01em;font-size:15px}
+:host(.fp-embed) label{font-size:12.5px;font-weight:600;margin:12px 0 5px}
+:host(.fp-embed) :is(input,select,textarea):not([type=checkbox]):not([type=radio]){min-height:42px;padding:9px 12px;border:var(--p-edge);border-radius:var(--p-r);background:var(--bg,#0e1116)}
+:host(.fp-embed) :is(input,select,textarea):focus{outline:2px solid var(--p-acc);outline-offset:1px}
+:host(.fp-embed) input:is([type=checkbox],[type=radio]){accent-color:var(--p-acc)}
+:host(.fp-embed) .opt{gap:4px;margin:0;padding:12px 14px;border:var(--p-edge);border-radius:var(--p-r);background:var(--bg,#0e1116);color:var(--p-text);font-weight:400}
+:host(.fp-embed) .opt:has(input:checked){border-color:var(--p-acc);background:var(--accent-soft,#16294a)}
+:host(.fp-embed) .opt .mute{font-size:12.5px}
+:host(.fp-embed) .msg{border:0;border-radius:var(--p-r);background:var(--surface2,#1f242d);font-size:13px;font-weight:600}
+:host(.fp-embed) .msg.err{background:var(--bad-soft,var(--surface2))}:host(.fp-embed) .msg.good{background:var(--good-soft,var(--surface2))}:host(.fp-embed) .msg.warn{background:var(--warn-soft,var(--surface2))}
+:host(.fp-embed) .st{border:0;padding:2px 9px;font-size:12px;font-weight:700;background:color-mix(in srgb,currentColor 14%,transparent)}
+:host(.fp-embed) .tiles{grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:14px;margin:0 0 14px}
+:host(.fp-embed) .tile{border:var(--p-edge);padding:14px 16px;display:flex;flex-direction:column-reverse;justify-content:flex-end;gap:6px}
+:host(.fp-embed) .tile b{font-size:28px;font-weight:800;letter-spacing:-.03em}
+:host(.fp-embed) .tile span{font-size:12.5px;font-weight:600}
+:host(.fp-embed) .tile[aria-pressed=true]{border-color:var(--p-acc);box-shadow:0 0 0 1px var(--p-acc);background:var(--accent-soft,var(--p-card))}
+:host(.fp-embed) .ranges{justify-content:flex-start;margin:0 0 14px}:host(.fp-embed) .ranges .slot{flex:0 0 auto}
+:host(.fp-embed) .leads{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));gap:14px}
+:host(.fp-embed) .leads .card{margin:0}
+:host(.fp-embed) .lead-form{border:var(--p-edge);border-radius:var(--p-r2);background:var(--p-card);box-shadow:var(--p-e1);padding:18px}
+:host(.fp-embed) .lead-form>label:first-child{margin-top:0}
+:host(.fp-embed) .types{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+:host(.fp-embed) .fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));column-gap:14px;align-items:end}
+:host(.fp-embed) .fields>:is(h3,.wide),:host(.fp-embed) .fields>div:has(>#ml){grid-column:1/-1}
+:host(.fp-embed) .fields>div:empty{display:none}
+:host(.fp-embed) .lead-form>.opt{margin-top:16px}
+:host(.fp-embed) .lead-form>.row>*{flex:0 0 auto;min-width:140px;min-height:42px}
+@media (max-width:700px){:host(.fp-embed) .card,:host(.fp-embed) .lead-form{padding:14px}:host(.fp-embed) .tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}:host(.fp-embed) .lead-form>.row>*{flex:1 1 140px}:host(.fp-embed) .btn{min-height:42px}:host(.fp-embed) :is(.tab,.chip,.slot){min-height:40px}}
 `;
 // Paste your finder script's /exec link here (finder-apps-script.gs > Deploy > Web app).
 const API_URL_SETTING = 'https://script.google.com/macros/s/AKfycbxRYMLUgZ41Cdhm7ZVJ_B2jZW_D7HZNg1yxa9KU1xMM44J1P7PbKRff0m6tUtdpu5M/exec';
@@ -794,7 +841,7 @@ function sendForm() {
   url.addEventListener('change', checkDup);
   const f = (id, label, props) => h('div', null, h('label', { for: id }, label), h('input', Object.assign({ id: id, maxlength: '300' }, props || {})));
   const sel = (id, label, opts) => h('div', null, h('label', { for: id }, label), h('select', { id: id }, ...opts.map(o => h('option', { value: o }, o || 'Choose...'))));
-  const typeBox = h('div', { role: 'radiogroup', 'aria-label': 'Listing type' });
+  const typeBox = h('div', { class: 'types', role: 'radiogroup', 'aria-label': 'Listing type' });
   const extra = h('div');
   const slotBox = h('div');
   const placeBox = h('div');
@@ -917,19 +964,20 @@ function sendForm() {
   function drawDev() {
     devBox.textContent = '';
     const flds = TYPE_FIELDS[st.dev] || [];
-    devBox.append(h('div', null, ...flds.map(([k, l, o]) => o ? sel('x_' + k, l + ' (optional)', o) : f('x_' + k, l + ' (optional)'))));
+    devBox.append(h('div', { class: 'fields' }, ...flds.map(([k, l, o]) => o ? sel('x_' + k, l + ' (optional)', o) : f('x_' + k, l + ' (optional)'))));
   }
   function drawExtra() {
     extra.textContent = '';
     const q = $('#quick', box); if (q) q.style.display = st.type === 'sent' ? '' : 'none';
     if (st.type === 'sent') { const qb = $('#quick', box); if (qb) qb.append(guideBox); drawGuide(); return; }
-    extra.append(h('div', null, h('h3', null, 'Negotiated details'),
+    extra.append(h('div', { class: 'fields' }, h('h3', null, 'Negotiated details'),
       sel('dev', 'What kind of item is it?', ['', 'Phone', 'PC / Laptop', 'Accessory']),
       f('model', 'Model', { placeholder: 'Exact model', list: 'models' }), f('ask', 'Asking price ($) (optional)', { inputmode: 'decimal' }), f('price', 'Price reduced to ($)', { inputmode: 'decimal' }),
       f('bf', 'Seller name'), f('ph', 'Seller phone or email (any format)', { inputmode: 'tel' }),
-      f('ml', 'Meetup location / address (or the seller address if at their place)', { autocomplete: 'off', placeholder: 'Start typing: a place, street or address' }), placeBox,
-      h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn', type: 'button', id: 'chk', onclick: checkTimes }, 'Check meetup times')), slotBox,
-      f('color', 'Color (optional)'), sel('cond', 'Condition (optional)', CONDS), devBox));
+      f('ml', 'Meetup location / address (or the seller address if at their place)', { autocomplete: 'off', placeholder: 'Start typing: a place, street or address' }), h('div', { class: 'wide' }, placeBox,
+      h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn', type: 'button', id: 'chk', onclick: checkTimes }, 'Check meetup times')), slotBox),
+      f('color', 'Color (optional)'), sel('cond', 'Condition (optional)', CONDS), h('div', { class: 'wide' }, devBox)));
+    guideBox.className = 'wide';
     $('#price', extra).parentNode.after(guideBox);
     $('#dev', extra).addEventListener('change', e => { st.dev = e.target.value; drawDev(); });
     $('#ml', extra).addEventListener('change', () => { if ($('#ml', extra).value.trim()) checkTimes(); });
@@ -954,7 +1002,7 @@ function sendForm() {
     const all = loadDrafts().filter(x => x.id !== curId); all.unshift(rec);
     out.textContent = ''; out.append(saveDrafts(all) ? msg('good', 'Draft saved on this device. Find it under Drafts.') : msg('err', 'Could not save the draft (browser storage is blocked).'));
   } }, 'Save draft');
-  const form = h('form', { onsubmit: e => e.preventDefault() },
+  const form = h('form', { class: 'lead-form', onsubmit: e => e.preventDefault() },
     h('label', { for: 'url' }, 'Link to listing'), url, dupBox,
     h('label', null, 'What did you do?'), typeBox,
     h('div', { id: 'quick' }, f('qn', 'What is it? (optional, one line)', { placeholder: 'e.g. iPhone 13, 128GB, good price', list: 'models' })),
@@ -1044,7 +1092,7 @@ async function myLeads(box) {
   box.textContent = '';
   if (!j.ok) { box.append(msg('err', j.message || 'Could not load.')); return; }
   if (!j.finds.length) { box.append(h('p', { class: 'mute' }, 'No leads yet. Send your first one.')); return; }
-  const ranges = h('div', { class: 'ranges', role: 'group', 'aria-label': 'Time period' }), tiles = h('div', { class: 'tiles mine' }), note = h('p', { class: 'mute', role: 'status' }), list = h('div');
+  const ranges = h('div', { class: 'ranges', role: 'group', 'aria-label': 'Time period' }), tiles = h('div', { class: 'tiles mine' }), note = h('p', { class: 'mute', role: 'status' }), list = h('div', { class: 'leads' });
   box.append(ranges, tiles, note, list);
   const RANGES = [['today', 'Today'], ['week', '7 days'], ['all', 'All time']];
   const KINDS = [['all', 'All leads'], ['bought', 'Bought'], ['Pending', 'Pending'], ['In negotiation', 'In negotiation'], ['Accepted', 'Accepted'], ['Rejected', 'Rejected']];
@@ -1269,7 +1317,8 @@ function render(notice) {
   if (acting) app.append(msg('warn', 'You are acting as a finder. Everything you do is recorded as "admin acting as ' + S.asFinder + '".'), h('button', { class: 'btn', onclick: () => { S.asFinder = ''; S.tab = 'queue'; S.openFind = null; render(); } }, 'Back to admin'));
   const wc = acting ? null : welcomeCard();
   if (wc) app.append(wc);
-  app.append(bar, content);
+  if (HOST.classList.contains('fp-embed')) app.append(h('div', { class: 'fpbar' }, bar, h('div', { class: 'fpwho' }, ...$('#who').childNodes)), content);
+  else app.append(bar, content);
   const adminView = S.role === 'admin' && !acting;
   guard(S.openFind ? 'lead' : S.tab, () => {
     if (S.openFind) return findDetail(content, adminView);
