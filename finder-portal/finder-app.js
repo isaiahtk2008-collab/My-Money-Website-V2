@@ -346,6 +346,9 @@ async function schedule(box) {
     const ex = h('input', { id: 'al_exp', inputmode: 'numeric', value: A.expire_days, maxlength: '3' });
     const rm = h('input', { id: 'al_rem', inputmode: 'numeric', value: A.reminder_hours, maxlength: '3' });
     const cs = h('input', { type: 'checkbox', id: 'al_cal', checked: A.calendar_sync === 'yes' });
+    const ph = await api('admin_push'), pushBox = h('div');
+    const drawPush = p => { pushBox.textContent = ''; pushBox.append(p.on ? h('div', null, pushSteps(p.topic, 'admin_push_test'), h('button', { class: 'btn bad', type: 'button', onclick: async () => drawPush(await api('admin_push', { enable: false })) }, 'Turn off phone alerts')) : h('button', { class: 'btn', type: 'button', onclick: async () => drawPush(await api('admin_push', { enable: true })) }, 'Turn on phone alerts')); };
+    if (ph.ok) drawPush(ph);
     box.append(h('div', { class: 'card' }, h('h3', null, 'Alerts, expiry and calendar'),
       h('div', { class: 'mute' }, 'Emails go to you only. Needs the hourly timer turned on once in Apps Script (installTimer).'),
       h('label', { for: 'al_email' }, 'Email me about new leads and upcoming meetups (optional)'), em,
@@ -356,7 +359,7 @@ async function schedule(box) {
       h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn pri', onclick: async () => {
         const x = await api('admin_set_alerts', { settings: { alert_email: em.value, portal_url: pu.value, expire_days: ex.value, reminder_hours: rm.value, calendar_sync: cs.checked ? 'yes' : 'no', alerts: em.value.trim() ? 'yes' : 'no' } });
         ae.textContent = ''; ae.append(x.ok ? msg('good', 'Saved.') : msg('err', x.message || 'Could not save.'));
-      } }, 'Save')), ae));
+      } }, 'Save')), ae), h('div', { class: 'card' }, h('h3', null, 'Phone alerts for you'), h('div', { class: 'mute' }, 'A short alert on your phone for new leads and upcoming meetups.'), pushBox));
   }
 }
 
@@ -604,6 +607,16 @@ async function findDetail(box, admin) {
   }
   box.append(h('div', { class: 'card' }, h('h3', null, 'Notes'), noteThread(S.openFind, j.notes, admin, reload)), h('div', { class: 'card' }, h('h3', null, 'History'), timeline(j.history, admin)));
 }
+function pushSteps(topic, testAction) {
+  const out = h('div');
+  return h('div', { class: 'card' }, h('h3', null, 'Set up phone alerts (2 minutes)'),
+    h('ol', { class: 'mute', style: 'padding-left:20px;margin:6px 0' }, h('li', null, 'Install the free "ntfy" app (App Store or Google Play).'), h('li', null, 'Open it, tap +, then Subscribe to topic.'), h('li', null, 'Paste your private code below and subscribe.'), h('li', null, 'Press Send test. A notification should arrive.')),
+    h('div', { class: 'code', style: 'overflow-wrap:anywhere;font-size:15px;letter-spacing:0' }, topic),
+    h('div', { class: 'mute' }, 'Keep this code private. Alerts are short and never include links or seller details.'),
+    h('div', { class: 'row', style: 'margin-top:8px' },
+      h('button', { class: 'btn', type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(topic); out.textContent = ''; out.append(msg('good', 'Copied.')); } catch (e) { out.textContent = ''; out.append(msg('warn', 'Could not copy. Select the code and copy it.')); } } }, 'Copy code'),
+      h('button', { class: 'btn pri', type: 'button', onclick: async () => { const r = await api(testAction); out.textContent = ''; out.append(r.ok ? msg('good', 'Test sent. Check your phone.') : msg('err', r.message || 'Could not send.')); } }, 'Send test')), out);
+}
 async function profile(box) {
   const j = await api('profile');
   box.textContent = '';
@@ -612,13 +625,14 @@ async function profile(box) {
   const mk = (id, label, on, note) => h('label', { class: 'opt' }, h('input', { type: 'checkbox', id: id, checked: on }), h('span', null, h('b', null, label), note ? h('div', { class: 'mute' }, note) : null));
   const email = h('input', { id: 'email', type: 'email', value: j.email || '', autocomplete: 'email' });
   box.append(h('div', { class: 'card' }, h('h2', null, j.name), h('div', { class: 'mute' }, 'Finder ID: ' + j.finderId),
-    h('h3', null, 'Alerts'), mk('push', 'Push notifications', j.pushOn, 'Saved now; push alerts switch on in a later update.'), mk('mail', 'Email notifications', j.emailOn, 'Email alerts switch on in a later update.'),
+    h('h3', null, 'Alerts'), mk('push', 'Phone notifications', j.pushOn, 'A short alert when a lead is accepted, rejected or paid.'), mk('mail', 'Email notifications', j.emailOn, 'The same alerts by email. Add your email below.'),
     h('label', { for: 'email' }, 'Email'), email,
     h('div', { style: 'margin-top:12px' }, h('button', { class: 'btn pri', onclick: async () => {
       out.textContent = '';
       const r = await api('set_prefs', { pushOn: $('#push', box).checked, emailOn: $('#mail', box).checked, email: email.value.trim() });
-      out.append(r.ok ? msg('good', 'Saved.') : msg('err', r.message || 'Could not save.'));
-    } }, 'Save')), out, h('h3', null, 'Pay'), h('p', { class: 'mute' }, 'You are paid by e-transfer when a purchase goes through. Pay window: ' + (j.payByDays === 'TBD' ? 'to be confirmed' : j.payByDays + ' days') + '.')));
+      if (r.ok) { render(); return; }
+      out.append(msg('err', r.message || 'Could not save.'));
+    } }, 'Save')), out, h('h3', null, 'Pay'), h('p', { class: 'mute' }, 'You are paid by e-transfer when a purchase goes through. Pay window: ' + (j.payByDays === 'TBD' ? 'to be confirmed' : j.payByDays + ' days') + '.')), j.pushOn && j.pushTopic ? pushSteps(j.pushTopic, 'push_test') : null);
 }
 
 /* ---------- admin screens ---------- */
