@@ -386,7 +386,6 @@ t('logout ends a session; GET reveals nothing', () => {
   assert.deepEqual(JSON.parse(env.ctx.doGet().text), { ok: true, service: 'finder-portal' });
 });
 
-console.log('\n' + passed + ' tests passed');
 
 t('link-only lead needs nothing but the link and the deal-breaker box; negotiated PC stores Bought-form columns', () => {
   const { env, mk } = setup();
@@ -809,7 +808,17 @@ t('phase 5 finder email alerts: only when they turn it on and gave a valid addre
   assert.equal(env.mail.length, 0);
   env.post({ action: 'set_prefs', token: sam.token, emailOn: true, email: 'sam@example.com' });
   env.post({ action: 'admin_set_status', token: adm.token, findId: a.findId, status: 'Accepted' });
-  assert.equal(env.mail.length, 1); assert.equal(env.mail[0].to, 'sam@example.com'); assert.doesNotMatch(env.mail[0].body, /http/);
+  assert.equal(env.mail.length, 0, 'an address that was never verified gets nothing');
+  env.post({ action: 'admin_set_status', token: adm.token, findId: a.findId, status: 'In negotiation' });
+  assert.equal(env.post({ action: 'email_send_code', token: sam.token }).ok, true);
+  const code = /code is (\d{6})/.exec(env.mail[env.mail.length - 1].body)[1];
+  assert.equal(env.post({ action: 'email_verify', token: sam.token, code: '000000' }).ok, false);
+  assert.equal(env.post({ action: 'email_verify', token: sam.token, code }).emailVerified, true);
+  const before = env.mail.length;
+  env.post({ action: 'admin_set_status', token: adm.token, findId: a.findId, status: 'Accepted' });
+  assert.equal(env.mail.length, before + 1); assert.equal(env.mail[before].to, 'sam@example.com'); assert.doesNotMatch(env.mail[before].body, /http/);
+  env.post({ action: 'set_prefs', token: sam.token, email: 'other@example.com' });
+  assert.equal(env.post({ action: 'profile', token: sam.token }).emailVerified, false, 'a changed address must be proven again');
 });
 
 t('phase 5 phone alerts (admin): own private code, new leads and reminders push to it, can be turned off, finders cannot touch it', () => {
@@ -1031,3 +1040,106 @@ t('a crash is written to Finder History for the admin (action name and error tex
   const mine = env.post({ action: 'my_finds', token: f.token });
   assert.ok(!JSON.stringify(mine).includes('server_error'));
 });
+
+/* ================= Phase 1 security fixes ================= */
+t('links: a user name in front of the host is refused (facebook.com@evil...), short and share links are refused, real ids still work', () => {
+  const { env, mk } = setup();
+  const sam = mk('Sam');
+  for (const u of ['https://facebook.com@evil.example/marketplace/item/123456789', 'https://www.facebook.com/share/p/1AbCdEf/', 'https://fb.me/abc123', 'https://bit.ly/xyz1234', 'http://www.kijiji.ca/v-x/2000000999', 'https://127.0.0.1/marketplace/item/1234567', 'https://www.facebook.com/marketplace/item/12345/ x'])
+    assert.equal(env.post({ token: sam.token, ...lead({ url: u }) }).ok, false, u);
+  assert.equal(env.post({ token: sam.token, ...lead({ url: 'https://www.facebook.com/marketplace/item/123456789/?ref=x&fbclid=abc' }) }).ok, true);
+  assert.equal(env.post({ action: 'check_dup', token: sam.token, url: 'https://m.facebook.com/marketplace/item/123456789' }).duplicate, true);
+});
+t('links: other sites keep their ?id= so different listings are not called duplicates, but tracking words are ignored', () => {
+  const { env, mk } = setup();
+  const sam = mk('Sam');
+  assert.equal(env.post({ token: sam.token, ...lead({ url: 'https://shop.example.com/item?id=1&utm_source=a' }) }).ok, true);
+  assert.equal(env.post({ token: sam.token, ...lead({ url: 'https://shop.example.com/item?id=2' }) }).ok, true);
+  assert.equal(env.post({ token: sam.token, ...lead({ url: 'https://shop.example.com/item?utm_medium=z&id=1' }) }).error, 'duplicate');
+});
+t('expired leads do not block the link any more, but a lead you rejected still does', () => {
+  const { env, adm, mk } = setup();
+  const sam = mk('Sam');
+  const u1 = 'https://www.kijiji.ca/v-x/2000000101', u2 = 'https://www.kijiji.ca/v-x/2000000102';
+  const a = env.post({ token: sam.token, ...lead({ url: u1 }) }), b = env.post({ token: sam.token, ...lead({ url: u2 }) });
+  env.post({ action: 'admin_set_status', token: adm.token, findId: a.findId, status: 'Rejected', reason: 'Expired: nobody answered in 3 days' });
+  env.post({ action: 'admin_set_status', token: adm.token, findId: b.findId, status: 'Rejected', reason: 'too high' });
+  assert.equal(env.post({ action: 'check_dup', token: sam.token, url: u1 }).duplicate, false);
+  assert.equal(env.post({ action: 'check_dup', token: sam.token, url: u2 }).duplicate, true);
+});
+t('sessions: dozens of finder sign-ins never end the admin session, and one person keeps at most 8', () => {
+  const { env, adm, mk } = setup();
+  const sam = mk('Sam');
+  for (let i = 0; i < 70; i++) env.post({ action: 'login', finderId: sam.id, password: 'my-own-password-1' });
+  assert.equal(env.post({ action: 'admin_finders', token: adm.token }).ok, true, 'admin is still signed in');
+  assert.ok(Object.keys(env.props).filter(k => k.indexOf('fp.s.') === 0 && JSON.parse(env.props[k]).i === sam.id).length <= 8);
+  const others = []; for (let i = 0; i < 60; i++) others.push(mk('F' + i));
+  assert.equal(env.post({ action: 'admin_finders', token: adm.token }).ok, true);
+  assert.equal(env.post({ action: 'my_finds', token: others[59].token }).ok, true);
+});
+t('resetting or deactivating a finder signs their open sessions out', () => {
+  const { env, adm, mk } = setup();
+  const sam = mk('Sam'), lee = mk('Lee');
+  env.post({ action: 'admin_reset_finder', token: adm.token, finderId: sam.id });
+  assert.equal(env.post({ action: 'my_finds', token: sam.token }).error, 'auth');
+  env.post({ action: 'admin_set_active', token: adm.token, finderId: lee.id, active: false });
+  assert.equal(env.post({ action: 'my_finds', token: lee.token }).error, 'auth');
+});
+t('wrong finder logins can no longer lock YOU out of admin sign-in; admin has its own limit', () => {
+  const { env } = setup();
+  for (let i = 0; i < 40; i++) env.post({ action: 'login', finderId: 'FND-' + i, password: 'x'.repeat(12) });
+  assert.equal(env.post({ action: 'admin_login', password: 'correct-horse-battery' }).ok, true);
+  for (let i = 0; i < 10; i++) env.post({ action: 'admin_login', password: 'wrong-' + i });
+  assert.equal(env.post({ action: 'admin_login', password: 'correct-horse-battery' }).error, 'busy');
+});
+t('passwords: 10+ characters, no easy ones', () => {
+  const { env, adm } = setup();
+  for (const pw of ['ninechars', 'password1234', 'aaaaaaaaaaaa', 'qwertyuiop12']) {
+    const a = env.post({ action: 'admin_add_finder', token: adm.token, name: 'T' });
+    assert.equal(env.post({ action: 'activate', finderId: a.finderId, inviteCode: a.inviteCode, password: pw, consent: true }).error, 'weak', pw);
+  }
+});
+t('a bought lead cannot be rejected or reset until the purchase is undone', () => {
+  const { env, adm, mk } = setup();
+  const sam = mk('Sam');
+  const a = neg(env, sam, 61, M(3));
+  env.post({ action: 'admin_set_status', token: adm.token, findId: a.findId, status: 'Accepted' });
+  assert.equal(env.post({ action: 'admin_mark_purchased', token: adm.token, findId: a.findId }).ok, true);
+  assert.equal(env.post({ action: 'admin_set_status', token: adm.token, findId: a.findId, status: 'Rejected' }).ok, false);
+  env.post({ action: 'admin_unpurchase', token: adm.token, findId: a.findId });
+  assert.equal(env.post({ action: 'admin_set_status', token: adm.token, findId: a.findId, status: 'Rejected' }).ok, true);
+});
+t('finders never see your override reasons, prices or model names in alerts or history', () => {
+  const { env, adm, mk } = setup();
+  const sam = mk('Sam');
+  env.post({ action: 'set_prefs', token: sam.token, pushOn: true });
+  const a = neg(env, sam, 62, M(3));
+  env.post({ action: 'admin_set_status', token: adm.token, findId: a.findId, status: 'Accepted' });
+  env.post({ action: 'admin_mark_purchased', token: adm.token, findId: a.findId, overrideAmount: '40', reason: 'PRIVATE-BOSS-REASON' });
+  env.post({ action: 'admin_mark_paid', token: adm.token, findId: a.findId });
+  const seen = JSON.stringify(env.post({ action: 'get_find', token: sam.token, findId: a.findId }));
+  assert.ok(!seen.includes('PRIVATE-BOSS-REASON'));
+  const pushed = JSON.stringify(env.pushes);
+  assert.ok(env.pushes.length >= 2 && !/\$\d|Samsung|Galaxy/.test(pushed), pushed);
+});
+t('speed limits: address suggestions, meetup times and notes are limited per person (needs the cache, as on Google)', () => {
+  const { env, mk } = setup();
+  env.cache.on = true;
+  const sam = mk('Sam'), lee = mk('Lee');
+  let slow = 0;
+  for (let i = 0; i < 70; i++) if (env.post({ action: 'suggest_places', token: sam.token, text: 'tim hortons' }).error === 'slow-down') slow++;
+  assert.ok(slow >= 10);
+  assert.equal(env.post({ action: 'suggest_places', token: lee.token, text: 'tim hortons' }).ok, true, 'another person is not affected');
+});
+t('a finder can have at most 3 meetups waiting for an answer (no hoarding your calendar)', () => {
+  const { env, mk } = setup();
+  const sam = mk('Sam');
+  for (let i = 0; i < 3; i++) assert.equal(neg(env, sam, 70 + i, M(2 + i)).ok, true);
+  assert.equal(neg(env, sam, 80, M(8)).error, 'cap');
+});
+t('pay totals are exact to the cent', () => {
+  const { env } = setup();
+  const x = env.ctx.sumPay_([{ amount: 0.1, paidAt: '' }, { amount: 0.2, paidAt: '' }]);
+  assert.equal(x.earned, 0.3);
+});
+console.log('\n' + passed + ' tests passed');

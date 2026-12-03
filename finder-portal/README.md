@@ -113,3 +113,18 @@ Paste the new script, run `setupTabs` (adds a Push Topic column at the far right
   - If one screen ever breaks, the page shows "Something went wrong on this screen" with a Reload button instead of going blank; drafts and queued leads are untouched. Sign-in can no longer leave the button stuck disabled.
   - The edge-swipe blocker no longer swallows taps on buttons, tick boxes and fields near the screen edge (it could block the sign-up consent box).
 - Tests: `node tests/finder-portal.test.mjs` and `python3 tests/ui-finder-signin.py`.
+
+## Phase 1 security fixes (review of Dec 2, 2026)
+
+**Script: paste the new `finder-apps-script.gs`, put `SHEET_ID` back on the top line, Save, run `setupTabs` (adds `Email Verified` and `Email Code` at the end of Finders), then Deploy > Manage deployments > edit > New version.** Everyone signed in is signed out once (sessions moved to a new store).
+
+- Links: a user name in front of the host (`facebook.com@evil...`) is refused. Short links (fb.me, bit.ly...), Facebook share links, non-https and IP links are refused with a "copy the full link" message. Other sites keep their `?id=` (tracking words like utm_ and fbclid are ignored), so different listings are no longer called duplicates.
+- Expired leads (you never looked at them) no longer block the link. A lead you rejected still does.
+- Sessions: one stored entry per session, at most 8 per person, so many finder sign-ins can never sign YOU out. Resetting or deactivating a finder ends their sessions.
+- Admin sign-in has its own wrong-password limit (10 per 15 min); wrong finder logins can't lock you out. Unknown accounts take the same time as real ones.
+- Passwords: 10+ characters, easy ones refused. Consent: the exact wording and its fingerprint are saved at sign-up.
+- Email alerts only go to an address the finder proved with a 6-digit code (Profile > Send code). Changing the address resets this.
+- Privacy: alerts and finder-visible history no longer carry prices, model names or your override reasons (only rejection reasons are shown).
+- Limits: address suggestions 60/min, meetup times 20/min, notes 20 per 10 min, at most 3 open meetups per finder (Finder Settings `max_open_meetups`).
+- A bought lead can't be rejected or reset until you undo the purchase. Pay totals are exact to the cent.
+- Site: the word "null" on the sign-in screen is gone (`tests/ui-finder-auth-screen.py`). `server.js` no longer serves dotfiles, `tests/` or `.gs`/`.md` files. GitHub Actions now runs every node test on each pull request.

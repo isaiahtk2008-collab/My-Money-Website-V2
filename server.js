@@ -29,7 +29,8 @@ const server = http.createServer((req, res) => {
   let filePath = path.join(__dirname, normalizedPath);
 
   // Security check: ensure path is within directory
-  if (!filePath.startsWith(__dirname)) {
+  const rel = path.relative(__dirname, filePath);
+  if (rel.startsWith('..') || path.isAbsolute(rel) || rel.split(path.sep).some(p => p.startsWith('.')) || /^(tests|node_modules)(\/|\\|$)/.test(rel) || /\.(gs|md)$/i.test(rel)) {
     res.statusCode = 403;
     res.end('Forbidden');
     return;
