@@ -77,6 +77,7 @@ function h(tag, props, ...kids) {
   return e;
 }
 const $ = (s, r) => (r || document).querySelector(s);
+const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
 function store(k, v) { try { if (v === undefined) return sessionStorage.getItem(k); if (v === null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (e) { return null; } }
 function fmt(iso) { const d = new Date(iso); return isNaN(d) ? (iso || '') : d.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }); }
 function money(v) { return v === '' || v == null ? '' : '$' + v; }
@@ -167,7 +168,7 @@ function findFields(f) {
     ['Listing', f['Listing URL'] ? h('a', { href: f['Listing URL'], target: '_blank', rel: 'noopener noreferrer' }, f['Source Site'] || 'Open link') : '']];
   ['Color', 'Condition', 'Storage (GB)', 'Original Box', 'Case', 'Charger', 'Screen Condition', 'RAM', 'CPU (and specs)', 'GPU 1 (and specs)', 'GPU 2 (and specs)', 'Storage (SSD, HDD or NVME)', 'Screen Size, Hertz',
     'Specs', 'Connection Type', 'Included Accessories'].forEach(k => L.push([k, f[k]]));
-  L.push(['Quick note', f['Quick Note']], ['Meetup time', f['Meetup At']], ['Bought from', f['Bought From']], ['Seller phone / email', f['Phone Number / Email']], ['Meetup place / address', f['Meetup Location / Address']],
+  L.push(['Quick note', f['Quick Note']], ['Meetup time', fmtMeet(f['Meetup At'])], ['Bought from', f['Bought From']], ['Seller phone / email', f['Phone Number / Email']], ['Meetup place / address', f['Meetup Location / Address']], ['Far away', f['Over 45 Min Flag'] === 'yes' ? 'Yes - more than 45 minutes from the usual spot, higher chance of rejection' : ''], ['Drive time (admin)', f['Travel Minutes'] ? f['Travel Minutes'] + ' min each way' : ''],
     ['Reason', f['Rejection Reason']], ['Bought', f['Purchased'] === 'yes' ? 'Yes, ' + f['Purchase Date'] : ''], ['Pay earned', f['Purchased'] === 'yes' ? money(f['Pay Amount']) : ''],
     ['Paid', f['Purchased'] === 'yes' ? (f['Paid At'] ? fmt(f['Paid At']) : 'Not yet') : ''], ['You paid (admin)', f['Final Buy Price'] ? money(f['Final Buy Price']) : ''],
     ['Pay tier (admin)', f['Pay Tier'] ? f['Pay Tier'] + (f['Pay Override CAD'] ? ' - overridden' : '') : ''], ['Sent', fmt(f['Submitted At'])]);
@@ -212,6 +213,12 @@ function timeline(hist, admin) {
   return w;
 }
 
+
+/* ---------- date helpers ---------- */
+const MEET_RE = /^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})$/;
+function fmtT(t) { const [h, m] = t.split(':').map(Number); return ((h + 11) % 12 + 1) + ':' + String(m).padStart(2, '0') + (h < 12 ? ' AM' : ' PM'); }
+function fmtD(d) { return new Date(d + 'T12:00:00').toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }); }
+function fmtMeet(v) { const m = MEET_RE.exec(v || ''); return m ? fmtD(m[1]) + ', ' + fmtT(m[2]) : (v || ''); }
 
 /* ---------- money helpers ---------- */
 function csvCell(v) {
@@ -280,6 +287,52 @@ async function payouts(box) {
       f.items.length ? payList(f.items, x => { S.openFind = x.findId; render(); }) : null));
   });
 }
+async function schedule(box) {
+  box.textContent = 'Loading...';
+  const j = await api('admin_avail');
+  box.textContent = '';
+  if (!j.ok) { box.append(msg('err', 'Could not load.')); return; }
+  box.append(h('h3', null, 'Upcoming meetups'));
+  if (!j.meetups.length) box.append(h('p', { class: 'mute' }, 'No meetups booked yet.'));
+  j.meetups.forEach(m => box.append(h('div', { class: 'card click', tabindex: '0', role: 'button', onclick: () => { S.openFind = m.findId; render(); } },
+    h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, fmtMeet(m.at)), pill(m.status)),
+    h('div', null, m.title + ' - ' + m.who), h('div', { class: 'mute' }, m.place + (m.travel ? ' - ' + m.travel + ' min drive' : '') + (m.far ? ' - FAR AWAY' : '')))));
+  // rules
+  const err = h('div');
+  const rulesCard = h('div', { class: 'card' }, h('h3', null, 'When you are busy'), h('div', { class: 'mute' }, 'Finders can only pick times outside these. Weekends are free unless you block them.'));
+  const dn = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  j.rules.forEach(r => {
+    const what = r.kind === 'weekly' ? r.days.split(',').map(d => dn[+d]).join(', ') + ' ' + r.start + '-' + r.end + (r.open ? ' (free: ' + r.open + ')' : '') : fmtD(r.date) + (r.start ? ' ' + r.start + '-' + r.end : ' all day');
+    rulesCard.append(h('div', { class: 'row', style: 'justify-content:space-between;align-items:center;margin-top:8px' }, h('span', null, (r.label ? r.label + ': ' : '') + what),
+      h('button', { class: 'btn bad', onclick: async () => { const x = await api('admin_remove_rule', { ruleId: r.id }); if (x.ok) render(); else { err.textContent = ''; err.append(msg('err', x.message || 'Failed.')); } } }, 'Remove')));
+  });
+  const kind = h('select', { id: 'rk', 'aria-label': 'Kind' }, h('option', { value: 'weekly' }, 'Every week'), h('option', { value: 'block' }, 'One date'));
+  const days = h('div', { class: 'row', id: 'rdays' }, ...dn.map((d, i) => h('label', { class: 'opt', style: 'flex:0 0 auto;margin:2px' }, h('input', { type: 'checkbox', value: String(i), checked: i >= 1 && i <= 5 }), h('span', null, d))));
+  const date = h('input', { id: 'rdate', type: 'date', 'aria-label': 'Date' }), st = h('input', { id: 'rs', type: 'time', 'aria-label': 'From' }), en = h('input', { id: 're', type: 'time', 'aria-label': 'To' });
+  const open = h('input', { id: 'ro', maxlength: '100', placeholder: 'Free windows, e.g. 11:00-12:00 (optional)' }), lab = h('input', { id: 'rl', maxlength: '40', placeholder: 'Label (optional)' });
+  const weeklyOnly = h('div', null, days, open), dateOnly = h('div', null, date);
+  const sync = () => { weeklyOnly.style.display = kind.value === 'weekly' ? '' : 'none'; dateOnly.style.display = kind.value === 'block' ? '' : 'none'; };
+  kind.addEventListener('change', sync); sync();
+  rulesCard.append(h('h3', null, 'Add a busy time'), kind, weeklyOnly, dateOnly, h('div', { class: 'row' }, h('div', null, h('label', { for: 'rs' }, 'From'), st), h('div', null, h('label', { for: 're' }, 'To (leave both empty to block the whole date)'), en)), lab,
+    h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn pri', onclick: async () => {
+      const x = await api('admin_add_rule', { kind: kind.value, days: $$('input[type=checkbox]:checked', days).map(c => c.value), date: date.value, start: st.value, end: en.value, open: open.value, label: lab.value });
+      if (x.ok) render(); else { err.textContent = ''; err.append(msg('err', x.message || 'Could not add.')); }
+    } }, 'Add')), err);
+  box.append(rulesCard);
+  // settings
+  const S0 = j.settings, ser = h('div');
+  const fields = [['home_address', 'Home address (where you drive from)'], ['flag_origin', 'Flag distance is measured from'], ['flag_minutes', 'Flag meetups farther than (minutes)'], ['pickup_minutes', 'Time at each meetup (minutes)'],
+    ['buffer_minutes', 'Buffer between meetups (minutes)'], ['day_start', 'Earliest meetup (HH:MM)'], ['day_end', 'Latest finish (HH:MM)'], ['lookahead_days', 'How many days ahead finders can book'], ['min_notice_hours', 'Minimum notice (hours)']];
+  const inputs = {};
+  const card = h('div', { class: 'card' }, h('h3', null, 'Settings'));
+  fields.forEach(([k, l]) => { inputs[k] = h('input', { id: 'set_' + k, value: S0[k], maxlength: '200' }); card.append(h('label', { for: 'set_' + k }, l), inputs[k]); });
+  card.append(h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn pri', onclick: async () => {
+    const o = {}; fields.forEach(([k]) => { o[k] = inputs[k].value; });
+    const x = await api('admin_set_avail', { settings: o }); ser.textContent = ''; ser.append(x.ok ? msg('good', 'Saved.') : msg('err', x.message || 'Could not save.'));
+  } }, 'Save settings')), ser);
+  box.append(card);
+}
+
 async function scoreboard(box) {
   box.textContent = 'Loading...';
   const j = await api('admin_scoreboard');
@@ -336,6 +389,27 @@ function sendForm() {
   const sel = (id, label, opts) => h('div', null, h('label', { for: id }, label), h('select', { id: id }, ...opts.map(o => h('option', { value: o }, o || 'Choose...'))));
   const typeBox = h('div', { role: 'radiogroup', 'aria-label': 'Listing type' });
   const extra = h('div');
+  const slotBox = h('div');
+  let slotData = null;
+  async function checkTimes() {
+    slotBox.textContent = ''; slotData = null;
+    const loc = ($('#ml', extra) || {}).value || '';
+    if (!loc.trim()) { slotBox.append(msg('err', 'Enter the meetup location or address first.')); return; }
+    slotBox.append(h('p', { class: 'mute' }, 'Checking the drive and the open times...'));
+    const j = await api('meet_slots', { location: loc.trim() });
+    slotBox.textContent = '';
+    if (!j.ok) { slotBox.append(msg('err', j.message || 'Could not check the times.')); return; }
+    slotData = j;
+    slotBox.append(h('p', { class: 'mute' }, 'About ' + j.travel.minutes + ' min drive' + (j.travel.estimated ? ' (estimated, including rush hour)' : '') + '. Pick one of the open times:'));
+    if (j.far && j.far.known && j.far.over) slotBox.append(msg('warn', 'This is about ' + j.far.minutes + ' minutes from the usual spot. Meetups more than ' + j.far.limit + ' minutes away have a higher chance of being rejected.'));
+    const dates = Object.keys(j.slots);
+    if (!dates.length) { slotBox.append(msg('err', 'No open times in the next two weeks for that place.')); return; }
+    const md = h('select', { id: 'md', 'aria-label': 'Meetup date' }, ...dates.map(d => h('option', { value: d }, fmtD(d))));
+    const mt = h('select', { id: 'mt', 'aria-label': 'Meetup time' });
+    const fill = () => { mt.textContent = ''; j.slots[md.value].forEach(t => mt.append(h('option', { value: t }, fmtT(t)))); };
+    md.addEventListener('change', fill); fill();
+    slotBox.append(h('label', { for: 'md' }, 'Meetup date'), md, h('label', { for: 'mt' }, 'Meetup time'), mt);
+  }
   const devBox = h('div');
   function drawDev() {
     devBox.textContent = '';
@@ -349,11 +423,12 @@ function sendForm() {
     extra.append(h('div', null, h('h3', null, 'Negotiated details'),
       sel('dev', 'What kind of item is it?', ['', 'Phone', 'PC / Laptop', 'Accessory']),
       f('model', 'Model', { placeholder: 'Exact model' }), f('ask', 'Asking price ($)', { inputmode: 'decimal' }), f('price', 'Price reduced to ($)', { inputmode: 'decimal' }),
-      f('meetAt', 'Meetup date and time', { placeholder: 'e.g. Sat Dec 6, 5:00 PM' }),
       f('bf', 'Seller name'), f('ph', 'Seller phone or email (any format)', { inputmode: 'tel' }),
       f('ml', 'Meetup location / address (or the seller address if at their place)'),
+      h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn', type: 'button', id: 'chk', onclick: checkTimes }, 'Check meetup times')), slotBox,
       f('color', 'Color'), sel('cond', 'Condition', CONDS), devBox));
     $('#dev', extra).addEventListener('change', e => { st.dev = e.target.value; drawDev(); });
+    $('#ml', extra).addEventListener('input', () => { slotBox.textContent = ''; slotData = null; });
   }
   LISTING.forEach(([k, t, d]) => typeBox.append(h('label', { class: 'opt' }, h('input', { type: 'radio', name: 'lt', value: k, checked: k === 'sent', onchange: () => { st.type = k; drawExtra(); } }), h('span', null, h('b', null, t), h('div', { class: 'mute' }, d)))));
   const db = h('input', { type: 'checkbox', id: 'db' });
@@ -368,13 +443,14 @@ function sendForm() {
     if (dupState === true) { out.append(msg('err', 'Already submitted.')); return; }
     submit.disabled = true;
     const v = id => { const e = $('#' + id, form); return e ? e.value : ''; };
-    const body = { url: url.value.trim(), listingType: st.type, dealbreakersConfirmed: db.checked, deviceType: v('dev'), model: st.type === 'sent' ? v('qn') : v('model'), askingPrice: v('ask'), purchasePrice: v('price'), meetupAt: v('meetAt'),
+    const body = { url: url.value.trim(), listingType: st.type, dealbreakersConfirmed: db.checked, deviceType: v('dev'), model: st.type === 'sent' ? v('qn') : v('model'), askingPrice: v('ask'), purchasePrice: v('price'), meetupAt: slotData && v('md') && v('mt') ? v('md') + ' ' + v('mt') : '',
       boughtFrom: v('bf'), phone: v('ph'), meetupLocation: v('ml'), color: v('color'), condition: v('cond') };
     (TYPE_FIELDS[st.dev] || []).forEach(([k]) => { body[k] = v('x_' + k); });
     const j = await api('submit', body);
     submit.disabled = false;
     if (j.ok) { box.textContent = ''; box.append(msg('good', 'Lead sent. You can follow it under My leads.'), h('button', { class: 'btn', onclick: () => { S.tab = 'mine'; render(); } }, 'Go to My leads')); return; }
     out.append(msg('err', j.message || 'Could not send.'));
+    if (j.error === 'slot-taken') checkTimes();
   });
   box.append(form);
   return box;
@@ -399,12 +475,20 @@ async function findDetail(box, admin) {
   if (admin) {
     const reason = h('input', { id: 'reason', maxlength: '300', placeholder: 'Reason (optional)' });
     const err = h('div');
-    const setSt = to => async () => { const r = await api('admin_set_status', { findId: S.openFind, status: to, reason: reason.value }); if (r.ok) reload(); else { err.textContent = ''; err.append(msg('err', r.message || 'Failed.')); } };
+    const setSt = (to, force) => async () => {
+      const r = await api('admin_set_status', { findId: S.openFind, status: to, reason: reason.value, force: force === true });
+      if (r.ok) { reload(); return; }
+      err.textContent = '';
+      if (r.error === 'clash') err.append(msg('warn', r.message), h('button', { class: 'btn', onclick: setSt(to, true) }, 'Accept anyway'));
+      else err.append(msg('err', r.message || 'Failed.'));
+    };
     box.append(h('div', { class: 'card' }, h('h3', null, 'Decision'), h('label', { for: 'reason' }, 'Reason (optional, shown to the finder if you reject)'), reason,
       h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn ok', onclick: setSt('Accepted') }, 'Accept'), h('button', { class: 'btn bad', onclick: setSt('Rejected') }, 'Reject'),
         h('button', { class: 'btn', onclick: setSt('In negotiation') }, 'In negotiation'),
         h('button', { class: 'btn', onclick: setSt('Pending') }, j.find['Status'] === 'Rejected' ? 'Reopen' : 'Set to pending')), err));
     const bp = boughtPanel(j, reload); if (bp) box.append(bp);
+    const far = j.history.filter(x => x.action === 'flag_far');
+    if (far.length) box.append(msg('warn', 'Far away: ' + far[0].to + '. Higher chance of rejection; the finder was warned.'));
     const flags = j.history.filter(x => x.action === 'flag_price_gap');
     if (flags.length) box.append(msg('warn', 'Price gap flag: negotiated more than the allowed amount below asking ($' + flags[0].from + ' to $' + flags[0].to + ').'));
   }
@@ -471,7 +555,7 @@ function render(notice) {
   $('#who').textContent = '';
   $('#who').append(acting ? 'Admin, acting as ' + S.asFinder + ' ' : (S.role === 'admin' ? 'Admin ' : S.name + ' '), h('button', { class: 'btn', onclick: () => signOut(false) }, 'Sign out'));
   const content = h('div');
-  const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['payouts', 'Payouts'], ['board', 'Scoreboard'], ['finders', 'Finders']] : [['send', 'Send a lead'], ['mine', 'My leads'], ['earn', 'Earnings'], ['profile', 'Profile']];
+  const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['board', 'Scoreboard'], ['finders', 'Finders']] : [['send', 'Send a lead'], ['mine', 'My leads'], ['earn', 'Earnings'], ['profile', 'Profile']];
   const bar = h('div', { class: 'tabs', role: 'tablist' }, tabsFor.map(([k, t]) => h('button', { class: 'tab', role: 'tab', 'aria-selected': String(S.tab === k && !S.openFind), onclick: () => { S.tab = k; S.openFind = null; render(); } }, t)));
   if (acting) app.append(msg('warn', 'You are acting as a finder. Everything you do is recorded as "admin acting as ' + S.asFinder + '".'), h('button', { class: 'btn', onclick: () => { S.asFinder = ''; S.tab = 'queue'; S.openFind = null; render(); } }, 'Back to admin'));
   app.append(bar, content);
@@ -482,6 +566,7 @@ function render(notice) {
   else if (S.tab === 'profile') profile(content);
   else if (S.tab === 'queue') queue(content);
   else if (S.tab === 'finders') finders(content);
+  else if (S.tab === 'sched') schedule(content);
   else if (S.tab === 'payouts') payouts(content);
   else if (S.tab === 'board') scoreboard(content);
   else if (S.tab === 'earn') earnings(content);

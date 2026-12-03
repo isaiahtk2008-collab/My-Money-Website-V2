@@ -14,6 +14,10 @@ function rows(env, tab) { const g = env.grids[tab]; const h = g[0]; return g.sli
 
 const lead = (over = {}) => ({ action: 'submit', listingType: 'sent', dealbreakersConfirmed: true, model: 'Samsung Galaxy S23 Ultra', askingPrice: '480', storageGb: '256', color: 'Green', ...over });
 
+// Meetup times must be real, open, future times now. M(n) = n days from today at 14:00 (the mock sheet has no schedule rules, so every day is open).
+const addD = n => { const d = new Date(); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const M = (n, t = '14:00') => addD(n) + ' ' + t;
+
 let passed = 0;
 function t(name, fn) { fn(); passed++; console.log('ok -', name); }
 
@@ -40,7 +44,7 @@ t('selfCheck passes once tabs and admin password exist', () => {
   assert.equal(env.ctx.selfCheck().ok, true);
 });
 
-t('script refuses any tab outside the six finder tabs', () => {
+t('script refuses any tab outside the seven finder tabs', () => {
   const { env } = setup();
   assert.throws(() => env.ctx.tab_('Expenses'), /not allowed/);
   assert.throws(() => env.ctx.tab_('Owed'), /not allowed/);
@@ -203,7 +207,7 @@ t('bad links and bad fields are refused; formulas are neutralized; weird phone f
   const r = rows(env, 'Finds')[0];
   assert.ok(r['Model'].startsWith("'="));
   assert.ok(r['Color'].startsWith("'@"));
-  const neg = env.post({ token: f.token, ...lead({ url: 'https://www.kijiji.ca/v-x/1700000003', listingType: 'negotiated', purchasePrice: '400', meetupAt: '2026-12-05 17:00', boughtFrom: 'Pat', phone: '(905) 555-0199 ext 2', meetupLocation: 'Tim Hortons, 3060 Artesian Dr', deviceType: 'Phone' }) });
+  const neg = env.post({ token: f.token, ...lead({ url: 'https://www.kijiji.ca/v-x/1700000003', listingType: 'negotiated', purchasePrice: '400', meetupAt: M(20, '17:00'), boughtFrom: 'Pat', phone: '(905) 555-0199 ext 2', meetupLocation: 'Tim Hortons, 3060 Artesian Dr', deviceType: 'Phone' }) });
   assert.equal(neg.ok, true);
   assert.equal(rows(env, 'Finds')[1]['Phone Number / Email'], '(905) 555-0199 ext 2');
 });
@@ -221,7 +225,7 @@ t('negotiated and delivered leads require the extra fields', () => {
 t('price gap over $150 is flagged for the admin only; the lead is still accepted into the queue', () => {
   const { env, adm, mk } = setup();
   const f = mk('Sam');
-  const s = env.post({ token: f.token, ...lead({ url: 'https://www.kijiji.ca/v-x/1700000010', listingType: 'negotiated', askingPrice: '600', purchasePrice: '300', meetupAt: 'Sat 2pm', boughtFrom: 'Pat', phone: '9055550199', meetupLocation: '1 Main St', deviceType: 'Phone' }) });
+  const s = env.post({ token: f.token, ...lead({ url: 'https://www.kijiji.ca/v-x/1700000010', listingType: 'negotiated', askingPrice: '600', purchasePrice: '300', meetupAt: M(21), boughtFrom: 'Pat', phone: '9055550199', meetupLocation: '1 Main St', deviceType: 'Phone' }) });
   assert.equal(s.ok, true);
   const fd = env.post({ action: 'get_find', token: f.token, findId: s.findId });
   assert.equal(fd.history.some(h => h.action === 'flag_price_gap'), false);
@@ -361,7 +365,7 @@ t('admin lists, filters leads and sees finders with consent info', () => {
   assert.equal(JSON.stringify(env.post({ action: 'admin_finders', token: adm.token })).includes('Hash'), false);
 });
 
-t('only the six finder tabs are ever read or written; other tabs untouched', () => {
+t('only the seven finder tabs are ever read or written; other tabs untouched', () => {
   const { env, adm, mk } = setup();
   const a = mk('Sam');
   env.post({ token: a.token, ...lead({ url: 'https://www.kijiji.ca/v-x/1700000081' }) });
@@ -391,7 +395,7 @@ t('link-only lead needs nothing but the link and the deal-breaker box; negotiate
   assert.equal(bare.ok, true);
   assert.equal(rows(env, 'Finds')[0]['Status'], 'Pending');
   const pc = env.post({ action: 'submit', token: f.token, url: 'https://www.kijiji.ca/v-x/1800000002', listingType: 'negotiated', dealbreakersConfirmed: true, deviceType: 'PC / Laptop', model: 'Dell G15', purchasePrice: '500',
-    meetupAt: 'Sat 2pm', boughtFrom: 'Pat', phone: '905 555 0100', meetupLocation: 'Tim Hortons', ram: '16GB', cpu: 'i7-12700H', gpu1: 'RTX 3060', condition: 'Used - Good' });
+    meetupAt: M(21), boughtFrom: 'Pat', phone: '905 555 0100', meetupLocation: 'Tim Hortons', ram: '16GB', cpu: 'i7-12700H', gpu1: 'RTX 3060', condition: 'Used - Good' });
   assert.equal(pc.ok, true);
   const r = rows(env, 'Finds')[1];
   assert.equal(r['RAM'], '16GB'); assert.equal(r['CPU (and specs)'], 'i7-12700H'); assert.equal(r['Condition'], 'Used - Good'); assert.equal(r['Purchase Price'], '500');
@@ -402,7 +406,7 @@ t('link-only lead needs nothing but the link and the deal-breaker box; negotiate
 // ---------- phase 2 ----------
 function mkLead(env, f, n, type, extra = {}) {
   const base = { url: 'https://www.kijiji.ca/v-x/19000000' + n, listingType: type, askingPrice: '500' };
-  const neg = type === 'sent' ? {} : { deviceType: 'Phone', purchasePrice: '450', meetupAt: 'Sat 2pm', boughtFrom: 'Pat', phone: '9055550100', meetupLocation: 'Tim Hortons' };
+  const neg = type === 'sent' ? {} : { deviceType: 'Phone', purchasePrice: '450', meetupAt: M(3 + n), boughtFrom: 'Pat', phone: '9055550100', meetupLocation: 'Tim Hortons' };
   const r = env.post({ token: f.token, ...lead({ ...base, ...neg, ...extra }) });
   assert.equal(r.ok, true, JSON.stringify(r));
   return r.findId;
@@ -503,4 +507,155 @@ t('"In negotiation" is a real status: finder sees it, reopening from Rejected in
   env.post({ action: 'admin_set_status', token: adm.token, findId: id, status: 'In negotiation' });
   assert.equal(env.post({ action: 'admin_get_find', token: adm.token, findId: id }).find['Reopened Count'], '1');
   assert.equal(env.post({ action: 'admin_set_status', token: adm.token, findId: id, status: 'Maybe' }).ok, false);
+});
+
+// ---------- phase 3: schedule, Maps travel time, flags, clashes, setupTabs ----------
+const nextDow = (dow, min = 2) => { let n = min; while (new Date(addD(n) + 'T12:00:00Z').getUTCDay() !== dow) n++; return addD(n); };
+const SCHOOL = ['r1', 'weekly', '1,2,3,4,5', '', '08:00', '15:30', '11:00-12:00', 'School', 'yes', '', 'r1'];
+function neg(env, f, n, at, loc = 'Tim Hortons, 3060 Artesian Dr', extra = {}) {
+  return env.post({ token: f.token, ...lead({ url: 'https://www.kijiji.ca/v-x/2000000' + String(n).padStart(3, '0'), listingType: 'negotiated', deviceType: 'Phone', purchasePrice: '400', meetupAt: at, boughtFrom: 'Pat', phone: '9055550100', meetupLocation: loc, ...extra }) });
+}
+const col = (env, tab, name) => env.grids[tab][0].indexOf(name);
+
+t('setupTabs on a sheet with none of the tabs creates all seven, seeds school, never touches other tabs, and is safe to run twice', () => {
+  const env = makeEnv({ bare: true });
+  const r = env.ctx.setupTabs();
+  assert.equal(r.ok, true);
+  for (const n of Object.keys(HEADERS)) assert.equal(JSON.stringify(env.grids[n][0]), JSON.stringify(HEADERS[n]), n);
+  assert.equal(env.grids['Finder Availability'].length, 2);
+  assert.equal(env.grids['Finder Availability'][1][1], 'weekly');
+  assert.deepEqual(env.sentinel['Expenses'], [['SENTINEL']]);
+  const before = JSON.stringify(env.grids);
+  assert.equal(env.ctx.setupTabs().report.length, 0);
+  assert.equal(JSON.stringify(env.grids), before);
+  env.ctx.setAdminPassword('correct-horse-battery');
+  assert.equal(env.ctx.selfCheck().ok, true);
+});
+
+t('setupTabs only APPENDS missing columns to an older Finds tab; existing rows and order stay exactly as they were', () => {
+  const env = makeEnv();
+  const old = HEADERS['Finds'].filter(h => !['Travel Minutes', 'Paid At'].includes(h));
+  env.grids['Finds'].length = 0; env.grids['Finds'].push(old.slice(), old.map((h, i) => 'v' + i));
+  const snapshot = JSON.stringify(env.grids['Finds'][1]);
+  const r = env.ctx.setupTabs();
+  assert.match(r.report.join(' '), /Travel Minutes/);
+  assert.equal(JSON.stringify(env.grids['Finds'][0].slice(0, old.length)), JSON.stringify(old));
+  assert.equal(JSON.stringify(env.grids['Finds'][1].slice(0, old.length)), snapshot);
+  assert.ok(env.grids['Finds'][0].includes('Paid At'));
+});
+
+t('open times: school blocks weekdays except a lunch hour that actually fits; weekends are free; rush hour makes drives longer', () => {
+  const { env, mk } = setup();
+  env.grids['Finder Availability'].push(SCHOOL.slice());
+  env.maps.minutes = (o, d, when) => ({ 8: 40, 12: 10, 17: 45, 14: 10 }[when.getUTCHours()] || 10);
+  const f = mk('Sam');
+  const wed = nextDow(3), sat = nextDow(6);
+  const r = env.post({ action: 'meet_slots', token: f.token, location: 'Square One, Mississauga' });
+  assert.equal(r.ok, true);
+  const w = r.slots[wed];
+  assert.ok(w.includes('11:15') && w.includes('11:30'), 'lunch fits: ' + w.slice(0, 6));
+  for (const bad of ['08:00', '10:00', '11:45', '12:00', '13:00', '15:30']) assert.equal(w.includes(bad), false, bad);
+  assert.ok(w.some(x => x >= '16:00'));
+  assert.ok(r.slots[sat].includes('07:00') && r.slots[sat].includes('21:45') && r.slots[sat].includes('12:00'));
+  const s = neg(env, f, 1, wed + ' 17:00', 'Square One, Mississauga');
+  assert.equal(s.ok, true, JSON.stringify(s));
+  assert.equal(rows(env, 'Finds')[0]['Travel Minutes'], '45');          // 17:00 is evening rush hour
+  const s2 = neg(env, f, 2, sat + ' 17:00', 'Square One, Mississauga');
+  assert.equal(s2.ok, true);
+  assert.equal(rows(env, 'Finds')[1]['Travel Minutes'], '10');          // weekend, no rush hour
+});
+
+t('when Maps gives no traffic data a rush-hour allowance is added and the answer says it is an estimate', () => {
+  const { env, mk } = setup();
+  const f = mk('Sam');
+  const r = env.post({ action: 'meet_slots', token: f.token, location: 'Somewhere, Mississauga' });
+  assert.equal(r.travel.estimated, true); assert.equal(r.travel.minutes, 20);
+  const wed = nextDow(3);
+  assert.equal(neg(env, f, 3, wed + ' 08:00').ok, true);
+  assert.equal(rows(env, 'Finds')[0]['Travel Minutes'], '27');         // 20 x 1.35 rounded up
+});
+
+t('more than 45 minutes from the usual spot flags the admin AND the finder; a near meetup does not', () => {
+  const { env, adm, mk } = setup();
+  env.maps.minutes = (o, d) => (d.includes('Far') ? 60 : 20);
+  const f = mk('Sam');
+  const slots = env.post({ action: 'meet_slots', token: f.token, location: 'Far Town Rd' });
+  assert.equal(slots.far.over, true); assert.equal(slots.far.minutes, 60);
+  assert.equal(env.post({ action: 'meet_slots', token: f.token, location: 'Near St' }).far.over, false);
+  const far = neg(env, f, 4, M(10), 'Far Town Rd'), near = neg(env, f, 5, M(11), 'Near St');
+  assert.equal(env.post({ action: 'my_finds', token: f.token }).finds.find(x => x['Find ID'] === far.findId)['Over 45 Min Flag'], 'yes');
+  assert.equal(env.post({ action: 'my_finds', token: f.token }).finds.find(x => x['Find ID'] === near.findId)['Over 45 Min Flag'], '');
+  assert.ok(env.post({ action: 'admin_get_find', token: adm.token, findId: far.findId }).history.some(h => h.action === 'flag_far'));
+  assert.equal(env.post({ action: 'admin_get_find', token: adm.token, findId: near.findId }).history.some(h => h.action === 'flag_far'), false);
+});
+
+t('clashes are blocked: same time, inside the buffer, and not offered in the list; a rejected meetup frees its slot', () => {
+  const { env, adm, mk } = setup();
+  const a = mk('Sam'), b = mk('Alex');
+  const day = M(30, '14:00').slice(0, 10);
+  const first = neg(env, a, 6, day + ' 14:00');
+  assert.equal(first.ok, true);
+  assert.equal(neg(env, b, 7, day + ' 14:00').error, 'slot-taken');
+  assert.equal(neg(env, b, 8, day + ' 14:30').error, 'slot-taken');       // buffer is 30 min on top of drive + pickup
+  assert.equal(neg(env, b, 9, day + ' 14:45').error, 'slot-taken');
+  assert.equal(env.post({ action: 'meet_slots', token: b.token, location: 'Tim Hortons' }).slots[day] === undefined || !env.post({ action: 'meet_slots', token: b.token, location: 'Tim Hortons' }).slots[day].includes('14:00'), true);
+  assert.equal(neg(env, b, 10, day + ' 17:00').ok, true);
+  env.post({ action: 'admin_set_status', token: adm.token, findId: first.findId, status: 'Rejected' });
+  assert.equal(neg(env, b, 11, day + ' 14:00').ok, true);
+  assert.equal(rows(env, 'Finds').filter(r => r['Model']).length, 3);
+});
+
+t('bad meetup times are refused: past, free text, outside the day, impossible dates; a Maps failure creates nothing', () => {
+  const { env, mk } = setup();
+  const f = mk('Sam');
+  assert.equal(neg(env, f, 12, M(-1)).error, 'slot-taken');
+  assert.equal(neg(env, f, 13, 'Sat 2pm').error, 'invalid');
+  assert.equal(neg(env, f, 14, M(5, '03:00')).error, 'slot-taken');
+  assert.equal(neg(env, f, 15, '2026-02-31 14:00').error, 'invalid');
+  env.maps.minutes = () => null;
+  assert.equal(neg(env, f, 16, M(6)).error, 'maps');
+  assert.equal(env.post({ action: 'meet_slots', token: f.token, location: 'Nowhere' }).error, 'maps');
+  assert.equal(rows(env, 'Finds').length, 0);
+  assert.equal(env.post({ action: 'meet_slots', token: f.token, location: '' }).ok, false);
+});
+
+t('admin schedule: add / remove rules and blocks, change settings, all validated, logged, and finders cannot reach any of it', () => {
+  const { env, adm, mk } = setup();
+  const f = mk('Sam');
+  for (const act of ['admin_avail', 'admin_set_avail', 'admin_add_rule', 'admin_remove_rule']) assert.notEqual(env.post({ action: act, token: f.token, kind: 'block', date: M(5).slice(0, 10), ruleId: 'x', settings: { buffer_minutes: '0' } }).ok, true, act);
+  const day = M(9).slice(0, 10);
+  assert.equal(env.post({ action: 'admin_add_rule', token: adm.token, kind: 'block', date: 'nope' }).ok, false);
+  assert.equal(env.post({ action: 'admin_add_rule', token: adm.token, kind: 'weekly', days: [], start: '08:00', end: '09:00' }).ok, false);
+  assert.equal(env.post({ action: 'admin_add_rule', token: adm.token, kind: 'weekly', days: [1], start: '10:00', end: '09:00' }).ok, false);
+  assert.equal(env.post({ action: 'admin_add_rule', token: adm.token, kind: 'weekly', days: [1], start: '08:00', end: '09:00', open: 'garbage' }).ok, false);
+  const blk = env.post({ action: 'admin_add_rule', token: adm.token, kind: 'block', date: day, label: 'Family' });
+  assert.equal(blk.ok, true);
+  assert.equal(neg(env, f, 17, day + ' 14:00').error, 'slot-taken');
+  assert.equal(env.post({ action: 'admin_remove_rule', token: adm.token, ruleId: blk.id }).ok, true);
+  assert.equal(neg(env, f, 18, day + ' 14:00').ok, true);
+  assert.equal(env.post({ action: 'admin_set_avail', token: adm.token, settings: { buffer_minutes: '-5' } }).ok, false);
+  assert.equal(env.post({ action: 'admin_set_avail', token: adm.token, settings: { day_start: '22:00', day_end: '08:00' } }).ok, false);
+  assert.equal(env.post({ action: 'admin_set_avail', token: adm.token, settings: { home_address: '1 Main St, Mississauga', buffer_minutes: '45' } }).ok, true);
+  const a = env.post({ action: 'admin_avail', token: adm.token });
+  assert.equal(a.settings.home_address, '1 Main St, Mississauga'); assert.equal(a.settings.buffer_minutes, '45');
+  assert.equal(a.meetups.length, 1);
+  const hist = rows(env, 'Finder History').map(h => h['Action']);
+  for (const x of ['rule_added', 'rule_removed', 'setting_changed']) assert.ok(hist.includes(x), x);
+});
+
+t('accepting a lead that clashes with your schedule or another accepted meetup is stopped; "accept anyway" works and is logged', () => {
+  const { env, adm, mk } = setup();
+  const f = mk('Sam');
+  const day = M(12).slice(0, 10);
+  const a = neg(env, f, 19, day + ' 14:00'), b = neg(env, f, 20, day + ' 15:40');
+  assert.equal(a.ok && b.ok, true);
+  env.post({ action: 'admin_add_rule', token: adm.token, kind: 'block', date: day, start: '13:30', end: '14:30', label: 'Dentist' });
+  const r = env.post({ action: 'admin_set_status', token: adm.token, findId: a.findId, status: 'Accepted' });
+  assert.equal(r.error, 'clash'); assert.match(r.message, /schedule/);
+  assert.equal(env.post({ action: 'admin_get_find', token: adm.token, findId: a.findId }).find['Status'], 'Pending');
+  assert.equal(env.post({ action: 'admin_set_status', token: adm.token, findId: a.findId, status: 'Accepted', force: true }).ok, true);
+  assert.ok(env.post({ action: 'admin_get_find', token: adm.token, findId: a.findId }).history.some(h => h.action === 'clash_override'));
+  env.post({ action: 'admin_set_avail', token: adm.token, settings: { buffer_minutes: '90' } });
+  const c = env.post({ action: 'admin_set_status', token: adm.token, findId: b.findId, status: 'Accepted' });
+  assert.equal(c.error, 'clash'); assert.match(c.message, /another accepted meetup/);
 });
