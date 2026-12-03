@@ -1246,7 +1246,8 @@ button.logo:hover{filter:brightness(1.1)}
 .m3-scope .hint { color: var(--md-sys-color-on-surface-variant) !important; }
 .nav{display:flex;flex-direction:column;align-items:center;gap:3px;width:60px;padding:8px 0 6px;border-radius:16px;color:var(--muted);font-size:10.5px;font-weight:600}
 .nav svg{width:22px;height:22px}
-.navlink{display:flex;flex-direction:column;align-items:center;gap:3px;width:60px;padding:8px 0 6px;border-radius:16px;color:var(--muted);font-size:10.5px;font-weight:600;text-decoration:none}
+.navlink{display:flex;flex-direction:column;align-items:center;gap:3px;width:60px;padding:8px 0 6px;border-radius:16px;color:var(--muted);font-size:10.5px;font-weight:600;background:none;border:0;cursor:pointer;font-family:inherit}
+.navlink[aria-current="page"]{background:var(--accent-soft);color:var(--accent)}
 .navlink svg{width:22px;height:22px}.navlink:hover{background:var(--surface2);color:var(--ink)}
 .nav:hover{background:var(--surface2)}
 .nav[aria-current="page"]{background:var(--accent-soft);color:var(--accent)}
@@ -6468,6 +6469,10 @@ document.addEventListener('submit', e => {
   if (i) { e.preventDefault(); ipoSave(i.dataset.oid); }
 });
 
+function vFinders() {
+  // The Finder Portal (finder-portal/) shown inside this page. It signs in on its own and talks to its own script, never to this dashboard's.
+  return { html: `<section class="card" style="padding:0;overflow:hidden"><iframe id="finderframe" src="finder-portal/" title="Finder Portal" referrerpolicy="no-referrer" style="display:block;width:100%;height:calc(100vh - 150px);min-height:560px;border:0;background:var(--surface)"></iframe></section>` };
+}
 function vOwed() {
   const m = owedModel(store.base || store.raw);
   if (!m.hasOwed) {
@@ -7182,7 +7187,7 @@ if (!window.__ssSetBound) {
   });
 }
 /* ===== STATUS SIGNALS SETTINGS END ===== */
-const VIEWS={home:vHome,spending:vSpending,reselling:vReselling,inventory:vInventory,investing:vInvesting,trading:vTrading,data:vData,owed:vOwed};
+const VIEWS={finders:vFinders,home:vHome,spending:vSpending,reselling:vReselling,inventory:vInventory,investing:vInvesting,trading:vTrading,data:vData,owed:vOwed};
 const SUBS={spending:'Where your money goes',reselling:'What your flips earn',inventory:'Devices waiting to sell',investing:'Your portfolios',trading:'Journal, positions and stats',data:'Sources, sync and quality',owed:'Loans and deposits'};
 
 /* ===== NAV REORDER (drag a menu button to move it; order saved on this device only) ===== */
@@ -7301,11 +7306,11 @@ function matchfixStatus() {
 }
 function setupTop(){
   const h=new Date().getHours();
-  $('#ttl').textContent=S.view==='home'?(h<12?'Good morning':h<18?'Good afternoon':'Good evening')+(window.mmGuest||(window.matchMedia&&matchMedia('(max-width:700px)').matches)?'':', Isaiah'):({spending:'Spending',reselling:'Reselling',inventory:'Stock',investing:'Investing',trading:'Trading',data:'Data & sync',owed:'Owed'})[S.view];
+  $('#ttl').textContent=S.view==='home'?(h<12?'Good morning':h<18?'Good afternoon':'Good evening')+(window.mmGuest||(window.matchMedia&&matchMedia('(max-width:700px)').matches)?'':', Isaiah'):({spending:'Spending',reselling:'Reselling',inventory:'Stock',investing:'Investing',trading:'Trading',data:'Data & sync',owed:'Owed',finders:'Finders'})[S.view];
   $('#sub').textContent=S.view==='home'?new Date().toLocaleDateString('en-CA',{weekday:'long',month:'long',day:'numeric'})+' · '+((store.source.kind==='embedded'||mmIsDemoGuest())?'Demo data, not your numbers':store.source.name+', '+ago(store.syncedAt)):SUBS[S.view];
   document.title='My Money';
   let __railX=0;try{__railX=$('#rail').scrollLeft||0}catch(_){}
-  $('#rail').innerHTML=`<button type="button" class="logo" data-sec="open" aria-label="Security &amp; Settings" title="Security &amp; Settings">$</button>`+((od,dp)=>{try{od=owedModel(store.base||store.raw).totals.overdue||0}catch(e){od=0}try{dp=dupeCount()}catch(e){dp=0}return navOrder().map(v=>{const cnt=v==='owed'?od:v==='data'?dp:0,urg=cnt>0;return `<button class="nav${urg?' urgent':''}" data-act="go" data-v="${v}" ${S.view===v?'aria-current="page"':''}${urg?` aria-label="${v==='owed'?'Owed, '+cnt+' overdue':'Data, '+cnt+(cnt===1?' possible duplicate':' possible duplicates')}"`:''}>${ICON[VIEW_ICON[v]]}<span>${VIEW_LABEL[v]}</span>${urg?`<i class="nbadge" aria-hidden="true">${cnt>99?'99+':cnt}</i>`:''}</button>`}).join('')})()+`<a class="navlink" href="finder-portal/" target="_blank" rel="noopener" title="Open the Finder Portal in a new tab">${ICON.user}<span>Finders</span></a>`+'<span class="sp"></span>'+(navIsCustom()?'<button type="button" class="navreset" data-act="navreset" title="Put the menu back in the original order">Reset order</button>':'');
+  $('#rail').innerHTML=`<button type="button" class="logo" data-sec="open" aria-label="Security &amp; Settings" title="Security &amp; Settings">$</button>`+((od,dp)=>{try{od=owedModel(store.base||store.raw).totals.overdue||0}catch(e){od=0}try{dp=dupeCount()}catch(e){dp=0}return navOrder().map(v=>{const cnt=v==='owed'?od:v==='data'?dp:0,urg=cnt>0;return `<button class="nav${urg?' urgent':''}" data-act="go" data-v="${v}" ${S.view===v?'aria-current="page"':''}${urg?` aria-label="${v==='owed'?'Owed, '+cnt+' overdue':'Data, '+cnt+(cnt===1?' possible duplicate':' possible duplicates')}"`:''}>${ICON[VIEW_ICON[v]]}<span>${VIEW_LABEL[v]}</span>${urg?`<i class="nbadge" aria-hidden="true">${cnt>99?'99+':cnt}</i>`:''}</button>`}).join('')})()+`<button type="button" class="navlink" data-act="finders" title="Finder Portal" ${S.view==='finders'?'aria-current="page"':''}>${ICON.user}<span>Finders</span></button>`+'<span class="sp"></span>'+(navIsCustom()?'<button type="button" class="navreset" data-act="navreset" title="Put the menu back in the original order">Reset order</button>':'');
   try{const rl=$('#rail');if(rl&&rl.scrollWidth>rl.clientWidth+1){rl.scrollLeft=__railX;const cur=rl.querySelector('.nav[aria-current="page"]');if(cur){const l=cur.offsetLeft,r=l+cur.offsetWidth,pad=16;if(l-pad<rl.scrollLeft)rl.scrollLeft=Math.max(0,l-pad);else if(r+pad>rl.scrollLeft+rl.clientWidth)rl.scrollLeft=r+pad-rl.clientWidth}}}catch(_){}
   let mf;try{mf=matchfixStatus()}catch(_){mf={cls:'',label:'Check matching',title:'Check that every device matches its sheet row',badge:''}}
   $('#tools').innerHTML=`<button class="ibtn search" data-act="palette" aria-label="Search">${ICON.search}<span>Search</span><kbd>⌘K</kbd></button>
@@ -7330,7 +7335,7 @@ function render(){
   try{v.mount&&v.mount()}catch(e){console.error(e)}
   window.scrollTo(0,y);
 }
-function go(v,reset=true){if(!VIEW_NAMES.includes(v))return;S.view=v;S.bucket=null;render();if(reset)window.scrollTo(0,0);try{if(location.hash.slice(1)!==v)location.hash=v}catch(e){}}
+function go(v,reset=true){if(!VIEW_NAMES.includes(v)&&v!=='finders')return;S.view=v;S.bucket=null;render();if(reset)window.scrollTo(0,0);try{if(location.hash.slice(1)!==v)location.hash=v}catch(e){}}
 function applyTheme(){const r=document.documentElement;if(S.theme==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',S.theme)}
 function cycleTheme(){S.theme=({auto:'light',light:'dark',dark:'auto'})[S.theme];LS.set('theme',S.theme);applyTheme();render();toast('Theme: '+S.theme)}
 function togglePrivacy(){S.privacy=!S.privacy;LS.set('privacy',S.privacy?'1':'0');document.body.classList.toggle('privacy',S.privacy);render();toast(S.privacy?'Amounts hidden':'Amounts shown')}
@@ -7358,6 +7363,7 @@ document.addEventListener('click',e=>{
   if(a==='scrim'){const started=_scrimDown;_scrimDown=false;if(e.target===t&&started)closeOverlay();return}
   switch(a){
     case 'go':go(d.v);break;
+    case 'finders':try{closeOverlay()}catch(e){}go('finders');break;
     case 'navreset':navReset();break;
     case 'goto':if(d.k&&d.x){S.F={};S.F[d.k]=d.x}else if(d.v==='spending')S.F={};go(d.v);break;
     case 'open':{const id=d.id||d.v;if(id&&store.D.byId.has(id)){if($('#overlay .palbox'))closeOverlay();openDetail(id)}break}
@@ -7435,7 +7441,7 @@ document.addEventListener('keydown',e=>{
 });
 document.addEventListener('input',e=>{const q=e.target.dataset&&e.target.dataset.q;if(q){TS[q].q=e.target.value;TS[q].shown=50;fillTable(q)}});
 document.addEventListener('change',e=>{if(e.target.id==='cs'||e.target.id==='ce'){S.cs=$('#cs').value;S.ce=$('#ce').value;render()}});
-window.addEventListener('hashchange',()=>{const v=location.hash.slice(1);if(VIEW_NAMES.includes(v)&&v!==S.view){S.view=v;render();window.scrollTo(0,0)}});
+window.addEventListener('hashchange',()=>{const v=location.hash.slice(1);if((VIEW_NAMES.includes(v)||v==='finders')&&v!==S.view){S.view=v;render();window.scrollTo(0,0)}});
 matchMedia('(prefers-color-scheme:dark)').addEventListener&&matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>{if(S.theme==='auto')render()});
 
 /* The on-device passcode lock was removed. Forget any old passcode so nobody is left locked out. */
@@ -7446,7 +7452,7 @@ matchMedia('(prefers-color-scheme:dark)').addEventListener&&matchMedia('(prefers
   try{
     S.theme=LS.get('theme')||'auto';S.privacy=LS.get('privacy')==='1';S.range=LS.get('range')||'90d';if(!RANGES.some(r=>r[0]===S.range))S.range='90d';
     applyTheme();document.body.classList.toggle('privacy',S.privacy);
-    const h=location.hash.slice(1);if(VIEW_NAMES.includes(h))S.view=h;
+    const h=location.hash.slice(1);if(VIEW_NAMES.includes(h)||h==='finders')S.view=h;
     store.set(embeddedRaw(),EmbeddedSource);
     const sid=LS.get('sheetId');
     const rc=mmRcRead(LS.get('lgUrl'));   /* fast start: the last good read, labelled with its real age, until the live read below replaces it */
@@ -9962,15 +9968,11 @@ function secHtml(){
    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-sec="save">${has?'Update username and password':'Save username and password'}</button>${has?'<button class="btn sec" data-sec="remove">Remove</button>':''}</div><p class="lg-st" id="sec-st" role="status"></p>`;
   const sheetOn=!!LS.get('lgUrl');
   const sheetChip=sheetOn?'<span class="m3-chip on">Connected</span>':'<span class="m3-chip off">Not connected</span>';
-  return `<div class="lg-top"><div><h2>Security &amp; Settings</h2><p>Sign-in and sheet connection</p></div><div class="lg-r">${xbtn()}</div></div>
+  return `<div class="lg-top"><div><h2>Security &amp; Settings</h2><p>Sign-in and sheet connection</p></div><div class="lg-r"><button type="button" class="btn sec" data-act="finders">Finders</button>${xbtn()}</div></div>
 <div class="m3-scope">
 <section class="m3-card">
   <div class="m3-card-head"><span class="m3-icon" aria-hidden="true">account_circle</span><div><div class="m3-card-title">Google Account Connection</div><div class="m3-card-sub">Sign-in status and account</div></div></div>
   <div data-sec-root class="m3-row"><div><b>${who}</b><small style="display:block">Google sign-in works on any device and is limited to ${E(A.allowedEmail||'')}</small></div><button class="btn sec" data-sec="signout">Sign out</button></div>
-</section>
-<section class="m3-card">
-  <div class="m3-card-head"><span class="m3-icon" aria-hidden="true">group</span><div><div class="m3-card-title">Finder Portal</div><div class="m3-card-sub">Where your finders send leads, and where you review them</div></div></div>
-  <div class="m3-row"><div><small style="display:block">Opens in a new tab with its own sign-in</small></div><a class="btn sec" href="finder-portal/" target="_blank" rel="noopener">Open Finder Portal</a></div>
 </section>
 <section class="m3-card">
   <div class="m3-card-head"><span class="m3-icon" aria-hidden="true">lock</span><div><div class="m3-card-title">Local Security</div><div class="m3-card-sub">Username and password</div></div></div>
