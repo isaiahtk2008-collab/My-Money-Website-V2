@@ -85,3 +85,16 @@ Paste the new script, run `setupTabs` (adds a Push Topic column at the far right
 - **Price guide:** type or pick a model and the form shows the target from the finders' "RESALE NOTES" doc, add-ons that raise the offer room (colour +$10 to +$15, storage +$20 per step, 1TB+ +$25 to +$45 more; colour and storage fill in from the boxes below), a list of deductions to look for, and compares the asking and reduced prices with the target. Targets are the `PRICE_GUIDE` list at the top of the form code in `finder-app.js`. Deductions and the other add-ons have no dollar amount in the doc, so they are reminders only.
 - **Autofill:** model suggestions (your past models plus the guide), item type filled from the guide, meetup place suggestions (3060 Artesian Dr plus places used before).
 - Tests: `node tests/finder-portal.test.mjs` and `python3 tests/ui-finder-form.py`.
+
+## Fixes after tester feedback (sign-in, crashes, stray "null")
+
+- **Script (paste the new `finder-apps-script.gs`, put your `SHEET_ID` back on the top line, Save, then Deploy > Manage deployments > edit > New version):**
+  - A username now works however it is typed: with a leading `@` (the way you see it on the admin screens), in capitals, or with stray spaces. The Finder ID still wins over a username.
+  - If an older Finders tab is missing a column the script writes to (for example `Username`), the script adds that column at the END of the header row by itself, the same thing `setupTabs` does, instead of crashing with "Something went wrong". Existing columns are never moved or edited.
+  - Crashes are no longer invisible. The reason (action name and error text only, never passwords or what was typed) is written to `Finder History` with the action `server_error`. Finders never see it. A busy sheet now says so instead of a vague error.
+- **Site:**
+  - The word "null" at the bottom of Profile is gone (it was a value passed straight to the browser's `append`).
+  - After sign-up the finder sees a card with their Finder ID and username to keep. The sign-in box remembers who last signed in on that device (ID and username only, never the password) with a "Not me" button; Profile spells out how to sign in.
+  - If one screen ever breaks, the page shows "Something went wrong on this screen" with a Reload button instead of going blank; drafts and queued leads are untouched. Sign-in can no longer leave the button stuck disabled.
+  - The edge-swipe blocker no longer swallows taps on buttons, tick boxes and fields near the screen edge (it could block the sign-up consent box).
+- Tests: `node tests/finder-portal.test.mjs` and `python3 tests/ui-finder-signin.py`.
