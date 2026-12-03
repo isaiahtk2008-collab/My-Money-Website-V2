@@ -4329,7 +4329,7 @@ async function undoEdit(info,el){
 
 /* ================= COMMAND PALETTE + HELP ================= */
 function cmdList(){
-  return [...VIEW_NAMES.map(v=>({g:'Go to',t:VIEW_LABEL[v],a:()=>go(v)})),
+  return [...VIEW_NAMES.map(v=>({g:'Go to',t:VIEW_LABEL[v],a:()=>go(v)})),{g:'Go to',t:'Finders',a:()=>go('finders')},
     {g:'Actions',t:'Switch theme (auto / light / dark)',a:cycleTheme},{g:'Actions',t:(S.privacy?'Show':'Hide')+' amounts (privacy mode)',a:togglePrivacy},
     {g:'Actions',t:'Show keyboard shortcuts',a:openHelp},{g:'Actions',t:'Open Data & sync',a:()=>go('data')},{g:'Actions',t:'Reset filters',a:()=>{S.F={};S.rstat='All';S.rtrade='All';S.kind='All';render();toast('Filters reset')}}];
 }
