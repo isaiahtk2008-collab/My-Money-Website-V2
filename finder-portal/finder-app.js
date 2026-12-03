@@ -94,11 +94,12 @@ async function api(action, data) {
   if (S.role === 'admin' && S.asFinder && action.indexOf('admin_') !== 0) body.asFinder = S.asFinder;
   let j;
   try {
-    const r = await fetch(apiUrl(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), redirect: 'follow' });
+    const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 40000);
+    let r; try { r = await fetch(apiUrl(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), redirect: 'follow', signal: ac.signal }); } finally { clearTimeout(timer); }
     const txt = await r.text();
     try { j = JSON.parse(txt); }
     catch (pe) { return { ok: false, error: 'not-json', message: 'The server answered, but not with data (HTTP ' + r.status + '). In Apps Script, open Deploy > Manage deployments and check it is a Web app with "Who has access: Anyone".' }; }
-  } catch (e) { return { ok: false, error: 'network', message: 'Cannot reach the server (' + (e && e.message ? e.message : 'network error') + '). Check your connection and that the script link at the top of this page is the right one.' }; }
+  } catch (e) { return { ok: false, error: 'network', message: '' + (e && e.name === 'AbortError' ? 'The server took too long to answer. Press the button to try again.' : 'Cannot reach the server (' + (e && e.message ? e.message : 'network error') + ').') + ' Check your connection and that the script link at the top of this page is the right one.' }; }
   if (j && j.error === 'auth' && S.token) { signOut(true); }
   return j;
 }
@@ -421,7 +422,7 @@ function sendForm() {
     slotBox.textContent = ''; slotData = null; pick = { d: '', t: '' };
     const loc = ($('#ml', extra) || {}).value || '';
     if (!loc.trim()) { slotBox.append(msg('err', 'Enter the meetup location or address first.')); return; }
-    slotBox.append(h('p', { class: 'mute' }, 'Checking the drive and the open times...'));
+    slotBox.append(h('p', { class: 'mute' }, 'Checking the drive and the open times... (up to about 10 seconds)'));
     const j = await api('meet_slots', { location: loc.trim() });
     if (my !== seq) return;
     slotBox.textContent = '';
