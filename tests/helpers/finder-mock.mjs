@@ -48,6 +48,7 @@ export function makeEnv(opts = {}) {
   Object.keys(sentinel).forEach(n => { sheets[n] = makeSheet(n, sentinel[n]); });
   const props = {};
   const mail = [], events = {}, triggers = [], pushes = [];
+  const cache = { on: false, store: {} };
   const maps = { minutes: () => 20, calls: 0 };      // tests change maps.minutes(origin, dest, when) to pretend traffic or a far address
   const ctx = {
     console,
@@ -56,8 +57,11 @@ export function makeEnv(opts = {}) {
       insertSheet: n => { if (sheets[n] || sentinel[n]) throw new Error('exists'); grids[n] = []; sheets[n] = makeSheet(n, grids[n]); sheets[n].setFrozenRows = () => {}; return sheets[n]; } }; } },
     Maps: { DirectionFinder: { Mode: { DRIVING: 'DRIVING' } }, newDirectionFinder() {
       const st = {}; const f = { setOrigin(o) { st.o = o; return f; }, setDestination(d) { st.d = d; return f; }, setMode() { return f; }, setDepart(w) { st.w = w; return f; },
-        getDirections() { maps.calls++; const mi = maps.minutes(st.o, st.d, st.w); return mi == null ? { routes: [] } : { routes: [{ legs: [{ duration: { value: mi * 60 } }] }] }; } };
-      return f; } },
+        getDirections() { maps.calls++; const mi = maps.minutes(st.o, st.d, st.w); return mi == null ? { routes: [] } : { routes: [{ legs: [maps.noTraffic ? { duration: { value: mi * 60 } } : { duration: { value: mi * 60 }, duration_in_traffic: { value: mi * 60 } }] }] }; } };
+      return f; },
+      // Pretend geocoder: by default every typed text is a real place and comes back unchanged. maps.geocode(text) can return a list of full addresses, or [] for "no such place".
+      newGeocoder() { const g = { setRegion() { return g; }, setBounds() { return g; }, geocode(t) { maps.geocodes = (maps.geocodes || 0) + 1; const r = maps.geocode ? maps.geocode(t) : [t]; return { status: r.length ? 'OK' : 'ZERO_RESULTS', results: r.map(a => ({ formatted_address: a, geometry: { location: { lat: 43.6, lng: -79.6 } } })) }; } }; return g; } },
+    CacheService: { getScriptCache: () => ({ get: k => (cache.on && cache.store[k]) || null, put: (k, v) => { if (cache.on) cache.store[k] = v; } }) },   // off unless a test turns cache.on on
     UrlFetchApp: { fetch: (url, o) => { pushes.push({ url, body: o && o.payload, title: o && o.headers && o.headers.Title }); return { getResponseCode: () => 200 }; } },
     MailApp: { sendEmail: (to, subject, body) => { mail.push({ to, subject, body }); } },
     ScriptApp: { getProjectTriggers: () => triggers, newTrigger: fn => ({ timeBased() { return { everyHours() { return { create() { triggers.push({ getHandlerFunction: () => fn }); } }; } }; } }) },
@@ -73,6 +77,6 @@ export function makeEnv(opts = {}) {
   vm.createContext(ctx);
   vm.runInContext(code.replace("'PASTE-SHEET-ID'", "'TEST-ID'"), ctx);
   const post = body => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(body) } }).text);
-  return { ctx, post, grids, touched, written, sentinel, props, maps, mail, events, triggers, pushes, calls };
+  return { cache, ctx, post, grids, touched, written, sentinel, props, maps, mail, events, triggers, pushes, calls };
 }
 
