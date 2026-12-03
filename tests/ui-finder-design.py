@@ -35,6 +35,8 @@ try:
         check('dark theme is applied', pg.evaluate("%s.host.getAttribute('data-theme')" % SH) == 'dark')
         pg.reload(); pg.wait_for_selector('#qn')
         check('look is remembered after reload', pg.evaluate("%s.host.getAttribute('data-acc')" % SH) == 'purple')
+        hh = pg.evaluate("%s.host.getBoundingClientRect().height" % SH)
+        check('portal fills the whole screen (no dark strip under a light theme)', hh >= 799, hh)
         pg.screenshot(path='/tmp/design-phone.png')
         # desktop, admin
         pg2 = b.new_page(viewport={'width': 1280, 'height': 800}); pg2.on('pageerror', lambda e: errs.append(str(e)))
