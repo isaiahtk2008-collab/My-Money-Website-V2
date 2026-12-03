@@ -50,6 +50,8 @@ a{color:var(--p-acc)}
 .cal-d.on{opacity:1;color:var(--p-text);border-color:var(--p-acc);cursor:pointer;font-weight:600}
 .cal-d.sel{background:var(--p-acc);border-color:var(--p-acc);color:#fff}
 .slots{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.band{margin:10px 0 4px}.band .bl{font-size:13px;color:var(--p-mute);margin-bottom:2px}.band .slots{margin:4px 0}
+.gb{padding:10px 14px;border-radius:10px;background:color-mix(in srgb,var(--p-line) 45%,transparent);color:var(--p-mute);font-size:14px}
 .slot{border:1px solid var(--p-line);background:var(--p-card);color:var(--p-text);border-radius:999px;padding:9px 16px;font:inherit;cursor:pointer}
 .slot[aria-pressed=true]{background:var(--p-acc);border-color:var(--p-acc);color:#fff}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.chip{border:1px solid var(--p-line);background:transparent;color:var(--p-text);border-radius:999px;padding:6px 12px;font:inherit;font-size:14px;cursor:pointer}.chip[aria-pressed=true]{background:var(--p-acc);border-color:var(--p-acc);color:#fff}
@@ -1019,9 +1021,21 @@ function sendForm() {
       times.textContent = '';
       if (!pick.d) { chosen.textContent = 'Tap a highlighted day.'; return; }
       chosen.textContent = pick.t ? 'Meetup: ' + fmtD(pick.d) + ' at ' + fmtT(pick.t) : 'Now tap a time on ' + fmtD(pick.d) + '.';
-      const all = j.slots[pick.d], half = all.filter(t => /:(00|30)$/.test(t)), list = showAll || !half.length || (pick.t && half.indexOf(pick.t) < 0) ? all : half;
-      times.append(h('div', { class: 'slots', role: 'group', 'aria-label': 'Times' }, list.map(t => h('button', { type: 'button', class: 'slot', 'aria-pressed': String(pick.t === t), onclick: () => { pick.t = t; drawTimes(); } }, fmtT(t)))));
-      if (half.length && half.length < all.length) times.append(h('button', { type: 'button', class: 'btn', onclick: () => { showAll = !showAll; drawTimes(); } }, showAll ? 'Show fewer times' : 'Show every 15 minutes'));
+      // Open times as chips; each stretch of unavailable time is one gray line (no reason shown).
+      const open = j.slots[pick.d], cand = (j.grid && j.grid[pick.d]) || open, isHalf = t => /:(00|30)$/.test(t);
+      const openHalf = open.filter(isHalf), fine = showAll || !openHalf.length || (pick.t && !isHalf(pick.t)), base = fine ? cand : cand.filter(isHalf), step = fine ? 15 : 30, ok = new Set(open);
+      const plus = (t, mins) => { const m = parseInt(t.slice(0, 2), 10) * 60 + parseInt(t.slice(3), 10) + mins; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+      const wrap = h('div', { role: 'group', 'aria-label': 'Times' });
+      for (let a = 0; a < base.length;) {
+        let b = a; while (b < base.length && ok.has(base[b]) === ok.has(base[a])) b++;
+        const end = b < base.length ? base[b] : plus(base[b - 1], step), isOpen = ok.has(base[a]);
+        wrap.append(h('div', { class: 'band' }, h('div', { class: 'bl' }, fmtT(base[a]) + ' to ' + fmtT(end)),
+          isOpen ? h('div', { class: 'slots' }, base.slice(a, b).map(t => h('button', { type: 'button', class: 'slot', 'aria-pressed': String(pick.t === t), onclick: () => { pick.t = t; drawTimes(); } }, fmtT(t))))
+            : h('div', { class: 'gb' }, 'Not available')));
+        a = b;
+      }
+      times.append(wrap);
+      if (openHalf.length && cand.filter(isHalf).length < cand.length) times.append(h('button', { type: 'button', class: 'btn', onclick: () => { showAll = !showAll; drawTimes(); } }, showAll ? 'Show fewer times' : 'Show every 15 minutes'));
     }
     drawCal();
     if (wantPick && wantPick.d && j.slots[wantPick.d]) {

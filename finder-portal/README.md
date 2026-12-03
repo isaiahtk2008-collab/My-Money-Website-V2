@@ -183,3 +183,9 @@ Only empty boxes are filled, filled boxes get a green outline so the scout check
 **Test what Facebook returns for your account:** in the Apps Script editor open `testLinkPreview`, put a real Marketplace link in `TEST_URL`, run it, then View > Logs. If it shows a title and price, method 1 works for Facebook too.
 
 After pasting the script: put `SHEET_ID` back on the top line, Save, deploy a New version (no new tabs or columns).
+
+## Meetup times: open windows, unavailable time grayed out
+
+The times list now shows each open stretch as time buttons, and each unavailable stretch (school, blocked time, drive and notice rules) as one gray "Not available" line. The finder never sees why. The backend (`meet_slots`) also returns `grid`, every time of each day. Paste the new script and deploy a New version; no new tab or column.
+
+If a school day shows open times that should be blocked, the rule is missing from the Schedule tab (Finder Availability): add or re-enable it there.
