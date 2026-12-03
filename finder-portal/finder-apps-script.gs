@@ -768,14 +768,15 @@ function travelBands_(origin, dest) {
   try { const c = CacheService.getScriptCache().get(key); if (c) return JSON.parse(c); } catch (e) { }
   const today = nowLocal_().date;
   let wd = addDays_(today, 1); while ([0, 6].indexOf(dowOf_(wd)) >= 0) wd = addDays_(wd, 1);
-  let sat = addDays_(today, 1); while (dowOf_(sat) !== 6) sat = addDays_(sat, 1);
-  const ref = { am: [wd, 480], mid: [wd, 720], pm: [wd, 1050], wk: [sat, 840] };
+  // Two Maps lookups (each one takes a second or two), not four: weekday midday, and weekday evening rush. Morning rush uses the evening figure, weekends use midday.
   const out = {};
   try {
-    Object.keys(ref).forEach(k => { const m = mapsMinutes_(origin, dest, parseLocal_(ref[k][0], ref[k][1])); if (m === null) throw new Error('no route'); out[k] = m; });
+    const mid = mapsMinutes_(origin, dest, parseLocal_(wd, 720)), pm = mapsMinutes_(origin, dest, parseLocal_(wd, 1050));
+    if (mid === null || pm === null) throw new Error('no route');
+    out.mid = mid; out.pm = Math.max(pm, mid); out.am = out.pm; out.wk = mid;
   } catch (e) { return null; }
   out.estimated = false;
-  if (out.am === out.mid && out.pm === out.mid) { out.am = Math.ceil(out.mid * 1.35); out.pm = Math.ceil(out.mid * 1.45); out.estimated = true; }   // Maps gave no traffic data: add a rush-hour allowance
+  if (out.pm === out.mid) { out.am = Math.ceil(out.mid * 1.35); out.pm = Math.ceil(out.mid * 1.45); out.estimated = true; }   // Maps gave no traffic data: add a rush-hour allowance
   try { CacheService.getScriptCache().put(key, JSON.stringify(out), 21600); } catch (e) { }
   return out;
 }
