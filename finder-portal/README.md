@@ -160,3 +160,11 @@ After pasting the new script: put `SHEET_ID` back on the top line, Save, **run `
 - **Installable app**: `manifest.webmanifest`, `sw.js` and `icon.svg`. On a phone use Add to Home Screen. The app files open offline; data never loads offline, but drafts and the outbox already save on the phone.
 
 After pasting the script: put `SHEET_ID` back, Save, **run `setupTabs`** (adds `Pay Ref`), deploy a New version. The dashboard's Finders tab is unchanged.
+
+## Phase 3: design pass
+
+- **Navigation**: left rail on desktop, bottom bar on phones. Inside the dashboard's Finders tab the top tabs stay as they were.
+- **Overview tiles** on the admin Queue (Pending, In negotiation, Accepted, Rejected counts). Tap one to drill into that list.
+- **Appearance** (finder Profile, admin "Appearance" tab): theme (device, light, dark), five accent colours, comfortable or compact spacing. Saved on that device only. Not applied inside the dashboard, which keeps its own colours.
+- **Skeleton loaders** instead of "Loading...", softer elevation and larger touch targets, visible keyboard focus, arrow keys move between tabs, no full-page screen-reader announcements, animations off for people who ask for reduced motion.
+- Backend: `admin_finds` now also returns status `counts`. Paste the new script and deploy a New version (no new tab or column this time).

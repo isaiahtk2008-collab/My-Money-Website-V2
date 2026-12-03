@@ -628,7 +628,8 @@ function setPrefs_(c, body) {
 function adminFinds_(body) {
   const st = clean_(body.status, 20);
   const all = readTab_(TAB.finds).rows.filter(r => !st || r['Status'] === st).sort((a, b) => (a['Submitted At'] < b['Submitted At'] ? 1 : -1)), rows = all.slice(0, LIST_CAP);
-  return { ok: true, more: all.length > LIST_CAP, total: all.length, finds: rows.map(r => { const o = publicFind_(r); o['Finder ID'] = r['Finder ID']; o['Finder Name'] = r['Finder Name']; o['Username'] = usernameOf_(r['Finder ID']); o['Reopened Count'] = r['Reopened Count']; ADMIN_ONLY_FIELDS.forEach(k => { o[k] = r[k] || ''; }); return o; }) };
+  const counts = {}; readTab_(TAB.finds).rows.forEach(r => { counts[r['Status']] = (counts[r['Status']] || 0) + 1; });
+  return { ok: true, counts: counts, more: all.length > LIST_CAP, total: all.length, finds: rows.map(r => { const o = publicFind_(r); o['Finder ID'] = r['Finder ID']; o['Finder Name'] = r['Finder Name']; o['Username'] = usernameOf_(r['Finder ID']); o['Reopened Count'] = r['Reopened Count']; ADMIN_ONLY_FIELDS.forEach(k => { o[k] = r[k] || ''; }); return o; }) };
 }
 function adminGetFind_(c, body) {
   const r = readTab_(TAB.finds).rows.find(x => x['Find ID'] === clean_(body.findId, 40));

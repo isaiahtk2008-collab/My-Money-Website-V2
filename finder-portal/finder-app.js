@@ -37,6 +37,7 @@ a{color:var(--p-acc)}
 :host(.fp-embed){--p-bg:transparent;--p-card:var(--surface2,#18202a);--p-line:var(--line,#2a3542);--p-text:var(--ink,#e8edf2);--p-mute:var(--muted,#8fa0b3);--p-acc:var(--accent,#4da3ff);--p-ok:var(--good,#3ecf8e);--p-warn:var(--warn,#f5b942);--p-bad:var(--bad,#ff6b6b);font:inherit}
 :host(.fp-embed) header.top{border-bottom:0;padding:0 0 8px;justify-content:flex-end}
 :host(.fp-embed) header.top b{display:none}
+:host(.fp-embed) header.top{position:static;backdrop-filter:none;background:transparent}
 :host(.fp-embed) .wrap{max-width:760px;padding:4px 0 16px}
 :host(.fp-embed) .tab[aria-selected=true],:host(.fp-embed) .btn.pri{color:var(--accent-ink,#fff)}
 /* calendar */
@@ -58,6 +59,53 @@ a{color:var(--p-acc)}
 .step>div:after{content:'';position:absolute;top:7px;left:calc(-50% + 8px);right:calc(50% + 8px);height:2px;background:var(--p-line)}.step>div:first-child:after{display:none}
 .step>div.on{color:var(--p-text)}.step>div.on:before{background:var(--p-ok);border-color:var(--p-ok)}.step>div.on:after{background:var(--p-ok)}.step>div.now:before{box-shadow:0 0 0 4px color-mix(in srgb,var(--p-ok) 25%,transparent)}.step>div.bad:before{background:var(--p-bad);border-color:var(--p-bad)}.step>div.bad{color:var(--p-bad)}
 .bars{margin:6px 0}.bars .br{display:grid;grid-template-columns:96px 1fr 44px;gap:8px;align-items:center;font-size:14px;margin:5px 0}.bars .tr{height:10px;border-radius:6px;background:var(--p-line);overflow:hidden}.bars .tr i{display:block;height:100%;background:var(--p-acc);border-radius:6px}
+
+/* ---- Phase 3 design layer: tonal surfaces, scale, motion, focus, navigation ---- */
+:host{--p-r2:16px;--p-r3:28px;--p-e1:0 1px 2px rgba(0,0,0,.18),0 1px 3px rgba(0,0,0,.12);--p-e2:0 2px 6px rgba(0,0,0,.2),0 4px 14px rgba(0,0,0,.14);--p-pad:14px;--p-tap:44px}
+:host([data-dens=compact]){--p-pad:9px;--p-tap:36px}
+@media (prefers-color-scheme:light){:host{--p-e1:0 1px 2px rgba(20,30,50,.08),0 1px 3px rgba(20,30,50,.06);--p-e2:0 2px 6px rgba(20,30,50,.1),0 6px 18px rgba(20,30,50,.08)}}
+:host(:not(.fp-embed)[data-theme=dark]){--p-bg:#0f1419;--p-card:#18202a;--p-line:#2a3542;--p-text:#e8edf2;--p-mute:#9aabbd;--p-ok:#3ecf8e;--p-warn:#f5b942;--p-bad:#ff6b6b}
+:host(:not(.fp-embed)[data-theme=light]){--p-bg:#f4f6f9;--p-card:#fff;--p-line:#d9e0e8;--p-text:#17202a;--p-mute:#566678;--p-ok:#188a5b;--p-warn:#a86a00;--p-bad:#c62828}
+:host(:not(.fp-embed)[data-acc=blue][data-theme=dark]),:host(:not(.fp-embed)[data-acc=blue]:not([data-theme=light])){--p-acc:#4da3ff}
+:host(:not(.fp-embed)[data-acc=green]){--p-acc:#188a5b}:host(:not(.fp-embed)[data-acc=purple]){--p-acc:#7c4dff}:host(:not(.fp-embed)[data-acc=orange]){--p-acc:#c25e00}:host(:not(.fp-embed)[data-acc=pink]){--p-acc:#d81b60}
+.card{border-radius:var(--p-r2);padding:var(--p-pad);box-shadow:var(--p-e1);transition:box-shadow .18s,border-color .18s,transform .18s}
+.card.click:hover{box-shadow:var(--p-e2);transform:translateY(-1px)}
+.btn,.tab,.chip,.slot{min-height:var(--p-tap);transition:background .15s,border-color .15s,box-shadow .15s}
+.btn:hover:not(:disabled),.tab:hover,.chip:hover{border-color:var(--p-acc)}
+.btn.pri{box-shadow:var(--p-e1)}
+:focus-visible{outline:3px solid var(--p-acc);outline-offset:2px;border-radius:8px}
+input:focus-visible,select:focus-visible,textarea:focus-visible{outline-offset:0;border-color:var(--p-acc)}
+header.top{position:sticky;top:0;z-index:15;backdrop-filter:blur(8px);background:color-mix(in srgb,var(--p-bg) 88%,transparent)}
+h2{font-size:22px;font-weight:600}h3{font-size:17px;font-weight:600}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+/* loading skeletons */
+.skel{height:58px;border-radius:var(--p-r2);margin:10px 0;background:linear-gradient(90deg,var(--p-card) 25%,color-mix(in srgb,var(--p-line) 70%,var(--p-card)) 50%,var(--p-card) 75%);background-size:200% 100%;animation:sk 1.3s linear infinite;border:1px solid var(--p-line)}
+@keyframes sk{from{background-position:200% 0}to{background-position:-200% 0}}
+/* overview tiles */
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin:10px 0}
+.tile{text-align:left;border:1px solid var(--p-line);background:var(--p-card);color:var(--p-text);border-radius:var(--p-r2);padding:12px 14px;font:inherit;cursor:pointer;box-shadow:var(--p-e1);min-height:76px}
+.tile b{display:block;font-size:28px;line-height:1.1;font-weight:600}.tile span{font-size:13px;color:var(--p-mute)}
+.tile[aria-pressed=true]{border-color:var(--p-acc);box-shadow:0 0 0 2px var(--p-acc)}
+.sw{display:inline-block;width:32px;height:32px;border-radius:50%;border:2px solid var(--p-line);cursor:pointer;padding:0}.sw[aria-pressed=true]{box-shadow:0 0 0 3px var(--p-card),0 0 0 5px var(--p-text)}
+/* navigation: left rail on desktop, bottom bar on phones (not when embedded in the dashboard) */
+@media (min-width:900px){
+:host(:not(.fp-embed)) .wrap{max-width:1040px}
+:host(:not(.fp-embed)) #app{display:grid;grid-template-columns:200px minmax(0,1fr);column-gap:24px;align-items:start}
+:host(:not(.fp-embed)) #app>*{grid-column:2}
+:host(:not(.fp-embed)) #app>.tabs{grid-column:1;grid-row:1 / span 30;position:sticky;top:72px;flex-direction:column;margin:0;gap:4px}
+:host(:not(.fp-embed)) #app>.tabs .tab{border:0;background:transparent;border-radius:999px;text-align:left}
+:host(:not(.fp-embed)) #app>.tabs .tab:hover{background:var(--p-card)}
+:host(:not(.fp-embed)) #app>.tabs .tab[aria-selected=true]{background:color-mix(in srgb,var(--p-acc) 20%,transparent);color:var(--p-text);font-weight:600}
+}
+@media (max-width:700px){
+:host(:not(.fp-embed)) #app>.tabs{position:fixed;left:0;right:0;bottom:0;z-index:30;margin:0;padding:6px 8px calc(6px + env(safe-area-inset-bottom));background:var(--p-card);border-top:1px solid var(--p-line);flex-wrap:nowrap;overflow-x:auto;gap:2px;box-shadow:0 -2px 10px rgba(0,0,0,.15)}
+:host(:not(.fp-embed)) #app>.tabs .tab{border:0;background:transparent;flex:1 0 auto;min-width:76px;padding:8px 10px;font-size:13px;border-radius:14px;text-align:center}
+:host(:not(.fp-embed)) #app>.tabs .tab[aria-selected=true]{background:color-mix(in srgb,var(--p-acc) 22%,transparent);color:var(--p-text);font-weight:600}
+:host(:not(.fp-embed)) .wrap{padding-bottom:88px}
+:host(:not(.fp-embed)) .toast{bottom:calc(76px + env(safe-area-inset-bottom))}
+:host(:not(.fp-embed)) .bar{bottom:72px}
+.kv{grid-template-columns:104px 1fr}
+}
 `;
 // Paste your finder script's /exec link here (finder-apps-script.gs > Deploy > Web app).
 const API_URL_SETTING = 'https://script.google.com/macros/s/AKfycbxRYMLUgZ41Cdhm7ZVJ_B2jZW_D7HZNg1yxa9KU1xMM44J1P7PbKRff0m6tUtdpu5M/exec';
@@ -193,6 +241,25 @@ function signedIn(role, j) {
   if (role === 'finder' && !j.adminActing && j.finderId) lsSet(HINT_KEY, { id: j.finderId, un: j.username || '' });
   render();
   setTimeout(() => { prefetch(); pump(); startWarm(); }, 400);
+}
+function loading(box) { box.textContent = ''; for (let i = 0; i < 3; i++) box.append(h('div', { class: 'skel', 'aria-hidden': 'true' })); box.setAttribute('aria-busy', 'true'); setTimeout(() => box.removeAttribute('aria-busy'), 4000); }
+const ACCENTS = [['blue', '#1a73e8', 'Blue'], ['green', '#188a5b', 'Green'], ['purple', '#7c4dff', 'Purple'], ['orange', '#c25e00', 'Orange'], ['pink', '#d81b60', 'Pink']];
+function applyLook() {
+  const k = lsGet('fp.look', {}) || {};
+  if (!HOST) return;
+  [['theme', 'theme'], ['acc', 'acc'], ['dens', 'dens']].forEach(([a, key]) => { if (k[key]) HOST.setAttribute('data-' + a, k[key]); else HOST.removeAttribute('data-' + a); });
+}
+// Look and feel: theme, accent colour and spacing. Saved on this device only.
+function appearance() {
+  const k = Object.assign({}, lsGet('fp.look', {}) || {});
+  const set = (key, v) => { if (v) k[key] = v; else delete k[key]; lsSet('fp.look', k); applyLook(); redraw(); };
+  const seg = (key, opts) => h('div', { class: 'chips', role: 'group' }, opts.map(([v, t]) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String((k[key] || '') === v), onclick: () => set(key, v) }, t)));
+  const wrap = h('div', { class: 'card' }), redraw = () => { const n = appearance(); wrap.replaceWith(n); };
+  wrap.append(h('h3', null, 'Appearance'), h('div', { class: 'mute' }, 'Saved on this device only.'),
+    h('label', null, 'Theme'), seg('theme', [['', 'Match my device'], ['light', 'Light'], ['dark', 'Dark']]),
+    h('label', null, 'Accent colour'), h('div', { class: 'row', style: 'gap:10px' }, ACCENTS.map(([v, c, t]) => h('button', { type: 'button', class: 'sw', style: 'background:' + c, title: t, 'aria-label': t, 'aria-pressed': String((k.acc || '') === v), onclick: () => set('acc', k.acc === v ? '' : v) }))),
+    h('label', null, 'Spacing'), seg('dens', [['', 'Comfortable'], ['compact', 'Compact']]));
+  return wrap;
 }
 // A small message at the bottom with an Undo button. It disappears by itself after 8 seconds.
 let TOAST = null;
@@ -359,7 +426,7 @@ function statement(j) {
   const a = h('a', { href: url, download: 'payout-statement-' + today() + '.txt' }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 async function earnings(box) {
-  box.textContent = 'Loading...';
+  loading(box);
   const j = await api('my_payouts');
   box.textContent = '';
   if (!j.ok) { box.append(msg('err', 'Could not load.')); return; }
@@ -375,7 +442,7 @@ async function earnings(box) {
     payList(j.items, x => { S.openFind = x.findId; render(); }));
 }
 async function payouts(box) {
-  box.textContent = 'Loading...';
+  loading(box);
   const [j, r] = await Promise.all([api('admin_payouts'), api('admin_rates')]);
   box.textContent = '';
   if (!j.ok || !r.ok) { box.append(msg('err', 'Could not load.')); return; }
@@ -405,7 +472,7 @@ async function payouts(box) {
   });
 }
 async function schedule(box) {
-  box.textContent = 'Loading...';
+  loading(box);
   const j = await api('admin_avail');
   box.textContent = '';
   if (!j.ok) { box.append(msg('err', 'Could not load.')); return; }
@@ -494,7 +561,7 @@ async function insights(box) {
   load();
 }
 async function scoreboard(box) {
-  box.textContent = 'Loading...';
+  loading(box);
   const j = await api('admin_scoreboard');
   box.textContent = '';
   if (!j.ok) { box.append(msg('err', 'Could not load.')); return; }
@@ -505,7 +572,7 @@ async function scoreboard(box) {
 }
 /* ---------- admin: edit the price guide (targets, add-on amounts, notes). Saved in the sheet; every change is written to Finder History. ---------- */
 async function guideEditor(box) {
-  box.textContent = 'Loading...';
+  loading(box);
   const j = await api('price_guide', undefined, true);
   box.textContent = '';
   if (!j.ok) { box.append(msg('err', j.message || 'Could not load the guide.')); return; }
@@ -967,7 +1034,7 @@ function sendForm() {
   return box;
 }
 async function myLeads(box) {
-  box.textContent = 'Loading...';
+  loading(box);
   const j = await api('my_finds');
   box.textContent = '';
   if (!j.ok) { box.append(msg('err', j.message || 'Could not load.')); return; }
@@ -1010,7 +1077,7 @@ function proofPack(j) {
   const a = h('a', { href: url, download: 'proof-' + f['Find ID'] + '.txt' }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 async function findDetail(box, admin) {
-  box.textContent = 'Loading...';
+  loading(box);
   const [j, al] = await Promise.all([api(admin ? 'admin_get_find' : 'get_find', { findId: S.openFind }), admin ? api('admin_alerts') : null]);
   box.textContent = '';
   const back = h('button', { class: 'btn', onclick: () => { S.openFind = null; render(); } }, 'Back');
@@ -1095,11 +1162,13 @@ async function profile(box) {
 /* ---------- admin screens ---------- */
 async function queue(box) {
   const bar = h('div', { class: 'tabs' }, ['Pending', 'In negotiation', 'Accepted', 'Rejected', 'All'].map(s => h('button', { class: 'tab', 'aria-selected': String(S.filter === s), onclick: () => { S.filter = s; render(); } }, s)));
-  const list = h('div', null, 'Loading...');
-  box.textContent = ''; box.append(bar, list);
+  const list = h('div'), tiles = h('div', { class: 'tiles' });
+  loading(list);
+  box.textContent = ''; box.append(tiles, bar, list);
   const j = await api('admin_finds', { status: S.filter === 'All' ? '' : S.filter });
   list.textContent = '';
   if (!j.ok) { list.append(msg('err', 'Could not load.')); return; }
+  if (j.counts) ['Pending', 'In negotiation', 'Accepted', 'Rejected'].forEach(st => tiles.append(h('button', { type: 'button', class: 'tile', 'aria-pressed': String(S.filter === st), onclick: () => { S.filter = st; render(); } }, h('b', null, String(j.counts[st] || 0)), h('span', null, st))));
   if (!j.finds.length) list.append(h('p', { class: 'mute' }, 'Nothing here.'));
   if (j.more) list.append(h('p', { class: 'mute' }, 'Showing the newest ' + j.finds.length + ' of ' + j.total + '. Use the status buttons above to narrow it down.'));
   const sel = new Set(), bulkBar = h('div', { class: 'bar', hidden: '' });
@@ -1117,7 +1186,7 @@ async function queue(box) {
   list.append(bulkBar);
 }
 async function finders(box) {
-  box.textContent = 'Loading...';
+  loading(box);
   const j = await api('admin_finders');
   box.textContent = '';
   if (!j.ok) { box.append(msg('err', 'Could not load.')); return; }
@@ -1162,8 +1231,8 @@ function render(notice) {
   $('#who').textContent = '';
   $('#who').append(acting ? 'Admin, acting as ' + S.asFinder + ' ' : (S.role === 'admin' ? 'Admin ' : S.name + ' '), h('button', { class: 'btn', onclick: () => signOut(false) }, 'Sign out'));
   const content = h('div');
-  const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['board', 'Scoreboard'], ['guide', 'Price guide'], ['finders', 'Finders']] : [['send', 'Send a lead'], ['drafts', 'Drafts' + (loadDrafts().length ? ' (' + loadDrafts().length + ')' : '')], ['mine', 'My leads'], ['earn', 'Earnings'], ['profile', 'Profile']];
-  const bar = h('div', { class: 'tabs', role: 'tablist' }, tabsFor.map(([k, t]) => h('button', { class: 'tab', role: 'tab', 'aria-selected': String(S.tab === k && !S.openFind), onclick: () => { S.tab = k; S.openFind = null; render(); } }, t)));
+  const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['board', 'Scoreboard'], ['guide', 'Price guide'], ['finders', 'Finders'], ['look', 'Appearance']] : [['send', 'Send a lead'], ['drafts', 'Drafts' + (loadDrafts().length ? ' (' + loadDrafts().length + ')' : '')], ['mine', 'My leads'], ['earn', 'Earnings'], ['profile', 'Profile']];
+  const bar = h('div', { class: 'tabs', role: 'tablist', onkeydown: e => { if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; const t = $$('.tab', bar), i = t.indexOf(e.target); if (i < 0) return; e.preventDefault(); t[(i + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : t.length - 1)) % t.length].focus(); } }, tabsFor.map(([k, t]) => h('button', { class: 'tab', role: 'tab', 'aria-selected': String(S.tab === k && !S.openFind), onclick: () => { S.tab = k; S.openFind = null; render(); } }, t)));
   if (acting) app.append(msg('warn', 'You are acting as a finder. Everything you do is recorded as "admin acting as ' + S.asFinder + '".'), h('button', { class: 'btn', onclick: () => { S.asFinder = ''; S.tab = 'queue'; S.openFind = null; render(); } }, 'Back to admin'));
   const wc = acting ? null : welcomeCard();
   if (wc) app.append(wc);
@@ -1183,6 +1252,7 @@ function render(notice) {
     else if (S.tab === 'guide') return guideEditor(content);
     else if (S.tab === 'earn') return earnings(content);
   });
+  if (!S.openFind && (S.tab === 'profile' || S.tab === 'look') && !HOST.classList.contains('fp-embed')) app.append(appearance());
 }
 
 let HOST = null;
@@ -1205,7 +1275,8 @@ function host(embed) {
     e.preventDefault();
   }, { passive: false });
   ROOT = HOST.attachShadow({ mode: 'open' });
-  ROOT.append(h('style', null, CSS), h('header', { class: 'top' }, h('b', null, 'Finder Portal'), h('span', { id: 'who', class: 'mute' })), h('div', { id: 'outbox', class: 'wrap', style: 'padding-bottom:0' }), h('div', { id: 'crash', class: 'wrap', style: 'padding-bottom:0' }), h('main', { class: 'wrap', id: 'app', 'aria-live': 'polite' }));
+  ROOT.append(h('style', null, CSS), h('header', { class: 'top' }, h('b', null, 'Finder Portal'), h('span', { id: 'who', class: 'mute' })), h('div', { id: 'outbox', class: 'wrap', style: 'padding-bottom:0' }), h('div', { id: 'crash', class: 'wrap', style: 'padding-bottom:0' }), h('main', { class: 'wrap', id: 'app' }));
+  if (!HOST.classList.contains('fp-embed')) applyLook();
   const role = store('fp.role'), tok = store('fp.token');
   if (role && tok) { S.role = role; S.token = tok; S.name = store('fp.name') || ''; S.finderId = store('fp.fid') || ''; S.tab = role === 'admin' ? 'queue' : 'send'; }
   render();
