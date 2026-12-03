@@ -191,6 +191,13 @@ h2{font-size:22px;font-weight:600}h3{font-size:17px;font-weight:600}
 .dockfoot .chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}.dockfoot textarea{min-height:60px}
 .dockacts{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:8px;margin-top:10px}.dockacts .btn{text-align:center;text-decoration:none;display:flex;align-items:center;justify-content:center}
 .dock .selhead{flex:none;padding:0;margin:0 0 12px}.dock .selcount{font-size:17px}.dock .selhead .selx{order:0;margin-left:auto}
+/* standalone portal only: smaller reason chips, and the action buttons stay in view on short windows */
+:host(:not(.fp-embed)) .dockfoot .chip{border:1px solid var(--p-line);background:transparent;color:var(--p-text);border-radius:999px;padding:5px 11px;font:inherit;font-size:13px;cursor:pointer;min-height:32px;height:auto}
+:host(:not(.fp-embed)) .dockfoot .chip[aria-pressed=true]{border-color:var(--p-acc);background:color-mix(in srgb,var(--p-acc) 22%,transparent)}
+:host(:not(.fp-embed)) .dockfoot{padding-bottom:0;flex:none}
+:host(:not(.fp-embed)) .dockfoot textarea{min-height:44px;height:44px}
+:host(:not(.fp-embed)) .dockfoot .dockacts{position:sticky;bottom:0;margin-top:0;padding:8px 0 12px;background:var(--p-card)}
+:host(:not(.fp-embed)) .dockfoot .dockacts .btn{padding:7px 10px}
 .meter{border:1px solid var(--p-line);border-radius:14px;padding:12px;margin:0 0 12px}.track{height:7px;border-radius:9px;background:rgba(127,127,127,.3);margin:8px 0 6px;overflow:hidden}.track i{display:block;height:100%}.track i.under{background:var(--p-ok)}.track i.over{background:var(--p-bad)}
 .sum{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 12px}.sum>div{border:1px solid var(--p-line);border-radius:14px;padding:10px}.sum b{display:block;font-size:19px}.sum small{color:var(--p-mute)}
 .mini{display:flex;align-items:center;gap:8px;border:1px solid var(--p-line);border-radius:12px;padding:6px 6px 6px 12px;margin:0 0 7px}.mini .selx{order:0}.mini span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
