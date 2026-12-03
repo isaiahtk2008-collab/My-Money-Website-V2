@@ -755,7 +755,11 @@ function parseListingText(raw) {
   const text = String(raw || '').replace(/\r/g, '').replace(/[ \t]+/g, ' ').trim();
   const out = {};
   if (!text) return out;
-  const lines = text.split('\n').map(x => x.trim()).filter(Boolean);
+  let lines = text.split('\n').map(x => x.trim()).filter(Boolean);
+  // Everything from the seller's box down (name, ratings, ads, other listings) is not about this item.
+  const end = lines.findIndex((l, i) => i > 1 && /^\W{0,4}(seller information|send seller ?a message|today'?s picks)/i.test(l));
+  if (end > 0) lines = lines.slice(0, end);
+  const body = lines.join('\n');
   // $0 and $1 are placeholder prices on Marketplace, so look further: another price, or "asking 450".
   const prices = [...text.matchAll(/(?:CA\$|C\$|\$)\s?(\d{1,3}(?:,\d{3})+|\d{1,6})(?:\.\d{2})?/g)].map(m => m[1].replace(/,/g, '')).filter(v => +v > 1);
   const asked = /\b(?:asking|price(?:d at)?)\s*:?\s*\$?\s?(\d{2,5})\b(?!\s?(?:gb|tb|hz))/i.exec(text);
@@ -763,18 +767,25 @@ function parseListingText(raw) {
   const skip = /^(\$?\s?[\d,.]+|free|listed .*|marketplace|message|send|share|save|details|condition|description|seller.*|log in.*|sign up.*|facebook|ca\$[\d,.]+)$/i;
   const chrome = /^(\d{1,2}:\d{2}\b.*|.{0,3}marketplace|is this( item)? still available.*|send seller.*|(5g|lte|wi-?fi)\b.*|\d{1,3}\s?%)$/i;
   let title = lines.find(l => !skip.test(l) && !chrome.test(l) && /[a-z]{2}/i.test(l) && l.length > 2 && !/^(listed|ago|in )/i.test(l)) || '';
+  // On Marketplace the name sits right above the price, sometimes on two or three lines.
+  const at = lines.findIndex((l, i) => /^(CA|C)\$ ?\d/.test(l) && /^\W{0,3}(\w{0,3}\W{0,3}li)?sted\b.*\bago\b/i.test((lines[i + 1] || '').replace(/^\W*listed/i, 'listed')));
+  if (at > 0) {
+    const above = [];
+    for (let i = at - 1; i >= 0 && above.length < 3; i--) { const l = lines[i]; if (chrome.test(l) || skip.test(l) || /find ?friends|search marketplace|^\W*marketplace\b/i.test(l) || !/[a-z]{2}|\d{2}/i.test(l)) break; above.unshift(l); }
+    if (above.length) title = above.join(' ');
+  }
   title = title.replace(/\s*[-|·•]\s*(CA\$|C\$|\$)\s?[\d,.]+.*$/, '').replace(/(CA\$|C\$|\$)\s?[\d,.]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 90);
   if (title) out.model = title;
-  const head = (title + ' ' + lines.slice(0, 3).join(' ')).toLowerCase(), lc = text.toLowerCase();
+  const head = (title + ' ' + lines.slice(0, 3).join(' ')).toLowerCase(), lc = body.toLowerCase();
   const accessory = /\b(case|cover|charger|cable|airpods?|earbuds|headphones|keyboard|mouse|controller|stand|screen protector|adapter|dock)\b/.test(title.toLowerCase()) && !/\b(with|incl|includes|including|and|plus|laptop|macbook)\b/.test(title.toLowerCase());
   if (accessory) out.dev = 'Accessory';
-  else if (/\b(iphone|galaxy [sazfn]\d|samsung [sa]\d\d|s2\d ultra|pixel \d|oneplus|xiaomi|motorola|moto [gef]|samsung galaxy|smartphone|cell ?phone|ipad)\b/.test(head) || /\b(iphone|galaxy s\d|pixel \d)\b/.test(lc)) out.dev = 'Phone';
+  else if (/\b(iphone|galaxy [sazfn]\d|samsung (?:galaxy )?(?:ultra )?[sa]?\d\d|s2\d(?: ultra| plus|\+)?|pixel \d|oneplus|xiaomi|motorola|moto [gef]|samsung galaxy|smartphone|cell ?phone|ipad)\b/.test(head) || /\b(iphone|galaxy s\d|pixel \d)\b/.test(lc)) out.dev = 'Phone';
   else if (/\b(laptop|macbook|thinkpad|notebook|chromebook|xps|zenbook|ideapad|inspiron|latitude|pavilion|gaming pc|desktop|workstation|all-in-one|imac|mac mini)\b/.test(head) || /\b(ryzen|i[3579]-\d{4,5}|rtx ?\d{4}|gtx ?\d{3,4})\b/.test(lc)) out.dev = 'PC / Laptop';
   // Graphics memory ("RTX 2060 6GB") is taken out first so it is never read as storage or RAM.
   const GPU = /\b(?:(rtx|gtx|rx) ?(\d{3,4})|(?<![$\d,.])([234]0[5-9]0)(?= ?(?:ti|super)\b))(?: ?(ti|super|xt)\b)?/i;
-  const gp = GPU.exec(text) || /\bgpu\s?:?\s?()()([234]0[5-9]0)()\b/i.exec(text);
+  const gp = GPU.exec(body) || /\bgpu\s?:?\s?()()([234]0[5-9]0)()\b/i.exec(body);
   if (gp) out.gpu1 = [(gp[1] || (gp[3] ? 'RTX' : '')).toUpperCase(), gp[2] || gp[3], (gp[4] || '').toUpperCase().replace('TI', 'Ti')].filter(Boolean).join(' ');
-  const mem = text.replace(/\b((?:rtx|gtx|rx) ?\d{3,4}(?: ?(?:ti|super|xt))?|[234]0[5-9]0 ?(?:ti|super))\s*\(?\d{1,2} ?gb(?! ?(?:ram|ddr|memory))\)?/gi, '$1').replace(/\b\d{1,2} ?gb (?:vram|gddr\d\w*|graphics)\b/gi, ' ');
+  const mem = body.replace(/\b((?:rtx|gtx|rx) ?\d{3,4}(?: ?(?:ti|super|xt))?|[234]0[5-9]0 ?(?:ti|super))\s*\(?\d{1,2} ?gb(?! ?(?:ram|ddr|memory))\)?/gi, '$1').replace(/\b\d{1,2} ?gb (?:vram|gddr\d\w*|graphics)\b/gi, ' ');
   const RAMS = [4, 6, 8, 12, 16, 18, 24, 32, 36, 48, 64, 96, 128];
   const rm = /\b(\d{1,3}) ?(?:gb|gigs?)(?: of)? ?(?:ram|ddr\d\w*|(?:unified )?memory)\b/i.exec(mem) || /\b(?:ram|memory) ?:? ?(\d{1,3}) ?(?:gb|gigs?)\b/i.exec(mem);
   let ram = rm ? +rm[1] : 0, store = 0;
@@ -789,14 +800,22 @@ function parseListingText(raw) {
   if (!ram && out.dev === 'PC / Laptop') { const small = [...mem.matchAll(/\b(\d{1,3}) ?(?:gb|gigs?)\b(?! ?(?:ssd|hdd|nvme|storage|emmc))/gi)].map(m => +m[1]).find(n => n < 100 && n !== store && RAMS.includes(n)); if (small) ram = small; }
   if (store) out.storageGb = String(store);
   if (ram) out.ram = ram + 'GB';
-  const st = /\b(nvme|ssd|hdd)\b/i.exec(text); if (st) out.storageType = st[1].toUpperCase().replace('NVME', 'NVMe');
-  const cp = /\b(i[3579][- ]?\d{4,5}(?:g\d|[a-z]{0,2})|i[3579][- ]\(?\d{1,2}(?:th|st|nd|rd) gen\)?|ryzen [3579] ?\d{4}[a-z]{0,2}|core ultra [579](?: \d{3}[a-z]?)?|(?:apple )?m[1-4](?: pro| max| ultra)?(?=\b)|i[3579]\b|ryzen [3579]\b)/i.exec(text);
-  if (cp && (!/^m\d/i.test(cp[0]) || /\b(macbook|imac|mac mini|ipad|apple)\b/i.test(text))) out.cpu = /^m\d/i.test(cp[0]) ? 'Apple ' + cp[0].replace(/^m/, 'M') : cp[0].replace(/[()]/g, '');
-  const cm = new RegExp('\\b(' + COLORS.join('|') + ')\\b', 'i').exec(head + ' ' + lc.slice(0, 600)); if (cm) out.color = cm[1].replace(/\b\w/g, c => c.toUpperCase());
+  const st = /\b(nvme|ssd|hdd)\b/i.exec(body); if (st) out.storageType = st[1].toUpperCase().replace('NVME', 'NVMe');
+  const cp = /\b(i[3579][- ]?\d{4,5}(?:g\d|[a-z]{0,2})|i[3579][- ]\(?\d{1,2}(?:th|st|nd|rd) gen\)?|ryzen [3579] ?\d{4}[a-z]{0,2}|core ultra [579](?: \d{3}[a-z]?)?|(?:apple )?m[1-4](?: pro| max| ultra)?(?=\b)|i[3579]\b|ryzen [3579]\b)/i.exec(body);
+  if (cp && (!/^m\d/i.test(cp[0]) || /\b(macbook|imac|mac mini|ipad|apple)\b/i.test(body))) out.cpu = /^m\d/i.test(cp[0]) ? 'Apple ' + cp[0].replace(/^m/, 'M') : cp[0].replace(/[()]/g, '');
+  const shade = /\b(titanium\s+(?:black|gr[ae]y|violet|yellow|blue|silver)|onyx\s+black|phantom\s+black|space\s+gr[ae]y)\b/i.exec(head + ' ' + lc.slice(0, 600));
+  const cm = shade || new RegExp('\\b(' + COLORS.join('|') + ')\\b', 'i').exec(head + ' ' + lc.slice(0, 600)); if (cm) out.color = cm[1].replace(/\s+/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
   // "not cracked", "no scratches or dents", "never used for gaming" must not set the condition.
   const cl = lc.replace(/\bnever used (?:for|to|with)\b[^.,\n]*/g, ' ').replace(/\b(?:no|not|never|without|zero|free of)\s+(?:(?:any|a|single|been|major|visible)\s+)*(?:crack(?:s|ed)?|scratch(?:es|ed)?|scuff(?:s|ed)?|dent(?:s|ed)?|damaged?|broken|shattered|water damage)(?:\s*(?:,|or|and|nor|\/)\s*(?:crack(?:s|ed)?|scratch(?:es|ed)?|scuff(?:s|ed)?|dent(?:s|ed)?|damaged?|broken))*/g, ' ');
+  // Facebook's own "Condition" field beats guessing from the description. The words can wrap onto a second line.
+  const fb = /\bcondition\b[\s:~.-]{0,6}(used\s*[-–—]\s*(?:like|good|fair)\b|new\b)/i.exec(body);
+  const field = !fb ? '' : /like/i.test(fb[1]) ? 'Used - Like New' : /good/i.test(fb[1]) ? 'Used - Good' : /fair/i.test(fb[1]) ? 'Used - Fair' : 'New';
   const cond = /\b(brand new|sealed|new in box|nib|never used)\b/.test(cl) ? 'New' : /\b(parts only|for parts|not working|doesn'?t (turn|power) on|water damage)\b/.test(cl) ? 'Unusable-Parts' : /\b(cracked|broken|damaged|shattered)\b/.test(cl) ? 'Used - Bad' : /\b(like new|mint|excellent condition|perfect condition|barely used)\b/.test(cl) ? 'Used - Like New' : /\b(scratch|scuff|dent|worn|fair condition)/.test(cl) ? 'Used - Fair' : /\b(good condition|works great|works perfectly|great condition|used)\b/.test(cl) ? 'Used - Good' : '';
-  if (cond) out.cond = cond;
+  if (cond === 'Unusable-Parts' || cond === 'Used - Bad') out.cond = cond; else if (field || cond) out.cond = field || cond;
+  if (out.dev === 'Phone') {
+    if (/\b(no|without) (original )?box\b/.test(cl)) out.originalBox = 'No'; else if (/\b(original (\w+ )?box|box included|with (the |its )?box|includes? (the )?(original )?box|comes with (the )?box)\b/.test(cl)) out.originalBox = 'Yes';
+  }
+  if (/\bno charger\b|\bwithout (a )?charger\b|\bcharger (is )?not included\b/.test(cl)) out.charger = 'No'; else if (/\b(with|includes?|comes with) (the |a |original )*charger\b|\bcharger included\b/.test(cl)) out.charger = 'Yes';
   const ph = /(?:\+?1[\s.-]?)?\(?\b(\d{3})\)?[\s.-](\d{3})[\s.-](\d{4})\b/.exec(text); if (ph) out.phone = ph[1] + '-' + ph[2] + '-' + ph[3];
   const em = /[\w.+-]+@[\w-]+\.[\w.]+/.exec(text); if (em && !out.phone) out.phone = em[0];
   return out;
@@ -818,14 +837,25 @@ async function smallImage(file) {
     return await new Promise(r => c.toBlob(b => r(b || file), 'image/png'));
   } catch (e) { return file; }
 }
+// A computer screenshot has the photo beside the details, and the photo reads as junk. On a Facebook-style listing
+// (a price with "Listed ... ago" under it) only the words lined up with the price or to its right are kept.
+function listingColumn(lines, raw) {
+  const words = (lines || []).map(l => (l.words || []).filter(w => w && w.bbox && String(w.text).trim()));
+  if (!words.some(ws => /sted\b.*\bago\b/i.test(ws.map(w => w.text).join(' ')))) return raw;
+  let price = null;
+  words.some(ws => (price = ws.find(w => /^(CA|C)\$ ?\d/.test(w.text))));
+  if (!price) return raw;
+  const left = price.bbox.x0 - Math.max(12, (price.bbox.y1 - price.bbox.y0) * 0.8);
+  return words.map(ws => ws.filter(w => w.bbox.x0 >= left).map(w => w.text).join(' ')).filter(Boolean).join('\n');
+}
 async function ocrImage(file) {
   if (!file || !/^image\//.test(file.type || 'image/png') || file.size > 25 * 1024 * 1024) throw new Error('image');
   await loadOcr();
   const img = await smallImage(file);
   const r = await window.Tesseract.recognize(img, 'eng', { workerPath: OCR_BASE + 'worker.min.js', corePath: OCR_BASE, langPath: OCR_BASE, workerBlobURL: false, gzip: true });
-  return String(r && r.data && r.data.text || '');
+  return listingColumn(r && r.data && r.data.lines, String(r && r.data && r.data.text || ''));
 }
-const AUTO_LABELS = { model: 'Name', price: 'Price', dev: 'Kind', storageGb: 'Storage', ram: 'RAM', storageType: 'Drive', cpu: 'CPU', gpu1: 'GPU', color: 'Color', cond: 'Condition', phone: 'Seller contact' };
+const AUTO_LABELS = { model: 'Name', price: 'Price', dev: 'Kind', storageGb: 'Storage', ram: 'RAM', storageType: 'Drive', cpu: 'CPU', gpu1: 'GPU', color: 'Color', cond: 'Condition', originalBox: 'Original Box', charger: 'Charger', phone: 'Seller contact' };
 const TYPE_FIELDS = {
   'Phone': [['storageGb', 'Storage (GB)'], ['originalBox', 'Original Box', YN], ['caseIncl', 'Case', YN], ['charger', 'Charger', YN], ['screenCondition', 'Screen Condition']],
   'PC / Laptop': [['ram', 'RAM'], ['cpu', 'CPU (and specs)'], ['gpu1', 'GPU 1 (and specs)'], ['gpu2', 'GPU 2 (and specs)'], ['storageType', 'Storage (SSD, HDD or NVME)'], ['screenSize', 'Screen Size, Hertz'], ['charger', 'Original Charger', YN]],
@@ -979,7 +1009,7 @@ function sendForm() {
     setVal('model', A.model, got); setVal('ask', A.price, got); setVal('color', A.color, got); setVal('cond', A.cond, got); setVal('ph', A.phone, got);
     // Computers have one storage box, so the size and the drive type go in together ("1TB SSD").
     if (A.storageGb && $('#x_storageType', form)) setVal('x_storageType', (+A.storageGb % 1024 ? A.storageGb + 'GB' : A.storageGb / 1024 + 'TB') + (A.storageType ? ' ' + A.storageType : ''), got);
-    ['storageGb', 'ram', 'storageType', 'cpu', 'gpu1'].forEach(k => setVal('x_' + k, A[k], got));
+    ['storageGb', 'ram', 'storageType', 'cpu', 'gpu1', 'originalBox', 'charger'].forEach(k => setVal('x_' + k, A[k], got));
     return got;
   }
   // Boxes the reader could not fill get an amber outline until the finder types in them.
@@ -1734,5 +1764,5 @@ function host(embed) {
   if (S.token) setTimeout(() => { prefetch(); pump(); drawOutbox(); startWarm(); }, 400);
   return HOST;
 }
-window.FinderApp = { sync: syncDock, host: host, parse: parseListingText, ocr: ocrImage };
+window.FinderApp = { sync: syncDock, host: host, parse: parseListingText, ocr: ocrImage, column: listingColumn };
 })();

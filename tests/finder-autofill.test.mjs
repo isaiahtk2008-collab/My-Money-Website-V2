@@ -45,4 +45,14 @@ t('screenshot clutter is not the name, $1 is not a price, a GPU-like price is no
   is('Surface Laptop 4\n$1\nasking 450', ['price'], ['450']);
   is('Gaming desktop\n$3050 ti included', ['gpu1'], [null]);
 });
+t('Marketplace screenshot text: name above the price, Facebook condition field, seller box ignored', () => {
+  is('Findfriends 35\nSamsung s24 128GB\n*Refurbished\nCA$400\nListed 5 days ago in Mississauga, ON\nDetails\nCondition Used - like Is Unlocked Yes\nnew (Y/N)\nGot it brand new Refurbished\nSeller information\nRed Green', ['model', 'dev', 'cond', 'color'], ['Samsung s24 128GB *Refurbished', 'Phone', 'Used - Like New', null]);
+  is('Samsung ultra 24, 256GB\nCA$660 CA$800\nListed 2 days ago in Guelph, ON\nCondition Used - like\nnew\nIn Titanium\nBlack. Includes the original box.', ['model', 'price', 'dev', 'color', 'originalBox'], ['Samsung ultra 24, 256GB', '660', 'Phone', 'Titanium Black', 'Yes']);
+});
+t('computer screenshot: words from the photo beside the details are dropped', () => {
+  const line = (...w) => ({ words: w.map(([text, x0]) => ({ text, bbox: { x0, y0: 0, x1: x0 + 40, y1: 20 } })) });
+  const out = win.FinderApp.column([line(['NNN', 40], ['Pixel', 800], ['8', 860]), line(['RRR', 90], ['CA$300', 801]), line(['Listed', 800], ['a', 850], ['day', 870], ['ago', 900])], 'raw');
+  assert.equal(out, 'Pixel 8\nCA$300\nListed a day ago');
+  assert.equal(win.FinderApp.column([line(['Pixel', 10])], 'raw'), 'raw');
+});
 console.log('\n' + n + ' autofill tests passed');
