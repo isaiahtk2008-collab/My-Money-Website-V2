@@ -1210,14 +1210,15 @@ function meetSlots_(c, body) {
   const bands = travelBands_(cfg_('home_address'), loc);
   if (!bands) return { ok: false, error: 'maps', message: 'Could not find that place. Pick one of the suggestions under the box, or add the street and city.' };
   const rules = activeRules_(), others = bookedBlocks_(''), now = nowLocal_(), pk = cfgNum_('pickup_minutes');
-  const dayS = hm_(cfg_('day_start')), dayE = hm_(cfg_('day_end')), slots = {};
+  const dayS = hm_(cfg_('day_start')), dayE = hm_(cfg_('day_end')), slots = {}, grid = {};
   for (let i = 0; i < cfgNum_('lookahead_days'); i++) {
-    const date = addDays_(now.date, i), list = [];
-    for (let m = dayS; m + pk <= dayE; m += 15) if (slotCheck_(date, m, bands, rules, others, now).ok) list.push(hmStr_(m));
-    if (list.length) slots[date] = list;
+    const date = addDays_(now.date, i), list = [], every = [];
+    for (let m = dayS; m + pk <= dayE; m += 15) { every.push(hmStr_(m)); if (slotCheck_(date, m, bands, rules, others, now).ok) list.push(hmStr_(m)); }
+    // grid = every time of that day, open or not, so the app can show the unavailable ones grayed out (no reason is given)
+    if (list.length) { slots[date] = list; grid[date] = every; }
   }
   const far = farInfo_(loc, bands);
-  return { ok: true, slots: slots, travel: { minutes: bands.mid, estimated: bands.estimated }, far: far, place: resolveAddr_(loc) || loc };
+  return { ok: true, slots: slots, grid: grid, travel: { minutes: bands.mid, estimated: bands.estimated }, far: far, place: resolveAddr_(loc) || loc };
 }
 function setSetting_(c, key, val) {
   const r = readTab_(TAB.settings).rows.find(x => x['Key'] === key);

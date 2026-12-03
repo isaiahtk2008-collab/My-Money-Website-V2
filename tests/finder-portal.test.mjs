@@ -1292,4 +1292,15 @@ t('link preview: a Facebook share link is resolved only when it redirects to a r
   const n = env.post({ action: 'link_preview', token: sam.token, url: 'https://www.facebook.com/share/ZZZ999/' });
   assert.deepEqual([n.ok, n.found, n.shareLink], [true, false, true]);
 });
+
+t('open times also come back as a full grid, so the app can gray out the unavailable ones (and never says why)', () => {
+  const { env, mk } = setup();
+  env.grids['Finder Availability'].push(SCHOOL.slice());
+  const f = mk('Sam'), wed = nextDow(3);
+  const r = env.post({ action: 'meet_slots', token: f.token, location: 'Square One, Mississauga' });
+  assert.ok(r.grid[wed].includes('09:00') && !r.slots[wed].includes('09:00'), 'school hour is in the grid but not open');
+  assert.ok(r.slots[wed].every(x => r.grid[wed].includes(x)));
+  assert.ok(Object.keys(r.slots).every(d => r.grid[d]));
+  assert.ok(!JSON.stringify(r).includes('School'), 'the reason is never sent');
+});
 console.log('\n' + passed + ' tests passed');
