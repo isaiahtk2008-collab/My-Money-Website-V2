@@ -150,3 +150,13 @@ Paste the new script, run `setupTabs` (adds a Push Topic column at the far right
 - **Insights** on the Scoreboard: funnel, time to first answer, rejection reasons, accept rate by type and site (7 days, 30 days, all time).
 
 After pasting the new script: put `SHEET_ID` back on the top line, Save, **run `setupTabs` once** (adds the `Finder Sellers` tab), then deploy a New version.
+
+## Phase 2B: levels, statements, proof pack, installable app
+
+- **Levels** (Rookie, Scout at 1 bought deal, Pro at 5, Elite at 15) with a progress bar, and an **anonymous leaderboard** (ranks and bought counts only; no names, pay or leads of other finders).
+- **e-Transfer reference**: type it when you mark paid (single or "all owing"). It is saved in the new `Pay Ref` column, shown to the finder and included in the CSV.
+- **Statement** button on Earnings: a plain-text payout statement (earned, paid, owed, references).
+- **Download proof pack** on each lead (admin): details, notes and full history in one text file.
+- **Installable app**: `manifest.webmanifest`, `sw.js` and `icon.svg`. On a phone use Add to Home Screen. The app files open offline; data never loads offline, but drafts and the outbox already save on the phone.
+
+After pasting the script: put `SHEET_ID` back, Save, **run `setupTabs`** (adds `Pay Ref`), deploy a New version. The dashboard's Finders tab is unchanged.
