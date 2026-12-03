@@ -894,3 +894,15 @@ t('usernames: a first pick is free, changing it is allowed once every 7 days, th
   assert.equal(env.post({ action: 'set_username', token: asLee.token, username: 'boss_chose' }).ok, true);
   assert.equal(env.post({ action: 'admin_set_username', token: adm.token, finderId: lee.id, username: 'by_boss' }).ok, true);   // admin override never limited
 });
+
+t('speed guard: each request stays within a small number of sheet operations (each one costs real time on Google)', () => {
+  const { env, adm, mk } = setup();
+  const f = mk('Sam');
+  const used = fn => { const b = env.calls.n; const r = fn(); return [env.calls.n - b, r]; };
+  let [n, r] = used(() => env.post({ action: 'submit', token: f.token, url: 'https://www.kijiji.ca/v-phone/z/1', listingType: 'sent', dealbreakersConfirmed: true, model: 'S23' }));
+  assert.equal(r.ok, true); assert.ok(n <= 14, 'submit used ' + n);
+  for (const [act, max] of [['my_finds', 4], ['profile', 4], ['my_payouts', 5], ['check_dup', 4]]) { [n] = used(() => env.post({ action: act, token: f.token, url: 'https://www.kijiji.ca/v-phone/z/2' })); assert.ok(n <= max, act + ' used ' + n); }
+  for (const [act, max] of [['admin_finds', 4], ['admin_payouts', 5], ['admin_scoreboard', 5], ['admin_avail', 6], ['admin_finders', 6]]) { [n] = used(() => env.post({ action: act, token: adm.token })); assert.ok(n <= max, act + ' used ' + n); }
+  const id = env.post({ action: 'admin_finds', token: adm.token }).finds[0]['Find ID'];
+  [n] = used(() => env.post({ action: 'admin_get_find', token: adm.token, findId: id })); assert.ok(n <= 7, 'admin_get_find used ' + n);
+});
