@@ -2,7 +2,8 @@
 // HOW TO INSTALL: open your Google Sheet > Extensions > Apps Script. Select ALL the old code, delete it, paste this,
 // press Save. Then Deploy > Manage deployments > pencil icon > Version: New version > Deploy.
 // Keep "Execute as: Me" and "Who has access: Anyone". The /exec link stays the same.
-// The first time you deploy this version Google asks you to authorize it again (it now calls Google to check your sign-in). Click Allow.
+// The first time you deploy this version Google asks you to authorize it again (it calls Google to check your sign-in, and uses Calendar
+// for task reminders). Click Allow. To be sure the prompt appears, run authorizeCalendar from the editor once before deploying.
 // SIGN-IN: every request except the status ping must carry a session token. The website gets one by sending your Google sign-in to this
 // script, which asks Google to verify it and only accepts GOOGLE_CLIENT_ID + ALLOWED_EMAIL below. No token = no data, no writes, no deletes.
 // HOW TO CHECK IT: sign in on the website, then open Log > Sheet connection and press Test.
@@ -722,6 +723,146 @@ function writeSettings_(ss, items) {
   return { ok: true, applied: applied, skipped: skipped, settings: readSettings_(ss) };
 }
 
+/* ---------- JOURNAL AND TASKS ----------
+   Everything lives in its own tab, "MM Planner" (created on the first save; no other tab is read or changed).
+   One row per list, task or journal note. IDs are permanent. "Google ID" is kept for a possible Google Tasks sync later.
+   Open tasks with a date also get an event in a separate calendar called "My Money Tasks", which is what notifies your phone. */
+const PLANNER_TAB = 'MM Planner';
+const PLANNER_HEADER = ['ID', 'Kind', 'Updated (ms)', 'Deleted', 'Google ID', 'Calendar Event', 'Title', 'Data (JSON)'];
+const PLANNER_CALENDAR = 'My Money Tasks';
+const PLANNER_MAX_ITEMS = 100;
+
+// Run this once from the editor to grant the Calendar permission.
+function authorizeCalendar() { return CalendarApp.getDefaultCalendar().getName(); }
+
+function plannerSheet_(ss, create) {
+  let sh = ss.getSheetByName(PLANNER_TAB);
+  if (!sh) {
+    if (!create) return undefined;
+    sh = ss.insertSheet(PLANNER_TAB, ss.getNumSheets());
+    sh.getRange('A:H').setNumberFormat('@');
+    sh.getRange(1, 1, 1, PLANNER_HEADER.length).setValues([PLANNER_HEADER]);
+    sh.setFrozenRows(1);
+    return sh;
+  }
+  const have = sh.getRange(1, 1, 1, PLANNER_HEADER.length).getValues()[0];
+  for (let i = 0; i < PLANNER_HEADER.length; i++) if (String(have[i]) !== PLANNER_HEADER[i]) return null;
+  return sh;
+}
+
+function plannerRows_(sh) {
+  const n = sh ? sh.getLastRow() - 1 : 0;
+  return n > 0 ? sh.getRange(2, 1, n, PLANNER_HEADER.length).getValues().map(function (r) { return r.map(String); }) : [];
+}
+
+function plannerRecords_(rows) {
+  const out = [];
+  rows.forEach(function (r) {
+    let data;
+    try { data = JSON.parse(r[7]); } catch (e) { return; }
+    if (r[0] && data && typeof data === 'object') out.push({ id: r[0], kind: r[1], t: Number(r[2]) || 0, del: r[3] === '1', gid: r[4], data: data });
+  });
+  return out;
+}
+
+function plannerGet_(ss) {
+  const sh = plannerSheet_(ss, false);
+  if (sh === null) return { ok: false, error: 'planner tab conflict' };
+  return { ok: true, planner: 1, records: plannerRecords_(plannerRows_(sh)) };
+}
+
+// What the calendar event for a row should look like, or '' when there should be none.
+function plannerEventSig_(r, data, today) {
+  if (r[1] !== 'task' || r[3] === '1' || data.done || data.alert === false) return '';
+  if (!/^\d{4}-\d\d-\d\d$/.test(data.due || '') || data.due < today) return '';
+  const time = /^([01]\d|2[0-3]):[0-5]\d$/.test(data.time || '') ? data.time : '';
+  return encodeURIComponent([data.due, time, String(data.title || '').slice(0, 200)].join('\n'));
+}
+
+// Brings the calendar in line with the changed rows. The "Calendar Event" cell holds "eventId|signature".
+// Any calendar problem is reported but never stops the task itself from being saved.
+function plannerCalendar_(rows, changed) {
+  const res = { made: 0, removed: 0, error: '' };
+  const today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyy-MM-dd');
+  let cal = null;
+  const calendar = function () {
+    if (!cal) cal = CalendarApp.getCalendarsByName(PLANNER_CALENDAR)[0] || CalendarApp.createCalendar(PLANNER_CALENDAR);
+    return cal;
+  };
+  changed.forEach(function (i) {
+    const r = rows[i];
+    try {
+      const data = JSON.parse(r[7]);
+      const sig = plannerEventSig_(r, data, today);
+      const cut = r[5].indexOf('|');
+      const oldId = cut > 0 ? r[5].slice(0, cut) : '';
+      if (oldId && r[5].slice(cut + 1) === sig) return;
+      if (!oldId && !sig) return;
+      if (oldId) {
+        const old = calendar().getEventById(oldId);
+        if (old) { old.deleteEvent(); res.removed++; }
+        r[5] = '';
+      }
+      if (!sig) return;
+      const d = data.due.split('-').map(Number);
+      const title = 'Task: ' + String(data.title || 'Untitled').slice(0, 200);
+      const opts = { description: String(data.notes || '').slice(0, 2000) };
+      let ev;
+      if (data.time) {
+        const hm = data.time.split(':').map(Number);
+        const start = new Date(d[0], d[1] - 1, d[2], hm[0], hm[1]);
+        ev = calendar().createEvent(title, start, new Date(start.getTime() + 15 * 60000), opts);
+        ev.addPopupReminder(5);   // Google's smallest reminder: 5 minutes before
+      } else {
+        ev = calendar().createAllDayEvent(title, new Date(d[0], d[1] - 1, d[2]), opts);
+        ev.addPopupReminder(900); // 9:00 the morning before
+      }
+      r[5] = ev.getId() + '|' + sig;
+      res.made++;
+    } catch (err) { res.error = String(err && err.message || err).slice(0, 200); }
+  });
+  return res;
+}
+
+// items: [{id, kind, t, del, gid, data}]. Newest t wins per ID. Rows are never removed (a delete only marks them). Script lock is held by doPost.
+function plannerSet_(ss, items) {
+  const sh = plannerSheet_(ss, true);
+  if (!sh) return { ok: false, error: 'planner tab conflict' };
+  const rows = plannerRows_(sh);
+  const before = rows.length;
+  const at = {};
+  rows.forEach(function (r, i) { at[r[0]] = i; });
+  const now = Date.now();
+  const changed = [], applied = [], skipped = [];
+  items.slice(0, PLANNER_MAX_ITEMS).forEach(function (it) {
+    const id = it && it.id;
+    if (typeof id !== 'string' || !/^[\w~.:-]{3,120}$/.test(id)) return;
+    const skip = function (why) { skipped.push({ id: id, reason: why }); };
+    if (['list', 'task', 'note'].indexOf(it.kind) < 0 || !it.data || typeof it.data !== 'object') return skip('bad item');
+    const t = it.t;
+    if (typeof t !== 'number' || !isFinite(t) || t <= 0 || t > now + 10 * 60000) return skip('bad time');
+    const json = JSON.stringify(it.data);
+    if (json.length > 40000) return skip('too long');
+    let i = at[id];
+    if (i !== undefined && t <= Number(rows[i][2])) return skip('older');
+    if (i === undefined) { i = rows.length; at[id] = i; rows.push([id, '', '', '', '', '', '', '']); }
+    const r = rows[i];
+    r[1] = it.kind; r[2] = String(t); r[3] = it.del ? '1' : '';
+    r[4] = String(it.gid || '').replace(/[^\w-]/g, '').slice(0, 120);
+    r[6] = tx_(String(it.data.title || it.data.name || '').slice(0, 300));
+    r[7] = json;
+    changed.push(i); applied.push(id);
+  });
+  const calendar = plannerCalendar_(rows, changed);
+  if (rows.length) {
+    if (rows.length + 1 > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), rows.length + 1 - sh.getMaxRows());
+    if (rows.length > before) sh.getRange(before + 2, 1, rows.length - before, PLANNER_HEADER.length).setNumberFormat('@');
+    if (rows.length > before) sh.getRange(before + 2, 1, rows.length - before, PLANNER_HEADER.length).setValues(rows.slice(before));
+    changed.forEach(function (i) { if (i < before) sh.getRange(i + 2, 1, 1, PLANNER_HEADER.length).setValues([rows[i]]); });
+  }
+  return { ok: true, planner: 1, applied: applied, skipped: skipped, calendar: calendar, records: plannerRecords_(rows) };
+}
+
 // A plain GET only ever answers the harmless status ping below. It never returns sheet data and never needs a token, so it
 // cannot leak anything. Reading, checking and settings are POST requests that must carry a valid token (see doPost).
 function doGet(e) {
@@ -1366,6 +1507,10 @@ function doPost(e) {
 
     // Undo the latest Edit Log change (also handled before anything that could add a row)
     if (body.action === 'undo') return json(undoRow(SpreadsheetApp.getActiveSpreadsheet(), body));
+
+    // Journal and Tasks: reads and writes the "MM Planner" tab (and its own calendar) only. Handled before anything that could add a row.
+    if (body.action === 'planner_get') { wrote = false; return json(plannerGet_(SpreadsheetApp.getActiveSpreadsheet())); }
+    if (body.action === 'planner_set') { wrote = false; return json(plannerSet_(SpreadsheetApp.getActiveSpreadsheet(), Array.isArray(body.items) ? body.items : [])); }
 
     // Save settings (themes, appearance, login record) to the "MM Settings" tab only (also handled before anything that could add a row).
     // The script lock is already held here. Newest change per setting wins; nothing else in the sheet is touched.
