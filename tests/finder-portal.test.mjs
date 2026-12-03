@@ -1169,4 +1169,64 @@ t('long lists are capped at the newest 300 and say so', () => {
   assert.equal(a.finds.length, 300); assert.equal(a.more, true); assert.equal(a.total, 320);
   const m = env.post({ action: 'my_finds', token: sam.token }); assert.equal(m.finds.length, 300); assert.equal(m.more, true);
 });
+
+/* ================= Phase 2A: admin workflow ================= */
+t('bulk: reject or park several leads in one go, never accept in bulk; the finders are told and nothing else is touched', () => {
+  const { env, adm, mk } = setup();
+  const sam = mk('Sam'), lee = mk('Lee');
+  const ids = [1, 2, 3].map(i => env.post({ token: i === 3 ? lee.token : sam.token, ...lead({ url: 'https://www.kijiji.ca/v-x/20001000' + i }) }).findId);
+  assert.equal(env.post({ action: 'admin_bulk_status', token: adm.token, findIds: ids, status: 'Accepted' }).ok, false);
+  const r = env.post({ action: 'admin_bulk_status', token: adm.token, findIds: ids.concat(['nope']), status: 'Rejected', reason: 'Price too high' });
+  assert.deepEqual([r.ok, r.done, r.skipped], [true, 3, 1]);
+  assert.ok(rows(env, 'Finds').every(f => f['Status'] === 'Rejected' && f['Rejection Reason'] === 'Price too high'));
+  assert.equal(env.post({ action: 'admin_bulk_status', token: sam.token, findIds: ids, status: 'Pending' }).ok === true, false);
+  const v0 = env.post({ action: 'version', token: lee.token }).v;
+  env.post({ action: 'admin_bulk_status', token: adm.token, findIds: [ids[2]], status: 'Pending' });
+  assert.notEqual(env.post({ action: 'version', token: lee.token }).v, v0, 'Lee is told something changed');
+});
+t('undo: puts the status back, does not count as a reopen, is logged as an undo and shown to the finder', () => {
+  const { env, adm, mk } = setup();
+  const sam = mk('Sam');
+  const a = env.post({ token: sam.token, ...lead({ url: 'https://www.kijiji.ca/v-x/20002001' }) });
+  env.post({ action: 'admin_set_status', token: adm.token, findId: a.findId, status: 'Rejected', reason: 'oops' });
+  assert.equal(env.post({ action: 'admin_set_status', token: adm.token, findId: a.findId, status: 'Pending', undo: true }).ok, true);
+  const f = rows(env, 'Finds')[0]; assert.equal(f['Status'], 'Pending'); assert.equal(f['Reopened Count'], '0'); assert.equal(f['Rejection Reason'], '');
+  const acts = rows(env, 'Finder History').map(h => h['Action']); assert.ok(acts.includes('status_undone') && !acts.includes('reopened'));
+  assert.ok(env.post({ action: 'get_find', token: sam.token, findId: a.findId }).history.some(h => h.action === 'status_undone'));
+});
+t('seller memory: same seller found by phone however it is typed, history and counts, block list stops new leads with a neutral message', () => {
+  const { env, adm, mk } = setup();
+  const sam = mk('Sam'), lee = mk('Lee');
+  const a = neg(env, sam, 1, M(3), undefined, { phone: '(905) 555-0100' });
+  env.post({ action: 'admin_set_status', token: adm.token, findId: a.findId, status: 'Accepted' });
+  env.post({ action: 'admin_checklist', token: adm.token, findId: a.findId, items: [], outcome: 'Seller no-show' });
+  const b = neg(env, lee, 2, M(5), undefined, { phone: '+1 905-555-0100' });
+  const s = env.post({ action: 'admin_seller', token: adm.token, findId: b.findId });
+  assert.deepEqual([s.hasContact, s.summary.leads, s.summary.noShows, s.blocked], [true, 1, 1, false]);
+  assert.equal(s.history[0].finder, 'Sam');
+  assert.equal(env.post({ action: 'admin_block_seller', token: adm.token, findId: b.findId, note: 'ghosts people' }).ok, true);
+  assert.equal(env.post({ action: 'admin_seller', token: adm.token, findId: b.findId }).blocked, true);
+  const c = neg(env, sam, 3, M(6), undefined, { phone: '9055550100' });
+  assert.equal(c.ok, false); assert.doesNotMatch(c.message, /block|ghost|no-show/i);
+  assert.equal(neg(env, sam, 4, M(7), undefined, { phone: '9055550199' }).ok, true);
+  assert.equal(env.post({ action: 'admin_blocked', token: adm.token }).sellers.length, 1);
+  assert.equal(env.post({ action: 'admin_unblock_seller', token: adm.token, findId: b.findId }).ok, true);
+  assert.equal(neg(env, sam, 5, M(8), undefined, { phone: '9055550100' }).ok, true);
+  assert.equal(env.post({ action: 'admin_seller', token: sam.token, findId: b.findId }).ok === true, false, 'finders cannot read seller history');
+  assert.ok(!JSON.stringify(env.post({ action: 'get_find', token: sam.token, findId: a.findId })).includes('ghosts'));
+});
+t('insights: funnel, reasons (expired grouped), answer time, by type and site; finders cannot ask', () => {
+  const { env, adm, mk } = setup();
+  const sam = mk('Sam');
+  const ids = [1, 2, 3, 4].map(i => env.post({ token: sam.token, ...lead({ url: 'https://www.kijiji.ca/v-x/20003000' + i }) }).findId);
+  env.post({ action: 'admin_set_status', token: adm.token, findId: ids[0], status: 'Rejected', reason: 'Price too high' });
+  env.post({ action: 'admin_set_status', token: adm.token, findId: ids[1], status: 'Rejected', reason: 'Expired: nobody answered in 3 days' });
+  env.post({ action: 'admin_set_status', token: adm.token, findId: ids[2], status: 'Accepted' });
+  env.post({ action: 'admin_mark_purchased', token: adm.token, findId: ids[2] });
+  const i = env.post({ action: 'admin_insights', token: adm.token, days: 30 });
+  assert.deepEqual(i.funnel, { sent: 4, answered: 3, accepted: 1, bought: 1, paid: 0 });
+  assert.deepEqual(i.reasons.map(r => r.reason).sort(), ['Expired (no answer)', 'Price too high']);
+  assert.equal(i.byType[0].name, 'Sent'); assert.equal(i.bySite[0].name, 'Kijiji'); assert.ok(i.medianHoursToAnswer >= 0);
+  assert.equal(env.post({ action: 'admin_insights', token: sam.token }).ok === true, false);
+});
 console.log('\n' + passed + ' tests passed');

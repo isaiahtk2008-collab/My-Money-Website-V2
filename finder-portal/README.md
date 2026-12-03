@@ -139,3 +139,14 @@ Paste the new script, run `setupTabs` (adds a Push Topic column at the far right
 - Lists show the newest 300 leads (with a "Showing the newest 300 of N" note); older leads stay in the sheet.
 - Finder phone alerts (ntfy) are removed: no Phone notifications switch, no setup card, nothing is pushed to finders. Email alerts (verified address) stay. Your own phone alerts (Schedule tab) are unchanged.
 - Username: after changing it, the header, profile, sign-up card and the "last signed in as" reminder update at once, with a "Username saved" message (`tests/ui-finder-username.py`).
+
+## Phase 2A: admin workflow
+
+- **Reason chips** on the Decision card: tap a common reason instead of typing.
+- **Undo**: after you change a status, a bottom message offers Undo for 8 seconds (logged as `status_undone`, not counted as a reopen).
+- **Bulk actions**: tick leads in the queue, then reject, set in negotiation or set to pending (max 50). Accepting stays one at a time so the schedule clash check still runs.
+- **Seller history and block list**: sellers are matched by the last 10 digits of the phone or the email. Block a seller and new leads with that contact are refused with a neutral message. Stored in the new `Finder Sellers` tab.
+- **Progress tracker** (Sent, Accepted or Rejected, Bought, Paid) on each lead for finders.
+- **Insights** on the Scoreboard: funnel, time to first answer, rejection reasons, accept rate by type and site (7 days, 30 days, all time).
+
+After pasting the new script: put `SHEET_ID` back on the top line, Save, **run `setupTabs` once** (adds the `Finder Sellers` tab), then deploy a New version.

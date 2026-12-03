@@ -51,6 +51,13 @@ a{color:var(--p-acc)}
 .slots{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
 .slot{border:1px solid var(--p-line);background:var(--p-card);color:var(--p-text);border-radius:999px;padding:9px 16px;font:inherit;cursor:pointer}
 .slot[aria-pressed=true]{background:var(--p-acc);border-color:var(--p-acc);color:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.chip{border:1px solid var(--p-line);background:transparent;color:var(--p-text);border-radius:999px;padding:6px 12px;font:inherit;font-size:14px;cursor:pointer}.chip[aria-pressed=true]{background:var(--p-acc);border-color:var(--p-acc);color:#fff}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:max(16px,env(safe-area-inset-bottom));z-index:50;max-width:min(92vw,520px);display:flex;gap:14px;align-items:center;background:#1f2933;color:#f1f5f9;border-radius:12px;padding:12px 16px;box-shadow:0 6px 24px rgba(0,0,0,.35)}.toast button{background:transparent;border:0;color:#8ab4f8;font:inherit;font-weight:600;cursor:pointer;padding:4px 8px}
+.bar{position:sticky;bottom:0;background:var(--p-card);border:1px solid var(--p-line);border-radius:var(--p-r);padding:10px;margin:10px 0;z-index:5}
+.step{display:flex;align-items:flex-start;margin:8px 0 2px}.step>div{flex:1;text-align:center;position:relative;font-size:12px;color:var(--p-mute)}.step>div:before{content:'';display:block;width:16px;height:16px;border-radius:50%;border:2px solid var(--p-line);background:var(--p-bg);margin:0 auto 4px;position:relative;z-index:1}
+.step>div:after{content:'';position:absolute;top:7px;left:calc(-50% + 8px);right:calc(50% + 8px);height:2px;background:var(--p-line)}.step>div:first-child:after{display:none}
+.step>div.on{color:var(--p-text)}.step>div.on:before{background:var(--p-ok);border-color:var(--p-ok)}.step>div.on:after{background:var(--p-ok)}.step>div.now:before{box-shadow:0 0 0 4px color-mix(in srgb,var(--p-ok) 25%,transparent)}.step>div.bad:before{background:var(--p-bad);border-color:var(--p-bad)}.step>div.bad{color:var(--p-bad)}
+.bars{margin:6px 0}.bars .br{display:grid;grid-template-columns:96px 1fr 44px;gap:8px;align-items:center;font-size:14px;margin:5px 0}.bars .tr{height:10px;border-radius:6px;background:var(--p-line);overflow:hidden}.bars .tr i{display:block;height:100%;background:var(--p-acc);border-radius:6px}
 `;
 // Paste your finder script's /exec link here (finder-apps-script.gs > Deploy > Web app).
 const API_URL_SETTING = 'https://script.google.com/macros/s/AKfycbxRYMLUgZ41Cdhm7ZVJ_B2jZW_D7HZNg1yxa9KU1xMM44J1P7PbKRff0m6tUtdpu5M/exec';
@@ -90,7 +97,7 @@ function fmt(iso) { const d = new Date(iso); return isNaN(d) ? (iso || '') : d.t
 function money(v) { return v === '' || v == null ? '' : '$' + v; }
 
 // Speed: screens that only read data are remembered for 2 minutes and quietly refreshed in the background every minute, so tabs open instantly and stay current. A change clears only the screens it affects (a new lead clears the lead lists, not Profile).
-const READS = ['suggest_places', 'price_guide', 'my_finds', 'my_payouts', 'profile', 'get_find', 'admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_alerts', 'admin_push', 'admin_rates', 'meet_slots'];
+const READS = ['admin_seller', 'admin_blocked', 'admin_insights', 'suggest_places', 'price_guide', 'my_finds', 'my_payouts', 'profile', 'get_find', 'admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_alerts', 'admin_push', 'admin_rates', 'meet_slots'];
 const FRESH_MS = 120000;
 const AFFECTS = { submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
 const CACHE = new Map();
@@ -186,6 +193,13 @@ function signedIn(role, j) {
   if (role === 'finder' && !j.adminActing && j.finderId) lsSet(HINT_KEY, { id: j.finderId, un: j.username || '' });
   render();
   setTimeout(() => { prefetch(); pump(); startWarm(); }, 400);
+}
+// A small message at the bottom with an Undo button. It disappears by itself after 8 seconds.
+let TOAST = null;
+function toast(text, undoLabel, onUndo) {
+  try { if (TOAST) { clearTimeout(TOAST.t); TOAST.el.remove(); } } catch (e) { }
+  const el = h('div', { class: 'toast', role: 'status' }, h('span', null, text), onUndo ? h('button', { type: 'button', onclick: async () => { clearTimeout(TOAST.t); el.remove(); TOAST = null; await onUndo(); } }, undoLabel || 'Undo') : null);
+  ROOT.append(el); TOAST = { el: el, t: setTimeout(() => { el.remove(); TOAST = null; }, 8000) };
 }
 function msg(kind, text) { return h('div', { class: 'msg ' + kind, role: kind === 'err' ? 'alert' : 'status' }, text); }
 
@@ -444,11 +458,32 @@ async function schedule(box) {
   }
 }
 
+async function insights(box) {
+  const wrap = h('div', { class: 'card' }, h('h3', null, 'Insights')), body = h('div', null, 'Loading...');
+  let days = 30;
+  const rng = h('div', { class: 'chips', role: 'group', 'aria-label': 'Time range' }, [['7 days', 7], ['30 days', 30], ['All time', 0]].map(([t, d]) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(d === days), onclick: e => { days = d; $$('.chip', rng).forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget))); load(); } }, t)));
+  wrap.append(rng, body); box.append(wrap);
+  const bars = (rows, label) => h('div', { class: 'bars' }, rows.map(r => { const mx = Math.max(...rows.map(x => x.n), 1); return h('div', { class: 'br' }, h('span', null, label(r)), h('span', { class: 'tr' }, h('i', { style: 'width:' + Math.round(r.n / mx * 100) + '%' })), h('b', null, String(r.n))); }));
+  async function load() {
+    body.textContent = 'Loading...';
+    const j = await api('admin_insights', { days });
+    body.textContent = '';
+    if (!j.ok) { body.append(msg('err', 'Could not load.')); return; }
+    const f = j.funnel;
+    body.append(h('h4', null, 'Funnel'), bars([{ n: f.sent, l: 'Sent' }, { n: f.answered, l: 'Answered' }, { n: f.accepted, l: 'Accepted' }, { n: f.bought, l: 'Bought' }, { n: f.paid, l: 'Paid' }], r => r.l),
+      h('div', { class: 'mute' }, j.medianHoursToAnswer === null ? 'No answers yet.' : 'Typical time to your first answer: ' + (j.medianHoursToAnswer < 1 ? 'under an hour' : j.medianHoursToAnswer + ' hours') + '.'));
+    if (j.reasons.length) body.append(h('h4', null, 'Why leads are rejected'), bars(j.reasons, r => r.reason));
+    const rate = r => r.sent ? Math.round(r.accepted / r.sent * 100) + '%' : '-';
+    [['By type', j.byType], ['By site', j.bySite]].forEach(([t, rows]) => { if (rows.length) body.append(h('h4', null, t), h('div', { class: 'mute' }, rows.map(r => r.name + ': ' + r.sent + ' sent, ' + rate(r) + ' accepted, ' + r.bought + ' bought').join(' | '))); });
+  }
+  load();
+}
 async function scoreboard(box) {
   box.textContent = 'Loading...';
   const j = await api('admin_scoreboard');
   box.textContent = '';
   if (!j.ok) { box.append(msg('err', 'Could not load.')); return; }
+  await insights(box);
   if (!j.board.length) box.append(h('p', { class: 'mute' }, 'No finders yet.'));
   j.board.forEach((x, i) => box.append(h('div', { class: 'card' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, (i + 1) + '. ' + nm(x.name, x.username)), h('span', null, x.bought + ' bought')),
     h('div', { class: 'mute' }, x.sent + ' sent - ' + x.accepted + ' accepted - ' + x.rejected + ' rejected - accept rate ' + x.acceptRate + '% - earned ' + cad(x.earned) + ' - owed ' + cad(x.owing)))));
@@ -925,6 +960,30 @@ async function myLeads(box) {
   j.finds.forEach(f => box.append(h('div', { class: 'card click', tabindex: '0', role: 'button', onclick: () => { S.openFind = f['Find ID']; render(); }, onkeydown: e => { if (e.key === 'Enter') { S.openFind = f['Find ID']; render(); } } },
     h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, title(f)), pill(f['Status'])), h('div', { class: 'mute' }, money(f['Asking Price']) + ' - ' + f['Listing Type'] + ' - ' + fmt(f['Submitted At'])))));
 }
+// Where a lead stands, in plain steps (what a finder sees).
+function progressCard(f) {
+  const rejected = f['Status'] === 'Rejected', accepted = f['Status'] === 'Accepted' || f['Purchased'] === 'yes', bought = f['Purchased'] === 'yes', paid = !!f['Paid At'];
+  const steps = [['Sent', true], [rejected ? 'Rejected' : (f['Status'] === 'In negotiation' ? 'Talking' : 'Accepted'), rejected || accepted || f['Status'] === 'In negotiation'], ['Bought', bought], ['Paid', paid]];
+  if (rejected) steps.splice(2);
+  let now = -1; steps.forEach((x, i) => { if (x[1]) now = i; });
+  return h('div', { class: 'card', 'aria-label': 'Progress' }, h('div', { class: 'step' }, steps.map((x, i) => h('div', { class: (x[1] ? 'on ' : '') + (i === now ? 'now ' : '') + (rejected && i === 1 ? 'bad' : '') }, x[0]))),
+    rejected && f['Rejection Reason'] ? h('div', { class: 'mute', style: 'margin-top:6px' }, 'Reason: ' + f['Rejection Reason']) : null);
+}
+// Seller history for YOU: have we met this seller before, how did it go, and a block button.
+async function sellerCard(box, findId, reload) {
+  const holder = h('div'); box.append(holder);
+  const j = await api('admin_seller', { findId });
+  if (!j.ok || !j.hasContact) return;
+  const sm = j.summary, bad = sm.noShows + sm.cancelled;
+  holder.append(h('div', { class: 'card' }, h('h3', null, 'Seller history'),
+    j.blocked ? h('div', { class: 'msg err' }, 'Blocked seller' + (j.note ? ': ' + j.note : '') + '. New leads with this phone or email are refused.') : null,
+    h('div', { class: 'mute' }, sm.leads ? 'Seen on ' + sm.leads + ' other lead' + (sm.leads === 1 ? '' : 's') + ': ' + sm.bought + ' bought, ' + sm.noShows + ' no-show, ' + sm.cancelled + ' cancelled, ' + sm.rejected + ' rejected.' : 'First time we see this seller.'),
+    bad >= 2 && !j.blocked ? h('div', { class: 'msg warn' }, 'This seller has let you down ' + bad + ' times.') : null,
+    j.history.slice(0, 5).map(x => h('div', { class: 'tl' }, fmt(x.at) + ' - ' + x.title + ' - ' + x.status + (x.outcome ? ' (' + x.outcome + ')' : '') + ' - ' + x.finder)),
+    h('div', { class: 'row', style: 'margin-top:8px' }, j.blocked
+      ? sureBtn('Unblock seller', 'Tap again to unblock', '', async () => { await api('admin_unblock_seller', { findId }); reload(); })
+      : sureBtn('Block this seller', 'Tap again: refuse their future leads', 'bad', async () => { await api('admin_block_seller', { findId, note: bad ? 'Let us down ' + bad + ' times' : '' }); reload(); }))));
+}
 async function findDetail(box, admin) {
   box.textContent = 'Loading...';
   const [j, al] = await Promise.all([api(admin ? 'admin_get_find' : 'get_find', { findId: S.openFind }), admin ? api('admin_alerts') : null]);
@@ -932,21 +991,26 @@ async function findDetail(box, admin) {
   const back = h('button', { class: 'btn', onclick: () => { S.openFind = null; render(); } }, 'Back');
   if (!j.ok) { box.append(back, msg('err', 'Could not open that lead.')); return; }
   const reload = () => findDetail(box, admin);
+  if (!admin) box.append(progressCard(j.find));
   box.append(back, h('div', { class: 'card' }, h('h2', null, title(j.find)), admin ? h('div', { class: 'mute' }, 'Sent by ' + nm(j.find['Finder Name'], j.find['Username']) + ' (' + j.find['Finder ID'] + ')' + (j.find['Reopened Count'] > 0 ? ' - reopened ' + j.find['Reopened Count'] + 'x' : '')) : null, findFields(j.find)));
   if (admin) {
     const reason = h('input', { id: 'reason', maxlength: '300', placeholder: 'Reason (optional)' });
     const err = h('div');
+    const prev = j.find['Status'], REASONS = ['Price too high', 'Already have one', 'Too far away', 'Condition not good enough', 'Wrong kind of device', 'Seller seems unreliable'];
+    const chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Quick reasons' }, REASONS.map(t => h('button', { type: 'button', class: 'chip', 'aria-pressed': 'false', onclick: e => { const on = reason.value === t; reason.value = on ? '' : t; $$('.chip', chips).forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget && !on))); } }, t)));
     const setSt = (to, force) => async () => {
       const r = await api('admin_set_status', { findId: S.openFind, status: to, reason: reason.value, force: force === true });
+      if (r.ok && !r.unchanged) { toast('Marked ' + to, 'Undo', async () => { await api('admin_set_status', { findId: S.openFind, status: prev, undo: true }); render(); }); }
       if (r.ok) { reload(); return; }
       err.textContent = '';
       if (r.error === 'clash') err.append(msg('warn', r.message), h('button', { class: 'btn', onclick: setSt(to, true) }, 'Accept anyway'));
       else err.append(msg('err', r.message || 'Failed.'));
     };
-    box.append(h('div', { class: 'card' }, h('h3', null, 'Decision'), h('label', { for: 'reason' }, 'Reason (optional, shown to the finder if you reject)'), reason,
+    box.append(h('div', { class: 'card' }, h('h3', null, 'Decision'), h('label', { for: 'reason' }, 'Reason (optional, shown to the finder if you reject). Tap one or type your own.'), chips, reason,
       h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn ok', onclick: setSt('Accepted') }, 'Accept'), h('button', { class: 'btn bad', onclick: setSt('Rejected') }, 'Reject'),
         h('button', { class: 'btn', onclick: setSt('In negotiation') }, 'In negotiation'),
         h('button', { class: 'btn', onclick: setSt('Pending') }, j.find['Status'] === 'Rejected' ? 'Reopen' : 'Set to pending')), err));
+    sellerCard(box, S.openFind, reload);
     if (admin) { const cp = al.ok ? checklistPanel(j, reload, al.items, al.outcomes) : null; if (cp) box.append(cp); }
     const bp = boughtPanel(j, reload); if (bp) box.append(bp);
     const far = j.history.filter(x => x.action === 'flag_far');
@@ -1012,9 +1076,19 @@ async function queue(box) {
   if (!j.ok) { list.append(msg('err', 'Could not load.')); return; }
   if (!j.finds.length) list.append(h('p', { class: 'mute' }, 'Nothing here.'));
   if (j.more) list.append(h('p', { class: 'mute' }, 'Showing the newest ' + j.finds.length + ' of ' + j.total + '. Use the status buttons above to narrow it down.'));
-  j.finds.forEach(f => list.append(h('div', { class: 'card click', tabindex: '0', role: 'button', onclick: () => { S.openFind = f['Find ID']; render(); }, onkeydown: e => { if (e.key === 'Enter') { S.openFind = f['Find ID']; render(); } } },
-    h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, title(f)), pill(f['Status'])),
+  const sel = new Set(), bulkBar = h('div', { class: 'bar', hidden: '' });
+  const refreshBar = () => {
+    bulkBar.textContent = ''; bulkBar.hidden = !sel.size; if (!sel.size) return;
+    const why = h('input', { maxlength: '300', placeholder: 'Reason (optional)', 'aria-label': 'Reason for these leads' });
+    const go = to => async () => { const r = await api('admin_bulk_status', { findIds: [...sel], status: to, reason: why.value }); if (r.ok) { toast(r.done + ' lead' + (r.done === 1 ? '' : 's') + ' marked ' + to + (r.skipped ? ', ' + r.skipped + ' skipped' : '')); clearCache(); render(); } else toast(r.message || 'Could not do that.'); };
+    bulkBar.append(h('b', null, sel.size + ' selected'), why, h('div', { class: 'row', style: 'margin-top:8px' },
+      h('button', { class: 'btn', onclick: go('In negotiation') }, 'In negotiation'), h('button', { class: 'btn', onclick: go('Pending') }, 'Pending'), h('button', { class: 'btn bad', onclick: go('Rejected') }, 'Reject'),
+      h('button', { class: 'btn', onclick: () => { sel.clear(); $$('.selbox', list).forEach(c => { c.checked = false; }); refreshBar(); } }, 'Clear')));
+  };
+  j.finds.forEach(f => list.append(h('div', { class: 'card click', tabindex: '0', role: 'button', onclick: () => { S.openFind = f['Find ID']; render(); }, onkeydown: e => { if (e.target === e.currentTarget && e.key === 'Enter') { S.openFind = f['Find ID']; render(); } } },
+    h('div', { class: 'row', style: 'justify-content:space-between' }, h('span', { class: 'row' }, f['Status'] !== 'Accepted' ? h('input', { type: 'checkbox', class: 'selbox', 'aria-label': 'Select ' + title(f), onclick: e => { e.stopPropagation(); e.target.checked ? sel.add(f['Find ID']) : sel.delete(f['Find ID']); refreshBar(); } }) : null, h('b', null, title(f))), pill(f['Status'])),
     h('div', { class: 'mute' }, money(f['Asking Price']) + (f['Purchase Price'] ? ' > ' + money(f['Purchase Price']) : '') + ' - ' + f['Listing Type'] + ' - ' + nm(f['Finder Name'], f['Username']) + ' - ' + fmt(f['Submitted At'])))));
+  list.append(bulkBar);
 }
 async function finders(box) {
   box.textContent = 'Loading...';
