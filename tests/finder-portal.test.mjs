@@ -872,3 +872,25 @@ t('usernames: finders pick one at sign-up or later, it is unique and safe, works
   assert.ok(rows(env, 'Finder History').some(h => h['Action'] === 'username_changed' && h['New Value'] === ''));
   assert.equal(env.post({ action: 'set_username', token: act.token, username: 'Fresh.Name-1' }).ok, true);
 });
+
+t('usernames: a first pick is free, changing it is allowed once every 7 days, then again; you acting as the finder are not limited', () => {
+  const { env, adm, mk } = setup();
+  const lee = mk('Lee');
+  assert.equal(env.post({ action: 'profile', token: lee.token }).usernameNextAt, '');
+  assert.equal(env.post({ action: 'set_username', token: lee.token, username: 'first_pick' }).ok, true);         // first pick: free
+  assert.equal(env.post({ action: 'set_username', token: lee.token, username: 'second_pick' }).ok, true);       // first change: allowed
+  const p = env.post({ action: 'profile', token: lee.token });
+  assert.ok(Date.parse(p.usernameNextAt) > Date.now() + 6 * 86400000);
+  const no = env.post({ action: 'set_username', token: lee.token, username: 'third_pick' });
+  assert.equal(no.ok, false); assert.equal(no.error, 'cooldown'); assert.match(no.message, /again on \d{4}-\d{2}-\d{2}/);
+  assert.equal(env.post({ action: 'profile', token: lee.token }).username, 'second_pick');
+  assert.equal(env.post({ action: 'set_username', token: lee.token, username: 'second_pick' }).ok, true);        // same name: nothing to change
+  const g = env.grids['Finders'], ri = g.findIndex((r, i) => i > 0 && r[g[0].indexOf('Finder ID')] === lee.id);
+  g[ri][g[0].indexOf('Username Changed At')] = new Date(Date.now() - 8 * 86400000).toISOString();                // a week and a day later
+  assert.equal(env.post({ action: 'set_username', token: lee.token, username: 'third_pick' }).ok, true);
+  assert.equal(env.post({ action: 'set_username', token: lee.token, username: 'fourth_pick' }).error, 'cooldown');
+  const asLee = env.post({ action: 'login', finderId: lee.id, password: 'correct-horse-battery' });               // admin password works on any account
+  assert.equal(asLee.adminActing, true);
+  assert.equal(env.post({ action: 'set_username', token: asLee.token, username: 'boss_chose' }).ok, true);
+  assert.equal(env.post({ action: 'admin_set_username', token: adm.token, finderId: lee.id, username: 'by_boss' }).ok, true);   // admin override never limited
+});
