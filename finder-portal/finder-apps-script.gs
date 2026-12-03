@@ -107,7 +107,17 @@ function tab_(name) {
 function headOf_(name) {
   if (MEMO_.heads[name]) return MEMO_.heads[name];
   const s = tab_(name);
-  return (MEMO_.heads[name] = s.getRange(1, 1, 1, Math.max(s.getLastColumn(), 1)).getValues()[0].map(str_));
+  const head = s.getRange(1, 1, 1, Math.max(s.getLastColumn(), 1)).getValues()[0].map(str_);
+  // Self-repair: if an older tab is missing a column this script writes to (for example Username after an update), add it at the END of the header row, exactly as setupTabs does.
+  // Without this, a missing column made the whole request fail with "Something went wrong". Only an existing header row is repaired, only by adding to the end, and only on the Finder tabs.
+  const want = TAB_HEADERS[name] || [];
+  const missing = head.some(x => x !== '') ? want.filter(x => head.indexOf(x) < 0) : [];
+  if (missing.length) {
+    s.getRange(1, head.length + 1, 1, missing.length).setValues([missing]);
+    missing.forEach(x => head.push(x));
+    delete MEMO_.tabs[name];
+  }
+  return (MEMO_.heads[name] = head);
 }
 function readTab_(name) {
   if (MEMO_.tabs[name]) return MEMO_.tabs[name];
@@ -294,7 +304,8 @@ function ctxFor_(body) {
 }
 function findFinder_(id) {
   // A finder can be found by Finder ID or by the username they picked. The ID always wins, so a username can never take over someone's ID.
-  id = String(id || '').trim().toLowerCase();
+  // People type the name the way the admin screens show it ("@skater22"), with stray spaces, or pasted with invisible characters. All of those still find the account.
+  id = String(id || '').replace(/[\u200B-\u200D\u2060\uFEFF\u00A0]/g, ' ').trim().replace(/^@+/, '').trim().toLowerCase();
   if (!id) return null;
   const rows = readTab_(TAB.finders).rows;
   return rows.find(r => String(r['Finder ID']).toLowerCase() === id) || rows.find(r => r['Username'] && String(r['Username']).toLowerCase() === id) || null;
@@ -1188,16 +1199,23 @@ function needsLock_(a, body) {
 // Slow outside calls (phone push, email) are sent AFTER the lock is released, still before the answer goes back, so they never hold up other requests.
 let DEFER_ = null;
 function flushDeferred_() { const q = DEFER_ || []; DEFER_ = null; q.forEach(fn => { try { fn(); } catch (e) { } }); }
+// Crashes used to vanish with only a vague message. Now the reason is written to Finder History (action "server_error", admin only, never shown to finders) and to the Apps Script log. It never records passwords, tokens or what was typed, only the action name and the error text.
+function recordError_(action, why) {
+  try { log2_('ERROR in ' + action + ': ' + why); } catch (x) { }
+  try { log_({ actor: 'system', actorId: 'system', actingAs: '' }, '', '', 'server_error', action, why, ''); } catch (x) { }
+}
 function doPost(e) {
   memoReset_();
   DEFER_ = [];
   const lock = LockService.getScriptLock();
   let held = false;
+  let actionName = '';
   try {
     let body;
     try { body = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (x) { return json({ ok: false, error: 'bad json' }); }
     if (!body || typeof body !== 'object') return json({ ok: false, error: 'bad json' });
     const a = String(body.action || '');
+    actionName = a.slice(0, 40);
     if (a === 'ping') return json({ ok: true });
     if (needsLock_(a, body)) { lock.waitLock(20000); held = true; }
     if (a === 'activate') return json(activate_(body));
@@ -1259,6 +1277,9 @@ function doPost(e) {
     }
     return json({ ok: false, error: 'unknown' });
   } catch (err) {
+    const why = String((err && err.message) || err);
+    recordError_(actionName, why);
+    if (/lock/i.test(why) && /(obtain|time|wait)/i.test(why)) return json({ ok: false, error: 'busy', message: 'The sheet is busy with someone else right now. Wait a few seconds and press the button again.' });
     return json({ ok: false, error: 'server', message: 'Something went wrong. Nothing was lost; try again.' });
   } finally {
     if (held) { try { lock.releaseLock(); } catch (x) { } }

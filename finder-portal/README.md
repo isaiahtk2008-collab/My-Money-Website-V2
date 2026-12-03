@@ -100,3 +100,16 @@ Paste the new script, run `setupTabs` (adds a Push Topic column at the far right
 - Faster: a new place now costs one Google Maps drive lookup (a second one, for evening rush, only if Maps returns traffic figures; otherwise the usual rush-hour allowance is added and the form says "estimated"). Searches and drive times are cached for 6 hours, so a repeat place is instant.
 - Paste the new `finder-apps-script.gs` and redeploy a New version. Google may ask once more for Maps permission (the geocoder uses the same Maps service the script already uses).
 - Tests: `node tests/finder-portal.test.mjs` and `python3 tests/ui-finder-form.py` use a pretend Google Maps; the first real check is on your live deployment.
+
+## Fixes after tester feedback (sign-in, crashes, stray "null")
+
+- **Script (paste the new `finder-apps-script.gs`, put your `SHEET_ID` back on the top line, Save, then Deploy > Manage deployments > edit > New version):**
+  - A username now works however it is typed: with a leading `@` (the way you see it on the admin screens), in capitals, or with stray spaces. The Finder ID still wins over a username.
+  - If an older Finders tab is missing a column the script writes to (for example `Username`), the script adds that column at the END of the header row by itself, the same thing `setupTabs` does, instead of crashing with "Something went wrong". Existing columns are never moved or edited.
+  - Crashes are no longer invisible. The reason (action name and error text only, never passwords or what was typed) is written to `Finder History` with the action `server_error`. Finders never see it. A busy sheet now says so instead of a vague error.
+- **Site:**
+  - The word "null" at the bottom of Profile is gone (it was a value passed straight to the browser's `append`).
+  - After sign-up the finder sees a card with their Finder ID and username to keep. The sign-in box remembers who last signed in on that device (ID and username only, never the password) with a "Not me" button; Profile spells out how to sign in.
+  - If one screen ever breaks, the page shows "Something went wrong on this screen" with a Reload button instead of going blank; drafts and queued leads are untouched. Sign-in can no longer leave the button stuck disabled.
+  - The edge-swipe blocker no longer swallows taps on buttons, tick boxes and fields near the screen edge (it could block the sign-up consent box).
+- Tests: `node tests/finder-portal.test.mjs` and `python3 tests/ui-finder-signin.py`.

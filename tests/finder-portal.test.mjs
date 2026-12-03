@@ -992,3 +992,42 @@ t('speed guard: each request stays within a small number of sheet operations (ea
   const id = env.post({ action: 'admin_finds', token: adm.token }).finds[0]['Find ID'];
   [n] = used(() => env.post({ action: 'admin_get_find', token: adm.token, findId: id })); assert.ok(n <= 7, 'admin_get_find used ' + n);
 });
+
+t('sign-in: a username works typed as shown to you (with @, capitals or stray spaces), and the Finder ID still wins', () => {
+  const { env, adm } = setup();
+  const a = env.post({ action: 'admin_add_finder', token: adm.token, name: 'Sam Real' });
+  assert.equal(env.post({ action: 'activate', finderId: a.finderId, inviteCode: a.inviteCode, password: 'my-own-password-1', consent: true, consentNote: 'ok', username: 'skater22' }).ok, true);
+  for (const id of ['skater22', '@skater22', '@@Skater22', '  SKATER22 ', 'skater22 ', '​skater22', a.finderId.toLowerCase(), '@' + a.finderId])
+    assert.equal(env.post({ action: 'login', finderId: id, password: 'my-own-password-1' }).ok, true, JSON.stringify(id));
+  assert.equal(env.post({ action: 'login', finderId: '@skater22', password: 'wrong-password-1' }).ok, false);
+  assert.equal(env.post({ action: 'login', finderId: '@', password: 'my-own-password-1' }).ok, false);
+});
+
+t('an older Finders tab without the Username columns repairs itself instead of crashing, touching only the end of the header row', () => {
+  const { env, adm } = setup();
+  const g = env.grids['Finders']; const before = g[0].filter(h => h !== 'Username' && h !== 'Username Changed At');
+  g[0] = before.slice();
+  const a = env.post({ action: 'admin_add_finder', token: adm.token, name: 'Old Sheet' });
+  const act = env.post({ action: 'activate', finderId: a.finderId, inviteCode: a.inviteCode, password: 'my-own-password-1', consent: true, consentNote: 'ok', username: 'oldie_1' });
+  assert.equal(act.ok, true, JSON.stringify(act));
+  assert.deepEqual(g[0].slice(0, before.length), before);                                    // existing columns untouched and in the same order
+  assert.ok(g[0].indexOf('Username') >= before.length);                                       // new ones only at the end
+  assert.equal(env.post({ action: 'login', finderId: '@oldie_1', password: 'my-own-password-1' }).ok, true);
+  assert.equal(env.post({ action: 'profile', token: act.token }).username, 'oldie_1');
+});
+
+t('a crash is written to Finder History for the admin (action name and error text only), never shown to finders, never holding passwords', () => {
+  const { env, mk } = setup();
+  const f = mk('Lee');
+  const real = env.ctx.findFinder_;
+  env.ctx.findFinder_ = () => { throw new Error('boom: sheet hiccup'); };
+  const r = env.post({ action: 'profile', token: f.token, password: 'my-own-password-1' });
+  env.ctx.findFinder_ = real;
+  assert.equal(r.ok, false); assert.equal(r.error, 'server');
+  assert.ok(!/boom/.test(JSON.stringify(r)), 'finders never see the technical reason');
+  const ev = rows(env, 'Finder History').filter(h => h['Action'] === 'server_error');
+  assert.ok(ev.some(h => h['Old Value'] === 'profile' && /boom/.test(h['New Value'])), 'the reason is recorded for the admin');
+  assert.ok(!JSON.stringify(ev).includes('my-own-password-1'), 'what was typed is never recorded');
+  const mine = env.post({ action: 'my_finds', token: f.token });
+  assert.ok(!JSON.stringify(mine).includes('server_error'));
+});

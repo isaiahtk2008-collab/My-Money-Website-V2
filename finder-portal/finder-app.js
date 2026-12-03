@@ -66,7 +66,7 @@ const LISTING = [
   ['delivered', 'Negotiated, and the seller will deliver', 'You negotiated and the seller will bring it to the buyer.']
 ];
 const DEALBREAKERS = 'This listing is NOT from a shop or store, NOT heavily damaged or partial, NOT repaired, the seller is NOT asking for money up front, it is NOT a Surface Laptop with 8GB RAM, and I checked the seller\'s account history.';
-const S = { draft: null, role: null, token: '', name: '', finderId: '', asFinder: '', tab: 'send', filter: 'Pending', openFind: null };
+const S = { welcome: null, draft: null, role: null, token: '', name: '', finderId: '', asFinder: '', tab: 'send', filter: 'Pending', openFind: null };
 
 function h(tag, props, ...kids) {
   const e = document.createElement(tag);
@@ -124,7 +124,7 @@ async function apiRaw(action, data) {
     const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 40000);
     let r; try { r = await fetch(apiUrl(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), redirect: 'follow', signal: ac.signal }); } finally { clearTimeout(timer); }
     const txt = await r.text();
-    try { j = JSON.parse(txt); }
+    try { j = JSON.parse(txt); if (!j || typeof j !== 'object') throw new Error('not an object'); }
     catch (pe) { return { ok: false, error: 'not-json', message: 'The server answered, but not with data (HTTP ' + r.status + '). In Apps Script, open Deploy > Manage deployments and check it is a Web app with "Who has access: Anyone".' }; }
   } catch (e) { return { ok: false, error: 'network', message: '' + (e && e.name === 'AbortError' ? 'The server took too long to answer. Press the button to try again.' : 'Cannot reach the server (' + (e && e.message ? e.message : 'network error') + ').') + ' Check your connection and that the script link at the top of this page is the right one.' }; }
   if (j && j.error === 'auth' && S.token) { signOut(true); }
@@ -133,14 +133,27 @@ async function apiRaw(action, data) {
 function signOut(expired) {
   CACHE.clear();
   if (S.token && !expired) api('logout');
-  S.role = null; S.token = ''; S.name = ''; S.finderId = ''; S.asFinder = ''; S.openFind = null;
+  S.role = null; S.token = ''; S.name = ''; S.finderId = ''; S.asFinder = ''; S.openFind = null; S.welcome = null;
   store('fp.role', null); store('fp.token', null); store('fp.name', null); store('fp.fid', null);
   render(expired ? 'Your session ended. Please sign in again.' : '');
+}
+const HINT_KEY = 'fp.hint';
+function signInHint() { const x = lsGet(HINT_KEY, null); return x && typeof x === 'object' && (x.id || x.un) ? x : null; }
+function welcomeCard() {
+  const w = S.welcome; if (!w || S.role !== 'finder') return null;
+  return h('div', { class: 'msg good' }, h('b', null, 'You are signed up. Keep this for next time:'),
+    h('div', null, 'Finder ID: ', h('span', { class: 'code', style: 'font-size:16px' }, w.id)),
+    w.un ? h('div', null, 'Username: ', h('span', { class: 'code', style: 'font-size:16px' }, w.un), ' (you can sign in with this instead of the ID)') : h('div', { class: 'mute' }, 'You did not pick a username. Sign in with your Finder ID, or pick a username under Profile.'),
+    h('div', { class: 'mute' }, 'Use the password you just chose. It is not saved here.'),
+    h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn', type: 'button', onclick: () => { S.welcome = null; render(); } }, 'Got it'),
+      w.un ? null : h('button', { class: 'btn', type: 'button', onclick: () => { S.welcome = null; S.tab = 'profile'; S.openFind = null; render(); } }, 'Pick a username')));
 }
 function signedIn(role, j) {
   S.role = role; S.token = j.token; S.name = j.name || 'Admin'; S.finderId = j.finderId || '';
   store('fp.role', role); store('fp.token', j.token); store('fp.name', S.name); store('fp.fid', S.finderId);
   S.tab = role === 'admin' ? 'queue' : 'send'; S.openFind = null;
+  // Remember who signed in on this device (ID and username only, never the password) so the sign-in box can remind them.
+  if (role === 'finder' && !j.adminActing && j.finderId) lsSet(HINT_KEY, { id: j.finderId, un: j.username || '' });
   render();
   setTimeout(() => { prefetch(); pump(); startWarm(); }, 400);
 }
@@ -158,7 +171,9 @@ function renderAuth(notice) {
       [['login', 'Sign in'], ['invite', 'Sign up'], ['admin', 'Admin']].map(([k, t]) => h('button', { class: 'tab', role: 'tab', 'aria-selected': String(mode === k), onclick: () => { mode = k; draw(); } }, t)));
     const f = h('form', { onsubmit: e => e.preventDefault() });
     if (mode === 'login') {
-      f.append(h('label', { for: 'fid' }, 'Finder ID or username'), h('input', { id: 'fid', autocomplete: 'username', autocapitalize: 'none', required: true }),
+      const hint = signInHint();
+      f.append(hint ? h('div', { class: 'msg good' }, 'Last signed in on this device as ', h('b', null, hint.un || hint.id), hint.un ? ' (Finder ID ' + hint.id + ')' : '', '. ', h('button', { class: 'btn', type: 'button', onclick: () => { lsSet(HINT_KEY, null); draw(); } }, 'Not me')) : null,
+        h('label', { for: 'fid' }, 'Finder ID or username'), h('input', { id: 'fid', autocomplete: 'username', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', required: true, value: hint ? (hint.un || hint.id) : '' }),
         h('label', { for: 'pw' }, 'Password'), h('input', { id: 'pw', type: 'password', autocomplete: 'current-password', required: true }));
     } else if (mode === 'invite') {
       f.append(h('p', { class: 'mute' }, 'Enter the Finder ID and invite code you were given, pick a username and a password. Your username is the name you can use to sign in.'),
@@ -176,13 +191,16 @@ function renderAuth(notice) {
     f.addEventListener('submit', async () => {
       btn.disabled = true; out.textContent = '';
       let j;
-      const v = id => ($('#' + id, f) || { value: '' }).value;
-      if (mode === 'login') j = await api('login', { finderId: v('fid').trim(), password: v('pw') });
-      else if (mode === 'invite') j = await api('activate', { finderId: v('fid').trim(), inviteCode: v('inv').trim(), password: v('pw'), email: v('em').trim(), username: v('un').trim(), consent: $('#cons', f).checked, consentNote: 'Checked the consent box at sign-up' });
-      else j = await api('admin_login', { password: v('pw') });
+      try {
+        const v = id => ($('#' + id, f) || { value: '' }).value;
+        if (mode === 'login') j = await api('login', { finderId: v('fid').trim(), password: v('pw') });
+        else if (mode === 'invite') j = await api('activate', { finderId: v('fid').trim(), inviteCode: v('inv').trim(), password: v('pw'), email: v('em').trim(), username: v('un').trim(), consent: $('#cons', f).checked, consentNote: 'Checked the consent box at sign-up' });
+        else j = await api('admin_login', { password: v('pw') });
+      } catch (e) { j = { ok: false, message: 'Could not sign in. Check your connection and try again.' }; }
       btn.disabled = false;
-      if (j.ok) return signedIn(mode === 'admin' ? 'admin' : 'finder', j);
-      out.append(msg('err', j.message || 'Could not sign in.'));
+      if (j && j.ok) { if (mode === 'invite') S.welcome = { id: j.finderId || '', un: j.username || '' }; return signedIn(mode === 'admin' ? 'admin' : 'finder', j); }
+      out.append(msg('err', (j && j.message) || 'Could not sign in.'));
+      if (mode === 'login' && j && j.error === 'invalid') out.append(h('div', { class: 'mute' }, 'Tip: use your Finder ID or your username. Capital letters and a leading @ do not matter.'));
     });
     box.append(tabs, f, out);
   }
@@ -935,6 +953,7 @@ async function profile(box) {
   const email = h('input', { id: 'email', type: 'email', value: j.email || '', autocomplete: 'email' });
   const un = h('input', { id: 'uname', value: j.username || '', maxlength: '20', autocomplete: 'off', autocapitalize: 'none', placeholder: 'e.g. skater22' }), unOut = h('div');
   box.append(h('div', { class: 'card' }, h('h2', null, j.name), h('div', { class: 'mute' }, 'Finder ID: ' + j.finderId),
+    h('div', { class: 'msg good' }, 'To sign in, use your Finder ID (' + j.finderId + ')' + (j.username ? ' or your username (' + j.username + ')' : '') + ' and your password.'),
     h('label', { for: 'uname' }, 'Username (you can sign in with it)'), un, h('div', { class: 'mute' }, j.usernameNextAt ? 'You can change it again on ' + fmt(j.usernameNextAt).split(',').slice(0, 2).join(',') + '.' : 'You can change it once a week.'),
     h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn', type: 'button', onclick: async () => { const r = await api('set_username', { username: un.value.trim() }); unOut.textContent = ''; if (r.ok) { if (!S.asFinder) { S.name = r.name; store('fp.name', S.name); } unOut.append(msg('good', 'Saved. You can change it again in a week.')); } else unOut.append(msg('err', r.message || 'Could not save.')); } }, 'Save username')), unOut,
     h('h3', null, 'Alerts'), mk('push', 'Phone notifications', j.pushOn, 'A short alert when a lead is accepted, rejected or paid.'), mk('mail', 'Email notifications', j.emailOn, 'The same alerts by email. Add your email below.'),
@@ -944,7 +963,9 @@ async function profile(box) {
       const r = await api('set_prefs', { pushOn: $('#push', box).checked, emailOn: $('#mail', box).checked, email: email.value.trim() });
       if (r.ok) { render(); return; }
       out.append(msg('err', r.message || 'Could not save.'));
-    } }, 'Save')), out, h('h3', null, 'Pay'), h('p', { class: 'mute' }, 'You are paid by e-transfer when a purchase goes through. Pay window: ' + (j.payByDays === 'TBD' ? 'to be confirmed' : j.payByDays + ' days') + '.')), j.pushOn && j.pushTopic ? pushSteps(j.pushTopic, 'push_test') : null);
+    } }, 'Save')), out, h('h3', null, 'Pay'), h('p', { class: 'mute' }, 'You are paid by e-transfer when a purchase goes through. Pay window: ' + (j.payByDays === 'TBD' ? 'to be confirmed' : j.payByDays + ' days') + '.')));
+  // Never pass a maybe-null value straight to Element.append: the browser writes the word "null" on screen.
+  if (j.pushOn && j.pushTopic) box.append(pushSteps(j.pushTopic, 'push_test'));
 }
 
 /* ---------- admin screens ---------- */
@@ -985,7 +1006,21 @@ async function finders(box) {
 }
 
 /* ---------- shell ---------- */
+// If one screen breaks, show a calm message with a Reload button instead of a blank page. Drafts and queued leads live on the device and are not touched.
+function showCrash(where, e) {
+  try { console.error('Finder portal problem in ' + where, e); } catch (x) { }
+  try {
+    const el = ROOT && $('#crash'); if (!el) return;
+    el.textContent = '';
+    el.append(h('div', { class: 'msg err', role: 'alert' }, 'Something went wrong on this screen. Your drafts and any leads waiting to send are safe on this device. ',
+      h('button', { class: 'btn', type: 'button', onclick: () => render() }, 'Reload this screen')));
+  } catch (x) { }
+}
+function guard(where, fn) {
+  try { const r = fn(); if (r && typeof r.then === 'function') r.catch(e => showCrash(where, e)); } catch (e) { showCrash(where, e); }
+}
 function render(notice) {
+  try { const cr = ROOT && $('#crash'); if (cr) cr.textContent = ''; } catch (x) { }
   if (!S.role) { $('#who').textContent = ''; renderAuth(notice); return; }
   const app = $('#app'); app.textContent = '';
   const acting = S.role === 'admin' && S.asFinder;
@@ -995,20 +1030,24 @@ function render(notice) {
   const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['board', 'Scoreboard'], ['guide', 'Price guide'], ['finders', 'Finders']] : [['send', 'Send a lead'], ['drafts', 'Drafts' + (loadDrafts().length ? ' (' + loadDrafts().length + ')' : '')], ['mine', 'My leads'], ['earn', 'Earnings'], ['profile', 'Profile']];
   const bar = h('div', { class: 'tabs', role: 'tablist' }, tabsFor.map(([k, t]) => h('button', { class: 'tab', role: 'tab', 'aria-selected': String(S.tab === k && !S.openFind), onclick: () => { S.tab = k; S.openFind = null; render(); } }, t)));
   if (acting) app.append(msg('warn', 'You are acting as a finder. Everything you do is recorded as "admin acting as ' + S.asFinder + '".'), h('button', { class: 'btn', onclick: () => { S.asFinder = ''; S.tab = 'queue'; S.openFind = null; render(); } }, 'Back to admin'));
+  const wc = acting ? null : welcomeCard();
+  if (wc) app.append(wc);
   app.append(bar, content);
   const adminView = S.role === 'admin' && !acting;
-  if (S.openFind) findDetail(content, adminView);
-  else if (S.tab === 'send') content.append(sendForm());
-  else if (S.tab === 'drafts') draftsScreen(content);
-  else if (S.tab === 'mine') myLeads(content);
-  else if (S.tab === 'profile') profile(content);
-  else if (S.tab === 'queue') queue(content);
-  else if (S.tab === 'finders') finders(content);
-  else if (S.tab === 'sched') schedule(content);
-  else if (S.tab === 'payouts') payouts(content);
-  else if (S.tab === 'board') scoreboard(content);
-  else if (S.tab === 'guide') guideEditor(content);
-  else if (S.tab === 'earn') earnings(content);
+  guard(S.openFind ? 'lead' : S.tab, () => {
+    if (S.openFind) return findDetail(content, adminView);
+    else if (S.tab === 'send') content.append(sendForm());
+    else if (S.tab === 'drafts') return draftsScreen(content);
+    else if (S.tab === 'mine') return myLeads(content);
+    else if (S.tab === 'profile') return profile(content);
+    else if (S.tab === 'queue') return queue(content);
+    else if (S.tab === 'finders') return finders(content);
+    else if (S.tab === 'sched') return schedule(content);
+    else if (S.tab === 'payouts') return payouts(content);
+    else if (S.tab === 'board') return scoreboard(content);
+    else if (S.tab === 'guide') return guideEditor(content);
+    else if (S.tab === 'earn') return earnings(content);
+  });
 }
 
 let HOST = null;
@@ -1018,12 +1057,20 @@ function host(embed) {
   if (embed) HOST.className = 'fp-embed';
   ['keydown', 'keyup', 'keypress'].forEach(t => HOST.addEventListener(t, e => e.stopPropagation()));
   addEventListener('beforeunload', e => { if (S.token && lsGet(outKey(), []).length) { e.preventDefault(); e.returnValue = ''; } });
+  addEventListener('error', ev => { if (ev && /finder-app\.js/.test(String(ev.filename || ''))) showCrash('page', ev.error || ev.message); });
+  addEventListener('unhandledrejection', ev => { const r = ev && ev.reason; if (r && /finder-app\.js/.test(String(r.stack || ''))) showCrash('background', r); });
   addEventListener('pagehide', () => { if (FLUSH) FLUSH(); }); document.addEventListener('visibilitychange', () => { if (document.hidden && FLUSH) FLUSH(); });
   // A sideways swipe from the screen edge is the browser's Back gesture and would leave the page. Block it here: pan only up/down, and swallow touches that start at the very edge.
   HOST.style.touchAction = 'pan-y pinch-zoom';
-  HOST.addEventListener('touchstart', e => { const t = e.touches && e.touches[0]; if (t && (t.clientX < 22 || t.clientX > innerWidth - 22) && e.cancelable) e.preventDefault(); }, { passive: false });
+  HOST.addEventListener('touchstart', e => {
+    const t = e.touches && e.touches[0]; if (!t || !(t.clientX < 22 || t.clientX > innerWidth - 22) || !e.cancelable) return;
+    // Never swallow a tap meant for a button, tick box, field or link that sits near the screen edge.
+    const path = e.composedPath ? e.composedPath() : [];
+    if (path.some(n => n && n.matches && n.matches('button,input,select,textarea,label,a,summary,[role=tab]'))) return;
+    e.preventDefault();
+  }, { passive: false });
   ROOT = HOST.attachShadow({ mode: 'open' });
-  ROOT.append(h('style', null, CSS), h('header', { class: 'top' }, h('b', null, 'Finder Portal'), h('span', { id: 'who', class: 'mute' })), h('div', { id: 'outbox', class: 'wrap', style: 'padding-bottom:0' }), h('main', { class: 'wrap', id: 'app', 'aria-live': 'polite' }));
+  ROOT.append(h('style', null, CSS), h('header', { class: 'top' }, h('b', null, 'Finder Portal'), h('span', { id: 'who', class: 'mute' })), h('div', { id: 'outbox', class: 'wrap', style: 'padding-bottom:0' }), h('div', { id: 'crash', class: 'wrap', style: 'padding-bottom:0' }), h('main', { class: 'wrap', id: 'app', 'aria-live': 'polite' }));
   const role = store('fp.role'), tok = store('fp.token');
   if (role && tok) { S.role = role; S.token = tok; S.name = store('fp.name') || ''; S.finderId = store('fp.fid') || ''; S.tab = role === 'admin' ? 'queue' : 'send'; }
   render();
