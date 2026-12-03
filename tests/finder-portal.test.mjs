@@ -834,3 +834,41 @@ t('phase 5 phone alerts (admin): own private code, new leads and reminders push 
   env.pushes.length = 0; env.ctx.pushTo_('../../evil', 't', 'x'); env.ctx.pushTo_('fp-zz', 't', 'x');
   assert.equal(env.pushes.length, 0);                                           // a malformed code never reaches the network
 });
+
+// ---------- usernames ----------
+t('usernames: finders pick one at sign-up or later, it is unique and safe, works for sign-in, and you always see the real name next to it', () => {
+  const { env, adm, mk } = setup();
+  const a = env.post({ action: 'admin_add_finder', token: adm.token, name: 'Samuel Real' });
+  const bad = u => env.post({ action: 'activate', finderId: a.finderId, inviteCode: a.inviteCode, password: 'my-own-password-1', consent: true, consentNote: 'ok', username: u });
+  for (const u of ['ab', 'x'.repeat(21), 'has space', '12345', 'SuperAdmin', 'bad<script>']) assert.equal(bad(u).ok, false, u);
+  const act = bad('Skater22');
+  assert.equal(act.ok, true, JSON.stringify(act)); assert.equal(act.name, 'Skater22'); assert.equal(act.username, 'Skater22');
+  const lg = env.post({ action: 'login', finderId: 'skater22', password: 'my-own-password-1' });          // any capitalisation
+  assert.equal(lg.ok, true); assert.equal(lg.finderId, a.finderId);
+  assert.equal(env.post({ action: 'login', finderId: a.finderId, password: 'my-own-password-1' }).ok, true);
+  const lee = mk('Lee');
+  assert.equal(env.post({ action: 'set_username', token: lee.token, username: 'SKATER22' }).ok, false);      // taken (any case)
+  assert.equal(env.post({ action: 'set_username', token: lee.token, username: a.finderId }).ok, false);     // someone's Finder ID
+  assert.equal(env.post({ action: 'set_username', token: lee.token, username: lee.id }).ok, true);          // their own ID is harmless
+  assert.equal(env.post({ action: 'set_username', token: lee.token, username: 'lee_the_finder' }).ok, true);
+  assert.equal(env.post({ action: 'profile', token: lee.token }).username, 'lee_the_finder');
+  assert.equal(env.post({ action: 'profile', token: lee.token }).name, 'lee_the_finder');
+  assert.equal(env.post({ action: 'login', finderId: 'lee_the_finder', password: 'my-own-password-1' }).ok, true);
+  neg(env, { id: a.finderId, token: act.token }, 50, M(3));
+  const q = env.post({ action: 'admin_finds', token: adm.token }).finds[0];
+  assert.equal(q['Finder Name'], 'Samuel Real'); assert.equal(q['Username'], 'Skater22');                 // you see both
+  const fl = env.post({ action: 'admin_finders', token: adm.token }).finders.find(x => x.finderId === a.finderId);
+  assert.equal(fl.name, 'Samuel Real'); assert.equal(fl.username, 'Skater22');
+  assert.equal(env.post({ action: 'admin_scoreboard', token: adm.token }).board.find(x => x.finderId === a.finderId).username, 'Skater22');
+  const det = env.post({ action: 'admin_get_find', token: adm.token, findId: q['Find ID'] });
+  assert.equal(det.find['Username'], 'Skater22');
+  const mine = env.post({ action: 'get_find', token: act.token, findId: q['Find ID'] });
+  assert.equal(mine.find['Username'], undefined);
+  assert.equal(mine.history.some(h => h.action === 'username_changed'), false);                            // finders never see that log line
+  assert.equal(env.post({ action: 'admin_set_username', token: lee.token, finderId: a.finderId, username: 'x' }).ok, false);   // finders cannot moderate
+  assert.equal(env.post({ action: 'admin_set_username', token: adm.token, finderId: a.finderId, username: '' }).ok, true);
+  assert.equal(env.post({ action: 'login', finderId: 'skater22', password: 'my-own-password-1' }).ok, false);
+  assert.equal(env.post({ action: 'profile', token: act.token }).name, 'Samuel Real');
+  assert.ok(rows(env, 'Finder History').some(h => h['Action'] === 'username_changed' && h['New Value'] === ''));
+  assert.equal(env.post({ action: 'set_username', token: act.token, username: 'Fresh.Name-1' }).ok, true);
+});

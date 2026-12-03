@@ -59,3 +59,11 @@ Paste the new script, run `setupTabs` (adds a Push Topic column at the far right
 - You turn yours on under Schedule > "Phone alerts for you": new lead and upcoming meetup alerts.
 - Alerts are short and generic on purpose (no links, prices or seller details), because ntfy.sh is a public service and anyone who learns a code could read that one topic. A finder or you can turn it off, which makes the old code stop receiving anything.
 - A failed push or email never blocks a lead or a status change.
+
+## Usernames and sign-up
+
+- The "First time" tab is now "Sign up". Finders enter the Finder ID and invite code you gave them, may pick a username (3 to 20 letters, numbers, dots, dashes or underscores), and set a password.
+- A username is unique (any capitalisation), can never be someone's Finder ID, and can be used to sign in instead of the Finder ID. Finders can change it in Profile.
+- You always see the real name you typed, with the username next to it: `Sam (@skater22)`, in the queue, lead details, Finders list, payouts and scoreboard. Finders never see other finders' names or usernames.
+- You can clear any username from the Finders tab ("Clear username"). Every change is logged in Finder History (not visible to finders).
+- To use it on an existing sheet: paste the new script, run `setupTabs` (adds a Username column at the far right of Finders), redeploy a New version.
