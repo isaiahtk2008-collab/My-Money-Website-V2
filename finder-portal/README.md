@@ -76,3 +76,12 @@ Paste the new script, run `setupTabs` (adds a Push Topic column at the far right
 - Pressing Send puts the lead in a queue on the device and the form clears at once; leads are sent in the background, one at a time. If the server says no, the lead comes back under Drafts with the reason. A network failure is retried three times first.
 - What is typed is saved on the device as it is typed and comes back after a swipe-away, refresh or closed tab. "Start from my last lead" copies the last entry, and picking a model you used before fills in the empty detail boxes.
 - Sideways swipe navigation is disabled on the finder page and the dashboard where the browser allows it.
+
+## Speed round 2, price guide and autofill
+
+- **Script (paste the new `finder-apps-script.gs`, then Deploy > Manage deployments > edit > New version; this is what removes the slowness):** only requests that change the sheet wait in the single-file line (the script lock). Tab screens, the duplicate check and meetup times no longer queue behind a lead being saved. Phone and email alerts are sent after the lock is released.
+- **Site:** screens are remembered for 2 minutes and quietly refreshed every minute; sending a lead clears only the lead lists. Meetup times for a place you already checked open instantly. The admin lead page loads in one round trip instead of two.
+- **Swipe-away:** the form is saved the moment the page is hidden or closed (as well as while typing), sideways pan is blocked on the portal, and swipes that start at the very screen edge (the Back gesture) are blocked.
+- **Price guide:** type or pick a model and the form shows the target from the finders' "RESALE NOTES" doc, add-ons that raise the offer room (colour +$10 to +$15, storage +$20 per step, 1TB+ +$25 to +$45 more; colour and storage fill in from the boxes below), a list of deductions to look for, and compares the asking and reduced prices with the target. Targets are the `PRICE_GUIDE` list at the top of the form code in `finder-app.js`. Deductions and the other add-ons have no dollar amount in the doc, so they are reminders only.
+- **Autofill:** model suggestions (your past models plus the guide), item type filled from the guide, meetup place suggestions (3060 Artesian Dr plus places used before).
+- Tests: `node tests/finder-portal.test.mjs` and `python3 tests/ui-finder-form.py`.

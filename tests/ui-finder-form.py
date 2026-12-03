@@ -1,0 +1,55 @@
+# Run with: python3 tests/ui-finder-form.py   (needs playwright + chromium). Local mock sheet only; never touches Google.
+# Checks the finder form: price guide + add-ons, autofill, work kept after a hide/reload, fast repeat entry.
+import json, subprocess, sys, pathlib, time
+from playwright.sync_api import sync_playwright
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+fails, passed = [], 0
+def check(n, c, x=''):
+    global passed
+    if c: passed += 1; print('ok -', n)
+    else: fails.append(n); print('FAIL -', n, x)
+def poll(fn, secs=10):
+    end = time.time() + secs
+    while time.time() < end:
+        if fn(): return True
+        time.sleep(0.1)
+    raise AssertionError('timed out')
+srv = subprocess.Popen(['node', 'tests/helpers/finder-ui-seed.mjs'], cwd=ROOT, stdout=subprocess.PIPE, text=True)
+info = json.loads(srv.stdout.readline()); url = f"http://localhost:{info['port']}/?api=/api"
+try:
+    with sync_playwright() as p:
+        b = p.chromium.launch(); pg = b.new_page(viewport={'width': 390, 'height': 800}); errs = []
+        pg.on('pageerror', lambda e: errs.append(str(e)))
+        pg.add_init_script("sessionStorage.setItem('fp.role','finder');sessionStorage.setItem('fp.token','%s');sessionStorage.setItem('fp.name','Sam');sessionStorage.setItem('fp.fid','%s')" % (info['token'], info['fid']))
+        pg.goto(url); pg.wait_for_selector('#qn')
+        pg.fill('#qn', 'Samsung Galaxy S23 Ultra 256GB green')
+        pg.wait_for_selector('#gr')
+        txt = pg.inner_text('#gr')
+        check('guide shows the S23 Ultra target', 'S23 Ultra' in pg.inner_text('#quick'), pg.inner_text('#quick')[:200])
+        check('guide offer room starts at the target', '$375 to $450' in txt, txt)
+        pg.check('#g_color'); txt = pg.inner_text('#gr')
+        check('non-standard color adds $10 to $15', '$385 to $465' in txt, txt)
+        pg.select_option('#g_stor', '1'); txt = pg.inner_text('#gr')
+        check('256GB adds $20', '$405 to $485' in txt, txt)
+        pg.fill('#qn', 'Totally unknown gadget')
+        check('unknown model shows no guide', pg.locator('#gr').count() == 0)
+        # kept after the page is hidden and reloaded
+        pg.fill('#url', 'https://www.facebook.com/marketplace/item/123456789/'); pg.fill('#qn', 'Pixel 9 Pro'); pg.dispatch_event('#qn', 'input')
+        pg.evaluate("document.dispatchEvent(new Event('visibilitychange'));window.dispatchEvent(new Event('pagehide'))")
+        pg.reload(); pg.wait_for_selector('#qn')
+        check('typed lead comes back after reload', pg.input_value('#qn') == 'Pixel 9 Pro' and 'facebook.com' in pg.input_value('#url'))
+        # the page blocks horizontal pan
+        check('host blocks sideways pan', 'pan-y' in pg.evaluate("document.querySelector('#mount > div').style.touchAction"))
+        # five leads in a row: each press clears the form at once
+        t0 = time.time()
+        for i in range(5):
+            pg.fill('#url', f'https://www.facebook.com/marketplace/item/90000000{i}/'); pg.check('#db'); pg.click('button[type=submit]')
+            poll(lambda: pg.input_value('#url') == '')
+        check('five leads queued quickly', time.time() - t0 < 15, time.time() - t0)
+        poll(lambda: '5 leads sent' in pg.inner_text('#outbox'), 30)
+        check('all five were sent', True)
+        check('no page errors', errs == [], errs)
+        b.close()
+finally:
+    srv.terminate()
+print(f'{passed} passed, {len(fails)} failed'); sys.exit(1 if fails else 0)
