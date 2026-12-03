@@ -343,21 +343,35 @@ function payList(items, onOpen) {
   if (!items.length) w.append(h('p', { class: 'mute' }, 'Nothing earned yet. You earn pay when the deal goes through.'));
   items.forEach(x => w.append(h('div', { class: 'card' + (onOpen ? ' click' : ''), onclick: onOpen ? () => onOpen(x) : null },
     h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, x.title), h('b', null, cad(x.amount))),
-    h('div', { class: 'mute' }, x.type + ' - bought ' + x.date + ' - ' + (x.paidAt ? 'paid ' + fmt(x.paidAt) : 'not paid yet')))));
+    h('div', { class: 'mute' }, x.type + ' - bought ' + x.date + ' - ' + (x.paidAt ? 'paid ' + fmt(x.paidAt) + (x.ref ? ' - ref ' + x.ref : '') : 'not paid yet')))));
   return w;
 }
 function exportPay(name, items, withFinder) {
-  downloadCsv(name, (withFinder ? ['Finder'] : []).concat(['Date bought', 'Item', 'Listing type', 'Pay (CAD)', 'Paid on']),
-    items.map(x => (withFinder ? [x.finderName] : []).concat([x.date, x.title, x.type, x.amount, x.paidAt ? x.paidAt.slice(0, 10) : ''])));
+  downloadCsv(name, (withFinder ? ['Finder'] : []).concat(['Date bought', 'Item', 'Listing type', 'Pay (CAD)', 'Paid on', 'e-Transfer ref']),
+    items.map(x => (withFinder ? [x.finderName] : []).concat([x.date, x.title, x.type, x.amount, x.paidAt ? x.paidAt.slice(0, 10) : '', x.ref || ''])));
+}
+// A plain statement you can keep or print: what was earned, what has been paid and the e-Transfer reference.
+function statement(j) {
+  const L = ['PAYOUT STATEMENT', 'Date: ' + today(), '', 'Earned: ' + cad(j.totals.earned), 'Paid: ' + cad(j.totals.paid), 'Still owed: ' + cad(j.totals.owing), '', 'PAID'];
+  j.items.filter(x => x.paidAt).forEach(x => L.push(x.paidAt.slice(0, 10) + '  ' + cad(x.amount) + '  ' + x.title + (x.ref ? '  ref ' + x.ref : '')));
+  L.push('', 'NOT PAID YET'); j.items.filter(x => !x.paidAt).forEach(x => L.push(x.date + '  ' + cad(x.amount) + '  ' + x.title));
+  const url = URL.createObjectURL(new Blob([L.join('\r\n')], { type: 'text/plain' }));
+  const a = h('a', { href: url, download: 'payout-statement-' + today() + '.txt' }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 async function earnings(box) {
   box.textContent = 'Loading...';
   const j = await api('my_payouts');
   box.textContent = '';
   if (!j.ok) { box.append(msg('err', 'Could not load.')); return; }
-  const s = j.stats;
-  box.append(totalsBar(j.totals), h('div', { class: 'card' }, h('h3', null, 'Your numbers'), h('div', { class: 'mute' }, s.sent + ' sent - ' + s.accepted + ' accepted - ' + s.rejected + ' rejected - ' + s.pending + ' waiting - ' + s.bought + ' bought')),
-    h('div', { class: 'row', style: 'justify-content:space-between;align-items:center' }, h('h3', null, 'Payout history'), h('button', { class: 'btn', onclick: () => exportPay('my-payouts.csv', j.items, false) }, 'Export CSV')),
+  const s = j.stats, lv = j.level, bd = j.board;
+  const lvCard = h('div', { class: 'card' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('h3', null, 'Level: ' + lv.name), h('span', { class: 'mute' }, lv.bought + ' bought')),
+    h('div', { class: 'bars' }, h('div', { class: 'br', style: 'grid-template-columns:1fr' }, h('span', { class: 'tr', role: 'progressbar', 'aria-valuenow': String(lv.bought) }, h('i', { style: 'width:' + (lv.next ? Math.round(100 * lv.bought / (lv.bought + lv.toNext)) : 100) + '%' })))),
+    h('div', { class: 'mute' }, lv.next ? lv.toNext + ' more bought deal' + (lv.toNext === 1 ? '' : 's') + ' to reach ' + lv.next + '.' : 'Top level reached.'),
+    bd.total ? h('div', { style: 'margin-top:10px' }, h('b', null, 'Leaderboard'), h('div', { class: 'mute' }, 'Other finders are anonymous. Ranked by deals bought.'),
+      bd.top.map(x => h('div', { class: 'tl', style: x.you ? 'font-weight:700' : '' }, '#' + x.rank + ' ' + (x.you ? 'You' : 'Finder') + ' - ' + x.bought + ' bought')),
+      bd.you && bd.you.rank > 5 ? h('div', { class: 'tl', style: 'font-weight:700' }, '#' + bd.you.rank + ' You - ' + bd.you.bought + ' bought') : null) : null);
+  box.append(totalsBar(j.totals), lvCard, h('div', { class: 'card' }, h('h3', null, 'Your numbers'), h('div', { class: 'mute' }, s.sent + ' sent - ' + s.accepted + ' accepted - ' + s.rejected + ' rejected - ' + s.pending + ' waiting - ' + s.bought + ' bought')),
+    h('div', { class: 'row', style: 'justify-content:space-between;align-items:center' }, h('h3', null, 'Payout history'), h('button', { class: 'btn', onclick: () => exportPay('my-payouts.csv', j.items, false) }, 'Export CSV'), h('button', { class: 'btn', onclick: () => statement(j) }, 'Statement')),
     payList(j.items, x => { S.openFind = x.findId; render(); }));
 }
 async function payouts(box) {
@@ -378,12 +392,13 @@ async function payouts(box) {
   box.append(h('div', { class: 'row', style: 'justify-content:space-between;align-items:center' }, h('h3', null, 'By finder'), h('button', { class: 'btn', onclick: () => exportPay('all-payouts.csv', all, true) }, 'Export everything (CSV)')));
   j.finders.forEach(f => {
     const owing = f.items.filter(x => !x.paidAt);
-    const msgBox = h('div');
+    const msgBox = h('div'), refIn = h('input', { maxlength: '60', placeholder: 'e-Transfer reference (optional)', 'aria-label': 'e-Transfer reference' });
     box.append(h('div', { class: 'card' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, nm(f.name, f.username) + ' (' + f.finderId + ')'), h('span', { class: owing.length ? '' : 'mute' }, 'Owed ' + cad(f.totals.owing))),
       h('div', { class: 'mute' }, 'Earned ' + cad(f.totals.earned) + ' - paid ' + cad(f.totals.paid) + ' - ' + f.stats.bought + ' bought'),
+      owing.length ? refIn : null,
       h('div', { class: 'row', style: 'margin-top:8px' },
         owing.length ? sureBtn('Mark all owing as paid', 'Tap again: pay ' + cad(f.totals.owing) + ' (' + owing.length + ')', 'ok', async () => {
-          const x = await api('admin_mark_paid', { findIds: owing.map(o => o.findId) }); if (x.ok) render(); else msgBox.append(msg('err', x.message || 'Failed.'));
+          const x = await api('admin_mark_paid', { findIds: owing.map(o => o.findId), ref: refIn.value }); if (x.ok) render(); else msgBox.append(msg('err', x.message || 'Failed.'));
         }) : null,
         f.items.length ? h('button', { class: 'btn', onclick: () => exportPay(f.name.replace(/[^\w-]+/g, '_') + '-payouts.csv', f.items, true) }, 'Export CSV') : null), msgBox,
       f.items.length ? payList(f.items, x => { S.openFind = x.findId; render(); }) : null));
@@ -546,10 +561,11 @@ function boughtPanel(j, reload) {
   const f = j.find, err = h('div');
   if (f['Status'] !== 'Accepted') return null;
   if (f['Purchased'] === 'yes') {
-    return h('div', { class: 'card' }, h('h3', null, 'Bought and pay'), h('div', null, 'Pay earned: ' + cad(f['Pay Amount']) + ' - ' + (f['Paid At'] ? 'paid ' + fmt(f['Paid At']) : 'not paid yet')),
+    return h('div', { class: 'card' }, h('h3', null, 'Bought and pay'), h('div', null, 'Pay earned: ' + cad(f['Pay Amount']) + ' - ' + (f['Paid At'] ? 'paid ' + fmt(f['Paid At']) + (f['Pay Ref'] ? ' (ref ' + f['Pay Ref'] + ')' : '') : 'not paid yet')),
       h('div', { class: 'row', style: 'margin-top:8px' },
+        !f['Paid At'] ? h('input', { id: 'payref', maxlength: '60', placeholder: 'e-Transfer ref (optional)', 'aria-label': 'e-Transfer reference' }) : null,
         f['Paid At'] ? sureBtn('Undo paid', 'Tap again to undo the payment', '', async () => { const x = await api('admin_unpaid', { findId: f['Find ID'], reason: '' }); if (x.ok) reload(); else { err.textContent = ''; err.append(msg('err', x.message || 'Failed.')); } })
-          : h('button', { class: 'btn ok', onclick: async () => { const x = await api('admin_mark_paid', { findId: f['Find ID'] }); if (x.ok) reload(); else { err.textContent = ''; err.append(msg('err', x.message || 'Failed.')); } } }, 'Mark paid'),
+          : h('button', { class: 'btn ok', onclick: async () => { const x = await api('admin_mark_paid', { findId: f['Find ID'], ref: ($('#payref') || {}).value || '' }); if (x.ok) reload(); else { err.textContent = ''; err.append(msg('err', x.message || 'Failed.')); } } }, 'Mark paid'),
         !f['Paid At'] ? sureBtn('Undo bought', 'Tap again to undo the purchase', 'bad', async () => { const x = await api('admin_unpurchase', { findId: f['Find ID'], reason: '' }); if (x.ok) reload(); else { err.textContent = ''; err.append(msg('err', x.message || 'Failed.')); } }) : null), err);
   }
   const fp = h('input', { id: 'fp', inputmode: 'decimal', placeholder: 'Optional' }), dt = h('input', { id: 'bd', type: 'date', value: today() }), ov = h('input', { id: 'ov', inputmode: 'decimal', placeholder: 'Leave empty for the standard pay' }), rs = h('input', { id: 'rs', maxlength: '300', placeholder: 'Optional' });
@@ -984,6 +1000,15 @@ async function sellerCard(box, findId, reload) {
       ? sureBtn('Unblock seller', 'Tap again to unblock', '', async () => { await api('admin_unblock_seller', { findId }); reload(); })
       : sureBtn('Block this seller', 'Tap again: refuse their future leads', 'bad', async () => { await api('admin_block_seller', { findId, note: bad ? 'Let us down ' + bad + ' times' : '' }); reload(); }))));
 }
+// Everything about one lead in one text file: details, notes and the full history. Useful for a dispute or a chargeback.
+function proofPack(j) {
+  const f = j.find, L = ['PROOF PACK - ' + title(f), 'Lead ID: ' + f['Find ID'], 'Created: ' + (f['Submitted At'] || ''), 'Finder: ' + (f['Finder Name'] || ''), ''];
+  Object.keys(f).forEach(k => { if (f[k] !== '' && f[k] != null && k !== 'Dup Key') L.push(k + ': ' + f[k]); });
+  L.push('', 'NOTES'); (j.notes || []).forEach(n => L.push((n.at || n.time || '') + ' ' + (n.by || n.author || '') + ': ' + (n.text || n.body || '')));
+  L.push('', 'HISTORY'); (j.history || []).forEach(x => L.push((x.at || '') + ' ' + (x.who || x.actor || '') + ' ' + x.action + (x.from || x.to ? ' ' + (x.from || '') + ' > ' + (x.to || '') : '') + (x.reason ? ' (' + x.reason + ')' : '')));
+  const url = URL.createObjectURL(new Blob([L.join('\r\n')], { type: 'text/plain' }));
+  const a = h('a', { href: url, download: 'proof-' + f['Find ID'] + '.txt' }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
 async function findDetail(box, admin) {
   box.textContent = 'Loading...';
   const [j, al] = await Promise.all([api(admin ? 'admin_get_find' : 'get_find', { findId: S.openFind }), admin ? api('admin_alerts') : null]);
@@ -1010,6 +1035,7 @@ async function findDetail(box, admin) {
       h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn ok', onclick: setSt('Accepted') }, 'Accept'), h('button', { class: 'btn bad', onclick: setSt('Rejected') }, 'Reject'),
         h('button', { class: 'btn', onclick: setSt('In negotiation') }, 'In negotiation'),
         h('button', { class: 'btn', onclick: setSt('Pending') }, j.find['Status'] === 'Rejected' ? 'Reopen' : 'Set to pending')), err));
+    if (admin) box.append(h('div', { class: 'row', style: 'margin:8px 0' }, h('button', { class: 'btn', onclick: () => proofPack(j) }, 'Download proof pack')));
     sellerCard(box, S.openFind, reload);
     if (admin) { const cp = al.ok ? checklistPanel(j, reload, al.items, al.outcomes) : null; if (cp) box.append(cp); }
     const bp = boughtPanel(j, reload); if (bp) box.append(bp);

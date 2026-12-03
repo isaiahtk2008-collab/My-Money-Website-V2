@@ -1229,4 +1229,27 @@ t('insights: funnel, reasons (expired grouped), answer time, by type and site; f
   assert.equal(i.byType[0].name, 'Sent'); assert.equal(i.bySite[0].name, 'Kijiji'); assert.ok(i.medianHoursToAnswer >= 0);
   assert.equal(env.post({ action: 'admin_insights', token: sam.token }).ok === true, false);
 });
+
+/* ================= Phase 2B: levels, board, pay reference ================= */
+t('levels and anonymous board: level from bought deals, ranks only, no other finder names or money', () => {
+  const { env, adm, mk } = setup();
+  const sam = mk('Sam'), lee = mk('Lee');
+  assert.deepEqual([env.post({ action: 'my_payouts', token: sam.token }).level.name, env.post({ action: 'my_payouts', token: sam.token }).level.toNext], ['Rookie', 1]);
+  const buy = (f, n) => { const a = neg(env, f, n, M(n + 2)); env.post({ action: 'admin_set_status', token: adm.token, findId: a.findId, status: 'Accepted' }); env.post({ action: 'admin_mark_purchased', token: adm.token, findId: a.findId, finalPrice: '300', date: '2026-12-03' }); };
+  buy(sam, 1); buy(sam, 2); buy(lee, 3);
+  const p = env.post({ action: 'my_payouts', token: lee.token });
+  assert.deepEqual([p.level.name, p.board.you.rank, p.board.total], ['Scout', 2, 2]);
+  assert.deepEqual(p.board.top.map(x => x.you), [false, true]);
+  const raw = JSON.stringify(p.board); assert.ok(!/Sam|Lee|FND-/.test(raw));
+});
+t('pay reference: saved on paid, shown to the finder, cleared when un-paid', () => {
+  const { env, adm, mk } = setup();
+  const sam = mk('Sam');
+  const a = neg(env, sam, 1, M(3)); env.post({ action: 'admin_set_status', token: adm.token, findId: a.findId, status: 'Accepted' });
+  env.post({ action: 'admin_mark_purchased', token: adm.token, findId: a.findId, finalPrice: '300', date: '2026-12-03' });
+  env.post({ action: 'admin_mark_paid', token: adm.token, findIds: [a.findId], ref: 'CAxyz123' });
+  assert.equal(env.post({ action: 'my_payouts', token: sam.token }).items[0].ref, 'CAxyz123');
+  env.post({ action: 'admin_unpaid', token: adm.token, findId: a.findId });
+  assert.equal(env.post({ action: 'my_payouts', token: sam.token }).items[0].ref, '');
+});
 console.log('\n' + passed + ' tests passed');

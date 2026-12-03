@@ -20,7 +20,7 @@ const TAB = { finders: 'Finders', finds: 'Finds', notes: 'Finder Notes', history
 // Every column the script uses. setupTabs() creates missing tabs and APPENDS missing columns to the end of the header row. It never changes or deletes anything else.
 const TAB_HEADERS = {
   'Finders': ['Finder ID', 'Name', 'Password Hash', 'Salt', 'Active', 'Created At', 'Consent Given', 'Consent At', 'Consent Note', 'Email', 'Push On', 'Email On', 'Last Login', 'Failed Attempts', 'Locked Until', 'Row ID', 'Push Topic', 'Username', 'Username Changed At', 'Email Verified', 'Email Code'],
-  'Finds': ['Find ID', 'Submitted At', 'Finder ID', 'Finder Name', 'Listing URL', 'Dup Key', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Model', 'Asking Price', 'Purchase Price', 'Meetup At', 'Bought From', 'Phone Number / Email', 'Meetup Location / Address', 'Color', 'Condition', 'Storage (GB)', 'Original Box', 'Case', 'Charger', 'Screen Condition', 'RAM', 'CPU (and specs)', 'GPU 1 (and specs)', 'GPU 2 (and specs)', 'Storage (SSD, HDD or NVME)', 'Screen Size, Hertz', 'Specs', 'Connection Type', 'Included Accessories', 'Quick Note', 'Dealbreakers Confirmed', 'Travel Minutes', 'Over 45 Min Flag', 'Rejection Reason', 'Reopened Count', 'Purchased', 'Purchase Date', 'Final Buy Price', 'Pay Tier', 'Pay Amount', 'Pay Override CAD', 'Paid At', 'Row ID', 'Meetup Checklist', 'Meetup Outcome', 'Calendar Event ID'],
+  'Finds': ['Find ID', 'Submitted At', 'Finder ID', 'Finder Name', 'Listing URL', 'Dup Key', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Model', 'Asking Price', 'Purchase Price', 'Meetup At', 'Bought From', 'Phone Number / Email', 'Meetup Location / Address', 'Color', 'Condition', 'Storage (GB)', 'Original Box', 'Case', 'Charger', 'Screen Condition', 'RAM', 'CPU (and specs)', 'GPU 1 (and specs)', 'GPU 2 (and specs)', 'Storage (SSD, HDD or NVME)', 'Screen Size, Hertz', 'Specs', 'Connection Type', 'Included Accessories', 'Quick Note', 'Dealbreakers Confirmed', 'Travel Minutes', 'Over 45 Min Flag', 'Rejection Reason', 'Reopened Count', 'Purchased', 'Purchase Date', 'Final Buy Price', 'Pay Tier', 'Pay Amount', 'Pay Override CAD', 'Paid At', 'Row ID', 'Meetup Checklist', 'Meetup Outcome', 'Calendar Event ID', 'Pay Ref'],
   'Finder Notes': ['Note ID', 'Find ID', 'Created At', 'Author Role', 'Author ID', 'Visibility', 'Text', 'Supersedes Note ID', 'Hidden'],
   'Finder History': ['Event ID', 'Timestamp', 'Find ID', 'Finder ID', 'Actor Role', 'Actor ID', 'Acting As', 'Action', 'Old Value', 'New Value', 'Reason'],
   'Finder Rates': ['Tier', 'Label', 'Amount CAD', 'Effective From', 'Set By', 'Row ID'],
@@ -49,7 +49,7 @@ const FIELD_KEY = { 'Model': 'model', 'Color': 'color', 'Condition': 'condition'
   'Screen Size, Hertz': 'screenSize', 'Specs': 'specs', 'Connection Type': 'connectionType', 'Included Accessories': 'includedAccessories',
   'Bought From': 'boughtFrom', 'Phone Number / Email': 'phone', 'Meetup Location / Address': 'meetupLocation', 'Quick Note': 'quickNote' };
 const DETAIL_FIELDS = Object.keys(FIELD_KEY);
-const FIND_PUBLIC = ['Find ID', 'Submitted At', 'Listing URL', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Asking Price', 'Purchase Price', 'Meetup At', 'Over 45 Min Flag', 'Rejection Reason', 'Purchased', 'Purchase Date', 'Pay Amount', 'Paid At'].concat(DETAIL_FIELDS);
+const FIND_PUBLIC = ['Find ID', 'Submitted At', 'Listing URL', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Asking Price', 'Purchase Price', 'Meetup At', 'Over 45 Min Flag', 'Rejection Reason', 'Purchased', 'Purchase Date', 'Pay Amount', 'Paid At', 'Pay Ref'].concat(DETAIL_FIELDS);
 const PUBLIC_ACTIONS = ['submitted', 'status_changed', 'status_undone', 'reopened', 'note_added', 'note_edited', 'consent', 'activated', 'purchased', 'purchase_undone', 'paid', 'unpaid'];
 const DEFAULT_RATES = { sent: 10, negotiated: 15, delivered: 25 };       // CAD; change them in the Rates screen, never here
 const ADMIN_ONLY_FIELDS = ['Final Buy Price', 'Pay Tier', 'Pay Override CAD', 'Travel Minutes', 'Meetup Checklist', 'Meetup Outcome'];
@@ -827,7 +827,7 @@ function adminMarkPaid_(c, body) {
   ids.forEach(id => {
     const r = all.find(x => x['Find ID'] === id);
     if (!r || r['Purchased'] !== 'yes' || r['Paid At']) return;
-    setCell_(TAB.finds, r._row, 'Paid At', nowIso_());
+    setCells_(TAB.finds, r._row, { 'Paid At': nowIso_(), 'Pay Ref': clean_(body.ref, 60) });
     log_(c, r['Find ID'], r['Finder ID'], 'paid', '', '$' + r['Pay Amount'], clean_(body.note, 200));
     n++; total += parseFloat(r['Pay Amount']) || 0;
     notifyFinder_(r['Finder ID'], 'You got paid', 'A lead you found was marked paid. Open the portal to see your earnings.');
@@ -837,12 +837,12 @@ function adminMarkPaid_(c, body) {
 function adminUnpaid_(c, body) {
   const r = findRow_(body.findId);
   if (!r || !r['Paid At']) return { ok: false, error: 'not-found' };
-  setCell_(TAB.finds, r._row, 'Paid At', '');
+  setCells_(TAB.finds, r._row, { 'Paid At': '', 'Pay Ref': '' });
   log_(c, r['Find ID'], r['Finder ID'], 'unpaid', '$' + r['Pay Amount'], '', clean_(body.reason, 300));
   return { ok: true };
 }
 function payRow_(r) {
-  return { findId: r['Find ID'], title: r['Model'] || ('Link from ' + r['Source Site']), type: r['Listing Type'], date: r['Purchase Date'], amount: parseFloat(r['Pay Amount']) || 0, paidAt: r['Paid At'], finderId: r['Finder ID'], finderName: r['Finder Name'] };
+  return { findId: r['Find ID'], title: r['Model'] || ('Link from ' + r['Source Site']), type: r['Listing Type'], date: r['Purchase Date'], amount: parseFloat(r['Pay Amount']) || 0, paidAt: r['Paid At'], ref: r['Pay Ref'] || '', finderId: r['Finder ID'], finderName: r['Finder Name'] };
 }
 function sumPay_(list) {
   const c = v => Math.round(v * 100), earned = list.reduce((a, x) => a + c(x.amount), 0), paid = list.filter(x => x.paidAt).reduce((a, x) => a + c(x.amount), 0);
@@ -852,10 +852,27 @@ function statsFor_(rows) {
   return { sent: rows.length, pending: rows.filter(r => r['Status'] === 'Pending').length, accepted: rows.filter(r => r['Status'] === 'Accepted').length, rejected: rows.filter(r => r['Status'] === 'Rejected').length,
     bought: rows.filter(r => r['Purchased'] === 'yes').length };
 }
+// Levels are earned by deals that went through (bought leads). They only ever go up.
+const LEVELS = [{ name: 'Rookie', min: 0 }, { name: 'Scout', min: 1 }, { name: 'Pro', min: 5 }, { name: 'Elite', min: 15 }];
+function levelFor_(bought) {
+  let i = 0; LEVELS.forEach((l, k) => { if (bought >= l.min) i = k; });
+  const nx = LEVELS[i + 1];
+  return { name: LEVELS[i].name, index: i, bought: bought, next: nx ? nx.name : '', toNext: nx ? nx.min - bought : 0 };
+}
+// Anonymous leaderboard: ranks and bought counts only. Other finders' names, pay and leads are never included.
+function myBoard_(c, rows) {
+  const counts = {};
+  (rows || readTab_(TAB.finds).rows).forEach(r => { if (r['Purchased'] === 'yes') counts[r['Finder ID']] = (counts[r['Finder ID']] || 0) + 1; });
+  const ids = Object.keys(counts).sort((a, b) => counts[b] - counts[a] || (a < b ? -1 : 1));
+  const top = ids.slice(0, 5).map((id, i) => ({ rank: i + 1, bought: counts[id], you: id === c.id }));
+  const at = ids.indexOf(c.id);
+  return { top: top, you: at >= 0 ? { rank: at + 1, bought: counts[c.id] } : null, total: ids.length };
+}
 function myPayouts_(c) {
   const mine = readTab_(TAB.finds).rows.filter(r => r['Finder ID'] === c.id);
   const list = mine.filter(r => r['Purchased'] === 'yes').map(payRow_).sort((a, b) => (a.date < b.date ? 1 : -1));
-  return { ok: true, items: list, totals: sumPay_(list), stats: statsFor_(mine) };
+  const all = readTab_(TAB.finds).rows, st = statsFor_(mine);
+  return { ok: true, items: list, totals: sumPay_(list), stats: st, level: levelFor_(st.bought), board: myBoard_(c, all) };
 }
 function adminPayouts_() {
   const rows = readTab_(TAB.finds).rows;
