@@ -22,4 +22,27 @@ t('conditions: broken parts, sealed, cracked', () => {
   assert.equal(P('Galaxy S22\n$250\nCracked back glass').cond, 'Used - Bad');
 });
 t('empty or junk text gives nothing and never throws', () => { assert.equal(JSON.stringify(P('')), '{}'); assert.equal(JSON.stringify(P(null)), '{}'); P('😀😀😀 \n\n  $'); });
+const pick = (r, ...k) => k.map(x => r[x]);
+const is = (txt, keys, want) => assert.equal(JSON.stringify(pick(P(txt), ...keys)), JSON.stringify(want), txt);
+t('shorthand specs: "i7 11th gen", "16 gigs ram", "3050ti", "i5 10300H"', () => {
+  is('Dell G15 Gaming Laptop\n$650\ni7 11th gen, 16 gigs ram, 1TB SSD, 3050ti, 15.6 120hz', ['cpu', 'ram', 'storageGb', 'gpu1'], ['i7 11th gen', '16GB', '1024', 'RTX 3050 Ti']);
+  is('Acer Nitro 5\nCA$550\nIntel Core i5 10300H\nGTX 1650\n8GB DDR4\n256 GB SSD', ['cpu', 'ram', 'storageGb'], ['i5 10300H', '8GB', '256']);
+});
+t('memory and storage written without labels, and graphics memory is neither', () => {
+  is('MacBook Air M1 8GB 256GB\n$500', ['ram', 'storageGb', 'cpu'], ['8GB', '256', 'Apple M1']);
+  is('Samsung S23 Ultra 12/256\n$600', ['dev', 'ram', 'storageGb'], ['Phone', '12GB', '256']);
+  is('Surface Laptop 4\n$450\n16gb/512gb', ['ram', 'storageGb'], ['16GB', '512']);
+  is('ThinkPad\n$400\ni7-1185G7', ['cpu'], ['i7-1185G7']);
+  is('Custom PC\n$800\nRyzen 5 3600, RTX 2060 6GB, 16GB DDR4, 1TB NVMe', ['ram', 'storageGb', 'gpu1'], ['16GB', '1024', 'RTX 2060']);
+});
+t('"not cracked" and "never used for gaming" do not set a wrong condition', () => {
+  is('Galaxy S23\n$600\nScreen not cracked, no scratches or dents', ['cond'], [null]);
+  is('Pixel 8\n$350\nnever used for gaming, works great', ['cond'], ['Used - Good']);
+  is('Pixel 8\n$350\nNo scratches but back is cracked', ['cond'], ['Used - Bad']);
+});
+t('screenshot clutter is not the name, $1 is not a price, a GPU-like price is not a GPU', () => {
+  is('9:41\n5G 82%\n< Marketplace\nHP Pavilion Gaming Laptop\nCA$475', ['model', 'price'], ['HP Pavilion Gaming Laptop', '475']);
+  is('Surface Laptop 4\n$1\nasking 450', ['price'], ['450']);
+  is('Gaming desktop\n$3050 ti included', ['gpu1'], [null]);
+});
 console.log('\n' + n + ' autofill tests passed');
