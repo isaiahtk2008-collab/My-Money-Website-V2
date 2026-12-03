@@ -87,6 +87,10 @@ h2{font-size:22px;font-weight:600}h3{font-size:17px;font-weight:600}
 .tile{text-align:left;border:1px solid var(--p-line);background:var(--p-card);color:var(--p-text);border-radius:var(--p-r2);padding:12px 14px;font:inherit;cursor:pointer;box-shadow:var(--p-e1);min-height:76px}
 .tile b{display:block;font-size:28px;line-height:1.1;font-weight:600}.tile span{font-size:13px;color:var(--p-mute)}
 .tile[aria-pressed=true]{border-color:var(--p-acc);box-shadow:0 0 0 2px var(--p-acc)}
+.tile i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;background:var(--p-text)}
+.tile i.Pending{background:var(--p-warn)}.tile i.In-negotiation{background:var(--p-acc)}.tile i.Accepted,.tile i.Bought{background:var(--p-ok)}.tile i.Rejected{background:var(--p-bad)}
+.tiles.mine{grid-template-columns:repeat(3,minmax(0,1fr))}@media (max-width:500px){.tiles.mine{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.ranges{display:flex;gap:6px;margin:10px 0}.ranges .slot{flex:1}
 .sw{display:inline-block;width:32px;height:32px;border-radius:50%;border:2px solid var(--p-line);cursor:pointer;padding:0}.sw[aria-pressed=true]{box-shadow:0 0 0 3px var(--p-card),0 0 0 5px var(--p-text)}
 /* navigation: left rail on desktop, bottom bar on phones (not when embedded in the dashboard) */
 @media (min-width:900px){
@@ -123,7 +127,7 @@ const LISTING = [
 ];
 const CONSENT_TEXT = 'I agree to the finder terms. If I am under 18, a parent or guardian has okayed this.';
 const DEALBREAKERS = 'This listing is NOT from a shop or store, NOT heavily damaged or partial, NOT repaired, the seller is NOT asking for money up front, it is NOT a Surface Laptop with 8GB RAM, and I checked the seller\'s account history.';
-const S = { welcome: null, draft: null, role: null, token: '', name: '', finderId: '', asFinder: '', tab: 'send', filter: 'Pending', openFind: null };
+const S = { welcome: null, draft: null, role: null, token: '', name: '', finderId: '', asFinder: '', tab: 'send', filter: 'Pending', mineRange: 'all', mineKind: 'all', openFind: null };
 
 function h(tag, props, ...kids) {
   const e = document.createElement(tag);
@@ -1040,9 +1044,32 @@ async function myLeads(box) {
   box.textContent = '';
   if (!j.ok) { box.append(msg('err', j.message || 'Could not load.')); return; }
   if (!j.finds.length) { box.append(h('p', { class: 'mute' }, 'No leads yet. Send your first one.')); return; }
-  if (j.more) box.append(h('p', { class: 'mute' }, 'Showing your newest ' + j.finds.length + ' of ' + j.total + ' leads.'));
-  j.finds.forEach(f => box.append(h('div', { class: 'card click', tabindex: '0', role: 'button', onclick: () => { S.openFind = f['Find ID']; render(); }, onkeydown: e => { if (e.key === 'Enter') { S.openFind = f['Find ID']; render(); } } },
-    h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, title(f)), pill(f['Status'])), h('div', { class: 'mute' }, money(f['Asking Price']) + ' - ' + f['Listing Type'] + ' - ' + fmt(f['Submitted At'])))));
+  const ranges = h('div', { class: 'ranges', role: 'group', 'aria-label': 'Time period' }), tiles = h('div', { class: 'tiles mine' }), note = h('p', { class: 'mute', role: 'status' }), list = h('div');
+  box.append(ranges, tiles, note, list);
+  const RANGES = [['today', 'Today'], ['week', '7 days'], ['all', 'All time']];
+  const KINDS = [['all', 'All leads'], ['bought', 'Bought'], ['Pending', 'Pending'], ['In negotiation', 'In negotiation'], ['Accepted', 'Accepted'], ['Rejected', 'Rejected']];
+  const inRange = (f, r) => {
+    if (r === 'all') return true;
+    const from = new Date(); from.setHours(0, 0, 0, 0); if (r === 'week') from.setDate(from.getDate() - 6);
+    return new Date(f['Submitted At']) >= from;
+  };
+  const isKind = (f, k) => k === 'all' || (k === 'bought' ? f['Purchased'] === 'yes' : f['Status'] === k);
+  const draw = () => {
+    const r = S.mineRange, k = S.mineKind;
+    // The script counts every lead. An older deployed script sends no tally, so count the leads listed here instead.
+    const count = key => j.tally ? j.tally[r][key] : j.finds.filter(f => inRange(f, r) && isKind(f, key)).length;
+    const keep = box.getRootNode().activeElement, held = keep && keep.dataset ? keep.dataset.key : '';
+    ranges.replaceChildren(...RANGES.map(x => h('button', { type: 'button', class: 'slot', 'data-key': 'r-' + x[0], 'aria-pressed': String(r === x[0]), onclick: () => { S.mineRange = x[0]; draw(); } }, x[1])));
+    tiles.replaceChildren(...KINDS.map(x => h('button', { type: 'button', class: 'tile', 'data-key': 'k-' + x[0], 'aria-pressed': String(k === x[0]), onclick: () => { S.mineKind = x[0]; draw(); } },
+      h('b', null, String(count(x[0]))), h('span', null, h('i', { class: x[1].replace(/ /g, '-'), 'aria-hidden': 'true' }), x[1]))));
+    if (held) { const el = box.querySelector('[data-key="' + held + '"]'); if (el) el.focus(); }
+    const shown = j.finds.filter(f => inRange(f, r) && isKind(f, k)), n = count(k);
+    note.textContent = !shown.length && !n ? 'No leads match this view.' : shown.length < n ? 'Listing ' + shown.length + ' of ' + n + '. Only your newest ' + j.finds.length + ' leads are listed.' : !j.tally && j.more ? 'Counts cover your newest ' + j.finds.length + ' of ' + j.total + ' leads.' : '';
+    note.hidden = !note.textContent;
+    list.replaceChildren(...shown.map(f => h('div', { class: 'card click', tabindex: '0', role: 'button', onclick: () => { S.openFind = f['Find ID']; render(); }, onkeydown: e => { if (e.key === 'Enter') { S.openFind = f['Find ID']; render(); } } },
+      h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, title(f)), pill(f['Status'])), h('div', { class: 'mute' }, money(f['Asking Price']) + ' - ' + f['Listing Type'] + ' - ' + fmt(f['Submitted At'])))));
+  };
+  draw();
 }
 // Where a lead stands, in plain steps (what a finder sees).
 function progressCard(f) {
@@ -1169,7 +1196,12 @@ async function queue(box) {
   const j = await api('admin_finds', { status: S.filter === 'All' ? '' : S.filter });
   list.textContent = '';
   if (!j.ok) { list.append(msg('err', 'Could not load.')); return; }
-  if (j.counts) ['Pending', 'In negotiation', 'Accepted', 'Rejected'].forEach(st => tiles.append(h('button', { type: 'button', class: 'tile', 'aria-pressed': String(S.filter === st), onclick: () => { S.filter = st; render(); } }, h('b', null, String(j.counts[st] || 0)), h('span', null, st))));
+  if (j.counts) {
+    // An older deployed script sends no allCount or bought: the total is then added up from the statuses and the Bought tile waits for the new script.
+    const total = j.allCount !== undefined ? j.allCount : Object.values(j.counts).reduce((a, b) => a + b, 0);
+    [['All', 'All leads', total], ['Bought', 'Bought', j.bought]].concat(['Pending', 'In negotiation', 'Accepted', 'Rejected'].map(st => [st, st, j.counts[st] || 0])).filter(x => x[2] !== undefined)
+      .forEach(([key, label, n]) => tiles.append(h('button', { type: 'button', class: 'tile', 'aria-pressed': String(S.filter === key), onclick: () => { S.filter = key; render(); } }, h('b', null, String(n)), h('span', null, h('i', { class: label.replace(/ /g, '-'), 'aria-hidden': 'true' }), label))));
+  }
   if (!j.finds.length) list.append(h('p', { class: 'mute' }, 'Nothing here.'));
   if (j.more) list.append(h('p', { class: 'mute' }, 'Showing the newest ' + j.finds.length + ' of ' + j.total + '. Use the status buttons above to narrow it down.'));
   const sel = new Set(), bulkBar = h('div', { class: 'bar', hidden: '' });

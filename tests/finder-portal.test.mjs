@@ -1170,6 +1170,19 @@ t('long lists are capped at the newest 300 and say so', () => {
   const m = env.post({ action: 'my_finds', token: sam.token }); assert.equal(m.finds.length, 300); assert.equal(m.more, true);
 });
 
+t('tallies: per period counts cover every lead, bought overlaps its status, a finder only counts their own', () => {
+  const { env, adm, mk } = setup();
+  const sam = mk('Sam'), lee = mk('Lee');
+  const g = env.grids['Finds'], h = g[0];
+  const add = (id, who, days, status, bought) => { const r = h.map(() => ''); const set = (k, v) => { r[h.indexOf(k)] = v; }; set('Find ID', id); set('Finder ID', who); set('Submitted At', new Date(Date.now() - days * 86400000).toISOString()); set('Status', status); set('Purchased', bought ? 'yes' : ''); g.push(r); };
+  add('a', sam.id, 0, 'Pending'); add('b', sam.id, 3, 'Accepted', true); add('c', sam.id, 30, 'Rejected'); add('d', lee.id, 0, 'In negotiation');
+  const m = env.post({ action: 'my_finds', token: sam.token }).tally;
+  assert.deepEqual([m.today.all, m.week.all, m.all.all], [1, 2, 3]);
+  assert.deepEqual([m.all.Pending, m.all.Accepted, m.all.Rejected, m.all['In negotiation'], m.all.bought], [1, 1, 1, 0, 1]);
+  const a = env.post({ action: 'admin_finds', token: adm.token, status: 'Bought' });
+  assert.deepEqual([a.allCount, a.bought, a.finds.length, a.finds[0]['Find ID']], [4, 1, 1, 'b']);
+});
+
 /* ================= Phase 2A: admin workflow ================= */
 t('bulk: reject or park several leads in one go, never accept in bulk; the finders are told and nothing else is touched', () => {
   const { env, adm, mk } = setup();

@@ -533,7 +533,24 @@ function submit_(c, body) {
 const LIST_CAP = 300;     // newest first; older leads stay in the sheet. Keeps every screen fast as the history grows.
 function myFinds_(c) {
   const all = readTab_(TAB.finds).rows.filter(r => r['Finder ID'] === c.id).sort((a, b) => (a['Submitted At'] < b['Submitted At'] ? 1 : -1));
-  return { ok: true, finds: all.slice(0, LIST_CAP).map(publicFind_), more: all.length > LIST_CAP, total: all.length };
+  return { ok: true, finds: all.slice(0, LIST_CAP).map(publicFind_), more: all.length > LIST_CAP, total: all.length, tally: tally_(all) };
+}
+// Counts for the tiles on My leads, taken from every row (not only the newest ones listed). "week" is today and the 6 days before it.
+// A bought lead keeps its status, so "bought" overlaps the four statuses and is never added into "all".
+function tally_(rows) {
+  const day = d => { try { return Utilities.formatDate(d, cfg_('timezone'), 'yyyy-MM-dd'); } catch (e) { return d.toISOString().slice(0, 10); } };
+  const today = day(new Date()), back = new Date(today + 'T12:00:00Z'); back.setUTCDate(back.getUTCDate() - 6);
+  const from = { today: today, week: back.toISOString().slice(0, 10), all: '' }, out = {};
+  Object.keys(from).forEach(k => { out[k] = { all: 0, bought: 0, 'Pending': 0, 'In negotiation': 0, 'Accepted': 0, 'Rejected': 0 }; });
+  rows.forEach(r => {
+    const t = new Date(r['Submitted At']), d = isNaN(t.getTime()) ? '' : day(t);
+    Object.keys(from).forEach(k => {
+      if (from[k] && d < from[k]) return;
+      const c = out[k]; c.all++; if (r['Purchased'] === 'yes') c.bought++;
+      if (c[r['Status']] !== undefined) c[r['Status']]++;
+    });
+  });
+  return out;
 }
 function ownFind_(c, findId) {
   const r = readTab_(TAB.finds).rows.find(x => x['Find ID'] === findId);
@@ -627,9 +644,10 @@ function setPrefs_(c, body) {
 /* ---------- admin actions ---------- */
 function adminFinds_(body) {
   const st = clean_(body.status, 20);
-  const all = readTab_(TAB.finds).rows.filter(r => !st || r['Status'] === st).sort((a, b) => (a['Submitted At'] < b['Submitted At'] ? 1 : -1)), rows = all.slice(0, LIST_CAP);
-  const counts = {}; readTab_(TAB.finds).rows.forEach(r => { counts[r['Status']] = (counts[r['Status']] || 0) + 1; });
-  return { ok: true, counts: counts, more: all.length > LIST_CAP, total: all.length, finds: rows.map(r => { const o = publicFind_(r); o['Finder ID'] = r['Finder ID']; o['Finder Name'] = r['Finder Name']; o['Username'] = usernameOf_(r['Finder ID']); o['Reopened Count'] = r['Reopened Count']; ADMIN_ONLY_FIELDS.forEach(k => { o[k] = r[k] || ''; }); return o; }) };
+  const every = readTab_(TAB.finds).rows;
+  const all = every.filter(r => !st || (st === 'Bought' ? r['Purchased'] === 'yes' : r['Status'] === st)).sort((a, b) => (a['Submitted At'] < b['Submitted At'] ? 1 : -1)), rows = all.slice(0, LIST_CAP);
+  const counts = {}; every.forEach(r => { counts[r['Status']] = (counts[r['Status']] || 0) + 1; });
+  return { ok: true, counts: counts, allCount: every.length, bought: every.filter(r => r['Purchased'] === 'yes').length, more: all.length > LIST_CAP, total: all.length, finds: rows.map(r => { const o = publicFind_(r); o['Finder ID'] = r['Finder ID']; o['Finder Name'] = r['Finder Name']; o['Username'] = usernameOf_(r['Finder ID']); o['Reopened Count'] = r['Reopened Count']; ADMIN_ONLY_FIELDS.forEach(k => { o[k] = r[k] || ''; }); return o; }) };
 }
 function adminGetFind_(c, body) {
   const r = readTab_(TAB.finds).rows.find(x => x['Find ID'] === clean_(body.findId, 40));
