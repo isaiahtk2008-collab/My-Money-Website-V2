@@ -1,5 +1,5 @@
 // Finder Portal script (Phase 1). This is its OWN Apps Script project (script.google.com > New project). It is NOT the dashboard script.
-// It opens your sheet by ID and can ONLY touch these eight tabs: Finders, Finds, Finder Notes, Finder History, Finder Rates, Finder Settings, Finder Availability, Finder Sellers.
+// It opens your sheet by ID and can ONLY touch these nine tabs: Finders, Finds, Finder Notes, Finder History, Finder Rates, Finder Settings, Finder Availability, Finder Sellers, Finder Price Guide.
 // Every other tab (Expenses, Master Inventory, Owed, ...) is unreachable from this script: tab_() refuses any name that is not in TAB.
 /* ================= EDIT THESE TWO LINES (the only parts you ever change) ================= */
 const SHEET_ID = 'PASTE-SHEET-ID';                                  // the long text in your sheet's link, between /d/ and /edit
@@ -16,9 +16,10 @@ const ADMIN_PASSWORD_TO_SET = 'TYPE-YOUR-ADMIN-PASSWORD-HERE';       // 10+ char
 // Your admin password also works on ANY finder account (every use is recorded in Finder History as "admin acting as").
 // Passwords are stored as salted hashes. Nothing is ever deleted from Finder History or Finder Notes (edits add a new row; old text stays).
 
-const TAB = { finders: 'Finders', finds: 'Finds', notes: 'Finder Notes', history: 'Finder History', rates: 'Finder Rates', settings: 'Finder Settings', avail: 'Finder Availability', sellers: 'Finder Sellers' };
+const TAB = { finders: 'Finders', finds: 'Finds', notes: 'Finder Notes', history: 'Finder History', rates: 'Finder Rates', settings: 'Finder Settings', avail: 'Finder Availability', sellers: 'Finder Sellers', guide: 'Finder Price Guide' };
 // Every column the script uses. setupTabs() creates missing tabs and APPENDS missing columns to the end of the header row. It never changes or deletes anything else.
 const TAB_HEADERS = {
+  'Finder Price Guide': ['Model Name', 'Low ($)', 'High ($)', 'Item Type', 'Match Words', 'Note', 'Low Priority'],
   'Finders': ['Finder ID', 'Name', 'Password Hash', 'Salt', 'Active', 'Created At', 'Consent Given', 'Consent At', 'Consent Note', 'Email', 'Push On', 'Email On', 'Last Login', 'Failed Attempts', 'Locked Until', 'Row ID', 'Push Topic', 'Username', 'Username Changed At', 'Email Verified', 'Email Code'],
   'Finds': ['Find ID', 'Submitted At', 'Finder ID', 'Finder Name', 'Listing URL', 'Dup Key', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Model', 'Asking Price', 'Purchase Price', 'Meetup At', 'Bought From', 'Phone Number / Email', 'Meetup Location / Address', 'Color', 'Condition', 'Storage (GB)', 'Original Box', 'Case', 'Charger', 'Screen Condition', 'RAM', 'CPU (and specs)', 'GPU 1 (and specs)', 'GPU 2 (and specs)', 'Storage (SSD, HDD or NVME)', 'Screen Size, Hertz', 'Specs', 'Connection Type', 'Included Accessories', 'Quick Note', 'Dealbreakers Confirmed', 'Travel Minutes', 'Over 45 Min Flag', 'Rejection Reason', 'Reopened Count', 'Purchased', 'Purchase Date', 'Final Buy Price', 'Pay Tier', 'Pay Amount', 'Pay Override CAD', 'Paid At', 'Row ID', 'Meetup Checklist', 'Meetup Outcome', 'Calendar Event ID', 'Pay Ref'],
   'Finder Notes': ['Note ID', 'Find ID', 'Created At', 'Author Role', 'Author ID', 'Visibility', 'Text', 'Supersedes Note ID', 'Hidden'],
@@ -93,7 +94,7 @@ function randCode_(n) {
   return out;
 }
 
-/* ---------- sheet access (ONLY the six tabs in TAB) ---------- */
+/* ---------- sheet access (ONLY the tabs in TAB) ---------- */
 // Speed: every request opens the spreadsheet once, reads each tab at most once and each header row once. A write to a tab throws away that tab's copy so later reads in the same request are fresh.
 let MEMO_ = { ss: null, sheets: {}, tabs: {}, heads: {} };
 function memoReset_() { MEMO_ = { ss: null, sheets: {}, tabs: {}, heads: {} }; }
@@ -971,30 +972,126 @@ function guideClean_(g) {
   if (JSON.stringify(out).length > 40000) return bad('The guide is too long. Remove some models or shorten notes.');
   return { ok: true, guide: out };
 }
-function priceGuide_() {
+/* The "Finder Price Guide" tab is a copy of the models that you can also type into. Save on the site writes it. If you change the tab by hand,
+   the script notices (it remembers a fingerprint of what it last wrote) and uses your rows. A row with a mistake never reaches finders: the last good guide stays. */
+const GUIDE_SIG_KEY = 'price_guide_sheet_sig';
+const GUIDE_CFG_DEFAULT = { colorLo: 10, colorHi: 15, storStep: 20, tbLo: 25, tbHi: 45, maxOff: 150 };
+// Match words made from a model name, for rows where you left them empty. Same rules as matchWords() in finder-app.js.
+function autoWords_(name) {
+  const norm = t => String(t || '').toLowerCase().replace(/[^a-z0-9+ ]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const paren = (/\(([^)]*)\)/.exec(String(name)) || [])[1] || '';
+  const spec = /only/i.test(paren) ? '' : norm(paren);
+  const full = norm(String(name).replace(/\([^)]*\)/g, ' ') + ' ' + spec);
+  let short = full.replace(/^(?:(?:samsung|galaxy|google|microsoft|asus|apple) )+/, '');
+  if (short.length < 2 || /^\d+\+?$/.test(short)) short = full;
+  const out = [short];
+  if (/\+/.test(short)) out.push(short.replace(/\s*\+/g, ' plus').replace(/\s+/g, ' ').trim());
+  const z = /^z (flip|fold) ?(\d+.*)$/.exec(short); if (z) out.push(z[1] + ' ' + z[2]);
+  return out.map(x => x.slice(0, 40).trim()).filter(Boolean);
+}
+function guideKind_(v, name) {
+  const t = String(v || '').trim().toLowerCase();
+  if (t) return GUIDE_KINDS.filter(k => k.toLowerCase() === t)[0] || (/^(pc|laptop|computer)s?$/.test(t) ? 'PC / Laptop' : /^phones?$/.test(t) ? 'Phone' : /^accessor/.test(t) ? 'Accessory' : String(v));
+  return /laptop|macbook|surface|vivobook|rtx|gtx|\bpc\b/i.test(name) ? 'PC / Laptop' : /iphone|pixel|galaxy|samsung|\bs\d\d\b/i.test(name) ? 'Phone' : 'Accessory';
+}
+// Reads the tab without ever changing it. null = no tab yet.
+function guideSheet_() {
+  let s;
+  try { s = tab_(TAB.guide); } catch (e) { return null; }
+  const want = TAB_HEADERS[TAB.guide];
+  const v = s.getDataRange().getValues();
+  const head = (v[0] || []).map(x => str_(x).trim());
+  const headOk = want.every((h, i) => head[i] === h);
+  const rows = [];
+  for (let i = 1; i < v.length; i++) {
+    const r = want.map((h, j) => str_(v[i][j]).trim());
+    if (r.some(x => x !== '')) rows.push({ row: i + 1, c: r });
+  }
+  const blank = !head.some(x => x !== '') && !rows.length;
+  return { sheet: s, headOk: headOk, blank: blank, rows: rows, last: v.length, sig: rows.length ? sha256_(JSON.stringify(rows.map(r => r.c))) : '' };
+}
+function guideFromRows_(rows, base) {
+  const items = rows.map(r => {
+    const c = r.c, name = c[0], words = c[4].split(',').map(x => x.trim()).filter(Boolean);
+    return { n: name, lo: c[1], hi: c[2] === '' ? c[1] : c[2], k: guideKind_(c[3], name), a: words.length ? words : autoWords_(name), note: c[5], low: /^(yes|y|true|x|1|low)$/i.test(c[6]) };
+  });
+  return guideClean_({ items: items, cfg: base ? base.cfg : GUIDE_CFG_DEFAULT, addNotes: base ? base.addNotes : [], deductNotes: base ? base.deductNotes : [] });
+}
+function savedGuide_() {
   const raw = getSetting_(GUIDE_KEY, '');
-  if (!raw || !String(raw).trim()) return { ok: true, guide: null };
-  try { const g = guideClean_(JSON.parse(raw)); return { ok: true, guide: g.ok ? g.guide : null }; } catch (e) { return { ok: true, guide: null }; }
+  if (!raw || !String(raw).trim()) return null;
+  try { const g = guideClean_(JSON.parse(raw)); return g.ok ? g.guide : null; } catch (e) { return null; }
+}
+function priceGuide_(admin) {
+  let guide = savedGuide_();
+  const info = { ready: false, fromSheet: false, sig: '', problem: '' };
+  try {
+    const sh = guideSheet_();
+    if (sh) {
+      info.ready = true; info.sig = sh.sig;
+      if (!sh.blank && !sh.headOk) info.problem = 'The first row of the "' + TAB.guide + '" tab was changed. It must read: ' + TAB_HEADERS[TAB.guide].join(', ') + '.';
+      else if (sh.rows.length && sh.sig !== String(getSetting_(GUIDE_SIG_KEY, ''))) {
+        const g = guideFromRows_(sh.rows, guide);
+        if (g.ok) { guide = g.guide; info.fromSheet = true; }
+        else info.problem = 'Your changes in the "' + TAB.guide + '" tab are not in use yet: ' + g.message.replace(/Row (\d+)/, (m, n) => 'Row ' + (sh.rows[n - 1] ? sh.rows[n - 1].row : n));
+      }
+    }
+  } catch (e) { info.problem = 'The "' + TAB.guide + '" tab could not be read.'; }
+  return admin ? { ok: true, guide: guide, sheet: info } : { ok: true, guide: guide };
+}
+// Writes the models to the tab in one go (creates the tab the first time). Never overwrites a tab whose first row is not ours.
+function writeGuideSheet_(items) {
+  const want = TAB_HEADERS[TAB.guide];
+  let sh = guideSheet_();
+  if (!sh) {
+    if (!MEMO_.ss) MEMO_.ss = SpreadsheetApp.openById(SHEET_ID);
+    const made = MEMO_.ss.insertSheet(TAB.guide);
+    try { made.setFrozenRows(1); } catch (e) { }
+    MEMO_.sheets[TAB.guide] = made;
+    sh = guideSheet_();
+  }
+  if (!sh.blank && !sh.headOk) return { ok: false };
+  const grid = [want].concat(items.map(x => [x.n, x.lo, x.hi, x.k, x.a.join(', '), x.note, x.low ? 'yes' : ''].map(tx_)));
+  while (grid.length < sh.last) grid.push(want.map(() => ''));       // blanks out rows left over from a longer list
+  const s = sh.sheet;
+  if (grid.length > s.getMaxRows()) s.insertRowsAfter(s.getMaxRows(), grid.length - s.getMaxRows());
+  const rg = s.getRange(1, 1, grid.length, want.length);
+  rg.setNumberFormat('@');
+  rg.setValues(grid);
+  delete MEMO_.tabs[TAB.guide];
+  return { ok: true, sig: guideSheet_().sig };
 }
 function adminSetPriceGuide_(c, body) {
-  const old = priceGuide_().guide;
-  let val = '', summary;
-  if (body.reset === true) summary = 'back to the built-in guide';
-  else {
+  const now = priceGuide_(true), old = now.guide;
+  let val = '', summary, clean = null;
+  if (body.reset !== true) {
     const g = guideClean_(body.guide);
     if (!g.ok) return g;
-    val = JSON.stringify(g.guide);
+    clean = g.guide;
+  }
+  // Never wipe rows you typed into the tab that the site has not shown you.
+  const unseen = now.sheet.ready && (now.sheet.fromSheet || now.sheet.problem) && body.sheetSig !== now.sheet.sig;
+  if (unseen && body.overwriteSheet !== true) return { ok: false, error: 'sheet_changed', message: (now.sheet.problem || 'The "' + TAB.guide + '" tab was changed since you opened this screen.') + ' Reload the Price guide to bring in your sheet rows, or choose to overwrite the tab.' };
+  if (now.sheet.ready && now.sheet.problem && body.overwriteSheet !== true) return { ok: false, error: 'sheet_changed', message: now.sheet.problem + ' Fix the tab, or choose to overwrite it.' };
+  const w = writeGuideSheet_(clean ? clean.items : []);
+  if (!clean) summary = 'back to the built-in guide';
+  else {
+    val = JSON.stringify(clean);
     const was = {}; (old ? old.items : []).forEach(x => { was[x.n] = x; });
     const ch = [];
-    g.guide.items.forEach(x => { const w = was[x.n]; if (!w) ch.push('+' + x.n + ' ' + x.lo + '-' + x.hi); else if (w.lo !== x.lo || w.hi !== x.hi) ch.push(x.n + ' ' + w.lo + '-' + w.hi + ' to ' + x.lo + '-' + x.hi); delete was[x.n]; });
+    clean.items.forEach(x => { const o = was[x.n]; if (!o) ch.push('+' + x.n + ' ' + x.lo + '-' + x.hi); else if (o.lo !== x.lo || o.hi !== x.hi) ch.push(x.n + ' ' + o.lo + '-' + o.hi + ' to ' + x.lo + '-' + x.hi); delete was[x.n]; });
     Object.keys(was).forEach(n => ch.push('-' + n));
-    summary = g.guide.items.length + ' models' + (ch.length ? '; ' + ch.join(', ').slice(0, 230) : '; targets unchanged (add-ons or notes edited)');
+    summary = clean.items.length + ' models' + (ch.length ? '; ' + ch.join(', ').slice(0, 230) : '; targets unchanged (add-ons or notes edited)');
   }
-  const r = readTab_(TAB.settings).rows.find(x => x['Key'] === GUIDE_KEY);
-  if (r) { setCell_(TAB.settings, r._row, 'Value', val); setCell_(TAB.settings, r._row, 'Updated At', nowIso_()); }
-  else appendObj_(TAB.settings, { 'Key': GUIDE_KEY, 'Value': val, 'Updated At': nowIso_() });
+  setSettingRow_(GUIDE_KEY, val);
+  if (w.ok) setSettingRow_(GUIDE_SIG_KEY, w.sig);
   log_(c, '', '', 'price_guide_changed', old ? old.items.length + ' models' : 'built-in guide', summary, '');
-  return { ok: true };
+  return { ok: true, backedUp: w.ok };
+}
+function setSettingRow_(key, val) {
+  const r = readTab_(TAB.settings).rows.find(x => x['Key'] === key);
+  if (r) { setCell_(TAB.settings, r._row, 'Value', val); setCell_(TAB.settings, r._row, 'Updated At', nowIso_()); }
+  else appendObj_(TAB.settings, { 'Key': key, 'Value': val, 'Updated At': nowIso_() });
 }
 
 /* ---------- setup: creates the finder tabs on whichever sheet SHEET_ID points to (additive only) ---------- */
@@ -1544,7 +1641,7 @@ function doPost(e) {
         case 'admin_set_rate': return json(adminSetRate_(c, body));
         case 'admin_set_price_guide': return json(adminSetPriceGuide_(c, body));
         case 'suggest_places': return json(suggestPlaces_(c, body));
-        case 'price_guide': return json(priceGuide_());
+        case 'price_guide': return json(priceGuide_(true));
       }
       return json({ ok: false, error: 'unknown' });
     }

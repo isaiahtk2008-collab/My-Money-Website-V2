@@ -946,6 +946,33 @@ t('price guide: you edit it, finders only read it, bad input is refused, every c
   assert.equal(rows(env, 'Finder History').filter(x => x['Action'] === 'price_guide_changed').length, 2);
 });
 
+t('price guide sheet tab: save backs it up, hand edits are used, bad rows are held back and never overwritten silently, reset clears it', () => {
+  const { env, adm, mk } = setup();
+  const f = mk('Sam');
+  const get = who => env.post({ action: 'price_guide', token: who.token });
+  const guide = { items: [{ n: 'Samsung S25+', a: ['s25+'], lo: 450, hi: 525, k: 'Phone' }, { n: 'MacBook Air M1', a: ['macbook air m1'], lo: 400, hi: 450, k: 'PC / Laptop' }], cfg: { colorLo: 10, colorHi: 15, storStep: 20, tbLo: 25, tbHi: 45, maxOff: 150 }, addNotes: ['Case'], deductNotes: [] };
+  const save = extra => env.post({ action: 'admin_set_price_guide', token: adm.token, guide, ...extra });
+  assert.equal(save().backedUp, true);
+  const grid = env.grids['Finder Price Guide'];
+  assert.equal(String(grid[1][0]), 'Samsung S25+'); assert.equal(grid.length, 3);
+  assert.equal(get(adm).sheet.fromSheet, false);
+  grid.push(['Google Pixel 8 Pro', 250, 300, '', '', '', 'yes']);
+  const a = get(adm);
+  assert.equal(a.sheet.fromSheet, true); assert.equal(a.guide.items.length, 3);
+  assert.deepEqual([...a.guide.items[2].a], ['pixel 8 pro']); assert.equal(a.guide.items[2].k, 'Phone'); assert.equal(a.guide.items[2].low, true);
+  assert.equal(get(f).guide.items.length, 3); assert.equal(get(f).sheet, undefined, 'finders get no sheet details');
+  assert.equal(save().error, 'sheet_changed'); assert.equal(grid.length, 4);
+  grid.push(['Broken row', 'abc', '', '', '', '', '']);
+  const b = get(adm);
+  assert.ok(/Broken row/.test(b.sheet.problem), b.sheet.problem); assert.equal(b.guide.items.length, 2, 'the last saved guide stays');
+  assert.equal(save({ sheetSig: b.sheet.sig }).error, 'sheet_changed');
+  assert.equal(save({ overwriteSheet: true }).ok, true);
+  assert.equal(get(adm).sheet.problem, ''); assert.equal(get(adm).guide.items.length, 2);
+  assert.ok(grid.slice(3).every(r => r.every(c => c === '')), 'left-over rows are blanked');
+  assert.equal(env.post({ action: 'admin_set_price_guide', token: adm.token, reset: true }).ok, true);
+  assert.equal(get(f).guide, null);
+});
+
 t('places: partial addresses are understood like Google Maps, suggestions are fast and cached, unknown places get a clear message', () => {
   const { env, adm, mk } = setup();
   const f = mk('Sam');
