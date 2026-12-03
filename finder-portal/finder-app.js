@@ -198,6 +198,18 @@ h2{font-size:22px;font-weight:600}h3{font-size:17px;font-weight:600}
 :host(:not(.fp-embed)) .dockfoot textarea{min-height:44px;height:44px}
 :host(:not(.fp-embed)) .dockfoot .dockacts{position:sticky;bottom:0;margin-top:0;padding:8px 0 12px;background:var(--p-card)}
 :host(:not(.fp-embed)) .dockfoot .dockacts .btn{padding:7px 10px}
+/* price guide: compact rows */
+.pglist{display:flex;flex-direction:column;gap:3px}.pghint{margin:0 0 6px}.pghint:empty{display:none}
+.pgrow{border:1px solid var(--p-line);border-radius:10px;background:var(--p-card)}.pgrow[open]{border-color:var(--p-acc)}.pgrow[hidden]{display:none}
+.pgrow>summary{display:flex;align-items:center;gap:10px;min-height:34px;padding:3px 12px;cursor:pointer;list-style:none;font-size:14px}.pgrow>summary::-webkit-details-marker{display:none}
+.pgname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}.pgmeta{font-size:12px;color:var(--p-mute);white-space:nowrap}.pgprice{min-width:84px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pgmoves{display:none;gap:2px}.pglist.manual .pgmoves{display:flex}.pglist.manual summary{cursor:grab}
+.pgmove{border:0;background:transparent;color:var(--p-mute);width:28px;height:28px;border-radius:6px;cursor:pointer;font-size:10px;padding:0}.pgmove:hover{background:rgba(127,127,127,.2)}
+.pgedit{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:4px 12px 12px;align-items:end}.pgedit .wide{grid-column:1/-1}
+.pgedit .pgf{margin:0;font-size:12px}.pgedit .pgf :is(input,select){display:block;margin-top:3px}
+.pgedit .pglow{grid-column:1/3;display:flex;align-items:center;margin:0}.pgedit .btn{min-height:34px;padding:5px 12px}
+.pgaddons>summary{cursor:pointer;font-weight:700}.pgaddons{padding:10px 14px}
+@media (max-width:500px){.pgmeta{display:none}}
 .meter{border:1px solid var(--p-line);border-radius:14px;padding:12px;margin:0 0 12px}.track{height:7px;border-radius:9px;background:rgba(127,127,127,.3);margin:8px 0 6px;overflow:hidden}.track i{display:block;height:100%}.track i.under{background:var(--p-ok)}.track i.over{background:var(--p-bad)}
 .sum{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 12px}.sum>div{border:1px solid var(--p-line);border-radius:14px;padding:10px}.sum b{display:block;font-size:19px}.sum small{color:var(--p-mute)}
 .mini{display:flex;align-items:center;gap:8px;border:1px solid var(--p-line);border-radius:12px;padding:6px 6px 6px 12px;margin:0 0 7px}.mini .selx{order:0}.mini span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -699,20 +711,65 @@ async function guideEditor(box) {
   if (!j.ok) { box.append(msg('err', j.message || 'Could not load the guide.')); return; }
   applyGuide(j);
   const g = JSON.parse(JSON.stringify(G));
-  const list = h('div'), out = h('div');
+  const list = h('div', { class: 'pglist' }), out = h('div');
   const num = (id, label, v) => h('div', null, h('label', { for: id }, label), h('input', { id: id, inputmode: 'decimal', value: String(v) }));
+  // One slim line per model; tap to edit. Automatic sorts only change what you see (CSS order). "My order" is the saved order itself.
   const rowEl = it => {
-    const r = h('div', { class: 'card', 'data-row': '1' },
-      h('label', null, 'Model name'), h('input', { 'data-f': 'n', maxlength: '80', value: it.n }),
-      h('div', { class: 'row' }, h('div', null, h('label', null, 'Low ($)'), h('input', { 'data-f': 'lo', inputmode: 'decimal', value: String(it.lo) })), h('div', null, h('label', null, 'High ($)'), h('input', { 'data-f': 'hi', inputmode: 'decimal', value: String(it.hi) })),
-        h('div', null, h('label', null, 'Item type'), h('select', { 'data-f': 'k' }, ...['Phone', 'PC / Laptop', 'Accessory'].map(k => h('option', { value: k, selected: k === it.k }, k))))),
-      h('label', null, 'Match words (what a finder might type, separated by commas)'), h('input', { 'data-f': 'a', maxlength: '200', value: it.a.join(', ') }),
-      h('label', null, 'Note (optional)'), h('input', { 'data-f': 'note', maxlength: '200', value: it.note || '' }),
-      h('div', { class: 'row', style: 'margin-top:8px;align-items:center' }, h('label', { class: 'opt', style: 'margin:0' }, h('input', { type: 'checkbox', 'data-f': 'low', checked: !!it.low }), h('span', null, 'Low priority')),
-        h('button', { type: 'button', class: 'btn bad', onclick: () => r.remove() }, 'Remove')));
+    const sName = h('b', { class: 'pgname' }), sMeta = h('span', { class: 'pgmeta' }), sPrice = h('span', { class: 'pgprice' });
+    const mv = (dir, label, mark) => h('button', { type: 'button', class: 'pgmove', 'aria-label': label, title: label, onclick: e => { e.preventDefault(); e.stopPropagation(); const o = dir < 0 ? r.previousElementSibling : r.nextElementSibling; if (!o) return; if (dir < 0) list.insertBefore(r, o); else list.insertBefore(o, r); moved(); } }, mark);
+    const sum = h('summary', {
+      ondragstart: e => { dragged = r; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', 'model'); },
+      ondragend: () => { dragged = null; }
+    }, sName, sMeta, sPrice, h('span', { class: 'pgmoves' }, mv(-1, 'Move up', '▲'), mv(1, 'Move down', '▼')));
+    const field = (label, el, cls) => h('label', { class: 'pgf' + (cls || '') }, label, el);
+    const r = h('details', {
+      class: 'pgrow', 'data-row': '1', oninput: () => paint(),
+      ondragover: e => { if (dragged && dragged !== r) e.preventDefault(); },
+      ondrop: e => { if (!dragged || dragged === r) return; e.preventDefault(); const box_ = r.getBoundingClientRect(); list.insertBefore(dragged, e.clientY > box_.top + box_.height / 2 ? r.nextSibling : r); moved(); }
+    }, sum, h('div', { class: 'pgedit' },
+      field('Model name', h('input', { 'data-f': 'n', maxlength: '80', value: it.n }), ' wide'),
+      field('Low ($)', h('input', { 'data-f': 'lo', inputmode: 'decimal', value: String(it.lo) })),
+      field('High ($)', h('input', { 'data-f': 'hi', inputmode: 'decimal', value: String(it.hi) })),
+      field('Item type', h('select', { 'data-f': 'k' }, ...['Phone', 'PC / Laptop', 'Accessory'].map(k => h('option', { value: k, selected: k === it.k }, k)))),
+      field('Match words (commas)', h('input', { 'data-f': 'a', maxlength: '200', value: it.a.join(', ') }), ' wide'),
+      field('Note (optional)', h('input', { 'data-f': 'note', maxlength: '200', value: it.note || '' }), ' wide'),
+      h('label', { class: 'pglow' }, h('input', { type: 'checkbox', 'data-f': 'low', checked: !!it.low }), 'Low priority'),
+      h('button', { type: 'button', class: 'btn bad', onclick: () => { r.remove(); arrange(); } }, 'Remove')));
+    const val = f => r.querySelector('[data-f=' + f + ']');
+    const paint = () => {
+      sName.textContent = val('n').value || 'New model';
+      sMeta.textContent = val('k').value + (val('low').checked ? ' · low priority' : '');
+      sPrice.textContent = '$' + (val('lo').value || '?') + '–' + (val('hi').value || '?');
+    };
+    paint();
     return r;
   };
+  let dragged = null, sortBy = lsGet('fp.pgSort', 'auto');
+  const val = (r, f) => r.querySelector('[data-f=' + f + ']').value;
+  const byName = (x, y) => val(x, 'n').localeCompare(val(y, 'n'), undefined, { numeric: true, sensitivity: 'base' });
+  const SORTS = {
+    auto: (x, y) => val(x, 'k').localeCompare(val(y, 'k')) * -1 || byName(x, y),
+    name: byName,
+    high: (x, y) => (+val(y, 'hi') || 0) - (+val(x, 'hi') || 0) || byName(x, y),
+    low: (x, y) => (+val(x, 'hi') || 0) - (+val(y, 'hi') || 0) || byName(x, y)
+  };
+  const find = h('input', { class: 'qsearch', type: 'search', placeholder: 'Search models', 'aria-label': 'Search models', oninput: () => arrange() });
+  const sorter = h('select', { class: 'qsort', 'aria-label': 'Sort models', onchange: e => { sortBy = e.target.value; lsSet('fp.pgSort', sortBy); arrange(); } },
+    [['auto', 'Auto: type, then name'], ['name', 'Name'], ['high', 'Highest price'], ['low', 'Lowest price'], ['manual', 'My order']].map(([v, t]) => h('option', { value: v }, t)));
+  if (sortBy !== 'manual' && !SORTS[sortBy]) sortBy = 'auto';
+  sorter.value = sortBy;
+  const hint = h('p', { class: 'mute pghint' });
+  const arrange = () => {
+    const rows = $$('[data-row]', list), t = find.value.trim().toLowerCase(), manual = sortBy === 'manual';
+    const order = manual ? rows : rows.slice().sort(SORTS[sortBy]);
+    order.forEach((r, i) => { r.style.order = String(i); });
+    rows.forEach(r => { r.hidden = !!t && (val(r, 'n') + ' ' + val(r, 'a') + ' ' + val(r, 'k')).toLowerCase().indexOf(t) < 0; r.querySelector('summary').draggable = manual && !t; });
+    list.classList.toggle('manual', manual && !t);
+    hint.textContent = manual ? (t ? 'Clear the search to rearrange.' : 'Drag a row or use the arrows, then press Save price guide to keep your order.') : '';
+  };
+  const moved = () => { arrange(); hint.textContent = 'Order changed. Press Save price guide to keep it.'; };
   g.items.forEach(it => list.append(rowEl(it)));
+  arrange();
   const lines = (id, label, arr) => h('div', null, h('label', { for: id }, label), h('textarea', { id: id }, arr.join('\n')));
   const collect = () => {
     const get = (r, f) => r.querySelector('[data-f=' + f + ']');
@@ -724,13 +781,13 @@ async function guideEditor(box) {
   };
   const done = async r => { out.textContent = ''; if (r.ok) { applyGuide(await api('price_guide', undefined, true)); out.append(msg('good', 'Saved. Finders get it the next time their form loads (within a minute or two).')); } else out.append(msg('err', r.message || 'Could not save.')); };
   box.append(h('h2', null, 'Price guide'), h('p', { class: 'mute' }, 'Targets, add-on amounts and notes finders see on the "Send a lead" form. All prices CAD. Every save is logged in Finder History.'),
-    h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Add-on amounts'),
+    h('details', { class: 'card pgaddons' }, h('summary', null, 'Add-on amounts'),
       h('div', { class: 'row' }, num('c_colorLo', 'Non-standard colour: from (+$)', g.cfg.colorLo), num('c_colorHi', 'to (+$)', g.cfg.colorHi)),
       h('div', { class: 'row' }, num('c_storStep', 'Storage: per step above 128GB (+$)', g.cfg.storStep), num('c_tbLo', '1TB or more, extra from (+$)', g.cfg.tbLo), num('c_tbHi', 'to (+$)', g.cfg.tbHi)),
       h('div', { class: 'row' }, num('c_maxOff', 'Most a finder may ask off the asking price ($)', g.cfg.maxOff)),
       lines('addNotes', 'Other add-ons (reminders, one per line)', g.addNotes), lines('deductNotes', 'Deductions to look for (one per line)', g.deductNotes)),
-    h('h3', null, 'Models and targets'), list,
-    h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { type: 'button', class: 'btn', onclick: () => { const r = rowEl({ n: '', a: [], lo: '', hi: '', k: 'Phone', low: false, note: '' }); list.append(r); r.querySelector('input').focus(); } }, 'Add a model'),
+    h('h3', null, 'Models and targets'), h('div', { class: 'qtools' }, find, sorter), hint, list,
+    h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { type: 'button', class: 'btn', onclick: () => { const r = rowEl({ n: '', a: [], lo: '', hi: '', k: 'Phone', low: false, note: '' }); find.value = ''; list.append(r); arrange(); r.style.order = '-1'; r.open = true; r.querySelector('input').focus(); } }, 'Add a model'),
       h('button', { type: 'button', class: 'btn pri', onclick: async e => { const btn = e.currentTarget; btn.disabled = true; try { await done(await api('admin_set_price_guide', { guide: collect() })); } finally { btn.disabled = false; } } }, 'Save price guide'),
       sureBtn('Back to built-in guide', 'Really reset?', 'bad', async () => { const r = await api('admin_set_price_guide', { reset: true }); await done(r); if (r.ok) guideEditor(box); })), out);
 }
