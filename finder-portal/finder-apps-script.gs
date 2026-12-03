@@ -287,6 +287,9 @@ const TRACKING_PARAM = /^(utm_.*|fbclid|gclid|igshid|ref|referral_.*|mibextid|__
 // Returns { ok:true, url, key, site } or { ok:false, message }.
 function parseListingX_(u) {
   u = clean_(u, 600);
+  // Facebook's share button often copies words around the link: keep just the link.
+  const inText = /https:\/\/(?:www\.|m\.)?facebook\.com\/share\/[^\s<>"']+/i.exec(u);
+  if (inText) u = inText[0];
   if (u.length < 12 || !/^https:\/\//i.test(u) || /\s/.test(u)) return { ok: false, message: 'Paste the full listing link (it must start with https://).' };
   const m = /^https:\/\/([^\/?#]*)([^?#]*)(\?[^#]*)?(#.*)?$/i.exec(u);
   if (!m) return { ok: false, message: 'That link does not look right.' };
@@ -302,8 +305,10 @@ function parseListingX_(u) {
   if (/(^|\.)facebook\.com$/.test(host)) {
     site = 'Facebook';
     x = /^\/marketplace\/item\/(\d+)/.exec(path) || /^\/commerce\/listing\/(\d+)/.exec(path);
-    if (!x) return { ok: false, message: 'Open the Marketplace listing and copy its full link (it looks like facebook.com/marketplace/item/123...). Share links cannot be used.' };
-    key = 'fb:' + x[1];
+    // Share links (facebook.com/share/...) are accepted too. Their code is case sensitive.
+    const sh = x ? null : /^\/share\/(?:[a-z]\/)?([A-Za-z0-9_-]{5,})$/.exec(path);
+    if (!x && !sh) return { ok: false, message: 'Use the link of one Marketplace listing (Share > Copy link on the listing works).' };
+    key = x ? 'fb:' + x[1] : 'fbs:' + sh[1];
   } else if (/(^|\.)kijiji\.ca$/.test(host)) {
     site = 'Kijiji'; x = /\/(\d{6,})$/.exec(path); key = x ? 'kj:' + x[1] : null;
   } else if (/(^|\.)craigslist\.org$/.test(host)) {
@@ -462,10 +467,16 @@ function publicFind_(r) {
   return o;
 }
 function checkDup_(url) {
-  const p = parseListingX_(url);
+  let p = parseListingX_(url);
   if (!p.ok) return { ok: false, error: 'bad-url', message: p.message };
+  // A share link is swapped for the real listing link when Facebook reveals it. If not, the share link itself is kept: it opens the listing fine.
+  const keys = [p.key];
+  if (p.key.indexOf('fbs:') === 0) {
+    const real = resolveShareCached_(p.url);
+    if (real) { p = parseListingX_(real); keys.push(p.key); }
+  }
   // A lead that only EXPIRED (you never looked at it) does not block the link; a lead you rejected does.
-  const hit = readTab_(TAB.finds).rows.find(r => r['Dup Key'] === p.key && !(r['Status'] === 'Rejected' && /^Expired/.test(r['Rejection Reason'])));
+  const hit = readTab_(TAB.finds).rows.find(r => keys.indexOf(r['Dup Key']) >= 0 && !(r['Status'] === 'Rejected' && /^Expired/.test(r['Rejection Reason'])));
   return { ok: true, duplicate: !!hit, site: p.site, _hit: hit || null, _p: p };
 }
 function submit_(c, body) {
@@ -1125,10 +1136,18 @@ function resolveShare_(u) {
     return pl.ok && pl.site === 'Facebook' ? pl.url : '';
   } catch (e) { return ''; }
 }
+// One look-up per share link, remembered (also when it fails), so the duplicate check and the send do not both wait on Facebook.
+function resolveShareCached_(u) {
+  const cache = CacheService.getScriptCache(), k = 'sh:' + sha256_(u).slice(0, 20);
+  try { const hit = cache.get(k); if (hit) return hit === '-' ? '' : hit; } catch (e) { }
+  const real = resolveShare_(u);
+  try { cache.put(k, real || '-', real ? 21600 : 600); } catch (e) { }
+  return real;
+}
 function linkPreview_(c, body) {
   if (!rateOk_(c.id, 'preview', 30, 600)) return TOO_FAST;
   let u = clean_(body.url, 600), resolved = '';
-  if (/^https:\/\/(www\.|m\.)?facebook\.com\/share\//i.test(u)) { resolved = resolveShare_(u); if (!resolved) return { ok: true, found: false, site: 'Facebook', shareLink: true }; u = resolved; }
+  if (/^https:\/\/(www\.|m\.)?facebook\.com\/share\//i.test(u)) { resolved = resolveShareCached_(u); if (!resolved) return { ok: true, found: false, site: 'Facebook', shareLink: true }; u = resolved; }
   const p = parseListingX_(u);
   if (!p.ok) return p;
   const host = /^https:\/\/([^\/?#:]*)/i.exec(p.url)[1].toLowerCase().replace(/^(www|m)\./, '');

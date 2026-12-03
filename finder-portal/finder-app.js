@@ -1052,17 +1052,20 @@ function sendForm() {
     const j = await api('link_preview', { url: url.value.trim() });
     autoOut.textContent = '';
     if (j.ok && j.url && j.url !== url.value.trim()) { url.value = j.url; await checkDup(); }
-    if (!j.ok || !j.found) { if (j.ok) autoOut.append(msg('warn', (j.shareLink ? 'That share link could not be opened. ' : 'Facebook and some other sites do not let us read the link. ') + 'No problem: paste the listing text or add a screenshot below.')); return; }
+    if (!j.ok || !j.found) { if (j.ok) autoOut.append(msg('warn', (j.shareLink ? 'Share link accepted, but its details cannot be read. ' : 'Facebook and some other sites do not let us read the link. ') + 'No problem: paste the listing text or add a screenshot below.')); return; }
     absorb(parseListingText([j.title, j.price ? '$' + j.price : '', j.description].filter(Boolean).join('\n')), 'Read from the link.');
   }
+  // Pasting what Facebook's share button copies (words plus a link) leaves just the link in the box.
+  const tidyUrl = () => { const m = /https:\/\/[^\s<>"']+/i.exec(url.value); if (m) url.value = m[0]; };
   async function onUrl() {
+    tidyUrl();
     const v = url.value.trim();
     if (/^https:\/\/(www\.|m\.)?facebook\.com\/share\//i.test(v)) {
       autoOut.textContent = ''; autoOut.append(h('p', { class: 'mute' }, 'Opening the share link...'));
       const j = await api('link_preview', { url: v });
       autoOut.textContent = '';
       if (j.ok && j.url) { url.value = j.url; }
-      else if (j.ok && j.shareLink) autoOut.append(msg('warn', 'Facebook share links cannot be opened here. Open the listing, copy the link from the address bar, then paste it. Or paste the listing text below.'));
+      else if (j.ok && j.shareLink) { await checkDup(); if (dupState === false) autoOut.append(msg('good', 'Share link accepted. You can send it as is. To fill in details, paste the listing text or add a screenshot below.')); return; }
     }
     await checkDup();
     if (dupState === false) readLink();

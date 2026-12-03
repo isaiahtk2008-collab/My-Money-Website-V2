@@ -114,6 +114,13 @@ Paste the new script, run `setupTabs` (adds a Push Topic column at the far right
   - The edge-swipe blocker no longer swallows taps on buttons, tick boxes and fields near the screen edge (it could block the sign-up consent box).
 - Tests: `node tests/finder-portal.test.mjs` and `python3 tests/ui-finder-signin.py`.
 
+## Facebook share links accepted
+
+**Script: paste the new `finder-apps-script.gs`, put `SHEET_ID` back on the top line, Save, then Deploy > Manage deployments > edit > New version.** No new columns.
+
+- Share links (facebook.com/share/...) can be sent, including when words are copied with them. If Facebook reveals the real listing, that link is saved; otherwise the share link is saved.
+- Limit: when it is not revealed, two different share links to one listing are not detected as duplicates.
+
 ## Phase 1 security fixes (review of Dec 2, 2026)
 
 **Script: paste the new `finder-apps-script.gs`, put `SHEET_ID` back on the top line, Save, run `setupTabs` (adds `Email Verified` and `Email Code` at the end of Finders), then Deploy > Manage deployments > edit > New version.** Everyone signed in is signed out once (sessions moved to a new store).
