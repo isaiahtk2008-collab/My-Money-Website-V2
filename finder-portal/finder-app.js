@@ -1752,8 +1752,14 @@ async function queue(box) {
 
   const picked = () => j.finds.filter(f => Q.sel.has(f['Find ID']));
   const toggle = id => { Q.sel.has(id) ? Q.sel.delete(id) : Q.sel.add(id); draw(); };
-  const clear = () => { Q.sel.clear(); Q.why = ''; Q.picking = false; draw(); };
-  const selectAll = () => { shown().forEach(f => Q.sel.add(f['Find ID'])); draw(); };
+  const clear = () => { Q.sel.clear(); Q.why = ''; setPicking(false); draw(); };
+  // Only leads with a checkbox can be selected (Accepted ones have none).
+  const pickable = () => shown().filter(f => f['Status'] !== 'Accepted');
+  const allPicked = () => { const a = pickable(); return a.length > 0 && a.every(f => Q.sel.has(f['Find ID'])); };
+  const setPicking = on => { Q.picking = on; const b = tools.querySelector('.qpick'); if (b) { b.textContent = on ? 'Done' : 'Select'; b.setAttribute('aria-pressed', String(on)); } };
+  const selectAll = () => { pickable().forEach(f => Q.sel.add(f['Find ID'])); if (compact) setPicking(true); draw(); };
+  const allBtn = h('button', { type: 'button', class: 'btn qall', onclick: () => { if (allPicked()) clear(); else selectAll(); } }, 'Select all');
+  tools.append(allBtn);
   let busy = false;
   async function act(to, force) {
     const many = picked(), targets = (many.length ? many : (docked || compact) && byId.has(Q.cur) ? [byId.get(Q.cur)] : []).filter(f => f['Status'] !== to);
@@ -1806,7 +1812,7 @@ async function queue(box) {
     body.textContent = ''; foot.textContent = ''; foot.hidden = !targets.length;
     if (many.length) {
       const priced = many.filter(priceOf), judged = many.map(verdictFor).filter(Boolean);
-      body.append(head(many.length, shown().every(f => Q.sel.has(f['Find ID']))),
+      body.append(head(many.length, allPicked()),
         h('div', { class: 'sum' }, h('div', null, 'Total price', h('b', null, priced.length ? '$' + Math.round(priced.reduce((a, f) => a + priceOf(f), 0)) : '-'), priced.length < many.length ? h('small', null, (many.length - priced.length) + ' without a price') : null),
           h('div', null, 'Within guide', h('b', null, judged.length ? judged.filter(v => v.cls === 'under').length + ' of ' + judged.length : '-'), judged.length < many.length ? h('small', null, (many.length - judged.length) + ' not compared') : null)),
         ...many.map(f => h('div', { class: 'mini' }, h('span', null, title(f)), h('b', null, money(f['Purchase Price'] || f['Asking Price'])), h('button', { type: 'button', class: 'selx', 'aria-label': 'Remove ' + title(f), onclick: () => toggle(f['Find ID']) }, '×'))));
@@ -1830,7 +1836,7 @@ async function queue(box) {
   function drawBar() {
     const many = picked();
     selbar.textContent = ''; selbar.hidden = !many.length; selecting(many.length > 0 && HOST.isConnected);
-    if (many.length) selbar.append(head(many.length, shown().every(f => Q.sel.has(f['Find ID']))), whyBox('input'), h('div', { class: 'selacts' }, actionButtons(many, true)));
+    if (many.length) selbar.append(head(many.length, allPicked()), whyBox('input'), h('div', { class: 'selacts' }, actionButtons(many, true)));
   }
   function row(f) {
     const id = f['Find ID'], v = verdictFor(f), price = money(f['Asking Price']) + (f['Purchase Price'] ? ' > ' + money(f['Purchase Price']) : '');
@@ -1871,6 +1877,7 @@ async function queue(box) {
     if (j.more) list.append(h('p', { class: 'mute' }, 'Showing the newest ' + j.finds.length + ' of ' + j.total + '. Search and sort cover these; use the status buttons above to narrow it down.'));
     if (!compact) items.forEach(f => list.append(row(f)));
     else if (items.length) list.append(h('div', { class: 'qlist' }, items.map(compactRow)));
+    allBtn.textContent = allPicked() ? 'Deselect all' : 'Select all'; allBtn.disabled = !pickable().length;
     if (docked) { list.append(h('p', { class: 'mute keys' }, 'Shift-click selects. With a lead focused: arrows move, Space selects, N negotiating, R reject, Enter opens it.'), dock); drawPanel(); }
     else { list.append(selbar); drawBar(); }
     if (focusId) { const el = $$('.lead', list).find(x => x.getAttribute('data-id') === focusId); if (el) el.focus({ preventScroll: true }); }
