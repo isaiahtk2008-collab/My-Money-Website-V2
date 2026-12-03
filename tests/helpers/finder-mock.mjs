@@ -22,21 +22,22 @@ export function makeEnv(opts = {}) {
     grids['Finder Settings'].push(['consent_required', 'yes', '']);
   }
   const sentinel = { 'Expenses': [['SENTINEL']], 'Master Inventory': [['SENTINEL']], 'Owed': [['SENTINEL']] };
+  const calls = { n: 0 };      // every sheet operation the script makes (each one costs real time on Google's side)
   function makeSheet(name, grid) {
     let maxRows = 2000;
     const sh = {
-      getDataRange: () => { touched.add(name); const w = Math.max(...grid.map(r => r.length)); return { getValues: () => grid.map(r => Array.from({ length: w }, (_, j) => (r[j] === undefined ? '' : r[j]))) }; },
+      getDataRange: () => { calls.n++; touched.add(name); const w = Math.max(...grid.map(r => r.length)); return { getValues: () => grid.map(r => Array.from({ length: w }, (_, j) => (r[j] === undefined ? '' : r[j]))) }; },
       getLastRow: () => { let n = grid.length; while (n > 0 && (grid[n - 1] || []).every(c => c === '' || c === undefined)) n--; return n; },
       getLastColumn: () => Math.max(0, ...grid.map(r => r.length)),
       getMaxRows: () => maxRows,
       insertRowsAfter: (a, n) => { maxRows += n; },
       getRange(r, c, nr = 1, nc = 1) {
-        touched.add(name);
+        touched.add(name); calls.n++;
         return {
           getValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => { const v = (grid[r - 1 + i] || [])[c - 1 + j]; return v === undefined ? '' : v; })),
-          setValues: vals => { written.add(name); vals.forEach((row, i) => { while (grid.length < r + i) grid.push([]); row.forEach((v, j) => { grid[r - 1 + i][c - 1 + j] = v; }); }); },
-          setValue: v => { written.add(name); while (grid.length < r) grid.push([]); grid[r - 1][c - 1] = v; },
-          setNumberFormat: () => {}
+          setValues: vals => { calls.n++; written.add(name); vals.forEach((row, i) => { while (grid.length < r + i) grid.push([]); row.forEach((v, j) => { grid[r - 1 + i][c - 1 + j] = v; }); }); },
+          setValue: v => { calls.n++; written.add(name); while (grid.length < r) grid.push([]); grid[r - 1][c - 1] = v; },
+          setNumberFormat: () => { calls.n++; }
         };
       }
     };
@@ -51,7 +52,7 @@ export function makeEnv(opts = {}) {
   const ctx = {
     console,
     ContentService: { MimeType: { JSON: 'JSON' }, createTextOutput: s => ({ text: s, setMimeType() { return this; } }) },
-    SpreadsheetApp: { openById: id => { if (id !== 'TEST-ID') throw new Error('wrong sheet'); return { getSheetByName: n => sheets[n] || null,
+    SpreadsheetApp: { openById: id => { calls.n++; if (id !== 'TEST-ID') throw new Error('wrong sheet'); return { getSheetByName: n => sheets[n] || null,
       insertSheet: n => { if (sheets[n] || sentinel[n]) throw new Error('exists'); grids[n] = []; sheets[n] = makeSheet(n, grids[n]); sheets[n].setFrozenRows = () => {}; return sheets[n]; } }; } },
     Maps: { DirectionFinder: { Mode: { DRIVING: 'DRIVING' } }, newDirectionFinder() {
       const st = {}; const f = { setOrigin(o) { st.o = o; return f; }, setDestination(d) { st.d = d; return f; }, setMode() { return f; }, setDepart(w) { st.w = w; return f; },
@@ -72,6 +73,6 @@ export function makeEnv(opts = {}) {
   vm.createContext(ctx);
   vm.runInContext(code.replace("'PASTE-SHEET-ID'", "'TEST-ID'"), ctx);
   const post = body => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(body) } }).text);
-  return { ctx, post, grids, touched, written, sentinel, props, maps, mail, events, triggers, pushes };
+  return { ctx, post, grids, touched, written, sentinel, props, maps, mail, events, triggers, pushes, calls };
 }
 

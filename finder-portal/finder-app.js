@@ -88,7 +88,24 @@ function store(k, v) { try { if (v === undefined) return sessionStorage.getItem(
 function fmt(iso) { const d = new Date(iso); return isNaN(d) ? (iso || '') : d.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }); }
 function money(v) { return v === '' || v == null ? '' : '$' + v; }
 
+// Speed: screens that only read data are remembered for 45 seconds, and any change clears them, so switching tabs is instant. Right after sign-in the usual screens are fetched quietly in the background.
+const READS = ['my_finds', 'my_payouts', 'profile', 'get_find', 'admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_alerts', 'admin_push', 'admin_rates', 'price_guide', 'admin_price_guide'];
+const CACHE = new Map();
+function cacheKey(action, data) { return [action, JSON.stringify(data || {}), S.token, S.asFinder].join('|'); }
 async function api(action, data) {
+  const reading = READS.indexOf(action) >= 0, ck = reading ? cacheKey(action, data) : '';
+  if (reading) { const hit = CACHE.get(ck); if (hit && Date.now() - hit.t < 45000) return JSON.parse(hit.j); }
+  const j = await apiRaw(action, data);
+  if (reading && j && j.ok) CACHE.set(ck, { t: Date.now(), j: JSON.stringify(j) });
+  else if (!reading && action !== 'check_dup' && action !== 'meet_slots') CACHE.clear();
+  return j;
+}
+function prefetch() {
+  const list = S.role === 'admin' && !S.asFinder ? [['admin_finds', { status: 'Pending' }], ['admin_avail'], ['admin_payouts'], ['admin_scoreboard'], ['admin_finders']] : [['my_finds'], ['my_payouts'], ['profile'], ['price_guide']];
+  let i = 0; const tok = S.token;
+  (function next() { if (S.token !== tok || i >= list.length) return; const [a, d] = list[i++]; api(a, d).then(() => setTimeout(next, 200), () => setTimeout(next, 200)); })();
+}
+async function apiRaw(action, data) {
   const body = Object.assign({ action: action }, data || {});
   if (S.token) body.token = S.token;
   if (S.role === 'admin' && S.asFinder && action.indexOf('admin_') !== 0) body.asFinder = S.asFinder;
@@ -114,6 +131,7 @@ function signedIn(role, j) {
   store('fp.role', role); store('fp.token', j.token); store('fp.name', S.name); store('fp.fid', S.finderId);
   S.tab = role === 'admin' ? 'queue' : 'send'; S.openFind = null;
   render();
+  setTimeout(() => { prefetch(); pump(); }, 400);
 }
 function msg(kind, text) { return h('div', { class: 'msg ' + kind, role: kind === 'err' ? 'alert' : 'status' }, text); }
 
@@ -414,6 +432,51 @@ const TYPE_FIELDS = {
   'PC / Laptop': [['ram', 'RAM'], ['cpu', 'CPU (and specs)'], ['gpu1', 'GPU 1 (and specs)'], ['gpu2', 'GPU 2 (and specs)'], ['storageType', 'Storage (SSD, HDD or NVME)'], ['screenSize', 'Screen Size, Hertz'], ['charger', 'Original Charger', YN]],
   'Accessory': [['specs', 'Specs'], ['connectionType', 'Connection Type'], ['includedAccessories', 'Included Accessories']]
 };
+/* outbox: a lead you press Send on goes into a queue on this device and is sent in the background, so you can start the next one at once. Anything that cannot be sent is kept, with the reason, under Drafts. */
+function who() { return S.asFinder || S.finderId || 'me'; }
+function lsGet(k, d) { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } }
+function lsSet(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+const outKey = () => 'fp.outbox.' + who(), recentKey = () => 'fp.recent.' + who(), curKey = () => 'fp.cur.' + who();
+const OUT = { run: false, sent: 0, fixed: 0, note: '' };
+function drawOutbox() {
+  const el = $('#outbox'); if (!el) return;
+  const left = lsGet(outKey(), []).length;
+  el.textContent = '';
+  const bits = [];
+  if (left) bits.push(msg('warn', 'Sending ' + left + ' lead' + (left === 1 ? '' : 's') + ' in the background. You can keep going.'));
+  if (OUT.sent && !left) bits.push(msg('good', OUT.sent + ' lead' + (OUT.sent === 1 ? '' : 's') + ' sent.'));
+  if (OUT.fixed) bits.push(h('div', { class: 'msg err' }, OUT.fixed + ' lead' + (OUT.fixed === 1 ? ' needs' : 's need') + ' fixing. ', h('button', { class: 'btn', type: 'button', onclick: () => { OUT.fixed = 0; S.tab = 'drafts'; S.openFind = null; render(); } }, 'Open Drafts')));
+  bits.forEach(b => el.append(b));
+}
+function enqueue(item) { const a = lsGet(outKey(), []); a.push(item); lsSet(outKey(), a); drawOutbox(); pump(); }
+function rememberRecent(snap) {
+  const v = snap.vals || {}; const key = String(v.model || v.qn || '').trim().toLowerCase(); if (!key) return;
+  const all = lsGet(recentKey(), []).filter(x => String((x.vals || {}).model || '').trim().toLowerCase() !== key);
+  all.unshift({ type: snap.type, dev: snap.dev, vals: Object.assign({}, v, { url: '' }) });
+  lsSet(recentKey(), all.slice(0, 25));
+}
+async function pump() {
+  if (OUT.run || !S.token) return;
+  OUT.run = true;
+  try {
+    for (;;) {
+      const a = lsGet(outKey(), []), it = a[0];
+      if (!it || !S.token) break;
+      const j = await api('submit', it.body);
+      const rest = () => lsGet(outKey(), []).filter(x => x.id !== it.id);
+      if (j && j.ok) { lsSet(outKey(), rest()); OUT.sent++; rememberRecent(it.snap); drawOutbox(); continue; }
+      if (j && (j.error === 'network' || j.error === 'not-json')) {
+        it.tries = (it.tries || 0) + 1; it.maybeSent = true;
+        if (it.tries < 4) { lsSet(outKey(), [it].concat(rest())); drawOutbox(); await new Promise(r => setTimeout(r, 2500 * it.tries)); continue; }
+      }
+      if (j && j.error === 'auth') break;                                              // signed out: the queue waits for the next sign-in
+      if (it.maybeSent && j && /already submitted/i.test(j.message || '')) { lsSet(outKey(), rest()); OUT.sent++; drawOutbox(); continue; }   // the earlier try got through after all
+      const d = Object.assign({}, it.snap, { id: it.id, savedAt: new Date().toISOString(), err: (j && j.message) || 'Could not send.' });
+      saveDrafts([d].concat(loadDrafts().filter(x => x.id !== it.id))); lsSet(outKey(), rest()); OUT.fixed++; drawOutbox();
+    }
+  } finally { OUT.run = false; drawOutbox(); }
+}
+
 /* drafts: kept on this device only (nothing is sent until the lead is submitted) */
 function draftKey() { return 'fp.drafts.' + (S.asFinder || S.finderId || 'me'); }
 function loadDrafts() { try { const a = JSON.parse(localStorage.getItem(draftKey()) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
@@ -426,7 +489,7 @@ function draftsScreen(box) {
     const v = d.vals || {};
     const title = v.model || v.qn || (v.url ? v.url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 50) : 'Untitled draft');
     const del = h('button', { class: 'btn bad', type: 'button', onclick: () => { if (del.dataset.sure !== '1') { del.dataset.sure = '1'; del.textContent = 'Really delete?'; return; } saveDrafts(loadDrafts().filter(x => x.id !== d.id)); render(); } }, 'Delete');
-    box.append(h('div', { class: 'card' }, h('b', null, title), h('div', { class: 'mute' }, 'Saved ' + fmt(d.savedAt)),
+    box.append(h('div', { class: 'card' }, h('b', null, title), h('div', { class: 'mute' }, 'Saved ' + fmt(d.savedAt)), d.err ? msg('err', d.err) : null,
       h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn pri', type: 'button', onclick: () => { S.draft = d; S.tab = 'send'; render(); } }, 'Continue'), del)));
   });
 }
@@ -519,7 +582,7 @@ function sendForm() {
     if (st.type === 'sent') return;
     extra.append(h('div', null, h('h3', null, 'Negotiated details'),
       sel('dev', 'What kind of item is it?', ['', 'Phone', 'PC / Laptop', 'Accessory']),
-      f('model', 'Model', { placeholder: 'Exact model' }), f('ask', 'Asking price ($) (optional)', { inputmode: 'decimal' }), f('price', 'Price reduced to ($)', { inputmode: 'decimal' }),
+      f('model', 'Model', { placeholder: 'Exact model', list: 'models' }), f('ask', 'Asking price ($) (optional)', { inputmode: 'decimal' }), f('price', 'Price reduced to ($)', { inputmode: 'decimal' }),
       f('bf', 'Seller name'), f('ph', 'Seller phone or email (any format)', { inputmode: 'tel' }),
       f('ml', 'Meetup location / address (or the seller address if at their place)'),
       h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn', type: 'button', id: 'chk', onclick: checkTimes }, 'Check meetup times')), slotBox,
@@ -531,46 +594,78 @@ function sendForm() {
   LISTING.forEach(([k, t, d]) => typeBox.append(h('label', { class: 'opt' }, h('input', { type: 'radio', name: 'lt', value: k, checked: k === 'sent', onchange: () => { st.type = k; drawExtra(); } }), h('span', null, h('b', null, t), h('div', { class: 'mute' }, d)))));
   const db = h('input', { type: 'checkbox', id: 'db' });
   const submit = h('button', { class: 'btn pri', type: 'submit' }, 'Send lead');
-  const saveBtn = h('button', { class: 'btn', type: 'button', onclick: () => {
+  const snapshot = () => {
     const vals = {};
     $$('input,select,textarea', form).forEach(e => { if (e.id && e.type !== 'checkbox' && e.type !== 'radio') vals[e.id] = e.value; });
-    if (!Object.keys(vals).some(k => vals[k])) { out.textContent = ''; out.append(msg('err', 'Nothing to save yet.')); return; }
+    return { type: st.type, dev: st.dev, vals: vals, pick: { d: pick.d, t: pick.t } };
+  };
+  const hasContent = sn => Object.keys(sn.vals).some(k => sn.vals[k]);
+  const saveBtn = h('button', { class: 'btn', type: 'button', onclick: () => {
+    const sn = snapshot();
+    if (!hasContent(sn)) { out.textContent = ''; out.append(msg('err', 'Nothing to save yet.')); return; }
     curId = curId || 'd' + Date.now().toString(36);
-    const rec = { id: curId, savedAt: new Date().toISOString(), type: st.type, dev: st.dev, vals: vals, pick: { d: pick.d, t: pick.t } };
+    const rec = Object.assign(sn, { id: curId, savedAt: new Date().toISOString() });
     const all = loadDrafts().filter(x => x.id !== curId); all.unshift(rec);
     out.textContent = ''; out.append(saveDrafts(all) ? msg('good', 'Draft saved on this device. Find it under Drafts.') : msg('err', 'Could not save the draft (browser storage is blocked).'));
   } }, 'Save draft');
   const form = h('form', { onsubmit: e => e.preventDefault() },
     h('label', { for: 'url' }, 'Link to listing'), url, dupBox,
     h('label', null, 'What did you do?'), typeBox,
-    h('div', { id: 'quick' }, f('qn', 'What is it? (optional, one line)', { placeholder: 'e.g. iPhone 13, 128GB, good price' })),
+    h('div', { id: 'quick' }, f('qn', 'What is it? (optional, one line)', { placeholder: 'e.g. iPhone 13, 128GB, good price', list: 'models' })),
     extra, h('label', { class: 'opt', style: 'margin-top:14px' }, db, h('span', null, DEALBREAKERS)), h('div', { class: 'row', style: 'margin-top:14px' }, submit, saveBtn), out);
   form.addEventListener('submit', async () => {
     out.textContent = '';
     if (dupState === true) { out.append(msg('err', 'Already submitted.')); return; }
     if (st.type !== 'sent' && !(slotData && pick.d && pick.t)) { out.append(msg('err', 'Check the meetup times, then tap a day and a time.')); return; }
-    submit.disabled = true;
     const v = id => { const e = $('#' + id, form); return e ? e.value : ''; };
     const body = { url: url.value.trim(), listingType: st.type, dealbreakersConfirmed: db.checked, deviceType: v('dev'), model: st.type === 'sent' ? v('qn') : v('model'), askingPrice: v('ask'), purchasePrice: v('price'), meetupAt: slotData && pick.d && pick.t ? pick.d + ' ' + pick.t : '',
       boughtFrom: v('bf'), phone: v('ph'), meetupLocation: v('ml'), color: v('color'), condition: v('cond') };
     (TYPE_FIELDS[st.dev] || []).forEach(([k]) => { body[k] = v('x_' + k); });
-    const j = await api('submit', body);
-    submit.disabled = false;
-    if (j.ok) { if (curId) saveDrafts(loadDrafts().filter(x => x.id !== curId)); box.textContent = ''; box.append(msg('good', 'Lead sent. You can follow it under My leads.'), h('button', { class: 'btn', onclick: () => { S.tab = 'mine'; render(); } }, 'Go to My leads')); return; }
-    out.append(msg('err', j.message || 'Could not send.'));
-    if (j.error === 'slot-taken') checkTimes();
+    if (!db.checked) { out.append(msg('err', 'Confirm the deal-breaker check (tick the box at the bottom).')); return; }
+    // Queue it and give the finder a fresh form straight away. The server still checks everything; if it says no, the lead comes back under Drafts with the reason.
+    const id = curId || 'q' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+    enqueue({ id: id, body: body, snap: snapshot(), label: body.model || body.url });
+    rememberRecent(snapshot());
+    clearTimeout(saveT);
+    if (curId) saveDrafts(loadDrafts().filter(x => x.id !== curId));
+    lsSet(curKey(), null);
+    S.draft = null; S.tab = 'send'; render();
+    const nb = $('#app'); if (nb) nb.prepend(msg('good', 'Added to the send queue. Start the next one.'));
   });
   box.append(form);
-  if (draft) {
-    st.type = draft.type; st.dev = draft.dev;
-    $$('input[name=lt]', form).forEach(r => { r.checked = r.value === draft.type; });
+  const restore = (rec, notice) => {
+    st.type = rec.type; st.dev = rec.dev;
+    $$('input[name=lt]', form).forEach(r => { r.checked = r.value === rec.type; });
     drawExtra();
     if (st.dev && $('#dev', extra)) { $('#dev', extra).value = st.dev; drawDev(); }
-    Object.keys(draft.vals || {}).forEach(id => { const e = $('#' + id, form); if (e) e.value = draft.vals[id]; });
-    if (draft.vals && draft.vals.url) checkDup();
-    if (st.type !== 'sent' && draft.vals && draft.vals.ml && draft.vals.ml.trim()) { wantPick = draft.pick; checkTimes(); }
-    out.append(msg('good', 'Draft opened. Tick the box at the bottom again before sending.'));
+    Object.keys(rec.vals || {}).forEach(id => { const e = $('#' + id, form); if (e && id !== 'db') e.value = rec.vals[id]; });
+    if (rec.vals && rec.vals.url) checkDup();
+    if (st.type !== 'sent' && rec.vals && rec.vals.ml && rec.vals.ml.trim()) { wantPick = rec.pick; checkTimes(); }
+    if (notice) out.append(msg('good', notice));
+  };
+  // Never lose what was typed: it is kept on this device as you type, and comes back if the page is swiped away, refreshed or closed.
+  let saveT = null;
+  const autosave = () => { clearTimeout(saveT); saveT = setTimeout(() => { const sn = snapshot(); lsSet(curKey(), hasContent(sn) ? sn : null); }, 350); };
+  form.addEventListener('input', autosave); form.addEventListener('change', autosave);
+  // Autofill: models you sent before are suggested, and picking one fills in the details you gave last time (only empty boxes).
+  const recents = lsGet(recentKey(), []);
+  const dl = h('datalist', { id: 'models' }, recents.map(r => h('option', { value: (r.vals || {}).model || (r.vals || {}).qn || '' })));
+  form.append(dl);
+  form.addEventListener('change', e => {
+    const t = e.target; if (!t || (t.id !== 'model' && t.id !== 'qn')) return;
+    const m = String(t.value || '').trim().toLowerCase(); if (!m) return;
+    const r = recents.find(x => String((x.vals || {}).model || (x.vals || {}).qn || '').trim().toLowerCase() === m); if (!r) return;
+    if (st.type !== 'sent' && !$('#dev', extra).value && r.dev) { $('#dev', extra).value = r.dev; st.dev = r.dev; drawDev(); }
+    let n = 0;
+    Object.keys(r.vals).forEach(id => { if (id === 'model' || id === 'qn' || id === 'url' || id === 'ml' || id === 'ph' || id === 'bf' || id === 'ask' || id === 'price') return; const e2 = $('#' + id, form); if (e2 && !e2.value && r.vals[id]) { e2.value = r.vals[id]; n++; } });
+    if (n) { out.textContent = ''; out.append(msg('good', 'Filled in ' + n + ' detail' + (n === 1 ? '' : 's') + ' from your last "' + (r.vals.model || r.vals.qn) + '". Check them.')); }
+  });
+  if (recents.length && !draft) {
+    const last = recents[0];
+    box.prepend(h('div', { style: 'margin-bottom:8px' }, h('button', { class: 'btn', type: 'button', onclick: () => { const c = Object.assign({}, last, { vals: Object.assign({}, last.vals, { url: '' }), pick: { d: '', t: '' } }); restore(c, 'Copied your last lead. Paste the new link and change what is different.'); } }, 'Start from my last lead')));
   }
+  if (draft) restore(draft, 'Draft opened. Tick the box at the bottom again before sending.');
+  else { const cur = lsGet(curKey(), null); if (cur && hasContent(cur)) { restore(cur, 'Brought back what you were typing.'); out.append(h('button', { class: 'btn', type: 'button', onclick: () => { lsSet(curKey(), null); S.draft = null; render(); } }, 'Clear form')); } }
   return box;
 }
 async function myLeads(box) {
@@ -722,11 +817,13 @@ function host(embed) {
   HOST = document.createElement('div');
   if (embed) HOST.className = 'fp-embed';
   ['keydown', 'keyup', 'keypress'].forEach(t => HOST.addEventListener(t, e => e.stopPropagation()));
+  addEventListener('beforeunload', e => { if (S.token && lsGet(outKey(), []).length) { e.preventDefault(); e.returnValue = ''; } });
   ROOT = HOST.attachShadow({ mode: 'open' });
-  ROOT.append(h('style', null, CSS), h('header', { class: 'top' }, h('b', null, 'Finder Portal'), h('span', { id: 'who', class: 'mute' })), h('main', { class: 'wrap', id: 'app', 'aria-live': 'polite' }));
+  ROOT.append(h('style', null, CSS), h('header', { class: 'top' }, h('b', null, 'Finder Portal'), h('span', { id: 'who', class: 'mute' })), h('div', { id: 'outbox', class: 'wrap', style: 'padding-bottom:0' }), h('main', { class: 'wrap', id: 'app', 'aria-live': 'polite' }));
   const role = store('fp.role'), tok = store('fp.token');
   if (role && tok) { S.role = role; S.token = tok; S.name = store('fp.name') || ''; S.finderId = store('fp.fid') || ''; S.tab = role === 'admin' ? 'queue' : 'send'; }
   render();
+  if (S.token) setTimeout(() => { prefetch(); pump(); drawOutbox(); }, 400);
   return HOST;
 }
 window.FinderApp = { host: host };

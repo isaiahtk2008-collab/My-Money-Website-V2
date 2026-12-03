@@ -92,13 +92,25 @@ function randCode_(n) {
 }
 
 /* ---------- sheet access (ONLY the six tabs in TAB) ---------- */
+// Speed: every request opens the spreadsheet once, reads each tab at most once and each header row once. A write to a tab throws away that tab's copy so later reads in the same request are fresh.
+let MEMO_ = { ss: null, sheets: {}, tabs: {}, heads: {} };
+function memoReset_() { MEMO_ = { ss: null, sheets: {}, tabs: {}, heads: {} }; }
 function tab_(name) {
   if (Object.keys(TAB).map(k => TAB[k]).indexOf(name) < 0) throw new Error('tab not allowed: ' + name);
-  const s = SpreadsheetApp.openById(SHEET_ID).getSheetByName(name);
+  if (MEMO_.sheets[name]) return MEMO_.sheets[name];
+  if (!MEMO_.ss) MEMO_.ss = SpreadsheetApp.openById(SHEET_ID);
+  const s = MEMO_.ss.getSheetByName(name);
   if (!s) throw new Error('missing tab: ' + name);
+  MEMO_.sheets[name] = s;
   return s;
 }
+function headOf_(name) {
+  if (MEMO_.heads[name]) return MEMO_.heads[name];
+  const s = tab_(name);
+  return (MEMO_.heads[name] = s.getRange(1, 1, 1, Math.max(s.getLastColumn(), 1)).getValues()[0].map(str_));
+}
 function readTab_(name) {
+  if (MEMO_.tabs[name]) return MEMO_.tabs[name];
   const s = tab_(name);
   const v = s.getDataRange().getValues();
   const head = (v[0] || []).map(str_);
@@ -109,11 +121,12 @@ function readTab_(name) {
     head.forEach((h, j) => { o[h] = str_(v[i][j]); });
     rows.push(o);
   }
-  return { sheet: s, head: head, rows: rows };
+  return (MEMO_.tabs[name] = { sheet: s, head: head, rows: rows });
 }
 function appendObj_(name, obj) {
   const s = tab_(name);
-  const head = s.getRange(1, 1, 1, Math.max(s.getLastColumn(), 1)).getValues()[0].map(str_);
+  delete MEMO_.tabs[name];
+  const head = headOf_(name);
   const row = head.map(h => tx_(obj[h]));
   const r = Math.max(s.getLastRow(), 1) + 1;
   if (r > s.getMaxRows()) s.insertRowsAfter(s.getMaxRows(), 500);
@@ -124,7 +137,8 @@ function appendObj_(name, obj) {
 }
 function setCell_(name, rowNum, header, val) {
   const s = tab_(name);
-  const head = s.getRange(1, 1, 1, Math.max(s.getLastColumn(), 1)).getValues()[0].map(str_);
+  delete MEMO_.tabs[name];
+  const head = headOf_(name);
   const c = head.indexOf(header);
   if (c < 0) throw new Error('missing column: ' + header);
   const rg = s.getRange(rowNum, c + 1);
@@ -725,6 +739,7 @@ function adminSetRate_(c, body) {
 
 /* ---------- setup: creates the finder tabs on whichever sheet SHEET_ID points to (additive only) ---------- */
 function setupTabs() {
+  memoReset_();
   if (SHEET_ID === 'PASTE-SHEET-ID') { log2_('NOT DONE: put your sheet ID on the SHEET_ID line at the top first.'); return { ok: false }; }
   const ss = SpreadsheetApp.openById(SHEET_ID);
   const report = [];
@@ -1069,6 +1084,7 @@ function adminPushTest_() {
 }
 
 function doPost(e) {
+  memoReset_();
   const lock = LockService.getScriptLock();
   let held = false;
   try {

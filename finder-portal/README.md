@@ -68,3 +68,11 @@ Paste the new script, run `setupTabs` (adds a Push Topic column at the far right
 - You can clear any username from the Finders tab ("Clear username"). Every change is logged in Finder History (not visible to finders).
 - Finders can change an existing username once every 7 days (picking a first one is free; you are never limited). The script adds a Username Changed At column for this.
 - To use it on an existing sheet: paste the new script, run `setupTabs` (adds Username and Username Changed At columns at the far right of Finders), redeploy a New version.
+
+## Speed and never losing a form
+
+- The script now opens the spreadsheet once per request and reads each tab at most once (about half the sheet operations on a lead, a fifth on the Schedule tab). A test guards the numbers.
+- The site remembers read-only screens for 45 seconds (any change clears them) and quietly loads the usual screens right after sign-in, so tabs open instantly.
+- Pressing Send puts the lead in a queue on the device and the form clears at once; leads are sent in the background, one at a time. If the server says no, the lead comes back under Drafts with the reason. A network failure is retried three times first.
+- What is typed is saved on the device as it is typed and comes back after a swipe-away, refresh or closed tab. "Start from my last lead" copies the last entry, and picking a model you used before fills in the empty detail boxes.
+- Sideways swipe navigation is disabled on the finder page and the dashboard where the browser allows it.
