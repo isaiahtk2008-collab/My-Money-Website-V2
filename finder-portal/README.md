@@ -85,3 +85,18 @@ Paste the new script, run `setupTabs` (adds a Push Topic column at the far right
 - **Price guide:** type or pick a model and the form shows the target from the finders' "RESALE NOTES" doc, add-ons that raise the offer room (colour +$10 to +$15, storage +$20 per step, 1TB+ +$25 to +$45 more; colour and storage fill in from the boxes below), a list of deductions to look for, and compares the asking and reduced prices with the target. Targets are the `PRICE_GUIDE` list at the top of the form code in `finder-app.js`. Deductions and the other add-ons have no dollar amount in the doc, so they are reminders only.
 - **Autofill:** model suggestions (your past models plus the guide), item type filled from the guide, meetup place suggestions (3060 Artesian Dr plus places used before).
 - Tests: `node tests/finder-portal.test.mjs` and `python3 tests/ui-finder-form.py`.
+
+## Editing the price guide from the portal
+
+- Admin > **Price guide** tab: change any model's low and high target, match words, item type, note and low-priority flag; add or remove models; change the add-on amounts (colour, storage step, 1TB+ extra, most a finder may ask off) and the reminder lists. Press **Save price guide**.
+- It is stored in Finder Settings (key `price_guide`) and every save is written to Finder History (`price_guide_changed`, with which targets moved). "Back to built-in guide" clears it.
+- Finders only read it. The form picks up a new guide within a minute or two (or on the next reload).
+- To use it: paste the new `finder-apps-script.gs`, then Deploy > Manage deployments > edit > New version. No new tab or column is needed.
+
+## Meetup addresses like Google Maps
+
+- Finders no longer need a full address. Typing a few letters ("southwick", "tim hortons dundas", "square one") shows Google Maps suggestions (searched around the GTA); tapping one fills the full address and checks the open times straight away. With no letters typed, the field offers quick picks (3060 Artesian Dr and places used before).
+- "Check meetup times" on short text also works: the script finds the best match, uses its full address for the drive time, and tells the finder "Using this address: ..." (the box is filled with it). If nothing matches, the message says to pick a suggestion or add the street and city.
+- Faster: a new place now costs one Google Maps drive lookup (a second one, for evening rush, only if Maps returns traffic figures; otherwise the usual rush-hour allowance is added and the form says "estimated"). Searches and drive times are cached for 6 hours, so a repeat place is instant.
+- Paste the new `finder-apps-script.gs` and redeploy a New version. Google may ask once more for Maps permission (the geocoder uses the same Maps service the script already uses).
+- Tests: `node tests/finder-portal.test.mjs` and `python3 tests/ui-finder-form.py` use a pretend Google Maps; the first real check is on your live deployment.

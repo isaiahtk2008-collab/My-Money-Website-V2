@@ -89,7 +89,7 @@ function fmt(iso) { const d = new Date(iso); return isNaN(d) ? (iso || '') : d.t
 function money(v) { return v === '' || v == null ? '' : '$' + v; }
 
 // Speed: screens that only read data are remembered for 2 minutes and quietly refreshed in the background every minute, so tabs open instantly and stay current. A change clears only the screens it affects (a new lead clears the lead lists, not Profile).
-const READS = ['my_finds', 'my_payouts', 'profile', 'get_find', 'admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_alerts', 'admin_push', 'admin_rates', 'meet_slots'];
+const READS = ['suggest_places', 'price_guide', 'my_finds', 'my_payouts', 'profile', 'get_find', 'admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_alerts', 'admin_push', 'admin_rates', 'meet_slots'];
 const FRESH_MS = 120000;
 const AFFECTS = { submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
 const CACHE = new Map();
@@ -103,12 +103,12 @@ async function api(action, data, force) {
   else if (!reading && action !== 'check_dup') clearCache(AFFECTS[action]);
   return j;
 }
-function screenList() { return S.role === 'admin' && !S.asFinder ? [['admin_finds', { status: 'Pending' }], ['admin_avail'], ['admin_payouts'], ['admin_scoreboard'], ['admin_finders']] : [['my_finds'], ['my_payouts'], ['profile']]; }
+function screenList() { return S.role === 'admin' && !S.asFinder ? [['admin_finds', { status: 'Pending' }], ['admin_avail'], ['admin_payouts'], ['admin_scoreboard'], ['admin_finders']] : [['my_finds'], ['my_payouts'], ['profile'], ['price_guide']]; }
 function prefetch(force) {
   const list = screenList();
   let i = 0; const tok = S.token;
   // The reads no longer queue behind each other on the server, so they go out together.
-  list.forEach(([a, d]) => { if (S.token === tok) api(a, d, force).catch(() => { }); });
+  list.forEach(([a, d]) => { if (S.token === tok) api(a, d, force).then(j => { if (a === 'price_guide') applyGuide(j); }).catch(() => { }); });
 }
 let WARM = null;
 function startWarm() {
@@ -238,9 +238,9 @@ function noteThread(findId, notes, admin, reload) {
   if (vis) wrap.append(vis);
   wrap.append(err, h('button', { class: 'btn pri', style: 'margin-top:8px', onclick: async e => {
     if (!ta.value.trim()) return;
-    e.target.disabled = true;
+    const btn = e.currentTarget; btn.disabled = true;   // (e.target is not usable after an await inside the portal's shadow root)
     const j = await api(admin ? 'admin_add_note' : 'add_note', { findId: findId, text: ta.value, visibility: vis ? vis.value : 'shared' });
-    e.target.disabled = false;
+    btn.disabled = false;
     if (j.ok) reload(); else { err.textContent = ''; err.append(msg('err', j.message || 'Could not save note.')); }
   } }, 'Save note'));
   return wrap;
@@ -405,6 +405,49 @@ async function scoreboard(box) {
   j.board.forEach((x, i) => box.append(h('div', { class: 'card' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, (i + 1) + '. ' + nm(x.name, x.username)), h('span', null, x.bought + ' bought')),
     h('div', { class: 'mute' }, x.sent + ' sent - ' + x.accepted + ' accepted - ' + x.rejected + ' rejected - accept rate ' + x.acceptRate + '% - earned ' + cad(x.earned) + ' - owed ' + cad(x.owing)))));
 }
+/* ---------- admin: edit the price guide (targets, add-on amounts, notes). Saved in the sheet; every change is written to Finder History. ---------- */
+async function guideEditor(box) {
+  box.textContent = 'Loading...';
+  const j = await api('price_guide', undefined, true);
+  box.textContent = '';
+  if (!j.ok) { box.append(msg('err', j.message || 'Could not load the guide.')); return; }
+  applyGuide(j);
+  const g = JSON.parse(JSON.stringify(G));
+  const list = h('div'), out = h('div');
+  const num = (id, label, v) => h('div', null, h('label', { for: id }, label), h('input', { id: id, inputmode: 'decimal', value: String(v) }));
+  const rowEl = it => {
+    const r = h('div', { class: 'card', 'data-row': '1' },
+      h('label', null, 'Model name'), h('input', { 'data-f': 'n', maxlength: '80', value: it.n }),
+      h('div', { class: 'row' }, h('div', null, h('label', null, 'Low ($)'), h('input', { 'data-f': 'lo', inputmode: 'decimal', value: String(it.lo) })), h('div', null, h('label', null, 'High ($)'), h('input', { 'data-f': 'hi', inputmode: 'decimal', value: String(it.hi) })),
+        h('div', null, h('label', null, 'Item type'), h('select', { 'data-f': 'k' }, ...['Phone', 'PC / Laptop', 'Accessory'].map(k => h('option', { value: k, selected: k === it.k }, k))))),
+      h('label', null, 'Match words (what a finder might type, separated by commas)'), h('input', { 'data-f': 'a', maxlength: '200', value: it.a.join(', ') }),
+      h('label', null, 'Note (optional)'), h('input', { 'data-f': 'note', maxlength: '200', value: it.note || '' }),
+      h('div', { class: 'row', style: 'margin-top:8px;align-items:center' }, h('label', { class: 'opt', style: 'margin:0' }, h('input', { type: 'checkbox', 'data-f': 'low', checked: !!it.low }), h('span', null, 'Low priority')),
+        h('button', { type: 'button', class: 'btn bad', onclick: () => r.remove() }, 'Remove')));
+    return r;
+  };
+  g.items.forEach(it => list.append(rowEl(it)));
+  const lines = (id, label, arr) => h('div', null, h('label', { for: id }, label), h('textarea', { id: id }, arr.join('\n')));
+  const collect = () => {
+    const get = (r, f) => r.querySelector('[data-f=' + f + ']');
+    return {
+      items: $$('[data-row]', list).map(r => ({ n: get(r, 'n').value, a: get(r, 'a').value.split(','), lo: get(r, 'lo').value, hi: get(r, 'hi').value, k: get(r, 'k').value, low: get(r, 'low').checked, note: get(r, 'note').value })),
+      cfg: { colorLo: $('#c_colorLo', box).value, colorHi: $('#c_colorHi', box).value, storStep: $('#c_storStep', box).value, tbLo: $('#c_tbLo', box).value, tbHi: $('#c_tbHi', box).value, maxOff: $('#c_maxOff', box).value },
+      addNotes: $('#addNotes', box).value.split('\n'), deductNotes: $('#deductNotes', box).value.split('\n')
+    };
+  };
+  const done = async r => { out.textContent = ''; if (r.ok) { applyGuide(await api('price_guide', undefined, true)); out.append(msg('good', 'Saved. Finders get it the next time their form loads (within a minute or two).')); } else out.append(msg('err', r.message || 'Could not save.')); };
+  box.append(h('h2', null, 'Price guide'), h('p', { class: 'mute' }, 'Targets, add-on amounts and notes finders see on the "Send a lead" form. All prices CAD. Every save is logged in Finder History.'),
+    h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Add-on amounts'),
+      h('div', { class: 'row' }, num('c_colorLo', 'Non-standard colour: from (+$)', g.cfg.colorLo), num('c_colorHi', 'to (+$)', g.cfg.colorHi)),
+      h('div', { class: 'row' }, num('c_storStep', 'Storage: per step above 128GB (+$)', g.cfg.storStep), num('c_tbLo', '1TB or more, extra from (+$)', g.cfg.tbLo), num('c_tbHi', 'to (+$)', g.cfg.tbHi)),
+      h('div', { class: 'row' }, num('c_maxOff', 'Most a finder may ask off the asking price ($)', g.cfg.maxOff)),
+      lines('addNotes', 'Other add-ons (reminders, one per line)', g.addNotes), lines('deductNotes', 'Deductions to look for (one per line)', g.deductNotes)),
+    h('h3', null, 'Models and targets'), list,
+    h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { type: 'button', class: 'btn', onclick: () => { const r = rowEl({ n: '', a: [], lo: '', hi: '', k: 'Phone', low: false, note: '' }); list.append(r); r.querySelector('input').focus(); } }, 'Add a model'),
+      h('button', { type: 'button', class: 'btn pri', onclick: async e => { const btn = e.currentTarget; btn.disabled = true; try { await done(await api('admin_set_price_guide', { guide: collect() })); } finally { btn.disabled = false; } } }, 'Save price guide'),
+      sureBtn('Back to built-in guide', 'Really reset?', 'bad', async () => { const r = await api('admin_set_price_guide', { reset: true }); await done(r); if (r.ok) guideEditor(box); })), out);
+}
 function checklistPanel(j, reload, items, outcomes) {
   const f = j.find; if (f['Status'] !== 'Accepted' || !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(f['Meetup At'] || '')) return null;
   const done = (f['Meetup Checklist'] || '').split('|').filter(Boolean), err = h('div');
@@ -430,7 +473,7 @@ function boughtPanel(j, reload) {
   return h('div', { class: 'card' }, h('h3', null, 'Bought this one?'), h('div', { class: 'mute' }, 'Pay is only earned when you actually buy. It is set from the listing type and kept even if rates change later.'),
     h('label', { for: 'fp' }, 'Price you paid ($)'), fp, h('label', { for: 'bd' }, 'Date bought'), dt, h('label', { for: 'ov' }, 'Pay override ($)'), ov, h('label', { for: 'rs' }, 'Override reason'), rs,
     h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn pri', onclick: async e => {
-      e.target.disabled = true; const x = await api('admin_mark_purchased', { findId: f['Find ID'], finalPrice: fp.value, date: dt.value, overrideAmount: ov.value, reason: rs.value }); e.target.disabled = false;
+      const btn = e.currentTarget; btn.disabled = true; const x = await api('admin_mark_purchased', { findId: f['Find ID'], finalPrice: fp.value, date: dt.value, overrideAmount: ov.value, reason: rs.value }); btn.disabled = false;
       if (x.ok) reload(); else { err.textContent = ''; err.append(msg('err', x.message || 'Failed.')); }
     } }, 'Mark as bought')), err);
 }
@@ -505,7 +548,7 @@ function draftsScreen(box) {
   });
 }
 /* ---------- price guide (from the finders' "RESALE NOTES" doc, Price Targets and Add-ons tabs; all prices CAD). To change a target, edit the numbers here. lo/hi are the target range; low:true marks "low priority". ---------- */
-const PRICE_GUIDE = [
+const DEFAULT_ITEMS = [
   { n: 'Google Pixel 9', a: ['pixel 9'], lo: 200, hi: 250, low: true, k: 'Phone' },
   { n: 'Google Pixel 10', a: ['pixel 10'], lo: 400, hi: 400, k: 'Phone' },
   { n: 'Google Pixel 9 Pro', a: ['pixel 9 pro'], lo: 350, hi: 400, k: 'Phone' },
@@ -540,16 +583,22 @@ const PRICE_GUIDE = [
   { n: 'MacBook Pro M1', a: ['macbook pro m1'], lo: 450, hi: 500, k: 'PC / Laptop' },
   { n: 'MacBook Pro M2', a: ['macbook pro m2'], lo: 550, hi: 650, k: 'PC / Laptop' }
 ];
-// Add-ons with a dollar amount in the doc are added up. The others are reminders only (the doc gives no amount, so none is invented).
-const ADD_NOTES = ['Higher RAM (16GB is the default; 24GB or 32GB+ is worth more, laptops especially)', 'Clean case', 'Charging cable (OEM or high-wattage is best)', 'OEM fast charger / brick (missing on a laptop lowers the price)', 'Original box (matching IMEI or serial sticker is a plus)', 'Convenient meetup, low travel'];
-const DEDUCT_NOTES = ['Missing S Pen', 'Deep screen scratches', 'Weak battery health', 'Carrier locked', 'Heavy travel or hassle', 'Missing charger (gaming laptops especially: significant)'];
+const DEFAULT_GUIDE = {
+  items: DEFAULT_ITEMS,
+  cfg: { colorLo: 10, colorHi: 15, storStep: 20, tbLo: 25, tbHi: 45, maxOff: 150 },
+  addNotes: ['Higher RAM (16GB is the default; 24GB or 32GB+ is worth more, laptops especially)', 'Clean case', 'Charging cable (OEM or high-wattage is best)', 'OEM fast charger / brick (missing on a laptop lowers the price)', 'Original box (matching IMEI or serial sticker is a plus)', 'Convenient meetup, low travel'],
+  deductNotes: ['Missing S Pen', 'Deep screen scratches', 'Weak battery health', 'Carrier locked', 'Heavy travel or hassle', 'Missing charger (gaming laptops especially: significant)']
+};
+// The live guide comes from the script (you edit it on the Price guide tab); until it loads, or if none is saved, the built-in one above is used.
+let G = DEFAULT_GUIDE;
+function applyGuide(j) { G = j && j.ok && j.guide && j.guide.items ? j.guide : DEFAULT_GUIDE; }
 const normG = t => ' ' + String(t || '').toLowerCase().replace(/[^a-z0-9+ ]+/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
 function guideFor(text) {
   const t = normG(text); if (t.trim().length < 2) return null;
   let best = null, bl = 0;
-  PRICE_GUIDE.forEach(g => g.a.forEach(a => { if (t.indexOf(' ' + a + ' ') >= 0 && a.length > bl) { best = g; bl = a.length; } }));
+  G.items.forEach(g => g.a.forEach(a => { if (t.indexOf(' ' + a + ' ') >= 0 && a.length > bl) { best = g; bl = a.length; } }));
   if (!best) { // Surface or other models typed without the CPU: offer the i5 line
-    PRICE_GUIDE.forEach(g => { const base = g.n.toLowerCase().replace(/\s*\(.*\)/, ''); if (/\(/.test(g.n) && t.indexOf(' ' + base + ' ') >= 0 && base.length > bl) { best = g; bl = base.length; } });
+    G.items.forEach(g => { const base = g.n.toLowerCase().replace(/\s*\(.*\)/, ''); if (/\(/.test(g.n) && t.indexOf(' ' + base + ' ') >= 0 && base.length > bl) { best = g; bl = base.length; } });
   }
   return best;
 }
@@ -577,6 +626,22 @@ function sendForm() {
   const typeBox = h('div', { role: 'radiogroup', 'aria-label': 'Listing type' });
   const extra = h('div');
   const slotBox = h('div');
+  const placeBox = h('div');
+  let placeSeq = 0, placeT = null;
+  const quickPlaces = () => ['3060 Artesian Dr, Mississauga, ON'].concat(lsGet(recentKey(), []).map(r => (r.vals || {}).ml || '')).filter((x, i, a) => x && a.indexOf(x) === i).slice(0, 5);
+  // Suggestions come from Google Maps (searched around the GTA), so a short name or partial address is enough. Tapping one fills the full address and checks the times at once.
+  function showPlaces(list, label) {
+    placeBox.textContent = '';
+    if (!list.length) return;
+    if (label) placeBox.append(h('div', { class: 'mute' }, label));
+    list.forEach(a => placeBox.append(h('button', { type: 'button', class: 'btn', style: 'display:block;width:100%;text-align:left;margin:4px 0', onclick: () => { const e = $('#ml', extra); e.value = a; placeBox.textContent = ''; autosave(); checkTimes(); } }, a)));
+  }
+  function suggestNow() {
+    const e = $('#ml', extra); if (!e) return;
+    const t = e.value.trim(), my = ++placeSeq;
+    if (t.length < 3) { showPlaces(quickPlaces(), t ? '' : 'Quick picks'); return; }
+    api('suggest_places', { text: t }).then(j => { if (my !== placeSeq || !j.ok) return; showPlaces(j.places.filter(a => a !== t), j.places.length ? 'Tap the right one' : 'No match yet: keep typing or add the street and city.'); }).catch(() => { });
+  }
   let slotData = null, pick = { d: '', t: '' };
   let seq = 0;
   async function checkTimes() {
@@ -590,6 +655,8 @@ function sendForm() {
     slotBox.textContent = '';
     if (!j.ok) { slotBox.append(msg('err', j.message || 'Could not check the times.')); return; }
     slotData = j;
+    const mlEl = $('#ml', extra); if (j.place && mlEl && mlEl.value.trim() === loc.trim()) { mlEl.value = j.place; autosave(); }
+    if (j.place && j.place !== loc.trim()) slotBox.append(h('p', { class: 'mute' }, 'Using this address: ' + j.place));
     slotBox.append(h('p', { class: 'mute' }, 'About ' + j.travel.minutes + ' min drive' + (j.travel.estimated ? ' (estimated, including rush hour)' : '') + '. Pick one of the open times:'));
     if (j.far && j.far.known && j.far.over) slotBox.append(msg('warn', 'This is about ' + j.far.minutes + ' minutes from the usual spot. Meetups more than ' + j.far.limit + ' minutes away have a higher chance of being rejected.'));
     const dates = Object.keys(j.slots).sort();
@@ -639,14 +706,15 @@ function sendForm() {
   function guideCalc() {
     const g = gcur, r = $('#gr', guideBox); if (!g || !r) return;
     let lo = g.lo, hi = g.hi;
-    if (GS.color) { lo += 10; hi += 15; }
-    if (GS.stor > 0) { lo += 20 * Math.min(GS.stor, 3); hi += 20 * Math.min(GS.stor, 3); }
-    if (GS.stor >= 3) { lo += 25; hi += 45; }
+    const C = G.cfg;
+    if (GS.color) { lo += C.colorLo; hi += C.colorHi; }
+    if (GS.stor > 0) { lo += C.storStep * Math.min(GS.stor, 3); hi += C.storStep * Math.min(GS.stor, 3); }
+    if (GS.stor >= 3) { lo += C.tbLo; hi += C.tbHi; }
     r.textContent = '';
     r.append(h('div', null, h('b', null, 'Offer room with these add-ons: ' + cadR(lo, hi))));
     const num = id => { const e = $('#' + id, form); const v = e ? parseFloat(String(e.value).replace(/[$,\s]/g, '')) : NaN; return isNaN(v) ? null : v; };
     const ask = num('ask'), red = num('price');
-    if (ask !== null) r.append(h('div', { class: 'mute' }, 'Asking $' + ask + (ask <= hi ? (ask <= lo ? ': at or under your offer room, good.' : ': inside your offer room.') : ': $' + Math.round(ask - hi) + ' above the top of your offer room.') + ' You can ask for at most $150 off, so the lowest you can negotiate to is $' + Math.max(0, Math.round(ask - 150)) + '.'));
+    if (ask !== null) r.append(h('div', { class: 'mute' }, 'Asking $' + ask + (ask <= hi ? (ask <= lo ? ': at or under your offer room, good.' : ': inside your offer room.') : ': $' + Math.round(ask - hi) + ' above the top of your offer room.') + ' You can ask for at most $' + G.cfg.maxOff + ' off, so the lowest you can negotiate to is $' + Math.max(0, Math.round(ask - G.cfg.maxOff)) + '.'));
     if (red !== null) r.append(h('div', { class: red > hi ? 'msg warn' : 'mute' }, 'Price reduced to $' + red + (red > hi ? ': this is $' + Math.round(red - hi) + ' above your offer room. Check with me before agreeing.' : ': within your offer room.')));
   }
   function guideAuto() {
@@ -664,11 +732,11 @@ function sendForm() {
       guideBox.append(h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Price guide: ' + g.n),
         h('div', null, 'Target: ', h('b', null, cadR(g.lo, g.hi)), g.low ? ' (low priority)' : ''), g.note ? h('div', { class: 'mute' }, g.note) : null,
         h('h3', null, 'Add-ons (room to offer more)'),
-        h('label', { class: 'opt' }, h('input', { type: 'checkbox', id: 'g_color', onchange: e => { GS.color = e.target.checked; GS.touched.color = true; guideCalc(); } }), h('span', null, 'Non-standard color (anything but black or grey), phones especially: +$10 to +$15')),
+        h('label', { class: 'opt' }, h('input', { type: 'checkbox', id: 'g_color', onchange: e => { GS.color = e.target.checked; GS.touched.color = true; guideCalc(); } }), h('span', null, 'Non-standard color (anything but black or grey), phones especially: +' + cadR(G.cfg.colorLo, G.cfg.colorHi).replace(' to ', ' to +'))),
         g.k === 'Phone' ? h('div', null, h('label', { for: 'g_stor' }, 'Storage (128GB is the default)'), h('select', { id: 'g_stor', onchange: e => { GS.stor = parseInt(e.target.value, 10); GS.touched.stor = true; guideCalc(); } },
-          [['0', '128GB or less'], ['1', '256GB: +$20'], ['2', '512GB: +$40'], ['3', '1TB or more: +$60, and $25 to $45 more']].map(([v, t]) => h('option', { value: v }, t)))) : null,
-        h('div', { class: 'mute', style: 'margin-top:8px' }, 'Also worth more (no fixed amount, use your judgment):'), li(ADD_NOTES),
-        h('h3', null, 'Deductions to look for'), li(DEDUCT_NOTES.filter(x => g.k === 'Phone' || !/S Pen|Carrier/.test(x))),
+          [['0', '128GB or less'], ['1', '256GB: +$' + G.cfg.storStep], ['2', '512GB: +$' + 2 * G.cfg.storStep], ['3', '1TB or more: +$' + 3 * G.cfg.storStep + ', and ' + cadR(G.cfg.tbLo, G.cfg.tbHi) + ' more']].map(([v, t]) => h('option', { value: v }, t)))) : null,
+        h('div', { class: 'mute', style: 'margin-top:8px' }, 'Also worth more (no fixed amount, use your judgment):'), li(G.addNotes),
+        h('h3', null, 'Deductions to look for'), li(G.deductNotes.filter(x => g.k === 'Phone' || !/S Pen|Carrier/.test(x))),
         h('div', { id: 'gr', 'aria-live': 'polite', style: 'margin-top:10px' })));
       guideAuto();
     }
@@ -688,13 +756,14 @@ function sendForm() {
       sel('dev', 'What kind of item is it?', ['', 'Phone', 'PC / Laptop', 'Accessory']),
       f('model', 'Model', { placeholder: 'Exact model', list: 'models' }), f('ask', 'Asking price ($) (optional)', { inputmode: 'decimal' }), f('price', 'Price reduced to ($)', { inputmode: 'decimal' }),
       f('bf', 'Seller name'), f('ph', 'Seller phone or email (any format)', { inputmode: 'tel' }),
-      f('ml', 'Meetup location / address (or the seller address if at their place)', { list: 'places' }),
+      f('ml', 'Meetup location / address (or the seller address if at their place)', { autocomplete: 'off', placeholder: 'Start typing: a place, street or address' }), placeBox,
       h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn', type: 'button', id: 'chk', onclick: checkTimes }, 'Check meetup times')), slotBox,
       f('color', 'Color (optional)'), sel('cond', 'Condition (optional)', CONDS), devBox));
     $('#price', extra).parentNode.after(guideBox);
     $('#dev', extra).addEventListener('change', e => { st.dev = e.target.value; drawDev(); });
     $('#ml', extra).addEventListener('change', () => { if ($('#ml', extra).value.trim()) checkTimes(); });
-    $('#ml', extra).addEventListener('input', () => { slotBox.textContent = ''; slotData = null; pick = { d: '', t: '' }; });
+    $('#ml', extra).addEventListener('input', () => { slotBox.textContent = ''; slotData = null; pick = { d: '', t: '' }; clearTimeout(placeT); placeT = setTimeout(suggestNow, 300); });
+    $('#ml', extra).addEventListener('focus', () => { if (!$('#ml', extra).value.trim()) suggestNow(); });
     drawGuide();
   }
   LISTING.forEach(([k, t, d]) => typeBox.append(h('label', { class: 'opt' }, h('input', { type: 'radio', name: 'lt', value: k, checked: k === 'sent', onchange: () => { st.type = k; drawExtra(); } }), h('span', null, h('b', null, t), h('div', { class: 'mute' }, d)))));
@@ -771,11 +840,16 @@ function sendForm() {
   FLUSH = () => { if (!form.isConnected) return; clearTimeout(saveT); const sn = snapshot(); if (hasContent(sn)) lsSet(curKey(), sn); };
   // Autofill: models you sent before are suggested, and picking one fills in the details you gave last time (only empty boxes).
   const recents = lsGet(recentKey(), []);
-  const seen = new Set(), names = [];
-  recents.map(r => (r.vals || {}).model || (r.vals || {}).qn || '').concat(PRICE_GUIDE.map(g => g.n)).forEach(n => { const k = n.toLowerCase(); if (n && !seen.has(k)) { seen.add(k); names.push(n); } });
-  const dl = h('datalist', { id: 'models' }, names.map(n => h('option', { value: n })));
-  const places = ['3060 Artesian Dr, Mississauga, ON'].concat(recents.map(r => (r.vals || {}).ml || '')).filter((x, i, a) => x && a.indexOf(x) === i);
-  form.append(dl, h('datalist', { id: 'places' }, places.map(n => h('option', { value: n }))));
+  const dl = h('datalist', { id: 'models' });
+  const fillNames = () => {
+    const seen = new Set(), names = [];
+    recents.map(r => (r.vals || {}).model || (r.vals || {}).qn || '').concat(G.items.map(g => g.n)).forEach(n => { const k = n.toLowerCase(); if (n && !seen.has(k)) { seen.add(k); names.push(n); } });
+    dl.textContent = ''; names.forEach(n => dl.append(h('option', { value: n })));
+  };
+  fillNames();
+  // The saved guide (your edits) loads in the background; the form switches to it as soon as it arrives.
+  api('price_guide').then(j => { applyGuide(j); fillNames(); gcur = null; if (form.isConnected) drawGuide(); }).catch(() => { });
+  form.append(dl);
   form.addEventListener('change', e => {
     const t = e.target; if (!t || (t.id !== 'model' && t.id !== 'qn')) return;
     const m = String(t.value || '').trim().toLowerCase(); if (!m) return;
@@ -918,7 +992,7 @@ function render(notice) {
   $('#who').textContent = '';
   $('#who').append(acting ? 'Admin, acting as ' + S.asFinder + ' ' : (S.role === 'admin' ? 'Admin ' : S.name + ' '), h('button', { class: 'btn', onclick: () => signOut(false) }, 'Sign out'));
   const content = h('div');
-  const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['board', 'Scoreboard'], ['finders', 'Finders']] : [['send', 'Send a lead'], ['drafts', 'Drafts' + (loadDrafts().length ? ' (' + loadDrafts().length + ')' : '')], ['mine', 'My leads'], ['earn', 'Earnings'], ['profile', 'Profile']];
+  const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['board', 'Scoreboard'], ['guide', 'Price guide'], ['finders', 'Finders']] : [['send', 'Send a lead'], ['drafts', 'Drafts' + (loadDrafts().length ? ' (' + loadDrafts().length + ')' : '')], ['mine', 'My leads'], ['earn', 'Earnings'], ['profile', 'Profile']];
   const bar = h('div', { class: 'tabs', role: 'tablist' }, tabsFor.map(([k, t]) => h('button', { class: 'tab', role: 'tab', 'aria-selected': String(S.tab === k && !S.openFind), onclick: () => { S.tab = k; S.openFind = null; render(); } }, t)));
   if (acting) app.append(msg('warn', 'You are acting as a finder. Everything you do is recorded as "admin acting as ' + S.asFinder + '".'), h('button', { class: 'btn', onclick: () => { S.asFinder = ''; S.tab = 'queue'; S.openFind = null; render(); } }, 'Back to admin'));
   app.append(bar, content);
@@ -933,6 +1007,7 @@ function render(notice) {
   else if (S.tab === 'sched') schedule(content);
   else if (S.tab === 'payouts') payouts(content);
   else if (S.tab === 'board') scoreboard(content);
+  else if (S.tab === 'guide') guideEditor(content);
   else if (S.tab === 'earn') earnings(content);
 }
 
