@@ -65,6 +65,7 @@ const LISTING = [
   ['negotiated', 'Sent, but you negotiated', 'You chatted with the seller and agreed a lower price.'],
   ['delivered', 'Negotiated, and the seller will deliver', 'You negotiated and the seller will bring it to the buyer.']
 ];
+const CONSENT_TEXT = 'I agree to the finder terms. If I am under 18, a parent or guardian has okayed this.';
 const DEALBREAKERS = 'This listing is NOT from a shop or store, NOT heavily damaged or partial, NOT repaired, the seller is NOT asking for money up front, it is NOT a Surface Laptop with 8GB RAM, and I checked the seller\'s account history.';
 const S = { welcome: null, draft: null, role: null, token: '', name: '', finderId: '', asFinder: '', tab: 'send', filter: 'Pending', openFind: null };
 
@@ -172,17 +173,17 @@ function renderAuth(notice) {
     const f = h('form', { onsubmit: e => e.preventDefault() });
     if (mode === 'login') {
       const hint = signInHint();
-      f.append(hint ? h('div', { class: 'msg good' }, 'Last signed in on this device as ', h('b', null, hint.un || hint.id), hint.un ? ' (Finder ID ' + hint.id + ')' : '', '. ', h('button', { class: 'btn', type: 'button', onclick: () => { lsSet(HINT_KEY, null); draw(); } }, 'Not me')) : null,
+      f.append(...[hint ? h('div', { class: 'msg good' }, 'Last signed in on this device as ', h('b', null, hint.un || hint.id), hint.un ? ' (Finder ID ' + hint.id + ')' : '', '. ', h('button', { class: 'btn', type: 'button', onclick: () => { lsSet(HINT_KEY, null); draw(); } }, 'Not me')) : null,
         h('label', { for: 'fid' }, 'Finder ID or username'), h('input', { id: 'fid', autocomplete: 'username', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', required: true, value: hint ? (hint.un || hint.id) : '' }),
-        h('label', { for: 'pw' }, 'Password'), h('input', { id: 'pw', type: 'password', autocomplete: 'current-password', required: true }));
+        h('label', { for: 'pw' }, 'Password'), h('input', { id: 'pw', type: 'password', autocomplete: 'current-password', required: true })].filter(Boolean));
     } else if (mode === 'invite') {
       f.append(h('p', { class: 'mute' }, 'Enter the Finder ID and invite code you were given, pick a username and a password. Your username is the name you can use to sign in.'),
         h('label', { for: 'fid' }, 'Finder ID'), h('input', { id: 'fid', autocapitalize: 'characters', required: true }),
         h('label', { for: 'inv' }, 'Invite code'), h('input', { id: 'inv', autocapitalize: 'characters', autocomplete: 'off', required: true }),
         h('label', { for: 'un' }, 'Pick a username (optional, 3 to 20 letters or numbers)'), h('input', { id: 'un', autocomplete: 'off', autocapitalize: 'none', maxlength: '20' }),
-        h('label', { for: 'pw' }, 'Choose a password (8+ characters)'), h('input', { id: 'pw', type: 'password', autocomplete: 'new-password', required: true }),
+        h('label', { for: 'pw' }, 'Choose a password (10+ characters)'), h('input', { id: 'pw', type: 'password', autocomplete: 'new-password', required: true }),
         h('label', { for: 'em' }, 'Email for alerts (optional)'), h('input', { id: 'em', type: 'email', autocomplete: 'email' }),
-        h('label', { class: 'opt' }, h('input', { type: 'checkbox', id: 'cons' }), h('span', null, 'I agree to the finder terms. If I am under 18, a parent or guardian has okayed this.')));
+        h('label', { class: 'opt' }, h('input', { type: 'checkbox', id: 'cons' }), h('span', null, CONSENT_TEXT)));
     } else {
       f.append(h('label', { for: 'pw' }, 'Admin password'), h('input', { id: 'pw', type: 'password', autocomplete: 'current-password', required: true }));
     }
@@ -194,7 +195,7 @@ function renderAuth(notice) {
       try {
         const v = id => ($('#' + id, f) || { value: '' }).value;
         if (mode === 'login') j = await api('login', { finderId: v('fid').trim(), password: v('pw') });
-        else if (mode === 'invite') j = await api('activate', { finderId: v('fid').trim(), inviteCode: v('inv').trim(), password: v('pw'), email: v('em').trim(), username: v('un').trim(), consent: $('#cons', f).checked, consentNote: 'Checked the consent box at sign-up' });
+        else if (mode === 'invite') j = await api('activate', { finderId: v('fid').trim(), inviteCode: v('inv').trim(), password: v('pw'), email: v('em').trim(), username: v('un').trim(), consent: $('#cons', f).checked, consentText: CONSENT_TEXT });
         else j = await api('admin_login', { password: v('pw') });
       } catch (e) { j = { ok: false, message: 'Could not sign in. Check your connection and try again.' }; }
       btn.disabled = false;
@@ -950,7 +951,7 @@ async function profile(box) {
   if (!j.ok) { box.append(msg('err', 'Could not load.')); return; }
   const out = h('div');
   const mk = (id, label, on, note) => h('label', { class: 'opt' }, h('input', { type: 'checkbox', id: id, checked: on }), h('span', null, h('b', null, label), note ? h('div', { class: 'mute' }, note) : null));
-  const email = h('input', { id: 'email', type: 'email', value: j.email || '', autocomplete: 'email' });
+  const email = h('input', { id: 'email', type: 'email', value: j.email || '', autocomplete: 'email' }), vCode = h('input', { inputmode: 'numeric', maxlength: '6', placeholder: '6-digit code', autocomplete: 'one-time-code' }), vOut = h('div');
   const un = h('input', { id: 'uname', value: j.username || '', maxlength: '20', autocomplete: 'off', autocapitalize: 'none', placeholder: 'e.g. skater22' }), unOut = h('div');
   box.append(h('div', { class: 'card' }, h('h2', null, j.name), h('div', { class: 'mute' }, 'Finder ID: ' + j.finderId),
     h('div', { class: 'msg good' }, 'To sign in, use your Finder ID (' + j.finderId + ')' + (j.username ? ' or your username (' + j.username + ')' : '') + ' and your password.'),
@@ -958,6 +959,9 @@ async function profile(box) {
     h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn', type: 'button', onclick: async () => { const r = await api('set_username', { username: un.value.trim() }); unOut.textContent = ''; if (r.ok) { if (!S.asFinder) { S.name = r.name; store('fp.name', S.name); } unOut.append(msg('good', 'Saved. You can change it again in a week.')); } else unOut.append(msg('err', r.message || 'Could not save.')); } }, 'Save username')), unOut,
     h('h3', null, 'Alerts'), mk('push', 'Phone notifications', j.pushOn, 'A short alert when a lead is accepted, rejected or paid.'), mk('mail', 'Email notifications', j.emailOn, 'The same alerts by email. Add your email below.'),
     h('label', { for: 'email' }, 'Email'), email,
+    j.email ? (j.emailVerified ? h('div', { class: 'mute' }, 'Email verified.') : h('div', { class: 'msg warn' }, 'Not verified yet. Press Save, then Send code, and type the 6-digit code we email you. Emails are only sent to verified addresses.',
+      h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn', type: 'button', onclick: async () => { const r = await api('email_send_code'); vOut.textContent = ''; vOut.append(r.ok ? msg('good', 'Code sent. Check your email.') : msg('err', r.message || 'Could not send.')); } }, 'Send code'), vCode,
+        h('button', { class: 'btn pri', type: 'button', onclick: async () => { const r = await api('email_verify', { code: vCode.value }); vOut.textContent = ''; if (r.ok) { clearCache(); render(); } else vOut.append(msg('err', r.message || 'Wrong code.')); } }, 'Verify')), vOut)) : null,
     h('div', { style: 'margin-top:12px' }, h('button', { class: 'btn pri', onclick: async () => {
       out.textContent = '';
       const r = await api('set_prefs', { pushOn: $('#push', box).checked, emailOn: $('#mail', box).checked, email: email.value.trim() });

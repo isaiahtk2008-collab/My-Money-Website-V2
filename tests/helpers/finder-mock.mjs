@@ -67,7 +67,7 @@ export function makeEnv(opts = {}) {
     ScriptApp: { getProjectTriggers: () => triggers, newTrigger: fn => ({ timeBased() { return { everyHours() { return { create() { triggers.push({ getHandlerFunction: () => fn }); } }; } }; } }) },
     CalendarApp: { getDefaultCalendar: () => ({ createEvent: (title, start, end, o) => { const id = 'EV' + (Object.keys(events).length + 1); events[id] = { title, start, end, location: o && o.location, description: o && o.description }; return { getId: () => id, deleteEvent() { delete events[id]; } }; }, getEventById: id => (events[id] ? { deleteEvent() { delete events[id]; } } : null) }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: k => (props[k] === undefined ? null : props[k]), setProperty: (k, v) => { props[k] = v; } }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: k => (props[k] === undefined ? null : props[k]), setProperty: (k, v) => { props[k] = v; }, deleteProperty: k => { delete props[k]; }, getProperties: () => Object.assign({}, props) }) },
     Utilities: {
       getUuid: () => crypto.randomUUID(),
       DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },

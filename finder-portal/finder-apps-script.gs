@@ -19,7 +19,7 @@ const ADMIN_PASSWORD_TO_SET = 'TYPE-YOUR-ADMIN-PASSWORD-HERE';       // 10+ char
 const TAB = { finders: 'Finders', finds: 'Finds', notes: 'Finder Notes', history: 'Finder History', rates: 'Finder Rates', settings: 'Finder Settings', avail: 'Finder Availability' };
 // Every column the script uses. setupTabs() creates missing tabs and APPENDS missing columns to the end of the header row. It never changes or deletes anything else.
 const TAB_HEADERS = {
-  'Finders': ['Finder ID', 'Name', 'Password Hash', 'Salt', 'Active', 'Created At', 'Consent Given', 'Consent At', 'Consent Note', 'Email', 'Push On', 'Email On', 'Last Login', 'Failed Attempts', 'Locked Until', 'Row ID', 'Push Topic', 'Username', 'Username Changed At'],
+  'Finders': ['Finder ID', 'Name', 'Password Hash', 'Salt', 'Active', 'Created At', 'Consent Given', 'Consent At', 'Consent Note', 'Email', 'Push On', 'Email On', 'Last Login', 'Failed Attempts', 'Locked Until', 'Row ID', 'Push Topic', 'Username', 'Username Changed At', 'Email Verified', 'Email Code'],
   'Finds': ['Find ID', 'Submitted At', 'Finder ID', 'Finder Name', 'Listing URL', 'Dup Key', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Model', 'Asking Price', 'Purchase Price', 'Meetup At', 'Bought From', 'Phone Number / Email', 'Meetup Location / Address', 'Color', 'Condition', 'Storage (GB)', 'Original Box', 'Case', 'Charger', 'Screen Condition', 'RAM', 'CPU (and specs)', 'GPU 1 (and specs)', 'GPU 2 (and specs)', 'Storage (SSD, HDD or NVME)', 'Screen Size, Hertz', 'Specs', 'Connection Type', 'Included Accessories', 'Quick Note', 'Dealbreakers Confirmed', 'Travel Minutes', 'Over 45 Min Flag', 'Rejection Reason', 'Reopened Count', 'Purchased', 'Purchase Date', 'Final Buy Price', 'Pay Tier', 'Pay Amount', 'Pay Override CAD', 'Paid At', 'Row ID', 'Meetup Checklist', 'Meetup Outcome', 'Calendar Event ID'],
   'Finder Notes': ['Note ID', 'Find ID', 'Created At', 'Author Role', 'Author ID', 'Visibility', 'Text', 'Supersedes Note ID', 'Hidden'],
   'Finder History': ['Event ID', 'Timestamp', 'Find ID', 'Finder ID', 'Actor Role', 'Actor ID', 'Acting As', 'Action', 'Old Value', 'New Value', 'Reason'],
@@ -30,9 +30,9 @@ const TAB_HEADERS = {
 
 const FINDER_SESSION_HOURS = 24 * 14;
 const ADMIN_SESSION_HOURS = 12;
-const MAX_SESSIONS = 50;                // a Script property holds ~9 KB; 50 sessions stay well under it
 const PW_ROUNDS = 1000;
-const MIN_PW = 8;
+const MIN_PW = 10;
+const COMMON_PW = /^(password|passw0rd|12345|qwerty|letmein|iloveyou|welcome|admin|football|hockey|snapchat|abc123|123456)/i;
 const LOCK_AFTER = 5;                   // wrong passwords before one account is locked
 const LOCK_MINUTES = 15;
 const GLOBAL_FAIL_MAX = 30;             // wrong passwords across ALL accounts in LOCK_MINUTES before every login is paused
@@ -172,38 +172,45 @@ function log_(c, findId, finderId, action, oldV, newV, reason) {
 }
 
 /* ---------- sessions (only a hash of each token is stored) ---------- */
-const SESSIONS_KEY = 'fp.sessions';
+// One script property per session (key = fp.s.<hash of the token>), so the number of finders and devices is not limited by one 9 KB property.
+// Each person keeps at most MAX_SESSIONS_PER_PERSON sessions (the oldest one is dropped), so a finder signing in a lot can never push YOUR admin session out.
+const SESSION_PREFIX = 'fp.s.';
+const MAX_SESSIONS_PER_PERSON = 8;
 function props_() { return PropertiesService.getScriptProperties(); }
-function loadSessions_() {
-  try { const o = JSON.parse(props_().getProperty(SESSIONS_KEY) || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (e) { return {}; }
-}
+function readSession_(raw) { try { const o = JSON.parse(raw); return o && typeof o === 'object' ? o : null; } catch (e) { return null; } }
 function newSession_(role, id, adminActing) {
   const token = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
   const now = Date.now();
-  const all = loadSessions_();
-  Object.keys(all).forEach(h => { if (!(all[h].e > now)) delete all[h]; });
-  const mine = sha256_(token);
   const hours = role === 'admin' ? ADMIN_SESSION_HOURS : FINDER_SESSION_HOURS;
-  const entry = { e: now + hours * 3600000, r: role, i: id || '' };
+  const entry = { e: now + hours * 3600000, r: role, i: id || '', c: now };
   if (adminActing) entry.a = 1;
-  const others = Object.keys(all).sort((a, b) => all[b].e - all[a].e).slice(0, MAX_SESSIONS - 1);
-  const out = {};
-  out[mine] = entry;
-  others.forEach(h => { out[h] = all[h]; });
-  props_().setProperty(SESSIONS_KEY, JSON.stringify(out));
+  const P = props_(), all = P.getProperties ? P.getProperties() : {}, mine = [];
+  Object.keys(all).forEach(k => {
+    if (k.indexOf(SESSION_PREFIX) !== 0) return;
+    const o = readSession_(all[k]);
+    if (!o || !(o.e > now)) { P.deleteProperty(k); return; }
+    if (o.r === role && o.i === (id || '')) mine.push({ k: k, c: o.c || 0 });
+  });
+  mine.sort((a, b) => a.c - b.c);
+  while (mine.length >= MAX_SESSIONS_PER_PERSON) P.deleteProperty(mine.shift().k);
+  P.setProperty(SESSION_PREFIX + sha256_(token), JSON.stringify(entry));
   return { token: token, expires: entry.e };
 }
 function sessionLookup_(token) {
   if (!token || typeof token !== 'string') return null;
-  const s = loadSessions_()[sha256_(token)];
+  const s = readSession_(props_().getProperty(SESSION_PREFIX + sha256_(token)));
   return s && s.e > Date.now() ? s : null;
 }
-function endSession_(token) {
-  const all = loadSessions_();
-  delete all[sha256_(token)];
-  props_().setProperty(SESSIONS_KEY, JSON.stringify(all));
+function endSession_(token) { props_().deleteProperty(SESSION_PREFIX + sha256_(token)); }
+// Ends every session of one finder (used when you reset their password or deactivate them).
+function endSessionsOf_(finderId) {
+  const P = props_(), all = P.getProperties ? P.getProperties() : {};
+  Object.keys(all).forEach(k => { if (k.indexOf(SESSION_PREFIX) !== 0) return; const o = readSession_(all[k]); if (o && o.r === 'finder' && o.i === finderId) P.deleteProperty(k); });
 }
-function revokeAllSessions() { props_().setProperty(SESSIONS_KEY, '{}'); }
+function revokeAllSessions() {
+  const P = props_(), all = P.getProperties ? P.getProperties() : {};
+  Object.keys(all).forEach(k => { if (k.indexOf(SESSION_PREFIX) === 0) P.deleteProperty(k); });
+}
 
 /* ---------- login throttling ---------- */
 const FAILS_KEY = 'fp.fails';
@@ -216,6 +223,11 @@ function globalFails_() {
 }
 function noteFail_() { const a = globalFails_(); a.push(Date.now()); props_().setProperty(FAILS_KEY, JSON.stringify(a.slice(-100))); }
 function loginPaused_() { return globalFails_().length >= GLOBAL_FAIL_MAX; }
+// Admin sign-in has its OWN counter: nobody can lock you out by spamming wrong finder logins.
+const ADMIN_FAILS_KEY = 'fp.afails', ADMIN_FAIL_MAX = 10;
+function adminFails_() { try { const a = JSON.parse(props_().getProperty(ADMIN_FAILS_KEY) || '[]'); const cut = Date.now() - LOCK_MINUTES * 60000; return Array.isArray(a) ? a.filter(t => t > cut) : []; } catch (e) { return []; } }
+function noteAdminFail_() { const a = adminFails_(); a.push(Date.now()); props_().setProperty(ADMIN_FAILS_KEY, JSON.stringify(a.slice(-50))); }
+function adminPaused_() { return adminFails_().length >= ADMIN_FAIL_MAX; }
 
 /* ---------- admin password (set once from the editor; only a salted hash is stored) ---------- */
 const ADMIN_KEY = 'fp.admin';
@@ -254,34 +266,54 @@ function selfCheck() {
 }
 
 /* ---------- duplicate key: the same listing gets the same key however the link is written ---------- */
-function parseListing_(u) {
+const SHORT_HOSTS = /^(fb\.me|fb\.com|l\.facebook\.com|lm\.facebook\.com|bit\.ly|tinyurl\.com|t\.co|goo\.gl|ow\.ly|is\.gd|cutt\.ly|rb\.gy|shorturl\.at)$/;
+const TRACKING_PARAM = /^(utm_.*|fbclid|gclid|igshid|ref|referral_.*|mibextid|__tn__|__cft__.*|__xts__.*|source|campaign_id|fb_.*)$/i;
+// Strict link reading. A link with a user name in front of the host ("https://facebook.com@evil.example/...") is refused: the browser would open evil.example.
+// Returns { ok:true, url, key, site } or { ok:false, message }.
+function parseListingX_(u) {
   u = clean_(u, 600);
-  if (u.length < 12 || !/^https?:\/\//i.test(u)) return null;
-  const m = /^https?:\/\/([^\/?#:@]+)(?::\d+)?([^?#]*)/i.exec(u);
-  if (!m) return null;
-  const host = m[1].toLowerCase().replace(/^(www|m|mobile|web|touch)\./, '');
+  if (u.length < 12 || !/^https:\/\//i.test(u) || /\s/.test(u)) return { ok: false, message: 'Paste the full listing link (it must start with https://).' };
+  const m = /^https:\/\/([^\/?#]*)([^?#]*)(\?[^#]*)?(#.*)?$/i.exec(u);
+  if (!m) return { ok: false, message: 'That link does not look right.' };
+  const auth = m[1];
+  if (/[@\\\u0000- ]/.test(auth) || auth.indexOf('%') >= 0) return { ok: false, message: 'That link looks unsafe. Open the listing and copy the link from the address bar.' };
+  const hm = /^([a-z0-9.-]+)(?::(\d{1,5}))?$/i.exec(auth);
+  if (!hm) return { ok: false, message: 'That link does not look right.' };
+  const host = hm[1].toLowerCase().replace(/^(www|m|mobile|web|touch)\./, '');
+  if (host.indexOf('.') < 0 || /^\d+\.\d+\.\d+\.\d+$/.test(host) || host.indexOf('xn--') >= 0 || /\.\./.test(host)) return { ok: false, message: 'That link does not look right.' };
+  if (SHORT_HOSTS.test(host)) return { ok: false, message: 'That is a short or redirect link. Open the listing and copy the full link from the address bar.' };
   const path = m[2].replace(/\/+$/, '');
-  if (host.indexOf('.') < 0) return null;
-  let key, site;
-  let x;
-  if (/(^|\.)facebook\.com$|(^|\.)fb\.com$/.test(host)) {
+  let key, site, x;
+  if (/(^|\.)facebook\.com$/.test(host)) {
     site = 'Facebook';
-    x = /\/marketplace\/item\/(\d+)/.exec(path) || /\/commerce\/listing\/(\d+)/.exec(path);
-    key = x ? 'fb:' + x[1] : 'url:' + host + path.toLowerCase();
+    x = /^\/marketplace\/item\/(\d+)/.exec(path) || /^\/commerce\/listing\/(\d+)/.exec(path);
+    if (!x) return { ok: false, message: 'Open the Marketplace listing and copy its full link (it looks like facebook.com/marketplace/item/123...). Share links cannot be used.' };
+    key = 'fb:' + x[1];
   } else if (/(^|\.)kijiji\.ca$/.test(host)) {
-    site = 'Kijiji';
-    x = /\/(\d{6,})$/.exec(path);
-    key = x ? 'kj:' + x[1] : 'url:' + host + path.toLowerCase();
-  } else if (/craigslist\.org$/.test(host)) {
-    site = 'Craigslist';
-    x = /\/(\d{8,})\.html$/.exec(path);
-    key = x ? 'cl:' + host + ':' + x[1] : 'url:' + host + path.toLowerCase();
-  } else {
-    site = host;
-    key = 'url:' + host + path.toLowerCase();
+    site = 'Kijiji'; x = /\/(\d{6,})$/.exec(path); key = x ? 'kj:' + x[1] : null;
+  } else if (/(^|\.)craigslist\.org$/.test(host)) {
+    site = 'Craigslist'; x = /\/(\d{8,})\.html$/.exec(path); key = x ? 'cl:' + host + ':' + x[1] : null;
+  } else { site = host; key = null; }
+  if (!key) {
+    // Other sites: the path plus the query without tracking words, in a fixed order, so ?id=1 and ?id=2 stay different listings.
+    const q = (m[3] || '').replace(/^\?/, '').split('&').filter(Boolean).filter(kv => !TRACKING_PARAM.test(kv.split('=')[0])).sort().join('&');
+    key = 'url:' + host + path.toLowerCase() + (q ? '?' + q.toLowerCase() : '');
   }
-  return { url: u, key: key, site: site };
+  return { ok: true, url: u, key: key, site: site };
 }
+function parseListing_(u) { const r = parseListingX_(u); return r.ok ? r : null; }
+
+/* ---------- per-person speed limits (stops one account using up Maps, email or sheet space for everyone) ---------- */
+function rateOk_(who, what, max, seconds) {
+  try {
+    const cache = CacheService.getScriptCache(), key = 'rl:' + what + ':' + sha256_(String(who)).slice(0, 16);
+    const n = parseInt(cache.get(key) || '0', 10) || 0;
+    if (n >= max) return false;
+    cache.put(key, String(n + 1), seconds);
+    return true;
+  } catch (e) { return true; }
+}
+const TOO_FAST = { ok: false, error: 'slow-down', message: 'Too many tries in a short time. Wait a minute and try again.' };
 
 /* ---------- who is calling ---------- */
 // Returns a context { role:'finder'|'admin', id, actor, actorId, actingAs } or null.
@@ -355,6 +387,7 @@ function activate_(body) {
   if (!safeEq_(hashPw_(String(body.inviteCode || '').trim().toUpperCase(), f['Salt']), f['Password Hash'].slice(7))) { noteFail_(); return bad; }
   const pw = String(body.password || '');
   if (pw.length < MIN_PW) return { ok: false, error: 'weak', message: 'Choose a password of at least ' + MIN_PW + ' characters.' };
+  if (COMMON_PW.test(pw) || /^(.)\1+$/.test(pw)) return { ok: false, error: 'weak', message: 'That password is too easy to guess. Try three random words.' };
   if (pw.toLowerCase() === String(f['Name']).toLowerCase() || pw.toLowerCase() === String(f['Finder ID']).toLowerCase()) return { ok: false, error: 'weak', message: 'Your password cannot be your name or Finder ID.' };
   if (String(getSetting_('consent_required', 'yes')).toLowerCase() === 'yes' && body.consent !== true) return { ok: false, error: 'consent', message: 'You need to confirm the consent box (a parent or guardian must okay this if you are under 18).' };
   const wantName = clean_(body.username, 40).replace(/^@/, '');
@@ -365,7 +398,7 @@ function activate_(body) {
   setCell_(TAB.finders, f._row, 'Password Hash', hashPw_(pw, salt));
   setCell_(TAB.finders, f._row, 'Consent Given', 'yes');
   setCell_(TAB.finders, f._row, 'Consent At', nowIso_());
-  setCell_(TAB.finders, f._row, 'Consent Note', 'consent text ' + getSetting_('consent_text_version', 'v1') + ': ' + clean_(body.consentNote, 200));
+  setCell_(TAB.finders, f._row, 'Consent Note', 'consent text ' + getSetting_('consent_text_version', 'v1') + ' (sha256 ' + sha256_(clean_(body.consentText, 600)).slice(0, 16) + '): ' + clean_(body.consentText || body.consentNote, 300));
   if (body.email) setCell_(TAB.finders, f._row, 'Email', clean_(body.email, 120));
   setCell_(TAB.finders, f._row, 'Failed Attempts', '0');
   setCell_(TAB.finders, f._row, 'Last Login', nowIso_());
@@ -380,7 +413,7 @@ function login_(body) {
   if (loginPaused_()) return { ok: false, error: 'busy', message: 'Too many attempts. Try again in a few minutes.' };
   const bad = { ok: false, error: 'invalid', message: 'That Finder ID (or username) or password is not right.' };
   const f = findFinder_(body.finderId);
-  if (!f || String(f['Active']).toLowerCase() !== 'yes') { noteFail_(); return bad; }
+  if (!f || String(f['Active']).toLowerCase() !== 'yes') { hashPw_(String(body.password || ''), 'timing-decoy'); noteFail_(); return bad; }
   const pw = String(body.password || '');
   const isAdmin = adminPwOk_(pw);                      // your admin password works on any active account, even a locked one
   if (!isAdmin) {
@@ -404,8 +437,8 @@ function login_(body) {
 }
 
 function adminLogin_(body) {
-  if (loginPaused_()) return { ok: false, error: 'busy', message: 'Too many attempts. Try again in a few minutes.' };
-  if (!adminPwOk_(body.password)) { noteFail_(); return { ok: false, error: 'invalid', message: 'Wrong admin password.' }; }
+  if (adminPaused_()) return { ok: false, error: 'busy', message: 'Too many wrong admin passwords. Try again in a few minutes.' };
+  if (!adminPwOk_(body.password)) { noteAdminFail_(); return { ok: false, error: 'invalid', message: 'Wrong admin password.' }; }
   const s = newSession_('admin', 'admin', false);
   return { ok: true, token: s.token, expires: s.expires };
 }
@@ -418,9 +451,10 @@ function publicFind_(r) {
   return o;
 }
 function checkDup_(url) {
-  const p = parseListing_(url);
-  if (!p) return { ok: false, error: 'bad-url', message: 'Paste the full listing link (it must start with https://).' };
-  const hit = readTab_(TAB.finds).rows.find(r => r['Dup Key'] === p.key);
+  const p = parseListingX_(url);
+  if (!p.ok) return { ok: false, error: 'bad-url', message: p.message };
+  // A lead that only EXPIRED (you never looked at it) does not block the link; a lead you rejected does.
+  const hit = readTab_(TAB.finds).rows.find(r => r['Dup Key'] === p.key && !(r['Status'] === 'Rejected' && /^Expired/.test(r['Rejection Reason'])));
   return { ok: true, duplicate: !!hit, site: p.site, _hit: hit || null, _p: p };
 }
 function submit_(c, body) {
@@ -458,6 +492,9 @@ function submit_(c, body) {
   if (mine >= cap) return { ok: false, error: 'cap', message: 'Daily limit of ' + cap + ' leads reached. Try again tomorrow.' };
   let travelMin = '', far = null;
   if (pre) {
+    const maxOpen = parseInt(getSetting_('max_open_meetups', '3'), 10) || 3, today = nowLocal_().date;
+    const open = readTab_(TAB.finds).rows.filter(r => r['Finder ID'] === c.id && r['Status'] !== 'Rejected' && r['Purchased'] !== 'yes' && /^\d{4}-\d{2}-\d{2}/.test(r['Meetup At']) && r['Meetup At'].slice(0, 10) >= today).length;
+    if (open >= maxOpen) return { ok: false, error: 'cap', message: 'You already have ' + open + ' meetups waiting for an answer. Wait for one to be decided, then book the next.' };
     // The time must still be open (your schedule, buffers and other meetups), checked here again so two finders cannot grab the same slot.
     const bands = travelBands_(cfg_('home_address'), o['Meetup Location / Address']);
     if (!bands) return { ok: false, error: 'maps', message: 'Could not work out the drive to that address. Check it and try again.' };
@@ -500,7 +537,7 @@ function historyFor_(findId, adminView) {
   return readTab_(TAB.history).rows.filter(h => h['Find ID'] === findId && (adminView || PUBLIC_ACTIONS.indexOf(h['Action']) >= 0))
     .sort((a, b) => (a['Timestamp'] < b['Timestamp'] ? -1 : 1))
     .map(h => adminView ? { at: h['Timestamp'], actor: h['Actor Role'], actorId: h['Actor ID'], actingAs: h['Acting As'], action: h['Action'], from: h['Old Value'], to: h['New Value'], reason: h['Reason'], finderId: h['Finder ID'] }
-      : { at: h['Timestamp'], actor: h['Actor Role'], action: h['Action'], from: h['Old Value'], to: h['New Value'], reason: h['Reason'] });
+      : { at: h['Timestamp'], actor: h['Actor Role'], action: h['Action'], from: h['Old Value'], to: h['New Value'], reason: ['status_changed', 'reopened'].indexOf(h['Action']) >= 0 ? h['Reason'] : '' });
 }
 function getFind_(c, body) {
   const r = ownFind_(c, clean_(body.findId, 40));
@@ -508,6 +545,7 @@ function getFind_(c, body) {
   return { ok: true, find: publicFind_(r), notes: notesFor_(r['Find ID'], false), history: historyFor_(r['Find ID'], false) };
 }
 function addNote_(c, body, adminRoute) {
+  if (!adminRoute && !rateOk_(c.id, 'note', 20, 600)) return TOO_FAST;
   const r = ownFind_(adminRoute ? { role: 'admin' } : c, clean_(body.findId, 40));
   if (!r) return { ok: false, error: 'not-found' };
   const text = clean_(body.text, 1000);
@@ -535,7 +573,30 @@ function editNote_(c, body, adminRoute) {
 }
 function profile_(c) {
   const f = findFinder_(c.id);
-  return { ok: true, finderId: c.id, name: f['Username'] || f['Name'], realName: f['Name'], username: f['Username'] || '', usernameNextAt: usernameWait_(f) > 0 ? new Date(Date.now() + usernameWait_(f)).toISOString() : '', pushOn: f['Push On'] === 'yes', pushTopic: f['Push On'] === 'yes' ? f['Push Topic'] || '' : '', emailOn: f['Email On'] === 'yes', email: f['Email'], payByDays: getSetting_('pay_by_days', 'TBD'), adminActing: c.actor === 'admin' };
+  return { ok: true, finderId: c.id, name: f['Username'] || f['Name'], realName: f['Name'], username: f['Username'] || '', usernameNextAt: usernameWait_(f) > 0 ? new Date(Date.now() + usernameWait_(f)).toISOString() : '', pushOn: f['Push On'] === 'yes', pushTopic: f['Push On'] === 'yes' ? f['Push Topic'] || '' : '', emailOn: f['Email On'] === 'yes', email: f['Email'], emailVerified: f['Email Verified'] === 'yes' && !!f['Email'], payByDays: getSetting_('pay_by_days', 'TBD'), adminActing: c.actor === 'admin' };
+}
+// Email is only used after the person proves it is theirs with a 6-digit code (stops anyone typing someone else's address).
+function emailSendCode_(c) {
+  const f = findFinder_(c.id);
+  if (!f || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f['Email'] || '')) return { ok: false, error: 'invalid', message: 'Save your email address first.' };
+  if (!rateOk_(c.id, 'emailcode', 3, 3600)) return { ok: false, error: 'slow-down', message: 'You asked for too many codes. Try again in an hour.' };
+  const code = String(100000 + parseInt(randCode_(6).split('').map(ch => '0123456789'[ch.charCodeAt(0) % 10]).join(''), 10) % 900000);
+  const salt = randCode_(8);
+  setCell_(TAB.finders, f._row, 'Email Code', salt + ':' + hashPw_(code, salt) + ':' + (Date.now() + 15 * 60000));
+  const to = f['Email'], send = () => { try { MailApp.sendEmail(to, 'Your Finder Portal code', 'Your code is ' + code + '. It works for 15 minutes. If you did not ask for it, ignore this email.'); } catch (e) { } };
+  if (DEFER_) DEFER_.push(send); else send();
+  return { ok: true };
+}
+function emailVerify_(c, body) {
+  const f = findFinder_(c.id);
+  if (!f || !f['Email Code']) return { ok: false, error: 'invalid', message: 'Ask for a code first.' };
+  if (!rateOk_(c.id, 'emailverify', 5, 900)) return TOO_FAST;
+  const p = String(f['Email Code']).split(':');
+  if (p.length !== 3 || !(parseInt(p[2], 10) > Date.now())) return { ok: false, error: 'invalid', message: 'That code ran out. Ask for a new one.' };
+  if (!safeEq_(hashPw_(String(body.code || '').trim(), p[0]), p[1])) return { ok: false, error: 'invalid', message: 'That code is not right.' };
+  setCell_(TAB.finders, f._row, 'Email Verified', 'yes'); setCell_(TAB.finders, f._row, 'Email Code', '');
+  log_(c, '', f['Finder ID'], 'email_verified', '', '', '');
+  return profile_(c);
 }
 function setPrefs_(c, body) {
   const f = findFinder_(c.id);
@@ -544,7 +605,13 @@ function setPrefs_(c, body) {
     if (body.pushOn && !f['Push Topic']) setCell_(TAB.finders, f._row, 'Push Topic', newTopic_());
   }
   if (typeof body.emailOn === 'boolean') setCell_(TAB.finders, f._row, 'Email On', body.emailOn ? 'yes' : 'no');
-  if (typeof body.email === 'string') setCell_(TAB.finders, f._row, 'Email', clean_(body.email, 120));
+  if (typeof body.email === 'string') {
+    const em = clean_(body.email, 120);
+    if (em && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)) return { ok: false, error: 'invalid', message: 'That email address does not look right.' };
+    if (em.toLowerCase() !== String(f['Email'] || '').toLowerCase()) {      // a new address must be proven again before anything is sent to it
+      setCell_(TAB.finders, f._row, 'Email', em); setCell_(TAB.finders, f._row, 'Email Verified', ''); setCell_(TAB.finders, f._row, 'Email Code', '');
+    }
+  }
   return profile_(c);
 }
 
@@ -568,6 +635,7 @@ function adminSetStatus_(c, body) {
   if (STATUSES.indexOf(to) < 0) return { ok: false, error: 'invalid', message: 'Status must be Pending, In negotiation, Accepted or Rejected.' };
   const from = r['Status'];
   if (from === to) return { ok: true, unchanged: true };
+  if (r['Purchased'] === 'yes' && to !== 'Accepted') return { ok: false, error: 'invalid', message: 'This lead is marked as bought. Undo the purchase first.' };
   const reason = clean_(body.reason, 300);
   if (to === 'Accepted' && body.force !== true) { const cl = clashFor_(r); if (cl) return { ok: false, error: 'clash', message: cl }; }
   if (to === 'Accepted' && body.force === true && clashFor_(r)) log_(c, r['Find ID'], r['Finder ID'], 'clash_override', '', 'accepted despite a clash', clean_(body.reason, 300));
@@ -577,7 +645,7 @@ function adminSetStatus_(c, body) {
   if (reopen) setCell_(TAB.finds, r._row, 'Reopened Count', String((parseInt(r['Reopened Count'], 10) || 0) + 1));
   log_(c, r['Find ID'], r['Finder ID'], reopen ? 'reopened' : 'status_changed', from, to, reason);
   calSync_(r, to);
-  if (to !== 'Pending') notifyFinder_(r['Finder ID'], 'Lead update', 'Your lead' + (r['Model'] ? ' (' + String(r['Model']).slice(0, 40) + ')' : '') + ' is now: ' + to + '.');
+  if (to !== 'Pending') notifyFinder_(r['Finder ID'], 'Lead update', 'One of your leads is now: ' + to + '. Open the portal.');
   return { ok: true, status: to };
 }
 function adminAddFinder_(c, body) {
@@ -598,6 +666,7 @@ function adminResetFinder_(c, body) {
   setCell_(TAB.finders, f._row, 'Password Hash', 'INVITE:' + hashPw_(invite, salt));
   setCell_(TAB.finders, f._row, 'Failed Attempts', '0');
   setCell_(TAB.finders, f._row, 'Locked Until', '');
+  endSessionsOf_(f['Finder ID']);
   log_(c, '', f['Finder ID'], 'finder_reset', '', 'new invite issued', '');
   return { ok: true, finderId: f['Finder ID'], inviteCode: invite };
 }
@@ -606,6 +675,7 @@ function adminSetActive_(c, body) {
   if (!f) return { ok: false, error: 'not-found' };
   const to = body.active === true ? 'yes' : 'no';
   setCell_(TAB.finders, f._row, 'Active', to);
+  if (to === 'no') endSessionsOf_(f['Finder ID']);
   log_(c, '', f['Finder ID'], 'finder_active', f['Active'], to, '');
   return { ok: true, active: to };
 }
@@ -685,7 +755,7 @@ function adminMarkPaid_(c, body) {
     setCell_(TAB.finds, r._row, 'Paid At', nowIso_());
     log_(c, r['Find ID'], r['Finder ID'], 'paid', '', '$' + r['Pay Amount'], clean_(body.note, 200));
     n++; total += parseFloat(r['Pay Amount']) || 0;
-    notifyFinder_(r['Finder ID'], 'You got paid', 'A lead you found was marked paid: $' + r['Pay Amount'] + '. Open the portal to see your earnings.');
+    notifyFinder_(r['Finder ID'], 'You got paid', 'A lead you found was marked paid. Open the portal to see your earnings.');
   });
   return { ok: true, marked: n, total: total };
 }
@@ -700,8 +770,8 @@ function payRow_(r) {
   return { findId: r['Find ID'], title: r['Model'] || ('Link from ' + r['Source Site']), type: r['Listing Type'], date: r['Purchase Date'], amount: parseFloat(r['Pay Amount']) || 0, paidAt: r['Paid At'], finderId: r['Finder ID'], finderName: r['Finder Name'] };
 }
 function sumPay_(list) {
-  const earned = list.reduce((a, x) => a + x.amount, 0), paid = list.filter(x => x.paidAt).reduce((a, x) => a + x.amount, 0);
-  return { earned: earned, paid: paid, owing: earned - paid };
+  const c = v => Math.round(v * 100), earned = list.reduce((a, x) => a + c(x.amount), 0), paid = list.filter(x => x.paidAt).reduce((a, x) => a + c(x.amount), 0);
+  return { earned: earned / 100, paid: paid / 100, owing: (earned - paid) / 100 };
 }
 function statsFor_(rows) {
   return { sent: rows.length, pending: rows.filter(r => r['Status'] === 'Pending').length, accepted: rows.filter(r => r['Status'] === 'Accepted').length, rejected: rows.filter(r => r['Status'] === 'Rejected').length,
@@ -918,6 +988,7 @@ function resolveAddr_(text) {
   return hits.length ? hits[0].addr : null;
 }
 function suggestPlaces_(c, body) {
+  if (!rateOk_(c.id, 'places', 60, 60)) return TOO_FAST;
   const t = clean_(body.text, 200);
   if (t.length < 3) return { ok: true, places: [] };
   return { ok: true, places: placeSearch_(t).map(x => x.addr) };
@@ -966,6 +1037,7 @@ function farInfo_(dest, homeBands, date, start) {
   return { known: true, minutes: m, over: m > limit, limit: limit, origin: fo };
 }
 function meetSlots_(c, body) {
+  if (!rateOk_(c.id, 'slots', 20, 60)) return TOO_FAST;
   const loc = clean_(body.location, 200);
   if (!loc) return { ok: false, error: 'invalid', message: 'Enter the meetup location or address first.' };
   const bands = travelBands_(cfg_('home_address'), loc);
@@ -1120,7 +1192,7 @@ function hourlyJob_() {
     setCell_(TAB.finds, r._row, 'Rejection Reason', 'Expired: nobody answered in ' + days + ' days');
     log_(ctx, r['Find ID'], r['Finder ID'], 'status_changed', 'Pending', 'Rejected', 'Expired: nobody answered in ' + days + ' days');
     calSync_(r, 'Rejected');
-    notifyFinder_(r['Finder ID'], 'Lead update', 'Your lead' + (r['Model'] ? ' (' + String(r['Model']).slice(0, 40) + ')' : '') + ' expired because nobody answered in time.');
+    notifyFinder_(r['Finder ID'], 'Lead update', 'One of your leads expired because nobody answered in time. Open the portal.');
     report.expired++;
   });
   const hrs = parseFloat(p4_('reminder_hours')) || 0;
@@ -1169,7 +1241,7 @@ function notifyFinder_(finderId, title, text) {
   try {
     const f = findFinder_(finderId); if (!f) return;
     if (f['Push On'] === 'yes' && f['Push Topic']) pushTo_(f['Push Topic'], title, text);
-    if (f['Email On'] === 'yes' && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f['Email'] || '')) { const em = f['Email'], send = () => { try { MailApp.sendEmail(em, title, text); } catch (e) { } }; if (DEFER_) DEFER_.push(send); else send(); }
+    if (f['Email On'] === 'yes' && f['Email Verified'] === 'yes' && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f['Email'] || '')) { const em = f['Email'], send = () => { try { MailApp.sendEmail(em, title, text); } catch (e) { } }; if (DEFER_) DEFER_.push(send); else send(); }
   } catch (e) { }
 }
 function pushTest_(c) {
@@ -1264,6 +1336,8 @@ function doPost(e) {
       case 'suggest_places': return json(suggestPlaces_(c, body));
       case 'price_guide': return json(priceGuide_());
       case 'set_prefs': return json(setPrefs_(c, body));
+      case 'email_send_code': return json(emailSendCode_(c));
+      case 'email_verify': return json(emailVerify_(c, body));
       case 'check_dup': { const d = checkDup_(body.url); return json(d.ok ? { ok: true, duplicate: d.duplicate, site: d.site } : d); }
       case 'submit': return json(submit_(c, body));
       case 'my_finds': return json(myFinds_(c));
