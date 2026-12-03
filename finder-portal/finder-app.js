@@ -834,9 +834,10 @@ async function guideEditor(box) {
     const rows = $$('[data-row]', list).sort((x, y) => (+x.style.order || 0) - (+y.style.order || 0));
     rules.kinds = Array.from(new Set(rows.map(r => val(r, 'k'))));
     rules.brands = Array.from(new Set(rows.map(brandOf)));
-    const score = {}; VARIANTS.forEach(v => { score[v] = 0; });
-    rows.forEach((x, i) => rows.slice(i + 1).forEach(y => { const p = parts(x), q = parts(y); if (p.series === q.series && p.variant !== q.variant) { score[p.variant]++; score[q.variant]--; } }));
-    const now = ordered(rules.variants, VARIANTS), seen = now.filter(v => score[v] !== 0), best = seen.slice().sort((x, y) => score[y] - score[x]);
+    const score = {}, games = {}; VARIANTS.forEach(v => { score[v] = 0; games[v] = 0; });
+    rows.forEach((x, i) => rows.slice(i + 1).forEach(y => { const p = parts(x), q = parts(y); if (p.series === q.series && p.variant !== q.variant) { score[p.variant]++; score[q.variant]--; games[p.variant]++; games[q.variant]++; } }));
+    const rate = v => score[v] / games[v];
+    const now = ordered(rules.variants, VARIANTS), seen = now.filter(v => games[v]), best = seen.slice().sort((x, y) => rate(y) - rate(x));
     rules.variants = now.map(v => seen.indexOf(v) >= 0 ? best.shift() : v);
     keepRules('Learned from your order.');
   };
