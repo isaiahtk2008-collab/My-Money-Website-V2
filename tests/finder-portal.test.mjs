@@ -378,6 +378,14 @@ t('only the seven finder tabs are ever read or written; other tabs untouched', (
   assert.deepEqual(env.sentinel['Master Inventory'], [['SENTINEL']]);
 });
 
+t('admin sessions last 12 hours, or 30 days only when keep is exactly true', () => {
+  const { env } = setup();
+  const hours = keep => (env.post({ action: 'admin_login', password: 'correct-horse-battery', keep }).expires - Date.now()) / 3600000;
+  assert.ok(Math.abs(hours(undefined) - 12) < 0.1);
+  assert.ok(Math.abs(hours('yes') - 12) < 0.1);
+  assert.ok(Math.abs(hours(true) - 720) < 0.1);
+});
+
 t('logout ends a session; GET reveals nothing', () => {
   const { env, mk } = setup();
   const a = mk('Sam');

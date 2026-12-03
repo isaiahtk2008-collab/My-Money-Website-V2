@@ -31,6 +31,7 @@ const TAB_HEADERS = {
 
 const FINDER_SESSION_HOURS = 24 * 14;
 const ADMIN_SESSION_HOURS = 12;
+const ADMIN_KEPT_SESSION_HOURS = 24 * 30;   // admin sign-in with "Keep me signed in on this device" ticked
 const PW_ROUNDS = 1000;
 const MIN_PW = 10;
 const COMMON_PW = /^(password|passw0rd|12345|qwerty|letmein|iloveyou|welcome|admin|football|hockey|snapchat|abc123|123456)/i;
@@ -192,10 +193,10 @@ const SESSION_PREFIX = 'fp.s.';
 const MAX_SESSIONS_PER_PERSON = 8;
 function props_() { return PropertiesService.getScriptProperties(); }
 function readSession_(raw) { try { const o = JSON.parse(raw); return o && typeof o === 'object' ? o : null; } catch (e) { return null; } }
-function newSession_(role, id, adminActing) {
+function newSession_(role, id, adminActing, keep) {
   const token = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
   const now = Date.now();
-  const hours = role === 'admin' ? ADMIN_SESSION_HOURS : FINDER_SESSION_HOURS;
+  const hours = role === 'admin' ? (keep ? ADMIN_KEPT_SESSION_HOURS : ADMIN_SESSION_HOURS) : FINDER_SESSION_HOURS;
   const entry = { e: now + hours * 3600000, r: role, i: id || '', c: now };
   if (adminActing) entry.a = 1;
   const P = props_(), all = P.getProperties ? P.getProperties() : {}, mine = [];
@@ -449,7 +450,7 @@ function login_(body) {
 function adminLogin_(body) {
   if (adminPaused_()) return { ok: false, error: 'busy', message: 'Too many wrong admin passwords. Try again in a few minutes.' };
   if (!adminPwOk_(body.password)) { noteAdminFail_(); return { ok: false, error: 'invalid', message: 'Wrong admin password.' }; }
-  const s = newSession_('admin', 'admin', false);
+  const s = newSession_('admin', 'admin', false, body.keep === true);
   return { ok: true, token: s.token, expires: s.expires };
 }
 

@@ -7220,7 +7220,7 @@ function loadFinderApp(){
 }
 window.addEventListener('fp-pending',()=>{if(store.D)setupTop()});
 /* already signed in to Finders as admin in this tab: start it quietly so the count stays current without opening the tab */
-window.addEventListener('load',()=>{try{if(sessionStorage.getItem('fp.role')==='admin'&&sessionStorage.getItem('fp.token'))loadFinderApp().then(()=>window.FinderApp.host(true)).catch(()=>{})}catch(_){}});
+window.addEventListener('load',()=>{try{if((sessionStorage.getItem('fp.role')==='admin'&&sessionStorage.getItem('fp.token'))||localStorage.getItem('fp.keep'))loadFinderApp().then(()=>window.FinderApp.host(true)).catch(()=>{})}catch(_){}});
 function navOrder(){
   try{const raw=LS.get('nav.order');let a=raw?JSON.parse(raw):null;
     /* a menu order saved before the Trading tab existed keeps its order; Trading slots in after Investing */
