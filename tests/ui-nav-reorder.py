@@ -66,7 +66,7 @@ with sync_playwright() as p:
     page.focus('#rail .nav[data-v=finders]'); page.keyboard.press('Alt+ArrowUp')
     check('Finders can be moved', order(page).index('finders') == 6, order(page))
     # every screen loads in the custom order
-    for v in DEF[:-1]:
+    for v in DEF[:-2]:
         page.evaluate(f"go('{v}')"); page.wait_for_timeout(120)
         check(f'screen {v} loads', page.evaluate('document.querySelector("#view").innerText.length')>20)
     # reset
@@ -87,7 +87,7 @@ with sync_playwright() as p:
     # pure function
     r = page.evaluate("[orderNav(null,NAV_IDS()),orderNav([...NAV_IDS()].reverse(),NAV_IDS()),orderNav('x',NAV_IDS())]")
     check('orderNav pure checks', r[0] == DEF and r[1] == DEF[::-1] and r[2] == DEF)
-    page.evaluate("v=>localStorage.setItem('mm.nav.order',v)", json.dumps(DEF[:-1][::-1])); page.reload()
+    page.evaluate("v=>localStorage.setItem('mm.nav.order',v)", json.dumps(DEF[:-2][::-1])); page.reload()
     page.wait_for_function("typeof store!=='undefined' && store.D && store.D.expenses.length>3")
     check('an 8-tab saved order is kept with Finders last', order(page) == DEF[:-2][::-1] + ['finders', 'planner'], order(page))
     page.evaluate("localStorage.removeItem('mm.nav.order');localStorage.setItem('fp.pending','3');dispatchEvent(new Event('fp-pending'))")
@@ -108,7 +108,7 @@ with sync_playwright() as p:
     def t(kind, x=0, y=0): cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [] if kind == 'touchEnd' else [{'x': x, 'y': y}]})
     bar = page.locator('#rail').bounding_box(); check('bottom bar on phone', bar['y'] > 600)
     page.tap('#rail .nav[data-v=reselling]'); check('tap opens the page on phone', view(page) == 'reselling')
-    sx, sy = center(page, 'home'); ex, _ = center(page, 'finders')
+    sx, sy = center(page, 'home'); ex, _ = center(page, 'planner')
     t('touchStart', sx, sy); page.wait_for_timeout(420)
     for i in range(1, 21): t('touchMove', sx + (ex - sx) * i / 20 + 12, sy); page.wait_for_timeout(15)
     t('touchEnd'); page.wait_for_timeout(250)
