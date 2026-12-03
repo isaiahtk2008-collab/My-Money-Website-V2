@@ -321,7 +321,12 @@ async function apiRaw(action, data) {
   if (j && j.error === 'auth' && S.token) { signOut(true); }
   return j;
 }
+// Phones throw away per-tab storage when you leave the site. If you tick "Keep me signed in", your admin session (never the password) is also saved on this device until it ends or you sign out.
+const KEEP_KEY = 'fp.keep';
+function keptAdmin() { const k = lsGet(KEEP_KEY, null); if (k && k.token && k.expires > Date.now()) return k; if (k) lsSet(KEEP_KEY, null); return null; }
 function signOut(expired) {
+  const kept = lsGet(KEEP_KEY, null);
+  if (kept && S.role === 'admin' && kept.token === S.token) lsSet(KEEP_KEY, null);
   CACHE.clear(); clearTimeout(WARM); WARM = null; S.ver = '';
   if (S.role === 'admin') setPending(null);
   if (S.token && !expired) api('logout');
@@ -344,6 +349,7 @@ function signedIn(role, j) {
   S.role = role; S.token = j.token; S.name = j.name || 'Admin'; S.finderId = j.finderId || '';
   store('fp.role', role); store('fp.token', j.token); store('fp.name', S.name); store('fp.fid', S.finderId);
   S.tab = role === 'admin' ? 'queue' : 'send'; S.openFind = null;
+  if (role === 'admin') lsSet(KEEP_KEY, j.keep ? { token: j.token, name: S.name, expires: j.expires } : null);
   // Remember who signed in on this device (ID and username only, never the password) so the sign-in box can remind them.
   if (role === 'finder' && !j.adminActing && j.finderId) lsSet(HINT_KEY, { id: j.finderId, un: j.username || '' });
   render();
@@ -402,7 +408,8 @@ function renderAuth(notice) {
         h('label', { for: 'em' }, 'Email for alerts (optional)'), h('input', { id: 'em', type: 'email', autocomplete: 'email' }),
         h('label', { class: 'opt' }, h('input', { type: 'checkbox', id: 'cons' }), h('span', null, CONSENT_TEXT)));
     } else {
-      f.append(h('label', { for: 'pw' }, 'Admin password'), h('input', { id: 'pw', type: 'password', autocomplete: 'current-password', required: true }));
+      f.append(h('label', { for: 'pw' }, 'Admin password'), h('input', { id: 'pw', type: 'password', autocomplete: 'current-password', required: true }),
+        h('label', { class: 'opt' }, h('input', { type: 'checkbox', id: 'keep' }), h('span', null, 'Keep me signed in on this device (only on your own, locked phone or computer)')));
     }
     const btn = h('button', { class: 'btn pri', type: 'submit' }, mode === 'invite' ? 'Sign up' : 'Sign in');
     f.append(h('div', { style: 'margin-top:14px' }, btn));
@@ -413,7 +420,7 @@ function renderAuth(notice) {
         const v = id => ($('#' + id, f) || { value: '' }).value;
         if (mode === 'login') j = await api('login', { finderId: v('fid').trim(), password: v('pw') });
         else if (mode === 'invite') j = await api('activate', { finderId: v('fid').trim(), inviteCode: v('inv').trim(), password: v('pw'), email: v('em').trim(), username: v('un').trim(), consent: $('#cons', f).checked, consentText: CONSENT_TEXT });
-        else j = await api('admin_login', { password: v('pw') });
+        else { const keep = $('#keep', f).checked; j = await api('admin_login', { password: v('pw'), keep: keep }); if (j && j.ok) j.keep = keep; }
       } catch (e) { j = { ok: false, message: 'Could not sign in. Check your connection and try again.' }; }
       btn.disabled = false;
       if (j && j.ok) { if (mode === 'invite') S.welcome = { id: j.finderId || '', un: j.username || '' }; return signedIn(mode === 'admin' ? 'admin' : 'finder', j); }
@@ -1801,6 +1808,8 @@ function host(embed) {
   addEventListener('resize', syncDock);
   ROOT.append(h('style', null, CSS), h('header', { class: 'top' }, h('b', null, 'Finder Portal'), h('span', { id: 'who', class: 'mute' })), h('div', { id: 'outbox', class: 'wrap', style: 'padding-bottom:0' }), h('div', { id: 'crash', class: 'wrap', style: 'padding-bottom:0' }), h('main', { class: 'wrap', id: 'app' }));
   if (!HOST.classList.contains('fp-embed')) applyLook();
+  const kept = store('fp.token') ? null : keptAdmin();
+  if (kept) { store('fp.role', 'admin'); store('fp.token', kept.token); store('fp.name', kept.name); store('fp.fid', ''); }
   const role = store('fp.role'), tok = store('fp.token');
   if (role && tok) { S.role = role; S.token = tok; S.name = store('fp.name') || ''; S.finderId = store('fp.fid') || ''; S.tab = role === 'admin' ? 'queue' : 'send'; }
   render();
