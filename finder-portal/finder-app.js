@@ -338,6 +338,26 @@ async function schedule(box) {
     const x = await api('admin_set_avail', { settings: o }); ser.textContent = ''; ser.append(x.ok ? msg('good', 'Saved.') : msg('err', x.message || 'Could not save.'));
   } }, 'Save settings')), ser);
   box.append(card);
+  const al = await api('admin_alerts');
+  if (al.ok) {
+    const A = al.settings, ae = h('div');
+    const em = h('input', { id: 'al_email', type: 'email', value: (A.alert_email || '').trim(), placeholder: 'you@gmail.com (empty = no emails)', maxlength: '120' });
+    const pu = h('input', { id: 'al_url', value: (A.portal_url || '').trim(), placeholder: 'https://... (optional, added to the emails)', maxlength: '200' });
+    const ex = h('input', { id: 'al_exp', inputmode: 'numeric', value: A.expire_days, maxlength: '3' });
+    const rm = h('input', { id: 'al_rem', inputmode: 'numeric', value: A.reminder_hours, maxlength: '3' });
+    const cs = h('input', { type: 'checkbox', id: 'al_cal', checked: A.calendar_sync === 'yes' });
+    box.append(h('div', { class: 'card' }, h('h3', null, 'Alerts, expiry and calendar'),
+      h('div', { class: 'mute' }, 'Emails go to you only. Needs the hourly timer turned on once in Apps Script (installTimer).'),
+      h('label', { for: 'al_email' }, 'Email me about new leads and upcoming meetups (optional)'), em,
+      h('label', { for: 'al_url' }, 'Portal link to put in the emails (optional)'), pu,
+      h('label', { for: 'al_exp' }, 'Reject Pending leads nobody answered after this many days (0 = never)'), ex,
+      h('label', { for: 'al_rem' }, 'Email me this many hours before an accepted meetup (0 = never)'), rm,
+      h('label', { class: 'opt', style: 'margin-top:12px' }, cs, h('span', null, 'Put accepted meetups on my Google Calendar')),
+      h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn pri', onclick: async () => {
+        const x = await api('admin_set_alerts', { settings: { alert_email: em.value, portal_url: pu.value, expire_days: ex.value, reminder_hours: rm.value, calendar_sync: cs.checked ? 'yes' : 'no', alerts: em.value.trim() ? 'yes' : 'no' } });
+        ae.textContent = ''; ae.append(x.ok ? msg('good', 'Saved.') : msg('err', x.message || 'Could not save.'));
+      } }, 'Save')), ae));
+  }
 }
 
 async function scoreboard(box) {
@@ -348,6 +368,17 @@ async function scoreboard(box) {
   if (!j.board.length) box.append(h('p', { class: 'mute' }, 'No finders yet.'));
   j.board.forEach((x, i) => box.append(h('div', { class: 'card' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, (i + 1) + '. ' + x.name), h('span', null, x.bought + ' bought')),
     h('div', { class: 'mute' }, x.sent + ' sent - ' + x.accepted + ' accepted - ' + x.rejected + ' rejected - accept rate ' + x.acceptRate + '% - earned ' + cad(x.earned) + ' - owed ' + cad(x.owing)))));
+}
+function checklistPanel(j, reload, items, outcomes) {
+  const f = j.find; if (f['Status'] !== 'Accepted' || !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(f['Meetup At'] || '')) return null;
+  const done = (f['Meetup Checklist'] || '').split('|').filter(Boolean), err = h('div');
+  let outcome = f['Meetup Outcome'] || '';
+  const save = async () => { const x = await api('admin_checklist', { findId: f['Find ID'], items: $$('input[type=checkbox]:checked', box).map(c => c.value), outcome: outcome }); err.textContent = ''; if (!x.ok) err.append(msg('err', x.message || 'Could not save.')); };
+  const outs = h('div', { class: 'slots', role: 'group', 'aria-label': 'Outcome' });
+  const drawOuts = () => { outs.textContent = ''; outcomes.forEach(o => outs.append(h('button', { type: 'button', class: 'slot', 'aria-pressed': String(outcome === o), onclick: () => { outcome = outcome === o ? '' : o; drawOuts(); save(); } }, o))); };
+  const box = h('div', { class: 'card' }, h('h3', null, 'Meetup checklist'), h('div', { class: 'mute' }, fmtMeet(f['Meetup At']) + ' - ' + (f['Meetup Location / Address'] || '')),
+    ...items.map(t => h('label', { class: 'opt' }, h('input', { type: 'checkbox', value: t, checked: done.indexOf(t) >= 0, onchange: save }), h('span', null, t))), h('h3', null, 'How did it go?'), outs, err);
+  drawOuts(); return box;
 }
 function boughtPanel(j, reload) {
   const f = j.find, err = h('div');
@@ -564,6 +595,7 @@ async function findDetail(box, admin) {
       h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn ok', onclick: setSt('Accepted') }, 'Accept'), h('button', { class: 'btn bad', onclick: setSt('Rejected') }, 'Reject'),
         h('button', { class: 'btn', onclick: setSt('In negotiation') }, 'In negotiation'),
         h('button', { class: 'btn', onclick: setSt('Pending') }, j.find['Status'] === 'Rejected' ? 'Reopen' : 'Set to pending')), err));
+    if (admin) { const al = await api('admin_alerts'); const cp = al.ok ? checklistPanel(j, reload, al.items, al.outcomes) : null; if (cp) box.append(cp); }
     const bp = boughtPanel(j, reload); if (bp) box.append(bp);
     const far = j.history.filter(x => x.action === 'flag_far');
     if (far.length) box.append(msg('warn', 'Far away: ' + far[0].to + '. Higher chance of rejection; the finder was warned.'));

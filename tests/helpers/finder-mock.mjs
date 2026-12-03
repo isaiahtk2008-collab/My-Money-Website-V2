@@ -46,6 +46,7 @@ export function makeEnv(opts = {}) {
   Object.keys(grids).forEach(n => { sheets[n] = makeSheet(n, grids[n]); });
   Object.keys(sentinel).forEach(n => { sheets[n] = makeSheet(n, sentinel[n]); });
   const props = {};
+  const mail = [], events = {}, triggers = [];
   const maps = { minutes: () => 20, calls: 0 };      // tests change maps.minutes(origin, dest, when) to pretend traffic or a far address
   const ctx = {
     console,
@@ -56,6 +57,9 @@ export function makeEnv(opts = {}) {
       const st = {}; const f = { setOrigin(o) { st.o = o; return f; }, setDestination(d) { st.d = d; return f; }, setMode() { return f; }, setDepart(w) { st.w = w; return f; },
         getDirections() { maps.calls++; const mi = maps.minutes(st.o, st.d, st.w); return mi == null ? { routes: [] } : { routes: [{ legs: [{ duration: { value: mi * 60 } }] }] }; } };
       return f; } },
+    MailApp: { sendEmail: (to, subject, body) => { mail.push({ to, subject, body }); } },
+    ScriptApp: { getProjectTriggers: () => triggers, newTrigger: fn => ({ timeBased() { return { everyHours() { return { create() { triggers.push({ getHandlerFunction: () => fn }); } }; } }; } }) },
+    CalendarApp: { getDefaultCalendar: () => ({ createEvent: (title, start, end, o) => { const id = 'EV' + (Object.keys(events).length + 1); events[id] = { title, start, end, location: o && o.location, description: o && o.description }; return { getId: () => id, deleteEvent() { delete events[id]; } }; }, getEventById: id => (events[id] ? { deleteEvent() { delete events[id]; } } : null) }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => (props[k] === undefined ? null : props[k]), setProperty: (k, v) => { props[k] = v; } }) },
     Utilities: {
@@ -67,6 +71,6 @@ export function makeEnv(opts = {}) {
   vm.createContext(ctx);
   vm.runInContext(code.replace("'PASTE-SHEET-ID'", "'TEST-ID'"), ctx);
   const post = body => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(body) } }).text);
-  return { ctx, post, grids, touched, written, sentinel, props, maps };
+  return { ctx, post, grids, touched, written, sentinel, props, maps, mail, events, triggers };
 }
 
