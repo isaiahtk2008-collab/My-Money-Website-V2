@@ -126,29 +126,30 @@ function renderAuth(notice) {
     box.textContent = '';
     const out = h('div');
     const tabs = h('div', { class: 'tabs', role: 'tablist' },
-      [['login', 'Sign in'], ['invite', 'First time'], ['admin', 'Admin']].map(([k, t]) => h('button', { class: 'tab', role: 'tab', 'aria-selected': String(mode === k), onclick: () => { mode = k; draw(); } }, t)));
+      [['login', 'Sign in'], ['invite', 'Sign up'], ['admin', 'Admin']].map(([k, t]) => h('button', { class: 'tab', role: 'tab', 'aria-selected': String(mode === k), onclick: () => { mode = k; draw(); } }, t)));
     const f = h('form', { onsubmit: e => e.preventDefault() });
     if (mode === 'login') {
-      f.append(h('label', { for: 'fid' }, 'Finder ID'), h('input', { id: 'fid', autocomplete: 'username', autocapitalize: 'characters', required: true }),
+      f.append(h('label', { for: 'fid' }, 'Finder ID or username'), h('input', { id: 'fid', autocomplete: 'username', autocapitalize: 'none', required: true }),
         h('label', { for: 'pw' }, 'Password'), h('input', { id: 'pw', type: 'password', autocomplete: 'current-password', required: true }));
     } else if (mode === 'invite') {
-      f.append(h('p', { class: 'mute' }, 'Enter the Finder ID and invite code you were given, then choose your own password.'),
+      f.append(h('p', { class: 'mute' }, 'Enter the Finder ID and invite code you were given, pick a username and a password. Your username is the name you can use to sign in.'),
         h('label', { for: 'fid' }, 'Finder ID'), h('input', { id: 'fid', autocapitalize: 'characters', required: true }),
         h('label', { for: 'inv' }, 'Invite code'), h('input', { id: 'inv', autocapitalize: 'characters', autocomplete: 'off', required: true }),
+        h('label', { for: 'un' }, 'Pick a username (optional, 3 to 20 letters or numbers)'), h('input', { id: 'un', autocomplete: 'off', autocapitalize: 'none', maxlength: '20' }),
         h('label', { for: 'pw' }, 'Choose a password (8+ characters)'), h('input', { id: 'pw', type: 'password', autocomplete: 'new-password', required: true }),
         h('label', { for: 'em' }, 'Email for alerts (optional)'), h('input', { id: 'em', type: 'email', autocomplete: 'email' }),
         h('label', { class: 'opt' }, h('input', { type: 'checkbox', id: 'cons' }), h('span', null, 'I agree to the finder terms. If I am under 18, a parent or guardian has okayed this.')));
     } else {
       f.append(h('label', { for: 'pw' }, 'Admin password'), h('input', { id: 'pw', type: 'password', autocomplete: 'current-password', required: true }));
     }
-    const btn = h('button', { class: 'btn pri', type: 'submit' }, mode === 'invite' ? 'Create my account' : 'Sign in');
+    const btn = h('button', { class: 'btn pri', type: 'submit' }, mode === 'invite' ? 'Sign up' : 'Sign in');
     f.append(h('div', { style: 'margin-top:14px' }, btn));
     f.addEventListener('submit', async () => {
       btn.disabled = true; out.textContent = '';
       let j;
       const v = id => ($('#' + id, f) || { value: '' }).value;
       if (mode === 'login') j = await api('login', { finderId: v('fid').trim(), password: v('pw') });
-      else if (mode === 'invite') j = await api('activate', { finderId: v('fid').trim(), inviteCode: v('inv').trim(), password: v('pw'), email: v('em').trim(), consent: $('#cons', f).checked, consentNote: 'Checked the consent box at sign-up' });
+      else if (mode === 'invite') j = await api('activate', { finderId: v('fid').trim(), inviteCode: v('inv').trim(), password: v('pw'), email: v('em').trim(), username: v('un').trim(), consent: $('#cons', f).checked, consentNote: 'Checked the consent box at sign-up' });
       else j = await api('admin_login', { password: v('pw') });
       btn.disabled = false;
       if (j.ok) return signedIn(mode === 'admin' ? 'admin' : 'finder', j);
@@ -163,6 +164,8 @@ function renderAuth(notice) {
 }
 
 /* ---------- shared pieces ---------- */
+// What YOU see for a finder: the real name you chose, plus the username they picked.
+function nm(name, username) { return name + (username ? ' (@' + username + ')' : ''); }
 function pill(s) { return h('span', { class: 'st ' + String(s).replace(/\s+/g, '-') }, s); }
 function kv(pairs) {
   const dl = h('dl', { class: 'kv' });
@@ -285,7 +288,7 @@ async function payouts(box) {
   j.finders.forEach(f => {
     const owing = f.items.filter(x => !x.paidAt);
     const msgBox = h('div');
-    box.append(h('div', { class: 'card' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, f.name + ' (' + f.finderId + ')'), h('span', { class: owing.length ? '' : 'mute' }, 'Owed ' + cad(f.totals.owing))),
+    box.append(h('div', { class: 'card' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, nm(f.name, f.username) + ' (' + f.finderId + ')'), h('span', { class: owing.length ? '' : 'mute' }, 'Owed ' + cad(f.totals.owing))),
       h('div', { class: 'mute' }, 'Earned ' + cad(f.totals.earned) + ' - paid ' + cad(f.totals.paid) + ' - ' + f.stats.bought + ' bought'),
       h('div', { class: 'row', style: 'margin-top:8px' },
         owing.length ? sureBtn('Mark all owing as paid', 'Tap again: pay ' + cad(f.totals.owing) + ' (' + owing.length + ')', 'ok', async () => {
@@ -370,7 +373,7 @@ async function scoreboard(box) {
   box.textContent = '';
   if (!j.ok) { box.append(msg('err', 'Could not load.')); return; }
   if (!j.board.length) box.append(h('p', { class: 'mute' }, 'No finders yet.'));
-  j.board.forEach((x, i) => box.append(h('div', { class: 'card' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, (i + 1) + '. ' + x.name), h('span', null, x.bought + ' bought')),
+  j.board.forEach((x, i) => box.append(h('div', { class: 'card' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, (i + 1) + '. ' + nm(x.name, x.username)), h('span', null, x.bought + ' bought')),
     h('div', { class: 'mute' }, x.sent + ' sent - ' + x.accepted + ' accepted - ' + x.rejected + ' rejected - accept rate ' + x.acceptRate + '% - earned ' + cad(x.earned) + ' - owed ' + cad(x.owing)))));
 }
 function checklistPanel(j, reload, items, outcomes) {
@@ -586,7 +589,7 @@ async function findDetail(box, admin) {
   const back = h('button', { class: 'btn', onclick: () => { S.openFind = null; render(); } }, 'Back');
   if (!j.ok) { box.append(back, msg('err', 'Could not open that lead.')); return; }
   const reload = () => findDetail(box, admin);
-  box.append(back, h('div', { class: 'card' }, h('h2', null, title(j.find)), admin ? h('div', { class: 'mute' }, 'Sent by ' + j.find['Finder Name'] + ' (' + j.find['Finder ID'] + ')' + (j.find['Reopened Count'] > 0 ? ' - reopened ' + j.find['Reopened Count'] + 'x' : '')) : null, findFields(j.find)));
+  box.append(back, h('div', { class: 'card' }, h('h2', null, title(j.find)), admin ? h('div', { class: 'mute' }, 'Sent by ' + nm(j.find['Finder Name'], j.find['Username']) + ' (' + j.find['Finder ID'] + ')' + (j.find['Reopened Count'] > 0 ? ' - reopened ' + j.find['Reopened Count'] + 'x' : '')) : null, findFields(j.find)));
   if (admin) {
     const reason = h('input', { id: 'reason', maxlength: '300', placeholder: 'Reason (optional)' });
     const err = h('div');
@@ -636,7 +639,10 @@ async function profile(box) {
   const out = h('div');
   const mk = (id, label, on, note) => h('label', { class: 'opt' }, h('input', { type: 'checkbox', id: id, checked: on }), h('span', null, h('b', null, label), note ? h('div', { class: 'mute' }, note) : null));
   const email = h('input', { id: 'email', type: 'email', value: j.email || '', autocomplete: 'email' });
+  const un = h('input', { id: 'uname', value: j.username || '', maxlength: '20', autocomplete: 'off', autocapitalize: 'none', placeholder: 'e.g. skater22' }), unOut = h('div');
   box.append(h('div', { class: 'card' }, h('h2', null, j.name), h('div', { class: 'mute' }, 'Finder ID: ' + j.finderId),
+    h('label', { for: 'uname' }, 'Username (you can sign in with it)'), un,
+    h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn', type: 'button', onclick: async () => { const r = await api('set_username', { username: un.value.trim() }); unOut.textContent = ''; if (r.ok) { if (!S.asFinder) { S.name = r.name; store('fp.name', S.name); } unOut.append(msg('good', 'Saved. The admin sees your real name and this username.')); } else unOut.append(msg('err', r.message || 'Could not save.')); } }, 'Save username')), unOut,
     h('h3', null, 'Alerts'), mk('push', 'Phone notifications', j.pushOn, 'A short alert when a lead is accepted, rejected or paid.'), mk('mail', 'Email notifications', j.emailOn, 'The same alerts by email. Add your email below.'),
     h('label', { for: 'email' }, 'Email'), email,
     h('div', { style: 'margin-top:12px' }, h('button', { class: 'btn pri', onclick: async () => {
@@ -658,7 +664,7 @@ async function queue(box) {
   if (!j.finds.length) list.append(h('p', { class: 'mute' }, 'Nothing here.'));
   j.finds.forEach(f => list.append(h('div', { class: 'card click', tabindex: '0', role: 'button', onclick: () => { S.openFind = f['Find ID']; render(); }, onkeydown: e => { if (e.key === 'Enter') { S.openFind = f['Find ID']; render(); } } },
     h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, title(f)), pill(f['Status'])),
-    h('div', { class: 'mute' }, money(f['Asking Price']) + (f['Purchase Price'] ? ' > ' + money(f['Purchase Price']) : '') + ' - ' + f['Listing Type'] + ' - ' + f['Finder Name'] + ' - ' + fmt(f['Submitted At'])))));
+    h('div', { class: 'mute' }, money(f['Asking Price']) + (f['Purchase Price'] ? ' > ' + money(f['Purchase Price']) : '') + ' - ' + f['Listing Type'] + ' - ' + nm(f['Finder Name'], f['Username']) + ' - ' + fmt(f['Submitted At'])))));
 }
 async function finders(box) {
   box.textContent = 'Loading...';
@@ -675,9 +681,10 @@ async function finders(box) {
     name.value = '';
   } }, 'Create')), out));
   j.finders.forEach(f => { const codeBox = h('div'); box.append(h('div', { class: 'card' },
-    h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, f.name + ' (' + f.finderId + ')'), h('span', { class: 'mute' }, (f.active === 'yes' ? 'Active' : 'Deactivated') + (f.activated ? '' : ' - invite not used yet'))),
+    h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, nm(f.name, f.username) + ' (' + f.finderId + ')'), h('span', { class: 'mute' }, (f.active === 'yes' ? 'Active' : 'Deactivated') + (f.activated ? '' : ' - invite not used yet'))),
     h('div', { class: 'mute' }, f.leads + ' leads - consent: ' + (f.consentGiven === 'yes' ? 'given ' + fmt(f.consentAt) : 'not yet') + (f.lastLogin ? ' - last login ' + fmt(f.lastLogin) : '')),
     h('div', { class: 'row', style: 'margin-top:8px' },
+      f.username ? sureBtn('Clear username', 'Tap again: remove @' + f.username, 'bad', async () => { const r = await api('admin_set_username', { finderId: f.finderId, username: '' }); if (r.ok) render(); else codeBox.append(msg('err', r.message || 'Failed.')); }) : null,
       h('button', { class: 'btn', onclick: () => { S.asFinder = f.finderId; S.role = 'admin'; S.tab = 'send'; render(); } }, 'Open as this finder'),
       sureBtn('Reset password', 'Tap again: their password stops working', '', async () => { const r = await api('admin_reset_finder', { finderId: f.finderId }); codeBox.textContent = ''; codeBox.append(r.ok ? h('div', { class: 'msg good' }, 'New invite code for ' + r.finderId + ': ', h('span', { class: 'code', style: 'font-size:18px' }, r.inviteCode), h('div', { class: 'mute' }, 'Shown once. Give it to them; they use it under First time.')) : msg('err', r.message || 'Could not reset.')); }),
       h('button', { class: 'btn ' + (f.active === 'yes' ? 'bad' : 'ok'), onclick: async () => { await api('admin_set_active', { finderId: f.finderId, active: f.active !== 'yes' }); render(); } }, f.active === 'yes' ? 'Deactivate' : 'Reactivate')), codeBox)); });

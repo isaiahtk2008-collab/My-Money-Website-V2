@@ -19,7 +19,7 @@ const ADMIN_PASSWORD_TO_SET = 'TYPE-YOUR-ADMIN-PASSWORD-HERE';       // 10+ char
 const TAB = { finders: 'Finders', finds: 'Finds', notes: 'Finder Notes', history: 'Finder History', rates: 'Finder Rates', settings: 'Finder Settings', avail: 'Finder Availability' };
 // Every column the script uses. setupTabs() creates missing tabs and APPENDS missing columns to the end of the header row. It never changes or deletes anything else.
 const TAB_HEADERS = {
-  'Finders': ['Finder ID', 'Name', 'Password Hash', 'Salt', 'Active', 'Created At', 'Consent Given', 'Consent At', 'Consent Note', 'Email', 'Push On', 'Email On', 'Last Login', 'Failed Attempts', 'Locked Until', 'Row ID', 'Push Topic'],
+  'Finders': ['Finder ID', 'Name', 'Password Hash', 'Salt', 'Active', 'Created At', 'Consent Given', 'Consent At', 'Consent Note', 'Email', 'Push On', 'Email On', 'Last Login', 'Failed Attempts', 'Locked Until', 'Row ID', 'Push Topic', 'Username'],
   'Finds': ['Find ID', 'Submitted At', 'Finder ID', 'Finder Name', 'Listing URL', 'Dup Key', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Model', 'Asking Price', 'Purchase Price', 'Meetup At', 'Bought From', 'Phone Number / Email', 'Meetup Location / Address', 'Color', 'Condition', 'Storage (GB)', 'Original Box', 'Case', 'Charger', 'Screen Condition', 'RAM', 'CPU (and specs)', 'GPU 1 (and specs)', 'GPU 2 (and specs)', 'Storage (SSD, HDD or NVME)', 'Screen Size, Hertz', 'Specs', 'Connection Type', 'Included Accessories', 'Quick Note', 'Dealbreakers Confirmed', 'Travel Minutes', 'Over 45 Min Flag', 'Rejection Reason', 'Reopened Count', 'Purchased', 'Purchase Date', 'Final Buy Price', 'Pay Tier', 'Pay Amount', 'Pay Override CAD', 'Paid At', 'Row ID', 'Meetup Checklist', 'Meetup Outcome', 'Calendar Event ID'],
   'Finder Notes': ['Note ID', 'Find ID', 'Created At', 'Author Role', 'Author ID', 'Visibility', 'Text', 'Supersedes Note ID', 'Hidden'],
   'Finder History': ['Event ID', 'Timestamp', 'Find ID', 'Finder ID', 'Actor Role', 'Actor ID', 'Acting As', 'Action', 'Old Value', 'New Value', 'Reason'],
@@ -279,9 +279,40 @@ function ctxFor_(body) {
   return { role: 'finder', id: f['Finder ID'], actor: 'finder', actorId: f['Finder ID'], actingAs: '' };
 }
 function findFinder_(id) {
+  // A finder can be found by Finder ID or by the username they picked. The ID always wins, so a username can never take over someone's ID.
   id = String(id || '').trim().toLowerCase();
   if (!id) return null;
-  return readTab_(TAB.finders).rows.find(r => String(r['Finder ID']).toLowerCase() === id) || null;
+  const rows = readTab_(TAB.finders).rows;
+  return rows.find(r => String(r['Finder ID']).toLowerCase() === id) || rows.find(r => r['Username'] && String(r['Username']).toLowerCase() === id) || null;
+}
+// Usernames: 3 to 20 letters, numbers, dot, dash or underscore. Unique, never someone's Finder ID, nothing that looks like "admin". Shown to you next to the real name.
+function usernameProblem_(u, selfId) {
+  if (!/^[A-Za-z0-9._-]{3,20}$/.test(u)) return 'Use 3 to 20 letters, numbers, dots, dashes or underscores.';
+  if (!/[A-Za-z]/.test(u)) return 'Include at least one letter.';
+  if (/admin|moderator|support|staff/i.test(u)) return 'Pick a different username.';
+  const low = u.toLowerCase();
+  const clash = readTab_(TAB.finders).rows.find(r => r['Finder ID'] !== selfId && (String(r['Finder ID']).toLowerCase() === low || String(r['Username'] || '').toLowerCase() === low));
+  return clash ? 'That username is taken. Try another.' : '';
+}
+function usernameOf_(finderId) { const f = readTab_(TAB.finders).rows.find(r => r['Finder ID'] === finderId); return f ? f['Username'] || '' : ''; }
+function setUsername_(c, body) {
+  const f = findFinder_(c.id);
+  if (!f) return { ok: false, error: 'not-found' };
+  const u = clean_(body.username, 40).replace(/^@/, '');
+  if (u === (f['Username'] || '')) return profile_(c);
+  if (u) { const pr = usernameProblem_(u, f['Finder ID']); if (pr) return { ok: false, error: 'invalid', message: pr }; }
+  setCell_(TAB.finders, f._row, 'Username', u);
+  log_(c, '', f['Finder ID'], 'username_changed', f['Username'] || '', u, '');
+  return profile_(c);
+}
+function adminSetUsername_(c, body) {
+  const f = findFinder_(body.finderId);
+  if (!f) return { ok: false, error: 'not-found' };
+  const u = clean_(body.username, 40).replace(/^@/, '');
+  if (u) { const pr = usernameProblem_(u, f['Finder ID']); if (pr) return { ok: false, error: 'invalid', message: pr }; }
+  setCell_(TAB.finders, f._row, 'Username', u);
+  log_(c, '', f['Finder ID'], 'username_changed', f['Username'] || '', u, 'set by admin');
+  return { ok: true };
 }
 
 /* ---------- sign-in ---------- */
@@ -295,7 +326,10 @@ function activate_(body) {
   if (pw.length < MIN_PW) return { ok: false, error: 'weak', message: 'Choose a password of at least ' + MIN_PW + ' characters.' };
   if (pw.toLowerCase() === String(f['Name']).toLowerCase() || pw.toLowerCase() === String(f['Finder ID']).toLowerCase()) return { ok: false, error: 'weak', message: 'Your password cannot be your name or Finder ID.' };
   if (String(getSetting_('consent_required', 'yes')).toLowerCase() === 'yes' && body.consent !== true) return { ok: false, error: 'consent', message: 'You need to confirm the consent box (a parent or guardian must okay this if you are under 18).' };
+  const wantName = clean_(body.username, 40).replace(/^@/, '');
+  if (wantName) { const pr = usernameProblem_(wantName, f['Finder ID']); if (pr) return { ok: false, error: 'invalid', message: pr }; }
   const salt = randCode_(16);
+  if (wantName) setCell_(TAB.finders, f._row, 'Username', wantName);
   setCell_(TAB.finders, f._row, 'Salt', salt);
   setCell_(TAB.finders, f._row, 'Password Hash', hashPw_(pw, salt));
   setCell_(TAB.finders, f._row, 'Consent Given', 'yes');
@@ -308,12 +342,12 @@ function activate_(body) {
   log_(c, '', f['Finder ID'], 'consent', '', 'given', 'text ' + getSetting_('consent_text_version', 'v1'));
   log_(c, '', f['Finder ID'], 'activated', '', 'password set', '');
   const s = newSession_('finder', f['Finder ID'], false);
-  return { ok: true, token: s.token, expires: s.expires, name: f['Name'], finderId: f['Finder ID'] };
+  return { ok: true, token: s.token, expires: s.expires, name: wantName || f['Name'], username: wantName, finderId: f['Finder ID'] };
 }
 
 function login_(body) {
   if (loginPaused_()) return { ok: false, error: 'busy', message: 'Too many attempts. Try again in a few minutes.' };
-  const bad = { ok: false, error: 'invalid', message: 'That Finder ID or password is not right.' };
+  const bad = { ok: false, error: 'invalid', message: 'That Finder ID (or username) or password is not right.' };
   const f = findFinder_(body.finderId);
   if (!f || String(f['Active']).toLowerCase() !== 'yes') { noteFail_(); return bad; }
   const pw = String(body.password || '');
@@ -335,7 +369,7 @@ function login_(body) {
     log_({ actor: 'admin', actorId: 'admin', actingAs: f['Finder ID'] }, '', f['Finder ID'], 'admin_login_as_finder', '', '', '');
   }
   const s = newSession_('finder', f['Finder ID'], isAdmin);
-  return { ok: true, token: s.token, expires: s.expires, name: f['Name'], finderId: f['Finder ID'], adminActing: isAdmin };
+  return { ok: true, token: s.token, expires: s.expires, name: f['Username'] || f['Name'], username: f['Username'] || '', finderId: f['Finder ID'], adminActing: isAdmin };
 }
 
 function adminLogin_(body) {
@@ -470,7 +504,7 @@ function editNote_(c, body, adminRoute) {
 }
 function profile_(c) {
   const f = findFinder_(c.id);
-  return { ok: true, finderId: c.id, name: f['Name'], pushOn: f['Push On'] === 'yes', pushTopic: f['Push On'] === 'yes' ? f['Push Topic'] || '' : '', emailOn: f['Email On'] === 'yes', email: f['Email'], payByDays: getSetting_('pay_by_days', 'TBD'), adminActing: c.actor === 'admin' };
+  return { ok: true, finderId: c.id, name: f['Username'] || f['Name'], realName: f['Name'], username: f['Username'] || '', pushOn: f['Push On'] === 'yes', pushTopic: f['Push On'] === 'yes' ? f['Push Topic'] || '' : '', emailOn: f['Email On'] === 'yes', email: f['Email'], payByDays: getSetting_('pay_by_days', 'TBD'), adminActing: c.actor === 'admin' };
 }
 function setPrefs_(c, body) {
   const f = findFinder_(c.id);
@@ -487,12 +521,12 @@ function setPrefs_(c, body) {
 function adminFinds_(body) {
   const st = clean_(body.status, 20);
   const rows = readTab_(TAB.finds).rows.filter(r => !st || r['Status'] === st).sort((a, b) => (a['Submitted At'] < b['Submitted At'] ? 1 : -1));
-  return { ok: true, finds: rows.map(r => { const o = publicFind_(r); o['Finder ID'] = r['Finder ID']; o['Finder Name'] = r['Finder Name']; o['Reopened Count'] = r['Reopened Count']; ADMIN_ONLY_FIELDS.forEach(k => { o[k] = r[k] || ''; }); return o; }) };
+  return { ok: true, finds: rows.map(r => { const o = publicFind_(r); o['Finder ID'] = r['Finder ID']; o['Finder Name'] = r['Finder Name']; o['Username'] = usernameOf_(r['Finder ID']); o['Reopened Count'] = r['Reopened Count']; ADMIN_ONLY_FIELDS.forEach(k => { o[k] = r[k] || ''; }); return o; }) };
 }
 function adminGetFind_(c, body) {
   const r = readTab_(TAB.finds).rows.find(x => x['Find ID'] === clean_(body.findId, 40));
   if (!r) return { ok: false, error: 'not-found' };
-  const o = publicFind_(r); o['Finder ID'] = r['Finder ID']; o['Finder Name'] = r['Finder Name']; o['Dup Key'] = r['Dup Key']; o['Reopened Count'] = r['Reopened Count']; ADMIN_ONLY_FIELDS.forEach(k => { o[k] = r[k] || ''; });
+  const o = publicFind_(r); o['Finder ID'] = r['Finder ID']; o['Finder Name'] = r['Finder Name']; o['Username'] = usernameOf_(r['Finder ID']); o['Dup Key'] = r['Dup Key']; o['Reopened Count'] = r['Reopened Count']; ADMIN_ONLY_FIELDS.forEach(k => { o[k] = r[k] || ''; });
   return { ok: true, find: o, notes: notesFor_(r['Find ID'], true), history: historyFor_(r['Find ID'], true) };
 }
 // reason is OPTIONAL: you can reject (or accept) without giving one. Reopening a rejected link is logged.
@@ -547,7 +581,7 @@ function adminSetActive_(c, body) {
 function adminFinders_() {
   const finds = readTab_(TAB.finds).rows;
   return { ok: true, finders: readTab_(TAB.finders).rows.map(f => ({
-    finderId: f['Finder ID'], name: f['Name'], active: f['Active'], activated: String(f['Password Hash']).indexOf('INVITE:') !== 0 && f['Password Hash'] !== '',
+    finderId: f['Finder ID'], name: f['Name'], username: f['Username'] || '', active: f['Active'], activated: String(f['Password Hash']).indexOf('INVITE:') !== 0 && f['Password Hash'] !== '',
     consentGiven: f['Consent Given'], consentAt: f['Consent At'], lastLogin: f['Last Login'], lockedUntil: f['Locked Until'],
     leads: finds.filter(r => r['Finder ID'] === f['Finder ID']).length
   })) };
@@ -653,12 +687,12 @@ function adminPayouts_() {
   const out = finders.map(f => {
     const mine = rows.filter(r => r['Finder ID'] === f['Finder ID']);
     const list = mine.filter(r => r['Purchased'] === 'yes').map(payRow_).sort((a, b) => (a.date < b.date ? 1 : -1));
-    return { finderId: f['Finder ID'], name: f['Name'], items: list, totals: sumPay_(list), stats: statsFor_(mine) };
+    return { finderId: f['Finder ID'], name: f['Name'], username: f['Username'] || '', items: list, totals: sumPay_(list), stats: statsFor_(mine) };
   });
   return { ok: true, finders: out };
 }
 function adminScoreboard_() {
-  const p = adminPayouts_().finders.map(f => ({ finderId: f.finderId, name: f.name, sent: f.stats.sent, accepted: f.stats.accepted, rejected: f.stats.rejected, bought: f.stats.bought,
+  const p = adminPayouts_().finders.map(f => ({ finderId: f.finderId, name: f.name, username: f.username, sent: f.stats.sent, accepted: f.stats.accepted, rejected: f.stats.rejected, bought: f.stats.bought,
     acceptRate: (f.stats.accepted + f.stats.rejected) ? Math.round(100 * f.stats.accepted / (f.stats.accepted + f.stats.rejected)) : 0, earned: f.totals.earned, owing: f.totals.owing }));
   p.sort((a, b) => b.bought - a.bought || b.accepted - a.accepted || b.sent - a.sent);
   return { ok: true, board: p };
@@ -1062,6 +1096,7 @@ function doPost(e) {
         case 'admin_payouts': return json(adminPayouts_());
         case 'admin_scoreboard': return json(adminScoreboard_());
         case 'admin_rates': return json(adminRates_());
+        case 'admin_set_username': return json(adminSetUsername_(c, body));
         case 'admin_push': return json(adminPush_(c, body));
         case 'admin_push_test': return json(adminPushTest_());
         case 'admin_alerts': return json(adminAlerts_());
@@ -1082,6 +1117,7 @@ function doPost(e) {
       case 'submit': return json(submit_(c, body));
       case 'my_finds': return json(myFinds_(c));
       case 'push_test': return json(pushTest_(c));
+      case 'set_username': return json(setUsername_(c, body));
       case 'my_payouts': return json(myPayouts_(c));
       case 'meet_slots': return json(meetSlots_(c, body));
       case 'get_find': return json(getFind_(c, body));
