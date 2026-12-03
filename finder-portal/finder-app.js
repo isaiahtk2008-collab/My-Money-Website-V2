@@ -189,11 +189,13 @@ function noteThread(findId, notes, admin, reload) {
       h('div', { class: 'mute' }, (n.role === 'admin' ? 'Admin' : 'Finder') + ' - ' + fmt(n.at) + (n.visibility === 'private' ? ' - PRIVATE' : '') + (n.hidden ? ' - older version' : '') + (n.supersedes ? ' - edited' : '')),
       h('div', null, n.text));
     const mine = (admin && n.role === 'admin' && S.role === 'admin' && !S.asFinder) || (!admin && n.role === 'finder');
-    if (live && mine) box.append(h('button', { class: 'btn', style: 'margin-top:6px', onclick: async () => {
-      const t = prompt('Edit note (the old text is kept in the history):', n.text);
-      if (t == null || !t.trim()) return;
-      const j = await api(admin ? 'admin_edit_note' : 'edit_note', { noteId: n.id, text: t });
-      if (j.ok) reload(); else alert(j.message || 'Could not edit.');
+    if (live && mine) box.append(h('button', { class: 'btn', style: 'margin-top:6px', onclick: e => {
+      const eb = e.target, ta2 = h('textarea', { maxlength: '1000', 'aria-label': 'Edit note' }), er = h('div');
+      ta2.value = n.text; eb.style.display = 'none';
+      box.append(h('div', { class: 'mute', style: 'margin-top:6px' }, 'The old text is kept in the history.'), ta2,
+        h('div', { class: 'row', style: 'margin-top:6px' },
+          h('button', { class: 'btn pri', type: 'button', onclick: async () => { if (!ta2.value.trim()) return; const j = await api(admin ? 'admin_edit_note' : 'edit_note', { noteId: n.id, text: ta2.value }); if (j.ok) reload(); else { er.textContent = ''; er.append(msg('err', j.message || 'Could not edit.')); } } }, 'Save edit'),
+          h('button', { class: 'btn', type: 'button', onclick: () => reload() }, 'Cancel')), er);
     } }, 'Edit'));
     wrap.append(box);
   });
@@ -286,10 +288,9 @@ async function payouts(box) {
     box.append(h('div', { class: 'card' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, f.name + ' (' + f.finderId + ')'), h('span', { class: owing.length ? '' : 'mute' }, 'Owed ' + cad(f.totals.owing))),
       h('div', { class: 'mute' }, 'Earned ' + cad(f.totals.earned) + ' - paid ' + cad(f.totals.paid) + ' - ' + f.stats.bought + ' bought'),
       h('div', { class: 'row', style: 'margin-top:8px' },
-        owing.length ? h('button', { class: 'btn ok', onclick: async e => {
-          if (!confirm('Mark ' + owing.length + ' lead(s) as paid to ' + f.name + ' (' + cad(f.totals.owing) + ')? This is recorded in the history.')) return;
-          e.target.disabled = true; const x = await api('admin_mark_paid', { findIds: owing.map(o => o.findId) }); if (x.ok) render(); else { e.target.disabled = false; msgBox.append(msg('err', x.message || 'Failed.')); }
-        } }, 'Mark all owing as paid') : null,
+        owing.length ? sureBtn('Mark all owing as paid', 'Tap again: pay ' + cad(f.totals.owing) + ' (' + owing.length + ')', 'ok', async () => {
+          const x = await api('admin_mark_paid', { findIds: owing.map(o => o.findId) }); if (x.ok) render(); else msgBox.append(msg('err', x.message || 'Failed.'));
+        }) : null,
         f.items.length ? h('button', { class: 'btn', onclick: () => exportPay(f.name.replace(/[^\w-]+/g, '_') + '-payouts.csv', f.items, true) }, 'Export CSV') : null), msgBox,
       f.items.length ? payList(f.items, x => { S.openFind = x.findId; render(); }) : null));
   });
@@ -389,9 +390,9 @@ function boughtPanel(j, reload) {
   if (f['Purchased'] === 'yes') {
     return h('div', { class: 'card' }, h('h3', null, 'Bought and pay'), h('div', null, 'Pay earned: ' + cad(f['Pay Amount']) + ' - ' + (f['Paid At'] ? 'paid ' + fmt(f['Paid At']) : 'not paid yet')),
       h('div', { class: 'row', style: 'margin-top:8px' },
-        f['Paid At'] ? h('button', { class: 'btn', onclick: async () => { const r = prompt('Why are you undoing the payment? (optional)', ''); if (r == null) return; const x = await api('admin_unpaid', { findId: f['Find ID'], reason: r }); if (x.ok) reload(); else { err.textContent = ''; err.append(msg('err', x.message || 'Failed.')); } } }, 'Undo paid')
+        f['Paid At'] ? sureBtn('Undo paid', 'Tap again to undo the payment', '', async () => { const x = await api('admin_unpaid', { findId: f['Find ID'], reason: '' }); if (x.ok) reload(); else { err.textContent = ''; err.append(msg('err', x.message || 'Failed.')); } })
           : h('button', { class: 'btn ok', onclick: async () => { const x = await api('admin_mark_paid', { findId: f['Find ID'] }); if (x.ok) reload(); else { err.textContent = ''; err.append(msg('err', x.message || 'Failed.')); } } }, 'Mark paid'),
-        !f['Paid At'] ? h('button', { class: 'btn bad', onclick: async () => { const r = prompt('Why are you undoing the purchase? (optional)', ''); if (r == null) return; const x = await api('admin_unpurchase', { findId: f['Find ID'], reason: r }); if (x.ok) reload(); else { err.textContent = ''; err.append(msg('err', x.message || 'Failed.')); } } }, 'Undo bought') : null), err);
+        !f['Paid At'] ? sureBtn('Undo bought', 'Tap again to undo the purchase', 'bad', async () => { const x = await api('admin_unpurchase', { findId: f['Find ID'], reason: '' }); if (x.ok) reload(); else { err.textContent = ''; err.append(msg('err', x.message || 'Failed.')); } }) : null), err);
   }
   const fp = h('input', { id: 'fp', inputmode: 'decimal', placeholder: 'Optional' }), dt = h('input', { id: 'bd', type: 'date', value: today() }), ov = h('input', { id: 'ov', inputmode: 'decimal', placeholder: 'Leave empty for the standard pay' }), rs = h('input', { id: 'rs', maxlength: '300', placeholder: 'Optional' });
   return h('div', { class: 'card' }, h('h3', null, 'Bought this one?'), h('div', { class: 'mute' }, 'Pay is only earned when you actually buy. It is set from the listing type and kept even if rates change later.'),
@@ -468,7 +469,7 @@ function sendForm() {
     if (!dates.length) { slotBox.append(msg('err', 'No open times in the next two weeks for that place.')); return; }
     pick = { d: '', t: '' };
     const months = [...new Set(dates.map(d => d.slice(0, 7)))];
-    let mi = 0;
+    let mi = 0, showAll = false;
     const cal = h('div', { class: 'cal' }), times = h('div'), chosen = h('p', { class: 'mute', id: 'chosen' }, 'Tap a highlighted day.');
     function drawCal() {
       cal.textContent = '';
@@ -490,7 +491,9 @@ function sendForm() {
       times.textContent = '';
       if (!pick.d) { chosen.textContent = 'Tap a highlighted day.'; return; }
       chosen.textContent = pick.t ? 'Meetup: ' + fmtD(pick.d) + ' at ' + fmtT(pick.t) : 'Now tap a time on ' + fmtD(pick.d) + '.';
-      times.append(h('div', { class: 'slots', role: 'group', 'aria-label': 'Times' }, j.slots[pick.d].map(t => h('button', { type: 'button', class: 'slot', 'aria-pressed': String(pick.t === t), onclick: () => { pick.t = t; drawTimes(); } }, fmtT(t)))));
+      const all = j.slots[pick.d], half = all.filter(t => /:(00|30)$/.test(t)), list = showAll || !half.length || (pick.t && half.indexOf(pick.t) < 0) ? all : half;
+      times.append(h('div', { class: 'slots', role: 'group', 'aria-label': 'Times' }, list.map(t => h('button', { type: 'button', class: 'slot', 'aria-pressed': String(pick.t === t), onclick: () => { pick.t = t; drawTimes(); } }, fmtT(t)))));
+      if (half.length && half.length < all.length) times.append(h('button', { type: 'button', class: 'btn', onclick: () => { showAll = !showAll; drawTimes(); } }, showAll ? 'Show fewer times' : 'Show every 15 minutes'));
     }
     drawCal();
     if (wantPick && wantPick.d && j.slots[wantPick.d]) {
@@ -607,6 +610,15 @@ async function findDetail(box, admin) {
   }
   box.append(h('div', { class: 'card' }, h('h3', null, 'Notes'), noteThread(S.openFind, j.notes, admin, reload)), h('div', { class: 'card' }, h('h3', null, 'History'), timeline(j.history, admin)));
 }
+// A button that asks "Are you sure?" on the page itself (no pop-up boxes): first tap changes its label, second tap does it. It resets after 5 seconds.
+function sureBtn(label, sureLabel, cls, run) {
+  let armed = false, timer = null;
+  const b = h('button', { type: 'button', class: 'btn ' + (cls || ''), onclick: async () => {
+    if (!armed) { armed = true; b.textContent = sureLabel; timer = setTimeout(() => { armed = false; b.textContent = label; }, 5000); return; }
+    clearTimeout(timer); armed = false; b.textContent = label; b.disabled = true; try { await run(b); } finally { b.disabled = false; }
+  } }, label);
+  return b;
+}
 function pushSteps(topic, testAction) {
   const out = h('div');
   return h('div', { class: 'card' }, h('h3', null, 'Set up phone alerts (2 minutes)'),
@@ -662,13 +674,13 @@ async function finders(box) {
     out.append(h('div', { class: 'msg good' }, 'Give these to ' + r.name + '. The invite code is shown only once.', h('div', null, 'Finder ID: ', h('span', { class: 'code' }, r.finderId)), h('div', null, 'Invite code: ', h('span', { class: 'code' }, r.inviteCode))));
     name.value = '';
   } }, 'Create')), out));
-  j.finders.forEach(f => box.append(h('div', { class: 'card' },
+  j.finders.forEach(f => { const codeBox = h('div'); box.append(h('div', { class: 'card' },
     h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, f.name + ' (' + f.finderId + ')'), h('span', { class: 'mute' }, (f.active === 'yes' ? 'Active' : 'Deactivated') + (f.activated ? '' : ' - invite not used yet'))),
     h('div', { class: 'mute' }, f.leads + ' leads - consent: ' + (f.consentGiven === 'yes' ? 'given ' + fmt(f.consentAt) : 'not yet') + (f.lastLogin ? ' - last login ' + fmt(f.lastLogin) : '')),
     h('div', { class: 'row', style: 'margin-top:8px' },
       h('button', { class: 'btn', onclick: () => { S.asFinder = f.finderId; S.role = 'admin'; S.tab = 'send'; render(); } }, 'Open as this finder'),
-      h('button', { class: 'btn', onclick: async () => { if (!confirm('Issue a new invite code? Their current password stops working.')) return; const r = await api('admin_reset_finder', { finderId: f.finderId }); if (r.ok) alert('New invite code for ' + r.finderId + ': ' + r.inviteCode + '\n(shown once)'); } }, 'Reset password'),
-      h('button', { class: 'btn ' + (f.active === 'yes' ? 'bad' : 'ok'), onclick: async () => { await api('admin_set_active', { finderId: f.finderId, active: f.active !== 'yes' }); render(); } }, f.active === 'yes' ? 'Deactivate' : 'Reactivate')))));
+      sureBtn('Reset password', 'Tap again: their password stops working', '', async () => { const r = await api('admin_reset_finder', { finderId: f.finderId }); codeBox.textContent = ''; codeBox.append(r.ok ? h('div', { class: 'msg good' }, 'New invite code for ' + r.finderId + ': ', h('span', { class: 'code', style: 'font-size:18px' }, r.inviteCode), h('div', { class: 'mute' }, 'Shown once. Give it to them; they use it under First time.')) : msg('err', r.message || 'Could not reset.')); }),
+      h('button', { class: 'btn ' + (f.active === 'yes' ? 'bad' : 'ok'), onclick: async () => { await api('admin_set_active', { finderId: f.finderId, active: f.active !== 'yes' }); render(); } }, f.active === 'yes' ? 'Deactivate' : 'Reactivate')), codeBox)); });
 }
 
 /* ---------- shell ---------- */
