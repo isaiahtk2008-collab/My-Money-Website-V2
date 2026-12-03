@@ -173,6 +173,23 @@ h2{font-size:22px;font-weight:600}h3{font-size:17px;font-weight:600}
 :host(.fp-embed) .selbar .selwhy{min-height:38px;padding:7px 14px}
 :host(:not(.fp-embed)) .selbar{bottom:72px}
 @media (max-width:700px){.selhead{flex:1 1 100%}.selx{order:0;margin-left:auto}.selbar .selwhy{flex-basis:100%}.selacts{flex:1 1 100%}.selacts .btn{flex:1}:host(.fp-embed) .selbar{position:fixed;left:10px;right:10px;margin:0;bottom:calc(84px + env(safe-area-inset-bottom,0px))}:host(.fp-embed) div:has(>.selbar:not([hidden])){padding-bottom:190px}}
+.qtools{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}.qtools .qsearch{flex:1 1 180px;width:auto}.qtools .qsort{width:auto}
+.card.lead{display:flex;align-items:center;gap:12px}.lead .selbox,.selgap{flex:0 0 18px;margin:0}.leadtext{flex:1;min-width:0;overflow-wrap:anywhere}.leadprice{text-align:right;white-space:nowrap}
+.card.lead.cur{border-color:var(--p-acc);box-shadow:0 0 0 1px var(--p-acc)}
+.verdict{font-size:12px;font-weight:700}.verdict.under{color:var(--p-ok)}.verdict.over{color:var(--p-bad)}
+.keys{font-size:12px}
+.dock{position:fixed;top:0;right:0;bottom:0;width:var(--fp-w,360px);z-index:40;display:flex;flex-direction:column;background:var(--p-card);border-left:1px solid var(--p-line)}
+:host(.fp-embed) .dock{background:var(--surface,#161a21);border-left:var(--p-edge)}
+.grip{position:absolute;left:-4px;top:0;bottom:0;width:9px;cursor:col-resize;touch-action:none;z-index:2}.grip:hover,.grip.drag,.grip:focus-visible{background:linear-gradient(90deg,transparent 3px,var(--p-acc) 3px,var(--p-acc) 6px,transparent 6px);outline:0}
+.dockbody{flex:1;min-height:0;overflow:auto;padding:18px 16px}.dockbody h2{overflow-wrap:anywhere;margin:0 0 12px}
+.dockfoot{border-top:1px solid var(--p-line);padding:12px 16px;max-height:55%;overflow:auto}.dockfoot[hidden]{display:none}
+.dockfoot .chips{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}.dockfoot textarea{min-height:60px}
+.dockacts{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:8px;margin-top:10px}.dockacts .btn{text-align:center;text-decoration:none;display:flex;align-items:center;justify-content:center}
+.dock .selhead{flex:none;padding:0;margin:0 0 12px}.dock .selcount{font-size:17px}.dock .selhead .selx{order:0;margin-left:auto}
+.meter{border:1px solid var(--p-line);border-radius:14px;padding:12px;margin:0 0 12px}.track{height:7px;border-radius:9px;background:rgba(127,127,127,.3);margin:8px 0 6px;overflow:hidden}.track i{display:block;height:100%}.track i.under{background:var(--p-ok)}.track i.over{background:var(--p-bad)}
+.sum{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 12px}.sum>div{border:1px solid var(--p-line);border-radius:14px;padding:10px}.sum b{display:block;font-size:19px}.sum small{color:var(--p-mute)}
+.mini{display:flex;align-items:center;gap:8px;border:1px solid var(--p-line);border-radius:12px;padding:6px 6px 6px 12px;margin:0 0 7px}.mini .selx{order:0}.mini span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:700px){.card.lead{flex-wrap:wrap}.leadtext{flex:1 1 calc(100% - 40px)}.leadprice{flex:1;text-align:left;padding-left:30px}}
 `;
 // Paste your finder script's /exec link here (finder-apps-script.gs > Deploy > Web app).
 const API_URL_SETTING = 'https://script.google.com/macros/s/AKfycbxRYMLUgZ41Cdhm7ZVJ_B2jZW_D7HZNg1yxa9KU1xMM44J1P7PbKRff0m6tUtdpu5M/exec';
@@ -256,7 +273,7 @@ async function checkChanged() {
     const r = await apiRaw('version');
     if (S.token !== tok) return;
     if (r && r.ok) {
-      if (S.ver && r.v !== S.ver) { S.ver = r.v; CACHE.clear(); QUIET = 0; WARM_MS = 30000; await prefetch(true); if (!S.openFind && ((S.role === 'admin' && !S.asFinder && S.tab === 'queue') || (S.role === 'finder' && S.tab === 'mine'))) render(); }
+      if (S.ver && r.v !== S.ver) { S.ver = r.v; CACHE.clear(); QUIET = 0; WARM_MS = 30000; await prefetch(true); const typing = ROOT.activeElement && /^(TEXTAREA|INPUT)$/.test(ROOT.activeElement.tagName) && ROOT.activeElement.type !== 'checkbox'; if (!typing && !S.openFind && ((S.role === 'admin' && !S.asFinder && S.tab === 'queue') || (S.role === 'finder' && S.tab === 'mine'))) render(); }
       else { S.ver = r.v; QUIET++; WARM_MS = QUIET > 6 ? 90000 : QUIET > 2 ? 60000 : 30000; }
     } else if (r && r.error !== 'auth') WARM_MS = Math.min(WARM_MS * 2, 300000);
   } catch (e) { WARM_MS = Math.min(WARM_MS * 2, 300000); }
@@ -1331,7 +1348,7 @@ async function findDetail(box, admin) {
   if (admin) {
     const reason = h('input', { id: 'reason', maxlength: '300', placeholder: 'Reason (optional)' });
     const err = h('div');
-    const prev = j.find['Status'], REASONS = ['Price too high', 'Already have one', 'Too far away', 'Condition not good enough', 'Wrong kind of device', 'Seller seems unreliable'];
+    const prev = j.find['Status'], REASONS = QUICK_REASONS;
     const chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Quick reasons' }, REASONS.map(t => h('button', { type: 'button', class: 'chip', 'aria-pressed': 'false', onclick: e => { const on = reason.value === t; reason.value = on ? '' : t; $$('.chip', chips).forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget && !on))); } }, t)));
     const setSt = (to, force) => async () => {
       const r = await api('admin_set_status', { findId: S.openFind, status: to, reason: reason.value, force: force === true });
@@ -1405,12 +1422,35 @@ async function profile(box) {
 /* ---------- admin screens ---------- */
 // Lets the dashboard tuck its floating + button away while the selection bar is up.
 function selecting(on) { document.documentElement.classList.toggle('fp-selecting', on); }
+/* The details panel: on a wide screen it docks to the right edge and pushes the page over, like Windows' Details view. Narrower screens keep the floating selection card. */
+const QUICK_REASONS = ['Price too high', 'Already have one', 'Too far away', 'Condition not good enough', 'Wrong kind of device', 'Seller seems unreliable'];
+const Q = { sel: new Set(), cur: '', why: '', q: '', sort: 'new', filter: '' };
+const wideMQ = typeof matchMedia === 'function' ? matchMedia('(min-width:1100px)') : { matches: false, addEventListener() {} };
+let DOCK_KEYS = null;
+function panelWidth(v) {
+  const w = Math.round(Math.max(280, Math.min(+v || 360, 640, innerWidth - 640)));
+  document.documentElement.style.setProperty('--fp-w', w + 'px');
+  return w;
+}
+// The page only makes room while the panel is actually on screen.
+function syncDock() { const on = !!(HOST && HOST.isConnected && ROOT.querySelector('.dock')); if (on) panelWidth(lsGet('fp.panelW', 360)); document.documentElement.classList.toggle('fp-panel', on); }
+const priceOf = f => parseFloat(f['Purchase Price'] || f['Asking Price']) || 0;
+// Compares the price with your price guide line for the model typed on the lead (before any extras or deductions).
+function verdictFor(f) {
+  const g = guideFor(f['Model']), p = priceOf(f);
+  if (!g || !p) return null;
+  if (p > g.hi) return { g: g, p: p, cls: 'over', text: '$' + Math.round(p - g.hi) + ' over guide' };
+  return { g: g, p: p, cls: 'under', text: p < g.lo ? '$' + Math.round(g.lo - p) + ' under guide' : 'Within guide' };
+}
+const safeUrl = u => (/^https?:\/\//i.test(u || '') ? u : '');
 async function queue(box) {
   const bar = h('div', { class: 'tabs' }, ['Pending', 'In negotiation', 'Accepted', 'Rejected', 'All'].map(s => h('button', { class: 'tab', 'aria-selected': String(S.filter === s), onclick: () => { S.filter = s; render(); } }, s)));
-  const list = h('div'), tiles = h('div', { class: 'tiles' });
+  const list = h('div'), tiles = h('div', { class: 'tiles' }), tools = h('div', { class: 'qtools' });
   loading(list);
-  box.textContent = ''; box.append(tiles, bar, list);
-  const j = await api('admin_finds', { status: S.filter === 'All' ? '' : S.filter });
+  box.textContent = ''; box.append(tiles, bar, tools, list);
+  const [j, pg] = await Promise.all([api('admin_finds', { status: S.filter === 'All' ? '' : S.filter }), api('price_guide').catch(() => null)]);
+  if (!box.isConnected) return;
+  if (pg && pg.ok) applyGuide(pg);
   list.textContent = '';
   if (!j.ok) { list.append(msg('err', 'Could not load.')); return; }
   if (j.counts) {
@@ -1419,22 +1459,140 @@ async function queue(box) {
     [['All', 'All leads', total], ['Bought', 'Bought', j.bought]].concat(['Pending', 'In negotiation', 'Accepted', 'Rejected'].map(st => [st, st, j.counts[st] || 0])).filter(x => x[2] !== undefined)
       .forEach(([key, label, n]) => tiles.append(h('button', { type: 'button', class: 'tile', 'aria-pressed': String(S.filter === key), onclick: () => { S.filter = key; render(); } }, h('b', null, String(n)), h('span', null, h('i', { class: label.replace(/ /g, '-'), 'aria-hidden': 'true' }), label))));
   }
-  if (!j.finds.length) list.append(h('p', { class: 'mute' }, 'Nothing here.'));
-  if (j.more) list.append(h('p', { class: 'mute' }, 'Showing the newest ' + j.finds.length + ' of ' + j.total + '. Use the status buttons above to narrow it down.'));
-  const sel = new Set(), bulkBar = h('div', { class: 'selbar', role: 'region', 'aria-label': 'Selected leads', hidden: '' });
-  const count = h('b', { class: 'selcount', 'aria-live': 'polite' }), why = h('input', { class: 'selwhy', maxlength: '300', placeholder: 'Add a reason (optional)', 'aria-label': 'Reason for these leads' });
-  const boxes = () => $$('.selbox', list);
-  const tick = on => { boxes().forEach(c => { if (c.checked !== on) c.click(); }); };
-  const all = h('button', { type: 'button', class: 'sellink', onclick: () => tick(true) }, 'Select all');
-  const go = to => async () => { const r = await api('admin_bulk_status', { findIds: [...sel], status: to, reason: why.value }); if (r.ok) { toast(r.done + ' lead' + (r.done === 1 ? '' : 's') + ' marked ' + to + (r.skipped ? ', ' + r.skipped + ' skipped' : '')); selecting(false); clearCache(); render(); } else toast(r.message || 'Could not do that.'); };
-  // The button for the status you are already filtered to would do nothing, so it is left out.
-  const acts = [['In negotiation', 'Negotiating', ''], ['Pending', 'Pending', ''], ['Rejected', 'Reject', ' bad']].filter(a => a[0] !== S.filter).map(([to, label, cls]) => h('button', { type: 'button', class: 'btn' + cls, onclick: go(to) }, label));
-  bulkBar.append(h('div', { class: 'selhead' }, count, all, h('button', { type: 'button', class: 'selx', 'aria-label': 'Clear selection', title: 'Clear selection', onclick: () => { tick(false); why.value = ''; } }, '\u00d7')), why, h('div', { class: 'selacts' }, acts));
-  const refreshBar = () => { bulkBar.hidden = !sel.size; count.textContent = sel.size + ' selected'; all.hidden = sel.size >= boxes().length; selecting(sel.size > 0); };
-  j.finds.forEach(f => list.append(h('div', { class: 'card click', tabindex: '0', role: 'button', onclick: () => { S.openFind = f['Find ID']; render(); }, onkeydown: e => { if (e.target === e.currentTarget && e.key === 'Enter') { S.openFind = f['Find ID']; render(); } } },
-    h('div', { class: 'row', style: 'justify-content:space-between' }, h('span', { class: 'row' }, f['Status'] !== 'Accepted' ? h('input', { type: 'checkbox', class: 'selbox', 'aria-label': 'Select ' + title(f), onclick: e => { e.stopPropagation(); e.target.checked ? sel.add(f['Find ID']) : sel.delete(f['Find ID']); refreshBar(); } }) : null, h('b', null, title(f))), pill(f['Status'])),
-    h('div', { class: 'mute' }, money(f['Asking Price']) + (f['Purchase Price'] ? ' > ' + money(f['Purchase Price']) : '') + ' - ' + f['Listing Type'] + ' - ' + nm(f['Finder Name'], f['Username']) + ' - ' + fmt(f['Submitted At'])))));
-  list.append(bulkBar);
+  // What you ticked and typed survives a background refresh; changing the status filter starts clean.
+  if (Q.filter !== S.filter) { Q.filter = S.filter; Q.sel.clear(); Q.cur = ''; Q.why = ''; }
+  const byId = new Map(j.finds.map(f => [f['Find ID'], f]));
+  Q.sel.forEach(id => { if (!byId.has(id)) Q.sel.delete(id); });
+  const docked = wideMQ.matches && !lsGet('fp.panelOff', false);
+  const shown = () => {
+    const t = Q.q.trim().toLowerCase();
+    const a = j.finds.filter(f => !t || [title(f), f['Finder Name'], f['Username'], f['Source Site'], f['Quick Note']].join(' ').toLowerCase().indexOf(t) >= 0);
+    const gap = f => { const v = verdictFor(f); return v ? v.g.hi - v.p : -Infinity; };
+    if (Q.sort === 'low') a.sort((x, y) => (priceOf(x) || Infinity) - (priceOf(y) || Infinity));
+    if (Q.sort === 'deal') a.sort((x, y) => gap(y) - gap(x) || 0);
+    return a;
+  };
+  const open = id => { S.openFind = id; render(); };
+  const search = h('input', { class: 'qsearch', type: 'search', placeholder: 'Search leads', 'aria-label': 'Search leads', value: Q.q, oninput: e => { Q.q = e.target.value; draw(); } });
+  const sort = h('select', { class: 'qsort', 'aria-label': 'Sort leads', onchange: e => { Q.sort = e.target.value; draw(); } }, [['new', 'Newest'], ['low', 'Lowest price'], ['deal', 'Best deal']].map(([v, t]) => h('option', { value: v }, t)));
+  sort.value = Q.sort;
+  tools.append(search, sort);
+  if (wideMQ.matches) tools.append(h('button', { type: 'button', class: 'btn qdetails', 'aria-pressed': String(docked), onclick: () => { lsSet('fp.panelOff', docked ? true : null); render(); } }, docked ? 'Hide details' : 'Show details'));
+
+  const picked = () => j.finds.filter(f => Q.sel.has(f['Find ID']));
+  const toggle = id => { Q.sel.has(id) ? Q.sel.delete(id) : Q.sel.add(id); draw(); };
+  const clear = () => { Q.sel.clear(); Q.why = ''; draw(); };
+  const selectAll = () => { shown().forEach(f => Q.sel.add(f['Find ID'])); draw(); };
+  let busy = false;
+  async function act(to, force) {
+    const many = picked(), targets = (many.length ? many : docked && byId.has(Q.cur) ? [byId.get(Q.cur)] : []).filter(f => f['Status'] !== to);
+    if (!targets.length || busy) return;
+    busy = true;
+    try {
+      const before = targets.map(f => ({ id: f['Find ID'], status: f['Status'], reason: f['Rejection Reason'] || '' }));
+      const r = many.length ? await api('admin_bulk_status', { findIds: before.map(x => x.id), status: to, reason: Q.why })
+        : await api('admin_set_status', { findId: before[0].id, status: to, reason: Q.why, force: force === true });
+      if (!r.ok) {
+        const err = ROOT.querySelector('.qerr');
+        if (r.error === 'clash' && err) { err.textContent = ''; err.append(msg('warn', r.message), h('button', { type: 'button', class: 'btn', onclick: () => act(to, true) }, 'Accept anyway')); }
+        else toast(r.message || 'Could not do that.');
+        return;
+      }
+      const done = many.length ? r.done : 1;
+      Q.sel.clear(); Q.why = ''; selecting(false); clearCache(); render();
+      toast(done + ' lead' + (done === 1 ? '' : 's') + ' marked ' + to + (r.skipped ? ', ' + r.skipped + ' skipped' : ''), 'Undo', async () => {
+        let failed = 0;
+        for (const b of before) { const u = await api('admin_set_status', { findId: b.id, status: b.status, reason: b.reason, undo: true }); if (!u.ok) failed++; }
+        clearCache(); render(); if (failed) toast(failed + ' could not be undone.');
+      });
+    } finally { busy = false; }
+  }
+  const actionButtons = (targets, bulk) => [['Accepted', 'Accept', ' ok'], ['In negotiation', 'Negotiating', ''], ['Pending', 'Pending', ''], ['Rejected', 'Reject', ' bad']]
+    // Accepting stays one lead at a time (each is checked against your schedule); a button that would change nothing is left out.
+    .filter(([to]) => !(to === 'Accepted' && bulk) && targets.some(f => f['Status'] !== to))
+    .map(([to, label, cls]) => h('button', { type: 'button', class: 'btn' + cls, 'data-to': to, onclick: () => act(to) }, label));
+  const whyBox = tag => { const el = h(tag, { class: 'selwhy', maxlength: '300', placeholder: 'Add a reason (optional)', 'aria-label': 'Reason', oninput: e => { Q.why = e.target.value; } }); el.value = Q.why; return el; };
+  const head = (n, all) => h('div', { class: 'selhead' }, h('b', { class: 'selcount', 'aria-live': 'polite' }, n + ' selected'), all ? null : h('button', { type: 'button', class: 'sellink', onclick: selectAll }, 'Select all'),
+    h('button', { type: 'button', class: 'selx', 'aria-label': 'Clear selection', title: 'Clear selection', onclick: clear }, '×'));
+
+  const selbar = h('div', { class: 'selbar', role: 'region', 'aria-label': 'Selected leads', hidden: '' });
+  const body = h('div', { class: 'dockbody' }), foot = h('div', { class: 'dockfoot' });
+  const grip = h('div', { class: 'grip', role: 'separator', 'aria-orientation': 'vertical', 'aria-label': 'Resize details panel', tabindex: '0', title: 'Drag to resize, double-click to reset' });
+  const dock = docked ? h('aside', { class: 'dock', 'aria-label': 'Lead details' }, grip, body, foot) : null;
+  if (dock) {
+    const keep = w => lsSet('fp.panelW', panelWidth(w));
+    let drag = false;
+    grip.addEventListener('pointerdown', e => { drag = true; grip.setPointerCapture(e.pointerId); grip.classList.add('drag'); e.preventDefault(); });
+    grip.addEventListener('pointermove', e => { if (drag) keep(document.documentElement.clientWidth - e.clientX); });
+    const stop = () => { drag = false; grip.classList.remove('drag'); };
+    grip.addEventListener('pointerup', stop); grip.addEventListener('pointercancel', stop);
+    grip.addEventListener('dblclick', () => keep(360));
+    grip.addEventListener('keydown', e => { const d = { ArrowLeft: 24, ArrowRight: -24 }[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); keep(dock.offsetWidth + d); } });
+  }
+
+  function drawPanel() {
+    const many = picked(), one = byId.get(Q.cur), targets = many.length ? many : one ? [one] : [];
+    body.textContent = ''; foot.textContent = ''; foot.hidden = !targets.length;
+    if (many.length) {
+      const priced = many.filter(priceOf), judged = many.map(verdictFor).filter(Boolean);
+      body.append(head(many.length, shown().every(f => Q.sel.has(f['Find ID']))),
+        h('div', { class: 'sum' }, h('div', null, 'Total price', h('b', null, priced.length ? '$' + Math.round(priced.reduce((a, f) => a + priceOf(f), 0)) : '-'), priced.length < many.length ? h('small', null, (many.length - priced.length) + ' without a price') : null),
+          h('div', null, 'Within guide', h('b', null, judged.length ? judged.filter(v => v.cls === 'under').length + ' of ' + judged.length : '-'), judged.length < many.length ? h('small', null, (many.length - judged.length) + ' not compared') : null)),
+        ...many.map(f => h('div', { class: 'mini' }, h('span', null, title(f)), h('b', null, money(f['Purchase Price'] || f['Asking Price'])), h('button', { type: 'button', class: 'selx', 'aria-label': 'Remove ' + title(f), onclick: () => toggle(f['Find ID']) }, '×'))));
+    } else if (one) {
+      const v = verdictFor(one), g = guideFor(one['Model']), url = safeUrl(one['Listing URL']);
+      body.append(h('h2', null, title(one)));
+      if (g) body.append(h('div', { class: 'meter' }, h('div', null, priceOf(one) ? h('b', null, '$' + priceOf(one) + ' ') : 'No price given. ', 'Guide for ' + g.n + ': ' + cadR(g.lo, g.hi)),
+        v ? h('div', { class: 'track' }, h('i', { class: v.cls, style: 'width:' + Math.min(100, Math.round(v.p / g.hi * 80)) + '%' })) : null, v ? h('div', { class: 'verdict ' + v.cls }, v.text) : null));
+      body.append(kv([['Status', pill(one['Status'])], ['Asking', money(one['Asking Price'])], ['Reduced to', money(one['Purchase Price'])], ['Type', one['Listing Type']], ['Device', one['Device Type']], ['Condition', one['Condition']], ['Storage (GB)', one['Storage (GB)']],
+        ['Finder', nm(one['Finder Name'], one['Username'])], ['Meetup time', fmtMeet(one['Meetup At'])], ['Meetup place', one['Meetup Location / Address']], ['Far away', one['Over 45 Min Flag'] === 'yes' ? 'Over 45 minutes' : ''], ['Quick note', one['Quick Note']], ['Reason', one['Rejection Reason']], ['Sent', fmt(one['Submitted At'])]]));
+      const offer = v ? Math.floor(Math.min(v.p, v.g.lo)) : 0;
+      body.append(h('div', { class: 'dockacts' }, url ? h('a', { class: 'btn', href: url, target: '_blank', rel: 'noopener noreferrer' }, 'Open listing ↗') : null,
+        h('button', { type: 'button', class: 'btn', onclick: () => open(one['Find ID']) }, 'Notes and history'),
+        offer ? h('button', { type: 'button', class: 'btn', onclick: async () => { const text = 'Hi, would you take $' + offer + ' for the ' + one['Model'] + '?'; try { await navigator.clipboard.writeText(text); toast('Copied: ' + text); } catch (e) { toast('Could not copy. Offer: ' + text); } } }, 'Copy offer $' + offer) : null));
+    } else body.append(h('p', { class: 'mute' }, 'Click a lead to see its details.'));
+    if (!targets.length) return;
+    const why = whyBox('textarea');
+    const chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Quick reasons' }, QUICK_REASONS.map(t => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(Q.why === t), onclick: e => { Q.why = Q.why === t ? '' : t; why.value = Q.why; $$('.chip', chips).forEach(b => b.setAttribute('aria-pressed', String(b.textContent === Q.why))); } }, t)));
+    foot.append(chips, why, h('div', { class: 'qerr' }), h('div', { class: 'dockacts' }, actionButtons(targets, many.length > 0)));
+  }
+  function drawBar() {
+    const many = picked();
+    selbar.textContent = ''; selbar.hidden = !many.length; selecting(many.length > 0 && HOST.isConnected);
+    if (many.length) selbar.append(head(many.length, shown().every(f => Q.sel.has(f['Find ID']))), whyBox('input'), h('div', { class: 'selacts' }, actionButtons(many, true)));
+  }
+  function row(f) {
+    const id = f['Find ID'], v = verdictFor(f), price = money(f['Asking Price']) + (f['Purchase Price'] ? ' > ' + money(f['Purchase Price']) : '');
+    const pick = e => { if (!docked) { open(id); return; } Q.cur = id; if (e.shiftKey) toggle(id); else draw(); };
+    return h('div', { class: 'card click lead' + (docked && Q.cur === id ? ' cur' : ''), tabindex: '0', role: 'button', 'data-id': id, onclick: pick, ondblclick: () => open(id), onkeydown: e => { if (e.target === e.currentTarget && e.key === 'Enter') open(id); } },
+      f['Status'] !== 'Accepted' ? h('input', { type: 'checkbox', class: 'selbox', checked: Q.sel.has(id), 'aria-label': 'Select ' + title(f), onclick: e => { e.stopPropagation(); Q.cur = id; toggle(id); }, ondblclick: e => e.stopPropagation() }) : h('span', { class: 'selgap' }),
+      h('div', { class: 'leadtext' }, h('b', null, title(f)), h('div', { class: 'mute' }, [f['Listing Type'], nm(f['Finder Name'], f['Username']), fmt(f['Submitted At'])].join(' · '))),
+      h('div', { class: 'leadprice' }, h('b', null, price), v ? h('div', { class: 'verdict ' + v.cls }, v.text) : null),
+      pill(f['Status']));
+  }
+  function draw() {
+    const items = shown(), at = ROOT.activeElement, focusId = at && at.getAttribute && at.getAttribute('data-id'), boxLabel = at && at.classList && at.classList.contains('selbox') ? at.getAttribute('aria-label') : '';
+    if (docked && !items.some(f => f['Find ID'] === Q.cur)) Q.cur = items.length ? items[0]['Find ID'] : '';
+    list.textContent = '';
+    if (!items.length) list.append(h('p', { class: 'mute' }, j.finds.length ? 'No leads match that search.' : 'Nothing here.'));
+    if (j.more) list.append(h('p', { class: 'mute' }, 'Showing the newest ' + j.finds.length + ' of ' + j.total + '. Search and sort cover these; use the status buttons above to narrow it down.'));
+    items.forEach(f => list.append(row(f)));
+    if (docked) { list.append(h('p', { class: 'mute keys' }, 'Shift-click selects. With a lead focused: arrows move, Space selects, N negotiating, R reject, Enter opens it.'), dock); drawPanel(); }
+    else { list.append(selbar); drawBar(); }
+    if (focusId) { const el = $$('.lead', list).find(x => x.getAttribute('data-id') === focusId); if (el) el.focus({ preventScroll: true }); }
+    if (boxLabel) { const el = $$('.selbox', list).find(x => x.getAttribute('aria-label') === boxLabel); if (el) el.focus({ preventScroll: true }); }
+    syncDock();
+  }
+  // Keyboard shortcuts only act while a lead row has the focus, so typing anywhere can never reject something.
+  DOCK_KEYS = e => {
+    const t = e.target;
+    if (!docked || !list.isConnected || !t.classList || !t.classList.contains('lead') || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+    const rows = $$('.lead', list), i = rows.indexOf(t), k = e.key.toLowerCase();
+    if (k === 'arrowdown' || k === 'arrowup') { e.preventDefault(); const n = rows[i + (k === 'arrowdown' ? 1 : -1)]; if (n) { Q.cur = n.getAttribute('data-id'); n.focus(); draw(); } }
+    else if (k === ' ') { e.preventDefault(); if (t.querySelector('.selbox')) toggle(t.getAttribute('data-id')); }
+    else if (k === 'n' || k === 'r') { e.preventDefault(); Q.cur = t.getAttribute('data-id'); act(k === 'n' ? 'In negotiation' : 'Rejected'); }
+  };
+  draw();
 }
 async function finders(box) {
   loading(box);
@@ -1475,7 +1633,7 @@ function guard(where, fn) {
   try { const r = fn(); if (r && typeof r.then === 'function') r.catch(e => showCrash(where, e)); } catch (e) { showCrash(where, e); }
 }
 function render(notice) {
-  selecting(false);
+  selecting(false); DOCK_KEYS = null; document.documentElement.classList.remove('fp-panel');
   try { const cr = ROOT && $('#crash'); if (cr) cr.textContent = ''; } catch (x) { }
   if (!S.role) { $('#who').textContent = ''; renderAuth(notice); return; }
   const app = $('#app'); app.textContent = '';
@@ -1528,6 +1686,9 @@ function host(embed) {
     e.preventDefault();
   }, { passive: false });
   ROOT = HOST.attachShadow({ mode: 'open' });
+  ROOT.addEventListener('keydown', e => { if (DOCK_KEYS) DOCK_KEYS(e); });
+  wideMQ.addEventListener('change', () => { if (S.role === 'admin' && !S.asFinder && S.tab === 'queue' && !S.openFind) render(); });
+  addEventListener('resize', syncDock);
   ROOT.append(h('style', null, CSS), h('header', { class: 'top' }, h('b', null, 'Finder Portal'), h('span', { id: 'who', class: 'mute' })), h('div', { id: 'outbox', class: 'wrap', style: 'padding-bottom:0' }), h('div', { id: 'crash', class: 'wrap', style: 'padding-bottom:0' }), h('main', { class: 'wrap', id: 'app' }));
   if (!HOST.classList.contains('fp-embed')) applyLook();
   const role = store('fp.role'), tok = store('fp.token');
@@ -1536,5 +1697,5 @@ function host(embed) {
   if (S.token) setTimeout(() => { prefetch(); pump(); drawOutbox(); startWarm(); }, 400);
   return HOST;
 }
-window.FinderApp = { host: host, parse: parseListingText, ocr: ocrImage };
+window.FinderApp = { sync: syncDock, host: host, parse: parseListingText, ocr: ocrImage };
 })();
