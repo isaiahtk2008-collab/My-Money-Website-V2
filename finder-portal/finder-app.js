@@ -176,6 +176,11 @@ h2{font-size:22px;font-weight:600}h3{font-size:17px;font-weight:600}
 .qtools{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}.qtools .qsearch{flex:1 1 180px;width:auto}.qtools .qsort{width:auto}
 .card.lead{display:flex;align-items:center;gap:12px}.lead .selbox,.selgap{flex:0 0 18px;margin:0}.leadtext{flex:1;min-width:0;overflow-wrap:anywhere}.leadprice{text-align:right;white-space:nowrap}
 .card.lead.cur{border-color:var(--p-acc);box-shadow:0 0 0 1px var(--p-acc)}
+.qchips{flex-wrap:nowrap;overflow-x:auto}.qchips .tab{flex:0 0 auto;white-space:nowrap}.qchips small{margin-left:6px;font-size:12px;font-weight:700;opacity:.75}
+.qlist{display:flex;flex-direction:column;gap:6px;margin:0 0 12px}.qitem{border:1px solid var(--p-line);border-radius:16px;background:var(--p-card)}.qitem.open{border-color:var(--p-text)}
+.qhead{display:flex;align-items:center;gap:12px;min-height:60px;padding:8px 14px;cursor:pointer}.qhead .selbox{flex:0 0 18px;width:18px;margin:0}.qhead .leadprice{font-size:14px}
+.qdot{flex:0 0 10px;height:10px;margin:0 4px;border-radius:50%;background:var(--p-mute)}.qdot.Pending{background:var(--p-warn)}.qdot.In-negotiation{background:var(--p-acc)}.qdot.Accepted{background:var(--p-ok)}.qdot.Rejected{background:var(--p-bad)}
+.qbody{display:flex;flex-direction:column;gap:10px;padding:0 14px 14px}.qbody .dockacts{margin:0}.qbody .dockacts .btn{min-height:44px}.qbody .qerr:empty{display:none}
 .verdict{font-size:12px;font-weight:700}.verdict.under{color:var(--p-ok)}.verdict.over{color:var(--p-bad)}
 .keys{font-size:12px}
 .dock{position:fixed;top:0;right:0;bottom:0;width:var(--fp-w,360px);z-index:40;display:flex;flex-direction:column;background:var(--p-card);border-left:1px solid var(--p-line)}
@@ -1424,7 +1429,7 @@ async function profile(box) {
 function selecting(on) { document.documentElement.classList.toggle('fp-selecting', on); }
 /* The details panel: on a wide screen it docks to the right edge and pushes the page over, like Windows' Details view. Narrower screens keep the floating selection card. */
 const QUICK_REASONS = ['Price too high', 'Already have one', 'Too far away', 'Condition not good enough', 'Wrong kind of device', 'Seller seems unreliable'];
-const Q = { sel: new Set(), cur: '', why: '', q: '', sort: 'new', filter: '' };
+const Q = { sel: new Set(), cur: '', why: '', q: '', sort: 'new', filter: '', picking: false, closed: false };
 const wideMQ = typeof matchMedia === 'function' ? matchMedia('(min-width:1100px)') : { matches: false, addEventListener() {} };
 let DOCK_KEYS = null;
 function panelWidth(v) {
@@ -1446,8 +1451,11 @@ const safeUrl = u => (/^https?:\/\//i.test(u || '') ? u : '');
 async function queue(box) {
   const bar = h('div', { class: 'tabs' }, ['Pending', 'In negotiation', 'Accepted', 'Rejected', 'All'].map(s => h('button', { class: 'tab', 'aria-selected': String(S.filter === s), onclick: () => { S.filter = s; render(); } }, s)));
   const list = h('div'), tiles = h('div', { class: 'tiles' }), tools = h('div', { class: 'qtools' });
+  // Phones and narrow windows get the compact list: counts sit on the status chips and a tapped lead opens in place.
+  const compact = !wideMQ.matches;
+  if (compact) bar.classList.add('qchips');
   loading(list);
-  box.textContent = ''; box.append(tiles, bar, tools, list);
+  box.textContent = ''; box.append(...(compact ? [bar, tools, list] : [tiles, bar, tools, list]));
   const [j, pg] = await Promise.all([api('admin_finds', { status: S.filter === 'All' ? '' : S.filter }), api('price_guide').catch(() => null)]);
   if (!box.isConnected) return;
   if (pg && pg.ok) applyGuide(pg);
@@ -1459,8 +1467,15 @@ async function queue(box) {
     [['All', 'All leads', total], ['Bought', 'Bought', j.bought]].concat(['Pending', 'In negotiation', 'Accepted', 'Rejected'].map(st => [st, st, j.counts[st] || 0])).filter(x => x[2] !== undefined)
       .forEach(([key, label, n]) => tiles.append(h('button', { type: 'button', class: 'tile', 'aria-pressed': String(S.filter === key), onclick: () => { S.filter = key; render(); } }, h('b', null, String(n)), h('span', null, h('i', { class: label.replace(/ /g, '-'), 'aria-hidden': 'true' }), label))));
   }
+  if (compact && j.counts) {
+    const total = j.allCount !== undefined ? j.allCount : Object.values(j.counts).reduce((a, b) => a + b, 0);
+    const chip = (key, label, n) => h('button', { type: 'button', class: 'tab', 'aria-selected': String(S.filter === key), onclick: () => { S.filter = key; render(); } }, label, h('small', null, String(n)));
+    bar.textContent = '';
+    bar.append(...['Pending', 'In negotiation', 'Accepted', 'Rejected'].map(st => chip(st, st === 'In negotiation' ? 'Negotiating' : st, j.counts[st] || 0)),
+      ...(j.bought !== undefined ? [chip('Bought', 'Bought', j.bought)] : []), chip('All', 'All', total));
+  }
   // What you ticked and typed survives a background refresh; changing the status filter starts clean.
-  if (Q.filter !== S.filter) { Q.filter = S.filter; Q.sel.clear(); Q.cur = ''; Q.why = ''; }
+  if (Q.filter !== S.filter) { Q.filter = S.filter; Q.sel.clear(); Q.cur = ''; Q.why = ''; Q.picking = false; Q.closed = false; }
   const byId = new Map(j.finds.map(f => [f['Find ID'], f]));
   Q.sel.forEach(id => { if (!byId.has(id)) Q.sel.delete(id); });
   const docked = wideMQ.matches && !lsGet('fp.panelOff', false);
@@ -1481,15 +1496,16 @@ async function queue(box) {
   const sort = h('select', { class: 'qsort', 'aria-label': 'Sort leads', onchange: e => { Q.sort = e.target.value; draw(); } }, [['new', 'Newest'], ['old', 'Oldest'], ['low', 'Lowest price'], ['deal', 'Best deal'], ['finder', 'Finder (A–Z)']].map(([v, t]) => h('option', { value: v }, t)));
   sort.value = Q.sort;
   tools.append(search, sort);
+  if (compact) tools.append(h('button', { type: 'button', class: 'btn qpick', 'aria-pressed': String(Q.picking), onclick: e => { Q.picking = !Q.picking; if (!Q.picking) { Q.sel.clear(); Q.why = ''; } e.target.setAttribute('aria-pressed', String(Q.picking)); e.target.textContent = Q.picking ? 'Done' : 'Select'; draw(); } }, Q.picking ? 'Done' : 'Select'));
   if (wideMQ.matches) tools.append(h('button', { type: 'button', class: 'btn qdetails', 'aria-pressed': String(docked), onclick: () => { lsSet('fp.panelOff', docked ? true : null); render(); } }, docked ? 'Hide details' : 'Show details'));
 
   const picked = () => j.finds.filter(f => Q.sel.has(f['Find ID']));
   const toggle = id => { Q.sel.has(id) ? Q.sel.delete(id) : Q.sel.add(id); draw(); };
-  const clear = () => { Q.sel.clear(); Q.why = ''; draw(); };
+  const clear = () => { Q.sel.clear(); Q.why = ''; Q.picking = false; draw(); };
   const selectAll = () => { shown().forEach(f => Q.sel.add(f['Find ID'])); draw(); };
   let busy = false;
   async function act(to, force) {
-    const many = picked(), targets = (many.length ? many : docked && byId.has(Q.cur) ? [byId.get(Q.cur)] : []).filter(f => f['Status'] !== to);
+    const many = picked(), targets = (many.length ? many : (docked || compact) && byId.has(Q.cur) ? [byId.get(Q.cur)] : []).filter(f => f['Status'] !== to);
     if (!targets.length || busy) return;
     busy = true;
     try {
@@ -1503,7 +1519,7 @@ async function queue(box) {
         return;
       }
       const done = many.length ? r.done : 1;
-      Q.sel.clear(); Q.why = ''; selecting(false); clearCache(); render();
+      Q.sel.clear(); Q.why = ''; Q.picking = false; selecting(false); clearCache(); render();
       toast(done + ' lead' + (done === 1 ? '' : 's') + ' marked ' + to + (r.skipped ? ', ' + r.skipped + ' skipped' : ''), 'Undo', async () => {
         let failed = 0;
         for (const b of before) { const u = await api('admin_set_status', { findId: b.id, status: b.status, reason: b.reason, undo: true }); if (!u.ok) failed++; }
@@ -1574,13 +1590,36 @@ async function queue(box) {
       h('div', { class: 'leadprice' }, h('b', null, price), v ? h('div', { class: 'verdict ' + v.cls }, v.text) : null),
       pill(f['Status']));
   }
+  function compactRow(f) {
+    const id = f['Find ID'], v = verdictFor(f), g = guideFor(f['Model']), url = safeUrl(f['Listing URL']), open_ = !Q.picking && Q.cur === id;
+    const tap = () => { if (Q.picking) { toggle(id); return; } Q.closed = Q.cur === id; Q.cur = Q.closed ? '' : id; Q.why = ''; draw(); };
+    const canPick = f['Status'] !== 'Accepted';
+    const mark = Q.picking && canPick ? h('input', { type: 'checkbox', class: 'selbox', checked: Q.sel.has(id), 'aria-label': 'Select ' + title(f), onclick: e => { e.stopPropagation(); toggle(id); } })
+      : h('i', { class: 'qdot ' + String(f['Status']).replace(/\s+/g, '-'), title: f['Status'] });
+    const price = money(f['Asking Price']) + (f['Purchase Price'] ? ' > ' + money(f['Purchase Price']) : '');
+    const head_ = h('div', { class: 'qhead lead', tabindex: '0', role: 'button', 'data-id': id, 'aria-expanded': Q.picking ? null : String(open_), onclick: tap, onkeydown: e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); tap(); } } },
+      mark, h('div', { class: 'leadtext' }, h('b', null, title(f)), h('div', { class: 'mute' }, [nm(f['Finder Name'], f['Username']), fmt(f['Submitted At'])].filter(Boolean).join(' · '))),
+      h('div', { class: 'leadprice' }, h('b', null, price), v ? h('div', { class: 'verdict ' + v.cls }, v.text) : null));
+    const item = h('div', { class: 'qitem' + (open_ ? ' open' : '') }, head_);
+    if (!open_) return item;
+    const offer = v ? Math.floor(Math.min(v.p, v.g.lo)) : 0;
+    item.append(h('div', { class: 'qbody' },
+      g ? h('div', { class: 'mute' }, 'Guide for ' + g.n + ': ' + cadR(g.lo, g.hi)) : null,
+      kv([['Status', pill(f['Status'])], ['Type', f['Listing Type']], ['Condition', f['Condition']], ['Storage (GB)', f['Storage (GB)']], ['Meetup time', fmtMeet(f['Meetup At'])], ['Meetup place', f['Meetup Location / Address']], ['Far away', f['Over 45 Min Flag'] === 'yes' ? 'Over 45 minutes' : ''], ['Quick note', f['Quick Note']], ['Reason', f['Rejection Reason']]]),
+      h('div', { class: 'dockacts' }, url ? h('a', { class: 'btn pri', href: url, target: '_blank', rel: 'noopener noreferrer' }, 'Open listing ↗') : null,
+        h('button', { type: 'button', class: 'btn', onclick: () => open(id) }, 'Notes and history'),
+        offer ? h('button', { type: 'button', class: 'btn', onclick: async () => { const text = 'Hi, would you take $' + offer + ' for the ' + f['Model'] + '?'; try { await navigator.clipboard.writeText(text); toast('Copied: ' + text); } catch (e) { toast('Could not copy. Offer: ' + text); } } }, 'Copy offer $' + offer) : null),
+      whyBox('input'), h('div', { class: 'qerr' }), h('div', { class: 'dockacts' }, actionButtons([f], false))));
+    return item;
+  }
   function draw() {
     const items = shown(), at = ROOT.activeElement, focusId = at && at.getAttribute && at.getAttribute('data-id'), boxLabel = at && at.classList && at.classList.contains('selbox') ? at.getAttribute('aria-label') : '';
-    if (docked && !items.some(f => f['Find ID'] === Q.cur)) Q.cur = items.length ? items[0]['Find ID'] : '';
+    if ((docked || (compact && !Q.closed)) && !items.some(f => f['Find ID'] === Q.cur)) Q.cur = items.length ? items[0]['Find ID'] : '';
     list.textContent = '';
     if (!items.length) list.append(h('p', { class: 'mute' }, j.finds.length ? 'No leads match that search.' : 'Nothing here.'));
     if (j.more) list.append(h('p', { class: 'mute' }, 'Showing the newest ' + j.finds.length + ' of ' + j.total + '. Search and sort cover these; use the status buttons above to narrow it down.'));
-    items.forEach(f => list.append(row(f)));
+    if (!compact) items.forEach(f => list.append(row(f)));
+    else if (items.length) list.append(h('div', { class: 'qlist' }, items.map(compactRow)));
     if (docked) { list.append(h('p', { class: 'mute keys' }, 'Shift-click selects. With a lead focused: arrows move, Space selects, N negotiating, R reject, Enter opens it.'), dock); drawPanel(); }
     else { list.append(selbar); drawBar(); }
     if (focusId) { const el = $$('.lead', list).find(x => x.getAttribute('data-id') === focusId); if (el) el.focus({ preventScroll: true }); }
