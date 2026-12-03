@@ -3,13 +3,14 @@
 A separate site and script for your finders (scouts). It does NOT change the dashboard, `apps-script.gs`, or `index.html` at the repo root.
 
 - `finder-apps-script.gs`: its own Apps Script project. It can only touch six tabs: `Finders`, `Finds`, `Finder Notes`, `Finder History`, `Finder Rates`, `Finder Settings`.
-- `index.html`: the finder site (finders and the admin console, one page).
+- `finder-app.js`: the whole portal (finders and the admin console). The dashboard's Finders tab and `index.html` both load it. The script link (`API_URL_SETTING`) is at the top of this file.
+- `index.html` + `start.js`: the standalone finder page that just loads `finder-app.js`.
 
 ## Set up on the TESTING copy of the sheet first
 1. script.google.com > New project. Paste `finder-apps-script.gs`. Set `SHEET_ID` to the testing sheet's ID.
 2. Fill in the two lines at the very top (`SHEET_ID`, `ADMIN_PASSWORD_TO_SET`), Save, pick `setupAdminPassword` in the toolbar and Run (log says "Admin password saved."). Then erase your password from that line and Save again. Keep your private copy of the script out of GitHub.
 3. Pick `selfCheck` and Run. The log must say `SELF CHECK OK`.
-4. Deploy > New deployment > Web app > Execute as: Me > Anyone. Paste the `/exec` link into `API_URL_SETTING` in `index.html`.
+4. Deploy > New deployment > Web app > Execute as: Me > Anyone. Paste the `/exec` link into `API_URL_SETTING` in `finder-app.js`.
 5. Host `finder-portal/` on GitHub Pages (or any static host). Open it, choose Admin, sign in, add a finder.
 
 ## Local preview (no Google involved)
@@ -29,3 +30,11 @@ A separate site and script for your finders (scouts). It does NOT change the das
 - Finds tab gains these columns (add them at the end of the header row if your tab was made earlier): `Final Buy Price`, `Pay Tier`, `Pay Amount`, `Paid At`; the old `Pay Tier Override` column is renamed `Pay Override CAD`. `Purchased` and `Purchase Date` are used now.
 - Pay is set only when you press "Mark as bought" on an Accepted lead: Sent = $10, negotiated = $15, seller delivers = $25 (edit under Payouts > Pay rates). The amount is frozen at purchase.
 - Everything (bought, paid, undone, rate changes) is written to Finder History. Run `selfCheck` after pasting the script.
+
+## Phase 3 (schedule, Google Maps travel time, flags) and moving to the main sheet
+- New tab: `Finder Availability`. Run **setupTabs** once (Apps Script toolbar): it creates any missing Finder tabs and appends any missing columns to the END of the header row. It never edits, moves or deletes anything else, and it can only touch the seven Finder tabs.
+- Finders enter the meetup place, press "Check meetup times", and can only pick open times. Open = outside your busy rules (default Mon-Fri 08:00-15:30, lunch 11:00-12:00 free but only if drive + 15 min + drive fits inside it), outside other meetups (+30 min buffer), at least 3 hours from now. Weekends are free unless blocked. Everything is editable on the Schedule tab.
+- Drive time uses the Apps Script Maps service (driving, departing at the meetup time). It looks at weekday morning rush, midday, evening rush and weekend. If Maps returns no traffic figures, a rush-hour allowance is added and the form says "estimated".
+- More than 45 min (setting) from the flag origin (default 3060 Artesian Dr): the finder is warned on the form, the lead is marked "Far away", and you see a warning on the lead.
+- Accepting a lead that clashes with your schedule or another accepted meetup stops with an "Accept anyway" button (logged as clash_override).
+- To move from the testing copy to the main sheet: change `SHEET_ID`, Save, run `setupTabs`, run `selfCheck` (must say SELF CHECK OK), then Deploy > Manage deployments > edit > New version. The Google account that deploys must be able to edit the main sheet.

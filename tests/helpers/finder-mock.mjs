@@ -8,21 +8,19 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const code = fs.readFileSync(path.join(here, '..', '..', 'finder-portal', 'finder-apps-script.gs'), 'utf8');
 
-export const HEADERS = {
-  'Finders': ['Finder ID', 'Name', 'Password Hash', 'Salt', 'Active', 'Created At', 'Consent Given', 'Consent At', 'Consent Note', 'Email', 'Push On', 'Email On', 'Last Login', 'Failed Attempts', 'Locked Until', 'Row ID'],
-  'Finds': ['Find ID', 'Submitted At', 'Finder ID', 'Finder Name', 'Listing URL', 'Dup Key', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Model', 'Asking Price', 'Purchase Price', 'Meetup At', 'Bought From', 'Phone Number / Email', 'Meetup Location / Address', 'Color', 'Condition', 'Storage (GB)', 'Original Box', 'Case', 'Charger', 'Screen Condition', 'RAM', 'CPU (and specs)', 'GPU 1 (and specs)', 'GPU 2 (and specs)', 'Storage (SSD, HDD or NVME)', 'Screen Size, Hertz', 'Specs', 'Connection Type', 'Included Accessories', 'Quick Note', 'Dealbreakers Confirmed', 'Travel Minutes', 'Over 45 Min Flag', 'Rejection Reason', 'Reopened Count', 'Purchased', 'Purchase Date', 'Final Buy Price', 'Pay Tier', 'Pay Amount', 'Pay Override CAD', 'Paid At', 'Row ID'],
-  'Finder Notes': ['Note ID', 'Find ID', 'Created At', 'Author Role', 'Author ID', 'Visibility', 'Text', 'Supersedes Note ID', 'Hidden'],
-  'Finder History': ['Event ID', 'Timestamp', 'Find ID', 'Finder ID', 'Actor Role', 'Actor ID', 'Acting As', 'Action', 'Old Value', 'New Value', 'Reason'],
-  'Finder Rates': ['Tier', 'Label', 'Amount CAD', 'Effective From', 'Set By', 'Row ID'],
-  'Finder Settings': ['Key', 'Value', 'Updated At']
-};
+// The headers come from the script itself, so the mock can never drift from the real tabs.
+const probe = vm.createContext({ console });
+vm.runInContext(code, probe);
+export const HEADERS = vm.runInContext('TAB_HEADERS', probe);
 
-export function makeEnv() {
+export function makeEnv(opts = {}) {
   const touched = new Set();           // every tab name the script asked for
   const written = new Set();           // every tab name the script wrote to
   const grids = {};
-  Object.keys(HEADERS).forEach(n => { grids[n] = [HEADERS[n].slice()]; });
-  grids['Finder Settings'].push(['consent_required', 'yes', '']);
+  if (!opts.bare) {
+    Object.keys(HEADERS).forEach(n => { grids[n] = [HEADERS[n].slice()]; });
+    grids['Finder Settings'].push(['consent_required', 'yes', '']);
+  }
   const sentinel = { 'Expenses': [['SENTINEL']], 'Master Inventory': [['SENTINEL']], 'Owed': [['SENTINEL']] };
   function makeSheet(name, grid) {
     let maxRows = 2000;
@@ -48,10 +46,16 @@ export function makeEnv() {
   Object.keys(grids).forEach(n => { sheets[n] = makeSheet(n, grids[n]); });
   Object.keys(sentinel).forEach(n => { sheets[n] = makeSheet(n, sentinel[n]); });
   const props = {};
+  const maps = { minutes: () => 20, calls: 0 };      // tests change maps.minutes(origin, dest, when) to pretend traffic or a far address
   const ctx = {
     console,
     ContentService: { MimeType: { JSON: 'JSON' }, createTextOutput: s => ({ text: s, setMimeType() { return this; } }) },
-    SpreadsheetApp: { openById: id => { if (id !== 'TEST-ID') throw new Error('wrong sheet'); return { getSheetByName: n => sheets[n] || null }; } },
+    SpreadsheetApp: { openById: id => { if (id !== 'TEST-ID') throw new Error('wrong sheet'); return { getSheetByName: n => sheets[n] || null,
+      insertSheet: n => { if (sheets[n] || sentinel[n]) throw new Error('exists'); grids[n] = []; sheets[n] = makeSheet(n, grids[n]); sheets[n].setFrozenRows = () => {}; return sheets[n]; } }; } },
+    Maps: { DirectionFinder: { Mode: { DRIVING: 'DRIVING' } }, newDirectionFinder() {
+      const st = {}; const f = { setOrigin(o) { st.o = o; return f; }, setDestination(d) { st.d = d; return f; }, setMode() { return f; }, setDepart(w) { st.w = w; return f; },
+        getDirections() { maps.calls++; const mi = maps.minutes(st.o, st.d, st.w); return mi == null ? { routes: [] } : { routes: [{ legs: [{ duration: { value: mi * 60 } }] }] }; } };
+      return f; } },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => (props[k] === undefined ? null : props[k]), setProperty: (k, v) => { props[k] = v; } }) },
     Utilities: {
@@ -63,6 +67,6 @@ export function makeEnv() {
   vm.createContext(ctx);
   vm.runInContext(code.replace("'PASTE-SHEET-ID'", "'TEST-ID'"), ctx);
   const post = body => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(body) } }).text);
-  return { ctx, post, grids, touched, written, sentinel, props };
+  return { ctx, post, grids, touched, written, sentinel, props, maps };
 }
 

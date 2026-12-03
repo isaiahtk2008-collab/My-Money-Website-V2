@@ -1,5 +1,5 @@
 // Finder Portal script (Phase 1). This is its OWN Apps Script project (script.google.com > New project). It is NOT the dashboard script.
-// It opens your sheet by ID and can ONLY touch these six tabs: Finders, Finds, Finder Notes, Finder History, Finder Rates, Finder Settings.
+// It opens your sheet by ID and can ONLY touch these seven tabs: Finders, Finds, Finder Notes, Finder History, Finder Rates, Finder Settings, Finder Availability.
 // Every other tab (Expenses, Master Inventory, Owed, ...) is unreachable from this script: tab_() refuses any name that is not in TAB.
 /* ================= EDIT THESE TWO LINES (the only parts you ever change) ================= */
 const SHEET_ID = 'PASTE-SHEET-ID';                                  // the long text in your sheet's link, between /d/ and /edit
@@ -10,13 +10,24 @@ const ADMIN_PASSWORD_TO_SET = 'TYPE-YOUR-ADMIN-PASSWORD-HERE';       // 10+ char
 //   1. Paste this whole file into a new project at script.google.com. Fill in the two lines above and press Save (Ctrl+S).
 //   2. In the toolbar pick  setupAdminPassword  and press Run. Click Allow when Google asks. The Execution log must say: Admin password saved.
 //      Then ERASE your password from the line above and Save again.
-//   3. Pick  selfCheck  and press Run. The Execution log must say: SELF CHECK OK
+//   3. Pick  setupTabs  and press Run (it adds the Finder tabs and any missing columns to your sheet, nothing else), then pick  selfCheck  and press Run. The log must say: SELF CHECK OK
 //   4. Deploy > New deployment > Web app > Execute as: Me > Who has access: Anyone. Copy the /exec link into finder-portal/index.html (API_URL_SETTING).
 // Finders never get a Google sign-in. They get a Finder ID and a one-time invite code from you, then choose their own password.
 // Your admin password also works on ANY finder account (every use is recorded in Finder History as "admin acting as").
 // Passwords are stored as salted hashes. Nothing is ever deleted from Finder History or Finder Notes (edits add a new row; old text stays).
 
-const TAB = { finders: 'Finders', finds: 'Finds', notes: 'Finder Notes', history: 'Finder History', rates: 'Finder Rates', settings: 'Finder Settings' };
+const TAB = { finders: 'Finders', finds: 'Finds', notes: 'Finder Notes', history: 'Finder History', rates: 'Finder Rates', settings: 'Finder Settings', avail: 'Finder Availability' };
+// Every column the script uses. setupTabs() creates missing tabs and APPENDS missing columns to the end of the header row. It never changes or deletes anything else.
+const TAB_HEADERS = {
+  'Finders': ['Finder ID', 'Name', 'Password Hash', 'Salt', 'Active', 'Created At', 'Consent Given', 'Consent At', 'Consent Note', 'Email', 'Push On', 'Email On', 'Last Login', 'Failed Attempts', 'Locked Until', 'Row ID'],
+  'Finds': ['Find ID', 'Submitted At', 'Finder ID', 'Finder Name', 'Listing URL', 'Dup Key', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Model', 'Asking Price', 'Purchase Price', 'Meetup At', 'Bought From', 'Phone Number / Email', 'Meetup Location / Address', 'Color', 'Condition', 'Storage (GB)', 'Original Box', 'Case', 'Charger', 'Screen Condition', 'RAM', 'CPU (and specs)', 'GPU 1 (and specs)', 'GPU 2 (and specs)', 'Storage (SSD, HDD or NVME)', 'Screen Size, Hertz', 'Specs', 'Connection Type', 'Included Accessories', 'Quick Note', 'Dealbreakers Confirmed', 'Travel Minutes', 'Over 45 Min Flag', 'Rejection Reason', 'Reopened Count', 'Purchased', 'Purchase Date', 'Final Buy Price', 'Pay Tier', 'Pay Amount', 'Pay Override CAD', 'Paid At', 'Row ID'],
+  'Finder Notes': ['Note ID', 'Find ID', 'Created At', 'Author Role', 'Author ID', 'Visibility', 'Text', 'Supersedes Note ID', 'Hidden'],
+  'Finder History': ['Event ID', 'Timestamp', 'Find ID', 'Finder ID', 'Actor Role', 'Actor ID', 'Acting As', 'Action', 'Old Value', 'New Value', 'Reason'],
+  'Finder Rates': ['Tier', 'Label', 'Amount CAD', 'Effective From', 'Set By', 'Row ID'],
+  'Finder Settings': ['Key', 'Value', 'Updated At'],
+  'Finder Availability': ['Rule ID', 'Kind', 'Days', 'Date', 'Start', 'End', 'Open Windows', 'Label', 'Active', 'Created At', 'Row ID']
+};
+
 const FINDER_SESSION_HOURS = 24 * 14;
 const ADMIN_SESSION_HOURS = 12;
 const MAX_SESSIONS = 50;                // a Script property holds ~9 KB; 50 sessions stay well under it
@@ -40,7 +51,7 @@ const DETAIL_FIELDS = Object.keys(FIELD_KEY);
 const FIND_PUBLIC = ['Find ID', 'Submitted At', 'Listing URL', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Asking Price', 'Purchase Price', 'Meetup At', 'Over 45 Min Flag', 'Rejection Reason', 'Purchased', 'Purchase Date', 'Pay Amount', 'Paid At'].concat(DETAIL_FIELDS);
 const PUBLIC_ACTIONS = ['submitted', 'status_changed', 'reopened', 'note_added', 'note_edited', 'consent', 'activated', 'purchased', 'purchase_undone', 'paid', 'unpaid'];
 const DEFAULT_RATES = { sent: 10, negotiated: 15, delivered: 25 };       // CAD; change them in the Rates screen, never here
-const ADMIN_ONLY_FIELDS = ['Final Buy Price', 'Pay Tier', 'Pay Override CAD'];
+const ADMIN_ONLY_FIELDS = ['Final Buy Price', 'Pay Tier', 'Pay Override CAD', 'Travel Minutes'];
 
 /* ---------- small helpers ---------- */
 function hex_(bytes) { return bytes.map(b => ((b < 0 ? b + 256 : b) + 256).toString(16).slice(1)).join(''); }
@@ -207,14 +218,7 @@ function setupAdminPassword() {
 function log2_(m) { if (typeof Logger !== 'undefined') Logger.log(m); }
 
 function selfCheck() {
-  const need = {
-    'Finders': ['Finder ID', 'Name', 'Password Hash', 'Salt', 'Active', 'Consent Given', 'Failed Attempts', 'Locked Until'],
-    'Finds': ['Find ID', 'Submitted At', 'Finder ID', 'Listing URL', 'Dup Key', 'Status', 'Device Type', 'Asking Price', 'Purchase Price', 'Meetup At', 'Dealbreakers Confirmed', 'Rejection Reason', 'Row ID'].concat(DETAIL_FIELDS),
-    'Finder Notes': ['Note ID', 'Find ID', 'Visibility', 'Text', 'Supersedes Note ID', 'Hidden'],
-    'Finder History': ['Event ID', 'Timestamp', 'Action', 'Acting As'],
-    'Finder Rates': ['Tier', 'Amount CAD', 'Effective From'],
-    'Finder Settings': ['Key', 'Value']
-  };
+  const need = TAB_HEADERS;
   const problems = [];
   Object.keys(need).forEach(n => {
     try { const t = readTab_(n); need[n].forEach(h => { if (t.head.indexOf(h) < 0) problems.push(n + ': missing column ' + h); }); } catch (e) { problems.push(String(e.message || e)); }
@@ -377,7 +381,9 @@ function submit_(c, body) {
     price = clean_(body.purchasePrice, 20).replace(/[$,\s]/g, '');
     meetAt = clean_(body.meetupAt, 40);
     if (!dt || !o['Model'] || !/^\d+(\.\d{1,2})?$/.test(price) || !meetAt || !o['Bought From'] || !o['Phone Number / Email'] || !o['Meetup Location / Address'])
-      return { ok: false, error: 'invalid', message: 'Negotiated leads need the type, model, price reduced to, seller name, seller phone, meetup time and meetup location or address.' };
+      return { ok: false, error: 'invalid', message: 'Negotiated leads need the type, model, price reduced to, seller name, seller phone, meetup location and a meetup time from the list.' };
+    if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(meetAt) || !validDate_(meetAt.slice(0, 10)) || hm_(meetAt.slice(11)) === null)
+      return { ok: false, error: 'invalid', message: 'Pick the meetup time from the available times.' };
     o['Device Type'] = dt;
   } else { o['Device Type'] = DEVICE_TYPES.indexOf(clean_(body.deviceType, 20)) >= 0 ? clean_(body.deviceType, 20) : ''; }
   if (o['Condition'] && CONDITIONS.indexOf(o['Condition']) < 0) o['Condition'] = '';
@@ -385,13 +391,25 @@ function submit_(c, body) {
   const since = Date.now() - 86400000;
   const mine = readTab_(TAB.finds).rows.filter(r => r['Finder ID'] === c.id && Date.parse(r['Submitted At']) > since).length;
   if (mine >= cap) return { ok: false, error: 'cap', message: 'Daily limit of ' + cap + ' leads reached. Try again tomorrow.' };
+  let travelMin = '', far = null;
+  if (pre) {
+    // The time must still be open (your schedule, buffers and other meetups), checked here again so two finders cannot grab the same slot.
+    const bands = travelBands_(cfg_('home_address'), o['Meetup Location / Address']);
+    if (!bands) return { ok: false, error: 'maps', message: 'Could not work out the drive to that address. Check it and try again.' };
+    const date = meetAt.slice(0, 10), start = hm_(meetAt.slice(11));
+    const chk = slotCheck_(date, start, bands, activeRules_(), bookedBlocks_(''), nowLocal_());
+    if (!chk.ok) return { ok: false, error: 'slot-taken', message: 'That time is no longer available. Pick another time.' };
+    travelMin = String(chk.tOut);
+    far = farInfo_(o['Meetup Location / Address'], bands, date, start);
+  }
   const f = findFinder_(c.id);
   const id = newId_('F');
   const row = { 'Find ID': id, 'Submitted At': nowIso_(), 'Finder ID': c.id, 'Finder Name': f ? f['Name'] : '', 'Listing URL': d._p.url, 'Dup Key': d._p.key, 'Source Site': d._p.site,
-    'Listing Type': type, 'Status': 'Pending', 'Asking Price': asking, 'Dealbreakers Confirmed': 'yes', 'Purchase Price': price, 'Meetup At': meetAt, 'Reopened Count': '0', 'Row ID': id };
+    'Listing Type': type, 'Status': 'Pending', 'Asking Price': asking, 'Dealbreakers Confirmed': 'yes', 'Purchase Price': price, 'Meetup At': meetAt, 'Travel Minutes': travelMin, 'Over 45 Min Flag': far && far.over ? 'yes' : '', 'Reopened Count': '0', 'Row ID': id };
   DETAIL_FIELDS.concat(['Device Type']).forEach(k => { row[k] = o[k]; });
   appendObj_(TAB.finds, row);
   log_(c, id, c.id, 'submitted', '', type + ' | ' + (o['Model'] || d._p.site) + (asking ? ' | $' + asking : ''), '');
+  if (far && far.over) log_(c, id, c.id, 'flag_far', '', far.minutes + ' min from ' + far.origin, 'more than ' + far.limit + ' minutes away');
   // Flag for YOU only (never blocks, never shown to the finder): negotiated more than the allowed amount below asking.
   if (pre && asking && parseFloat(asking) - parseFloat(price) > parseFloat(getSetting_('max_below_asking', '150')))
     log_(c, id, c.id, 'flag_price_gap', asking, price, 'negotiated more than ' + getSetting_('max_below_asking', '150') + ' below asking');
@@ -481,6 +499,8 @@ function adminSetStatus_(c, body) {
   const from = r['Status'];
   if (from === to) return { ok: true, unchanged: true };
   const reason = clean_(body.reason, 300);
+  if (to === 'Accepted' && body.force !== true) { const cl = clashFor_(r); if (cl) return { ok: false, error: 'clash', message: cl }; }
+  if (to === 'Accepted' && body.force === true && clashFor_(r)) log_(c, r['Find ID'], r['Finder ID'], 'clash_override', '', 'accepted despite a clash', clean_(body.reason, 300));
   const reopen = from === 'Rejected' && to !== 'Rejected';
   setCell_(TAB.finds, r._row, 'Status', to);
   setCell_(TAB.finds, r._row, 'Rejection Reason', to === 'Rejected' ? reason : '');
@@ -654,6 +674,216 @@ function adminSetRate_(c, body) {
   return { ok: true };
 }
 
+
+/* ---------- setup: creates the finder tabs on whichever sheet SHEET_ID points to (additive only) ---------- */
+function setupTabs() {
+  if (SHEET_ID === 'PASTE-SHEET-ID') { log2_('NOT DONE: put your sheet ID on the SHEET_ID line at the top first.'); return { ok: false }; }
+  const ss = SpreadsheetApp.openById(SHEET_ID);
+  const report = [];
+  Object.keys(TAB).map(k => TAB[k]).forEach(name => {
+    const want = TAB_HEADERS[name];
+    let sh = ss.getSheetByName(name);
+    if (!sh) {
+      sh = ss.insertSheet(name);
+      sh.getRange(1, 1, 1, want.length).setValues([want]);
+      try { sh.setFrozenRows(1); } catch (e) { }
+      report.push('created tab ' + name);
+      if (name === TAB.settings) sh.getRange(2, 1, 1, 3).setValues([['consent_required', 'yes', nowIso_()]]);
+      if (name === TAB.avail) sh.getRange(2, 1, 1, want.length).setValues([[newId_('V'), 'weekly', '1,2,3,4,5', '', '08:00', '15:30', '11:00-12:00', 'School (lunch is free)', 'yes', nowIso_(), 'seed']]);
+      return;
+    }
+    const have = sh.getRange(1, 1, 1, Math.max(sh.getLastColumn(), 1)).getValues()[0].map(str_);
+    const missing = want.filter(h => have.indexOf(h) < 0);
+    if (missing.length) {
+      sh.getRange(1, have.length + 1, 1, missing.length).setValues([missing]);
+      report.push(name + ': added columns ' + missing.join(', '));
+    }
+  });
+  log2_(report.length ? 'SETUP DONE:\n- ' + report.join('\n- ') : 'SETUP DONE: nothing to add, everything was already in place.');
+  return { ok: true, report: report };
+}
+
+/* ---------- phase 3: schedule, travel time (Google Maps), clashes ---------- */
+const SCHEDULE_DEFAULTS = { home_address: '3060 Artesian Dr, Mississauga, ON', flag_origin: '3060 Artesian Dr, Mississauga, ON', buffer_minutes: '30', pickup_minutes: '15', flag_minutes: '45',
+  day_start: '07:00', day_end: '22:00', lookahead_days: '14', min_notice_hours: '3', timezone: 'America/Toronto' };
+function cfg_(k) { return getSetting_(k, SCHEDULE_DEFAULTS[k]); }
+function cfgNum_(k) { const n = parseFloat(cfg_(k)); return isNaN(n) ? parseFloat(SCHEDULE_DEFAULTS[k]) : n; }
+function hm_(s) { const m = /^(\d{1,2}):(\d{2})$/.exec(String(s == null ? '' : s).trim()); if (!m) return null; const h = +m[1], mi = +m[2]; return h > 23 || mi > 59 ? null : h * 60 + mi; }
+function hmStr_(n) { return String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0'); }
+function dowOf_(d) { return new Date(d + 'T12:00:00Z').getUTCDay(); }
+function addDays_(d, n) { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }
+function validDate_(d) { return /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(new Date(d + 'T12:00:00Z').getTime()) && new Date(d + 'T12:00:00Z').toISOString().slice(0, 10) === d; }
+function nowLocal_() {
+  let s;
+  try { s = Utilities.formatDate(new Date(), cfg_('timezone'), 'yyyy-MM-dd HH:mm'); } catch (e) { s = new Date().toISOString().slice(0, 16).replace('T', ' '); }
+  return { date: s.slice(0, 10), min: hm_(s.slice(11)) };
+}
+function parseLocal_(date, min) {
+  try { return Utilities.parseDate(date + ' ' + hmStr_(min), cfg_('timezone'), 'yyyy-MM-dd HH:mm'); } catch (e) { return new Date(date + 'T' + hmStr_(min) + ':00Z'); }
+}
+function activeRules_() { return readTab_(TAB.avail).rows.filter(r => r['Active'] !== 'no'); }
+function busyFor_(date, rules) {
+  // Minutes of the day you are NOT available. Weekends have no rules, so they are free unless you add a block.
+  const out = [], dow = String(dowOf_(date));
+  rules.forEach(r => {
+    let s = hm_(r['Start']), e = hm_(r['End']);
+    if (r['Kind'] === 'weekly') {
+      if (String(r['Days']).split(',').map(x => x.trim()).indexOf(dow) < 0 || s === null || e === null || e <= s) return;
+      const open = String(r['Open Windows'] || '').split(';').map(w => w.trim()).filter(Boolean).map(w => { const p = w.split('-'); return [hm_(p[0]), hm_(p[1])]; })
+        .filter(w => w[0] !== null && w[1] !== null && w[1] > w[0]).sort((a, b) => a[0] - b[0]);
+      let cur = s;
+      open.forEach(w => { const ws = Math.max(w[0], s), we = Math.min(w[1], e); if (we <= ws) return; if (ws > cur) out.push([cur, ws]); cur = Math.max(cur, we); });
+      if (cur < e) out.push([cur, e]);
+    } else if (r['Kind'] === 'block' && r['Date'] === date) {
+      if (s === null || e === null) { s = 0; e = 1440; }
+      if (e > s) out.push([s, e]);
+    }
+  });
+  return out;
+}
+function bookedBlocks_(excludeId) {
+  const pk = cfgNum_('pickup_minutes');
+  return readTab_(TAB.finds).rows.filter(r => r['Find ID'] !== excludeId && r['Status'] !== 'Rejected' && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(r['Meetup At'])).map(r => {
+    const st = hm_(r['Meetup At'].slice(11)), t = parseInt(r['Travel Minutes'], 10) || 30;
+    return { id: r['Find ID'], date: r['Meetup At'].slice(0, 10), start: st - t, end: st + pk + t, at: r['Meetup At'], who: r['Finder Name'], title: r['Model'] || r['Source Site'] };
+  });
+}
+function bandOf_(date, min) {
+  const d = dowOf_(date);
+  if (d === 0 || d === 6) return 'wk';
+  if (min >= 420 && min < 570) return 'am';        // 7:00-9:30 weekday rush hour
+  if (min >= 930 && min < 1110) return 'pm';       // 15:30-18:30 weekday rush hour
+  return 'mid';
+}
+function mapsMinutes_(origin, dest, when) {
+  const res = Maps.newDirectionFinder().setOrigin(origin).setDestination(dest).setMode(Maps.DirectionFinder.Mode.DRIVING).setDepart(when).getDirections();
+  const leg = res && res.routes && res.routes[0] && res.routes[0].legs && res.routes[0].legs[0];
+  const sec = leg && ((leg.duration_in_traffic || leg.duration || {}).value);
+  return sec ? Math.ceil(sec / 60) : null;
+}
+function travelBands_(origin, dest) {
+  // Driving minutes in four situations: weekday morning rush, weekday midday, weekday evening rush, weekend. Cached for 6 hours.
+  dest = clean_(dest, 200);
+  const key = 'tb:' + sha256_(origin + '|' + dest).slice(0, 24);
+  try { const c = CacheService.getScriptCache().get(key); if (c) return JSON.parse(c); } catch (e) { }
+  const today = nowLocal_().date;
+  let wd = addDays_(today, 1); while ([0, 6].indexOf(dowOf_(wd)) >= 0) wd = addDays_(wd, 1);
+  let sat = addDays_(today, 1); while (dowOf_(sat) !== 6) sat = addDays_(sat, 1);
+  const ref = { am: [wd, 480], mid: [wd, 720], pm: [wd, 1050], wk: [sat, 840] };
+  const out = {};
+  try {
+    Object.keys(ref).forEach(k => { const m = mapsMinutes_(origin, dest, parseLocal_(ref[k][0], ref[k][1])); if (m === null) throw new Error('no route'); out[k] = m; });
+  } catch (e) { return null; }
+  out.estimated = false;
+  if (out.am === out.mid && out.pm === out.mid) { out.am = Math.ceil(out.mid * 1.35); out.pm = Math.ceil(out.mid * 1.45); out.estimated = true; }   // Maps gave no traffic data: add a rush-hour allowance
+  try { CacheService.getScriptCache().put(key, JSON.stringify(out), 21600); } catch (e) { }
+  return out;
+}
+function slotCheck_(date, start, bands, rules, others, now) {
+  const pk = cfgNum_('pickup_minutes'), buf = cfgNum_('buffer_minutes');
+  const dayS = hm_(cfg_('day_start')), dayE = hm_(cfg_('day_end'));
+  if (start < dayS || start + pk > dayE) return { ok: false, reason: 'hours' };
+  if (date < now.date || (date === now.date && start < now.min + cfgNum_('min_notice_hours') * 60)) return { ok: false, reason: 'past' };
+  const tOut = bands[bandOf_(date, start)], tBack = bands[bandOf_(date, start + pk)];
+  const bs = start - tOut, be = start + pk + tBack;
+  if (bs < 0 || be > 1440) return { ok: false, reason: 'hours' };
+  const busy = busyFor_(date, rules);
+  if (busy.some(b => bs < b[1] && be > b[0])) return { ok: false, reason: 'busy' };
+  const hit = others.find(o => o.date === date && bs < o.end + buf && be + buf > o.start);
+  if (hit) return { ok: false, reason: 'clash', with: hit };
+  return { ok: true, tOut: tOut, tBack: tBack };
+}
+function farInfo_(dest, homeBands, date, start) {
+  const fo = cfg_('flag_origin'), limit = cfgNum_('flag_minutes');
+  const fb = fo === cfg_('home_address') ? homeBands : travelBands_(fo, dest);
+  if (!fb) return { known: false };
+  const m = fb[bandOf_(date || addDays_(nowLocal_().date, 1), start == null ? 720 : start)];
+  return { known: true, minutes: m, over: m > limit, limit: limit, origin: fo };
+}
+function meetSlots_(c, body) {
+  const loc = clean_(body.location, 200);
+  if (!loc) return { ok: false, error: 'invalid', message: 'Enter the meetup location or address first.' };
+  const bands = travelBands_(cfg_('home_address'), loc);
+  if (!bands) return { ok: false, error: 'maps', message: 'Could not work out the drive to that address. Check it and try again.' };
+  const rules = activeRules_(), others = bookedBlocks_(''), now = nowLocal_(), pk = cfgNum_('pickup_minutes');
+  const dayS = hm_(cfg_('day_start')), dayE = hm_(cfg_('day_end')), slots = {};
+  for (let i = 0; i < cfgNum_('lookahead_days'); i++) {
+    const date = addDays_(now.date, i), list = [];
+    for (let m = dayS; m + pk <= dayE; m += 15) if (slotCheck_(date, m, bands, rules, others, now).ok) list.push(hmStr_(m));
+    if (list.length) slots[date] = list;
+  }
+  const far = farInfo_(loc, bands);
+  return { ok: true, slots: slots, travel: { minutes: bands.mid, estimated: bands.estimated }, far: far };
+}
+function setSetting_(c, key, val) {
+  const r = readTab_(TAB.settings).rows.find(x => x['Key'] === key);
+  if (r) { if (r['Value'] === val) return; setCell_(TAB.settings, r._row, 'Value', val); setCell_(TAB.settings, r._row, 'Updated At', nowIso_()); }
+  else appendObj_(TAB.settings, { 'Key': key, 'Value': val, 'Updated At': nowIso_() });
+  log_(c, '', '', 'setting_changed', r ? r['Value'] : '', val, key);
+}
+function adminAvail_() {
+  const settings = {}; Object.keys(SCHEDULE_DEFAULTS).forEach(k => { settings[k] = cfg_(k); });
+  const now = nowLocal_();
+  const meetups = readTab_(TAB.finds).rows.filter(r => r['Status'] !== 'Rejected' && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(r['Meetup At']) && r['Meetup At'].slice(0, 10) >= now.date)
+    .sort((a, b) => (a['Meetup At'] < b['Meetup At'] ? -1 : 1))
+    .map(r => ({ findId: r['Find ID'], at: r['Meetup At'], who: r['Finder Name'], title: r['Model'] || r['Source Site'], status: r['Status'], place: r['Meetup Location / Address'], travel: r['Travel Minutes'], far: r['Over 45 Min Flag'] === 'yes' }));
+  const rules = activeRules_().map(r => ({ id: r['Rule ID'], kind: r['Kind'], days: r['Days'], date: r['Date'], start: r['Start'], end: r['End'], open: r['Open Windows'], label: r['Label'] }));
+  return { ok: true, settings: settings, rules: rules, meetups: meetups };
+}
+function adminSetAvail_(c, body) {
+  const s = body.settings || {}, out = {};
+  const num = (k, lo, hi) => { if (s[k] === undefined) return true; const n = parseFloat(s[k]); if (isNaN(n) || n < lo || n > hi) return false; out[k] = String(n); return true; };
+  const addr = k => { if (s[k] === undefined) return true; const v = clean_(s[k], 200); if (!v) return false; out[k] = v; return true; };
+  const tm = k => { if (s[k] === undefined) return true; if (hm_(s[k]) === null) return false; out[k] = hmStr_(hm_(s[k])); return true; };
+  if (!(num('buffer_minutes', 0, 240) && num('pickup_minutes', 0, 120) && num('flag_minutes', 5, 240) && num('lookahead_days', 1, 60) && num('min_notice_hours', 0, 72) && addr('home_address') && addr('flag_origin') && tm('day_start') && tm('day_end')))
+    return { ok: false, error: 'invalid', message: 'One of the settings is not valid. Check the numbers, times and addresses.' };
+  const ds = hm_(out.day_start || cfg_('day_start')), de = hm_(out.day_end || cfg_('day_end'));
+  if (ds >= de) return { ok: false, error: 'invalid', message: 'The day must end after it starts.' };
+  Object.keys(out).forEach(k => setSetting_(c, k, out[k]));
+  return { ok: true };
+}
+function adminAddRule_(c, body) {
+  const kind = body.kind === 'block' ? 'block' : 'weekly';
+  let days = '', date = '', open = '';
+  const st = clean_(body.start, 5), en = clean_(body.end, 5);
+  if (kind === 'weekly') {
+    const d = (Array.isArray(body.days) ? body.days : []).map(x => parseInt(x, 10)).filter(x => x >= 0 && x <= 6);
+    if (!d.length || hm_(st) === null || hm_(en) === null || hm_(en) <= hm_(st)) return { ok: false, error: 'invalid', message: 'Pick the days and a start and end time (end after start).' };
+    days = Array.from(new Set(d)).sort().join(',');
+    const ws = clean_(body.open, 100).split(';').map(w => w.trim()).filter(Boolean);
+    for (const w of ws) { const p = w.split('-'); if (p.length !== 2 || hm_(p[0]) === null || hm_(p[1]) === null || hm_(p[1]) <= hm_(p[0])) return { ok: false, error: 'invalid', message: 'Free windows look like 11:00-12:00 (separate several with ;).' }; }
+    open = ws.join(';');
+  } else {
+    date = clean_(body.date, 10);
+    if (!validDate_(date)) return { ok: false, error: 'invalid', message: 'Pick a date.' };
+    if ((st || en) && (hm_(st) === null || hm_(en) === null || hm_(en) <= hm_(st))) return { ok: false, error: 'invalid', message: 'Give both a start and end time, or leave both empty to block the whole day.' };
+  }
+  if (activeRules_().length >= 100) return { ok: false, error: 'invalid', message: 'Too many rules. Remove some first.' };
+  const id = newId_('V');
+  appendObj_(TAB.avail, { 'Rule ID': id, 'Kind': kind, 'Days': days, 'Date': date, 'Start': st ? hmStr_(hm_(st)) : '', 'End': en ? hmStr_(hm_(en)) : '', 'Open Windows': open, 'Label': clean_(body.label, 40), 'Active': 'yes', 'Created At': nowIso_(), 'Row ID': id });
+  log_(c, '', '', 'rule_added', '', kind + ' ' + (days || date) + ' ' + st + '-' + en + ' ' + clean_(body.label, 40), '');
+  return { ok: true, id: id };
+}
+function adminRemoveRule_(c, body) {
+  const r = readTab_(TAB.avail).rows.find(x => x['Rule ID'] === clean_(body.ruleId, 40) && x['Active'] !== 'no');
+  if (!r) return { ok: false, error: 'not-found' };
+  setCell_(TAB.avail, r._row, 'Active', 'no');
+  log_(c, '', '', 'rule_removed', r['Kind'] + ' ' + (r['Days'] || r['Date']) + ' ' + r['Start'] + '-' + r['End'] + ' ' + r['Label'], '', '');
+  return { ok: true };
+}
+function clashFor_(find) {
+  // Used when YOU accept a lead: does its meetup overlap your schedule or another meetup that is already Accepted?
+  if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(find['Meetup At'])) return null;
+  const date = find['Meetup At'].slice(0, 10), st = hm_(find['Meetup At'].slice(11)), pk = cfgNum_('pickup_minutes'), buf = cfgNum_('buffer_minutes');
+  const t = parseInt(find['Travel Minutes'], 10) || 30, bs = st - t, be = st + pk + t;
+  const busy = busyFor_(date, activeRules_());
+  if (busy.some(b => bs < b[1] && be > b[0])) return 'This meetup overlaps your schedule (school or a blocked time).';
+  const acc = readTab_(TAB.finds).rows.filter(r => r['Find ID'] !== find['Find ID'] && r['Status'] === 'Accepted');
+  const others = bookedBlocks_(find['Find ID']).filter(o => acc.some(a => a['Find ID'] === o.id));
+  const hit = others.find(o => o.date === date && bs < o.end + buf && be + buf > o.start);
+  return hit ? 'Too close to another accepted meetup (' + hit.title + ' with ' + hit.who + ' at ' + hit.at + '). You need ' + buf + ' minutes between meetups.' : null;
+}
+
 function doPost(e) {
   const lock = LockService.getScriptLock();
   let held = false;
@@ -688,6 +918,10 @@ function doPost(e) {
         case 'admin_payouts': return json(adminPayouts_());
         case 'admin_scoreboard': return json(adminScoreboard_());
         case 'admin_rates': return json(adminRates_());
+        case 'admin_avail': return json(adminAvail_());
+        case 'admin_set_avail': return json(adminSetAvail_(c, body));
+        case 'admin_add_rule': return json(adminAddRule_(c, body));
+        case 'admin_remove_rule': return json(adminRemoveRule_(c, body));
         case 'admin_set_rate': return json(adminSetRate_(c, body));
       }
       return json({ ok: false, error: 'unknown' });
@@ -699,6 +933,7 @@ function doPost(e) {
       case 'submit': return json(submit_(c, body));
       case 'my_finds': return json(myFinds_(c));
       case 'my_payouts': return json(myPayouts_(c));
+      case 'meet_slots': return json(meetSlots_(c, body));
       case 'get_find': return json(getFind_(c, body));
       case 'add_note': return json(addNote_(c, body, false));
       case 'edit_note': return json(editNote_(c, body, false));
