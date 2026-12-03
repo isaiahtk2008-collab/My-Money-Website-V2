@@ -97,6 +97,7 @@ Paste the new script, run `setupTabs` (adds a Push Topic column at the far right
 
 - **View:** List, Grouped (by item type and brand) or Cards. Saved on that device.
 - **Auto sort + match words:** sorts the models (type, then name) and fills any empty match words from the model name. Words you typed are never changed. Press Save to keep it.
+- **Teach Auto sort (optional):** change the order of item types, brands and versions (Regular, Plus, Ultra...) with arrows, or arrange under My order and press Learn. Saved on that device; Save price guide writes the resulting order. No script change needed.
 - **Sheet tab `Finder Price Guide`:** Save writes the models there. You can also add or edit rows in the tab: Model Name and Low ($) are enough (High defaults to Low, item type and match words are guessed, Low Priority takes `yes`). Add-on amounts and reminder lists are edited on the site.
 - A bad row is never shown to finders; the site tells you which row, and will not overwrite the tab unless you choose to.
 - Install: paste the new script, run `setupTabs`, then Deploy a New version.

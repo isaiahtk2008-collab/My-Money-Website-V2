@@ -211,6 +211,7 @@ h2{font-size:22px;font-weight:600}h3{font-size:17px;font-weight:600}
 .pgaddons>summary{cursor:pointer;font-weight:700}.pgaddons{padding:10px 14px}
 @media (max-width:500px){.pgmeta{display:none}}
 .pgbar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin:0 0 10px}.pgbar .slots{margin:0}.pgbar .btn{min-height:38px}
+.pgranks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:12px;margin:0 0 10px}.pgrankrow{display:flex;align-items:center;gap:4px;min-height:32px;border-bottom:1px solid var(--p-line);font-size:14px}.pgrankrow span{flex:1;min-width:0}.pgmove:disabled{opacity:.3;cursor:default}
 .pggroup{margin:10px 0 2px;font-size:12.5px;color:var(--p-mute)}
 .pglist.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(180px,100%),1fr));gap:8px;align-items:start}
 .pglist.cards .pggroup,.pglist.cards .pgrow[open]{grid-column:1/-1}
@@ -756,8 +757,18 @@ async function guideEditor(box) {
   const family = r => val(r, 'n').toLowerCase().replace(/^samsung (galaxy )?/, 'samsung ').replace(/\+/g, ' +');
   const byName = (x, y) => family(x).localeCompare(family(y), undefined, { numeric: true, sensitivity: 'base' });
   const brandOf = r => { const n = val(r, 'n').trim(); if (!n) return 'New'; const m = /^(samsung|google|apple|macbook|iphone|microsoft|asus|rtx|gtx|lenovo|dell|hp|acer|msi|sony)\b/i.exec(n); const w = m ? m[1].toLowerCase() : n.split(/\s+/)[0].toLowerCase(); return ({ macbook: 'Apple', iphone: 'Apple', rtx: 'Graphics card laptops', gtx: 'Graphics card laptops', hp: 'HP', msi: 'MSI' })[w] || w.charAt(0).toUpperCase() + w.slice(1); };
+  // Auto sort: item type, then brand, then model series, then version. You can change those orders in "Teach Auto sort" (saved on this device).
+  const KINDS = ['Phone', 'PC / Laptop', 'Accessory'], VARIANTS = ['Regular', 'Plus', 'FE', 'Mini', 'Pro', 'Pro Max', 'Pro XL', 'Ultra'];
+  const saved = lsGet('fp.pgRules', null) || {};
+  const rules = { kinds: saved.kinds || [], brands: saved.brands || [], variants: saved.variants || [] };
+  const ordered = (mine, all) => mine.filter(x => all.indexOf(x) >= 0).concat(all.filter(x => mine.indexOf(x) < 0));
+  const parts = r => { const f = family(r).replace(/\s+/g, ' ').trim(); const m = /^(.*?) ?(\+|\bplus|\bpro max|\bpro xl|\bpro|\bultra|\bfe|\bmini)$/.exec(f); if (!m) return { series: f, variant: 'Regular' }; return { series: m[1].trim(), variant: m[2] === '+' || m[2] === 'plus' ? 'Plus' : VARIANTS.filter(v => v.toLowerCase() === m[2])[0] }; };
+  const brandList = () => ordered(rules.brands, Array.from(new Set($$('[data-row]', list).map(brandOf))).sort((x, y) => x.localeCompare(y)));
+  const kindRank = r => ordered(rules.kinds, KINDS).indexOf(val(r, 'k'));
+  const brandRank = r => brandList().indexOf(brandOf(r));
+  const variantRank = r => ordered(rules.variants, VARIANTS).indexOf(parts(r).variant);
   const SORTS = {
-    auto: (x, y) => val(x, 'k').localeCompare(val(y, 'k')) * -1 || byName(x, y),
+    auto: (x, y) => kindRank(x) - kindRank(y) || brandRank(x) - brandRank(y) || parts(x).series.localeCompare(parts(y).series, undefined, { numeric: true }) || variantRank(x) - variantRank(y) || byName(x, y),
     name: byName,
     high: (x, y) => (+val(y, 'hi') || 0) - (+val(x, 'hi') || 0) || byName(x, y),
     low: (x, y) => (+val(x, 'hi') || 0) - (+val(y, 'hi') || 0) || byName(x, y)
@@ -779,9 +790,8 @@ async function guideEditor(box) {
     $$('.pggroup', list).forEach(x => x.remove());
     const groupOf = r => val(r, 'k') + ' · ' + brandOf(r);
     if (grouped) {
-      const kinds = ['Phone', 'PC / Laptop', 'Accessory'];
       const pos = new Map(order.map((r, i) => [r, i]));
-      order.sort((x, y) => kinds.indexOf(val(x, 'k')) - kinds.indexOf(val(y, 'k')) || brandOf(x).localeCompare(brandOf(y)) || pos.get(x) - pos.get(y));
+      order.sort((x, y) => kindRank(x) - kindRank(y) || brandRank(x) - brandRank(y) || pos.get(x) - pos.get(y));
     }
     let n = 0, last = null;
     order.forEach(r => {
@@ -817,6 +827,30 @@ async function guideEditor(box) {
     hint.textContent = 'Sorted ' + $$('[data-row]', list).length + ' models and added match words to ' + filled + '. Press Save price guide to keep it.';
   };
   g.items.forEach(it => list.append(rowEl(it)));
+  const teachBody = h('div'), teachNote = h('p', { class: 'mute pghint', 'aria-live': 'polite' });
+  const keepRules = note => { lsSet('fp.pgRules', rules.kinds.length || rules.brands.length || rules.variants.length ? rules : null); sortBy = 'auto'; sorter.value = sortBy; lsSet('fp.pgSort', sortBy); arrange(); drawTeach(); teachNote.textContent = note + ' Press Save price guide to keep this order for finders and the sheet.'; };
+  // Learns the type, brand and version orders from how the rows are arranged on screen right now.
+  const learn = () => {
+    const rows = $$('[data-row]', list).sort((x, y) => (+x.style.order || 0) - (+y.style.order || 0));
+    rules.kinds = Array.from(new Set(rows.map(r => val(r, 'k'))));
+    rules.brands = Array.from(new Set(rows.map(brandOf)));
+    const score = {}, games = {}; VARIANTS.forEach(v => { score[v] = 0; games[v] = 0; });
+    rows.forEach((x, i) => rows.slice(i + 1).forEach(y => { const p = parts(x), q = parts(y); if (p.series === q.series && p.variant !== q.variant) { score[p.variant]++; score[q.variant]--; games[p.variant]++; games[q.variant]++; } }));
+    const rate = v => score[v] / games[v];
+    const now = ordered(rules.variants, VARIANTS), seen = now.filter(v => games[v]), best = seen.slice().sort((x, y) => rate(y) - rate(x));
+    rules.variants = now.map(v => seen.indexOf(v) >= 0 ? best.shift() : v);
+    keepRules('Learned from your order.');
+  };
+  const rankList = (title, key, items) => h('div', { class: 'pgrank' }, h('b', null, title), items.map((name, i) => h('div', { class: 'pgrankrow' }, h('span', null, name),
+    [[-1, 'up', '▲'], [1, 'down', '▼']].map(([d, word, mark]) => h('button', { type: 'button', class: 'pgmove', 'aria-label': 'Move ' + name + ' ' + word, disabled: i + d < 0 || i + d >= items.length, onclick: () => { const next = items.slice(); next[i] = items[i + d]; next[i + d] = name; rules[key] = next; keepRules('Moved ' + name + ' ' + word + '.'); } }, mark)))));
+  const drawTeach = () => {
+    teachBody.textContent = '';
+    teachBody.append(h('p', { class: 'mute' }, 'Use the arrows, or arrange models under "My order" and press Learn. It learns the order of types, brands and versions, not one-off placements. Saved on this device.'),
+      h('div', { class: 'pgranks' }, rankList('Item types', 'kinds', ordered(rules.kinds, KINDS)), rankList('Brands', 'brands', brandList()), rankList('Versions', 'variants', ordered(rules.variants, VARIANTS))),
+      h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: learn }, 'Learn from the order on screen'),
+        h('button', { type: 'button', class: 'btn', onclick: () => { rules.kinds = []; rules.brands = []; rules.variants = []; keepRules('Back to the standard rules.'); } }, 'Reset rules')), teachNote);
+  };
+  const teach = h('details', { class: 'card pgaddons', ontoggle: () => { if (teach.open) drawTeach(); } }, h('summary', null, 'Teach Auto sort (optional)'), teachBody);
   arrange();
   const lines = (id, label, arr) => h('div', null, h('label', { for: id }, label), h('textarea', { id: id }, arr.join('\n')));
   const collect = () => {
@@ -850,7 +884,7 @@ async function guideEditor(box) {
       h('div', { class: 'row' }, num('c_storStep', 'Storage: per step above 128GB (+$)', g.cfg.storStep), num('c_tbLo', '1TB or more, extra from (+$)', g.cfg.tbLo), num('c_tbHi', 'to (+$)', g.cfg.tbHi)),
       h('div', { class: 'row' }, num('c_maxOff', 'Most a finder may ask off the asking price ($)', g.cfg.maxOff)),
       lines('addNotes', 'Other add-ons (reminders, one per line)', g.addNotes), lines('deductNotes', 'Deductions to look for (one per line)', g.deductNotes)),
-    sheetNote, h('h3', null, 'Models and targets'), h('div', { class: 'qtools' }, find, sorter), h('div', { class: 'pgbar' }, views, h('button', { type: 'button', class: 'btn', onclick: autoSort }, 'Auto sort + match words')), hint, list,
+    sheetNote, h('h3', null, 'Models and targets'), h('div', { class: 'qtools' }, find, sorter), h('div', { class: 'pgbar' }, views, h('button', { type: 'button', class: 'btn', onclick: autoSort }, 'Auto sort + match words')), teach, hint, list,
     h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { type: 'button', class: 'btn', onclick: () => { const r = rowEl({ n: '', a: [], lo: '', hi: '', k: 'Phone', low: false, note: '' }); find.value = ''; list.append(r); arrange(); r.style.order = '-1'; r.open = true; r.querySelector('input').focus(); } }, 'Add a model'),
       h('button', { type: 'button', class: 'btn pri', onclick: async e => { const btn = e.currentTarget; btn.disabled = true; try { await send({}); } finally { btn.disabled = false; } } }, 'Save price guide'),
       sureBtn('Back to built-in guide', 'Really reset?', 'bad', async () => { const r = await send({ reset: true }); if (r.ok) guideEditor(box); })), out);
