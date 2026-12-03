@@ -19,7 +19,7 @@ const ADMIN_PASSWORD_TO_SET = 'TYPE-YOUR-ADMIN-PASSWORD-HERE';       // 10+ char
 const TAB = { finders: 'Finders', finds: 'Finds', notes: 'Finder Notes', history: 'Finder History', rates: 'Finder Rates', settings: 'Finder Settings', avail: 'Finder Availability' };
 // Every column the script uses. setupTabs() creates missing tabs and APPENDS missing columns to the end of the header row. It never changes or deletes anything else.
 const TAB_HEADERS = {
-  'Finders': ['Finder ID', 'Name', 'Password Hash', 'Salt', 'Active', 'Created At', 'Consent Given', 'Consent At', 'Consent Note', 'Email', 'Push On', 'Email On', 'Last Login', 'Failed Attempts', 'Locked Until', 'Row ID', 'Push Topic', 'Username'],
+  'Finders': ['Finder ID', 'Name', 'Password Hash', 'Salt', 'Active', 'Created At', 'Consent Given', 'Consent At', 'Consent Note', 'Email', 'Push On', 'Email On', 'Last Login', 'Failed Attempts', 'Locked Until', 'Row ID', 'Push Topic', 'Username', 'Username Changed At'],
   'Finds': ['Find ID', 'Submitted At', 'Finder ID', 'Finder Name', 'Listing URL', 'Dup Key', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Model', 'Asking Price', 'Purchase Price', 'Meetup At', 'Bought From', 'Phone Number / Email', 'Meetup Location / Address', 'Color', 'Condition', 'Storage (GB)', 'Original Box', 'Case', 'Charger', 'Screen Condition', 'RAM', 'CPU (and specs)', 'GPU 1 (and specs)', 'GPU 2 (and specs)', 'Storage (SSD, HDD or NVME)', 'Screen Size, Hertz', 'Specs', 'Connection Type', 'Included Accessories', 'Quick Note', 'Dealbreakers Confirmed', 'Travel Minutes', 'Over 45 Min Flag', 'Rejection Reason', 'Reopened Count', 'Purchased', 'Purchase Date', 'Final Buy Price', 'Pay Tier', 'Pay Amount', 'Pay Override CAD', 'Paid At', 'Row ID', 'Meetup Checklist', 'Meetup Outcome', 'Calendar Event ID'],
   'Finder Notes': ['Note ID', 'Find ID', 'Created At', 'Author Role', 'Author ID', 'Visibility', 'Text', 'Supersedes Note ID', 'Hidden'],
   'Finder History': ['Event ID', 'Timestamp', 'Find ID', 'Finder ID', 'Actor Role', 'Actor ID', 'Acting As', 'Action', 'Old Value', 'New Value', 'Reason'],
@@ -295,13 +295,19 @@ function usernameProblem_(u, selfId) {
   return clash ? 'That username is taken. Try another.' : '';
 }
 function usernameOf_(finderId) { const f = readTab_(TAB.finders).rows.find(r => r['Finder ID'] === finderId); return f ? f['Username'] || '' : ''; }
+const USERNAME_WAIT_MS = 7 * 86400000;
+function usernameWait_(f) { const t = Date.parse(f['Username Changed At']); return t && Date.now() - t < USERNAME_WAIT_MS ? USERNAME_WAIT_MS - (Date.now() - t) : 0; }
 function setUsername_(c, body) {
   const f = findFinder_(c.id);
   if (!f) return { ok: false, error: 'not-found' };
   const u = clean_(body.username, 40).replace(/^@/, '');
   if (u === (f['Username'] || '')) return profile_(c);
   if (u) { const pr = usernameProblem_(u, f['Finder ID']); if (pr) return { ok: false, error: 'invalid', message: pr }; }
+  // Picking a first username is free. Changing an existing one is allowed once every 7 days (you, acting as them, are not limited).
+  const wait = usernameWait_(f);
+  if (f['Username'] && wait > 0 && c.actor !== 'admin') return { ok: false, error: 'cooldown', message: 'You can change your username again on ' + new Date(Date.now() + wait).toISOString().slice(0, 10) + '.' };
   setCell_(TAB.finders, f._row, 'Username', u);
+  if (f['Username']) setCell_(TAB.finders, f._row, 'Username Changed At', nowIso_());
   log_(c, '', f['Finder ID'], 'username_changed', f['Username'] || '', u, '');
   return profile_(c);
 }
@@ -504,7 +510,7 @@ function editNote_(c, body, adminRoute) {
 }
 function profile_(c) {
   const f = findFinder_(c.id);
-  return { ok: true, finderId: c.id, name: f['Username'] || f['Name'], realName: f['Name'], username: f['Username'] || '', pushOn: f['Push On'] === 'yes', pushTopic: f['Push On'] === 'yes' ? f['Push Topic'] || '' : '', emailOn: f['Email On'] === 'yes', email: f['Email'], payByDays: getSetting_('pay_by_days', 'TBD'), adminActing: c.actor === 'admin' };
+  return { ok: true, finderId: c.id, name: f['Username'] || f['Name'], realName: f['Name'], username: f['Username'] || '', usernameNextAt: usernameWait_(f) > 0 ? new Date(Date.now() + usernameWait_(f)).toISOString() : '', pushOn: f['Push On'] === 'yes', pushTopic: f['Push On'] === 'yes' ? f['Push Topic'] || '' : '', emailOn: f['Email On'] === 'yes', email: f['Email'], payByDays: getSetting_('pay_by_days', 'TBD'), adminActing: c.actor === 'admin' };
 }
 function setPrefs_(c, body) {
   const f = findFinder_(c.id);

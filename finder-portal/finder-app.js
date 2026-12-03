@@ -641,8 +641,8 @@ async function profile(box) {
   const email = h('input', { id: 'email', type: 'email', value: j.email || '', autocomplete: 'email' });
   const un = h('input', { id: 'uname', value: j.username || '', maxlength: '20', autocomplete: 'off', autocapitalize: 'none', placeholder: 'e.g. skater22' }), unOut = h('div');
   box.append(h('div', { class: 'card' }, h('h2', null, j.name), h('div', { class: 'mute' }, 'Finder ID: ' + j.finderId),
-    h('label', { for: 'uname' }, 'Username (you can sign in with it)'), un,
-    h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn', type: 'button', onclick: async () => { const r = await api('set_username', { username: un.value.trim() }); unOut.textContent = ''; if (r.ok) { if (!S.asFinder) { S.name = r.name; store('fp.name', S.name); } unOut.append(msg('good', 'Saved. The admin sees your real name and this username.')); } else unOut.append(msg('err', r.message || 'Could not save.')); } }, 'Save username')), unOut,
+    h('label', { for: 'uname' }, 'Username (you can sign in with it)'), un, h('div', { class: 'mute' }, j.usernameNextAt ? 'You can change it again on ' + fmt(j.usernameNextAt).split(',').slice(0, 2).join(',') + '.' : 'You can change it once a week.'),
+    h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn', type: 'button', onclick: async () => { const r = await api('set_username', { username: un.value.trim() }); unOut.textContent = ''; if (r.ok) { if (!S.asFinder) { S.name = r.name; store('fp.name', S.name); } unOut.append(msg('good', 'Saved. You can change it again in a week.')); } else unOut.append(msg('err', r.message || 'Could not save.')); } }, 'Save username')), unOut,
     h('h3', null, 'Alerts'), mk('push', 'Phone notifications', j.pushOn, 'A short alert when a lead is accepted, rejected or paid.'), mk('mail', 'Email notifications', j.emailOn, 'The same alerts by email. Add your email below.'),
     h('label', { for: 'email' }, 'Email'), email,
     h('div', { style: 'margin-top:12px' }, h('button', { class: 'btn pri', onclick: async () => {

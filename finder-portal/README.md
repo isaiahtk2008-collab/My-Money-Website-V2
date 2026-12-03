@@ -66,4 +66,5 @@ Paste the new script, run `setupTabs` (adds a Push Topic column at the far right
 - A username is unique (any capitalisation), can never be someone's Finder ID, and can be used to sign in instead of the Finder ID. Finders can change it in Profile.
 - You always see the real name you typed, with the username next to it: `Sam (@skater22)`, in the queue, lead details, Finders list, payouts and scoreboard. Finders never see other finders' names or usernames.
 - You can clear any username from the Finders tab ("Clear username"). Every change is logged in Finder History (not visible to finders).
-- To use it on an existing sheet: paste the new script, run `setupTabs` (adds a Username column at the far right of Finders), redeploy a New version.
+- Finders can change an existing username once every 7 days (picking a first one is free; you are never limited). The script adds a Username Changed At column for this.
+- To use it on an existing sheet: paste the new script, run `setupTabs` (adds Username and Username Changed At columns at the far right of Finders), redeploy a New version.
