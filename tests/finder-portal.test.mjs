@@ -899,7 +899,7 @@ t('speed: only requests that change the sheet wait for the script lock; reads, d
   const { env, adm, mk } = setup();
   const f = mk('Sam');
   let locks = 0; env.ctx.LockService = { getScriptLock: () => ({ waitLock() { locks++; }, releaseLock() {} }) };
-  for (const a of ['my_finds', 'profile', 'my_payouts', 'check_dup', 'meet_slots']) { env.post({ action: a, token: f.token, url: 'https://www.kijiji.ca/v-phone/z/9', location: '3060 Artesian Dr, Mississauga' }); }
+  for (const a of ['my_finds', 'profile', 'my_payouts', 'check_dup', 'meet_slots', 'suggest_places']) { env.post({ action: a, token: f.token, url: 'https://www.kijiji.ca/v-phone/z/9', location: '3060 Artesian Dr, Mississauga' }); }
   for (const a of ['admin_finds', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_rates', 'admin_alerts', 'admin_push']) env.post({ action: a, token: adm.token });
   assert.equal(locks, 0, 'a read took the lock ' + locks + ' times');
   env.post({ action: 'submit', token: f.token, url: 'https://www.kijiji.ca/v-phone/z/10', listingType: 'sent', dealbreakersConfirmed: true, model: 'S23' });
@@ -948,6 +948,37 @@ t('price guide: you edit it, finders only read it, bad input is refused, every c
   assert.equal(env.post({ action: 'admin_set_price_guide', token: adm.token, reset: true }).ok, true);
   assert.equal(env.post({ action: 'price_guide', token: f.token }).guide, null);
   assert.equal(rows(env, 'Finder History').filter(x => x['Action'] === 'price_guide_changed').length, 2);
+});
+
+t('places: partial addresses are understood like Google Maps, suggestions are fast and cached, unknown places get a clear message', () => {
+  const { env, adm, mk } = setup();
+  const f = mk('Sam');
+  env.cache.on = true;
+  const full = '3351 Southwick St, Mississauga, ON L5M 0W5, Canada';
+  env.maps.geocode = t => (/southwick/i.test(t) ? [full, '3351 Southwick Rd, Brampton, ON, Canada'] : /nowhere/i.test(t) ? [] : [t]);
+  const seen = []; env.maps.minutes = (o, d) => { seen.push(d); return 3; };
+  assert.deepEqual(env.post({ action: 'suggest_places', token: f.token, text: '33' }).places, [], 'too short to search');
+  const s1 = env.post({ action: 'suggest_places', token: f.token, text: '3351 Southwick' });
+  assert.equal(s1.ok, true); assert.equal(s1.places[0], full); assert.equal(s1.places.length, 2);
+  const g1 = env.maps.geocodes; env.post({ action: 'suggest_places', token: f.token, text: '3351 southwick' });
+  assert.equal(env.maps.geocodes, g1, 'a repeat search comes from the cache');
+  const r = env.post({ action: 'meet_slots', token: f.token, location: '3351 Southwick' });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.ok(seen.every(d => d === full), 'Maps was asked about the full address, not the short text: ' + seen.join(' | '));
+  const bad = env.post({ action: 'meet_slots', token: f.token, location: 'nowhere at all' });
+  assert.equal(bad.ok, false); assert.ok(/Could not find that place/.test(bad.message));
+  assert.equal(env.post({ action: 'suggest_places', token: 'nope', text: 'abc' }).ok, false, 'still needs a sign-in');
+});
+
+t('places: a new place costs one Maps drive lookup when Maps gives no traffic figures, and none the second time', () => {
+  const { env, mk } = setup();
+  const f = mk('Sam');
+  env.cache.on = true; env.maps.noTraffic = true; env.maps.minutes = () => 12;
+  const c0 = env.maps.calls; const a = env.post({ action: 'meet_slots', token: f.token, location: 'Tim Hortons, 100 Test Rd' });
+  const used = env.maps.calls - c0;
+  assert.equal(a.ok, true); assert.equal(a.travel.estimated, true); assert.ok(used <= 2, 'used ' + used + ' lookups (home and place, one each)');
+  const c1 = env.maps.calls; env.post({ action: 'meet_slots', token: f.token, location: 'Tim Hortons, 100 Test Rd' });
+  assert.equal(env.maps.calls, c1, 'second time is cached');
 });
 
 t('speed guard: each request stays within a small number of sheet operations (each one costs real time on Google)', () => {

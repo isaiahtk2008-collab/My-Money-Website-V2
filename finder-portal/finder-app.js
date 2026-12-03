@@ -89,7 +89,7 @@ function fmt(iso) { const d = new Date(iso); return isNaN(d) ? (iso || '') : d.t
 function money(v) { return v === '' || v == null ? '' : '$' + v; }
 
 // Speed: screens that only read data are remembered for 2 minutes and quietly refreshed in the background every minute, so tabs open instantly and stay current. A change clears only the screens it affects (a new lead clears the lead lists, not Profile).
-const READS = ['price_guide', 'my_finds', 'my_payouts', 'profile', 'get_find', 'admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_alerts', 'admin_push', 'admin_rates', 'meet_slots'];
+const READS = ['suggest_places', 'price_guide', 'my_finds', 'my_payouts', 'profile', 'get_find', 'admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_alerts', 'admin_push', 'admin_rates', 'meet_slots'];
 const FRESH_MS = 120000;
 const AFFECTS = { submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
 const CACHE = new Map();
@@ -626,6 +626,22 @@ function sendForm() {
   const typeBox = h('div', { role: 'radiogroup', 'aria-label': 'Listing type' });
   const extra = h('div');
   const slotBox = h('div');
+  const placeBox = h('div');
+  let placeSeq = 0, placeT = null;
+  const quickPlaces = () => ['3060 Artesian Dr, Mississauga, ON'].concat(lsGet(recentKey(), []).map(r => (r.vals || {}).ml || '')).filter((x, i, a) => x && a.indexOf(x) === i).slice(0, 5);
+  // Suggestions come from Google Maps (searched around the GTA), so a short name or partial address is enough. Tapping one fills the full address and checks the times at once.
+  function showPlaces(list, label) {
+    placeBox.textContent = '';
+    if (!list.length) return;
+    if (label) placeBox.append(h('div', { class: 'mute' }, label));
+    list.forEach(a => placeBox.append(h('button', { type: 'button', class: 'btn', style: 'display:block;width:100%;text-align:left;margin:4px 0', onclick: () => { const e = $('#ml', extra); e.value = a; placeBox.textContent = ''; autosave(); checkTimes(); } }, a)));
+  }
+  function suggestNow() {
+    const e = $('#ml', extra); if (!e) return;
+    const t = e.value.trim(), my = ++placeSeq;
+    if (t.length < 3) { showPlaces(quickPlaces(), t ? '' : 'Quick picks'); return; }
+    api('suggest_places', { text: t }).then(j => { if (my !== placeSeq || !j.ok) return; showPlaces(j.places.filter(a => a !== t), j.places.length ? 'Tap the right one' : 'No match yet: keep typing or add the street and city.'); }).catch(() => { });
+  }
   let slotData = null, pick = { d: '', t: '' };
   let seq = 0;
   async function checkTimes() {
@@ -639,6 +655,8 @@ function sendForm() {
     slotBox.textContent = '';
     if (!j.ok) { slotBox.append(msg('err', j.message || 'Could not check the times.')); return; }
     slotData = j;
+    const mlEl = $('#ml', extra); if (j.place && mlEl && mlEl.value.trim() === loc.trim()) { mlEl.value = j.place; autosave(); }
+    if (j.place && j.place !== loc.trim()) slotBox.append(h('p', { class: 'mute' }, 'Using this address: ' + j.place));
     slotBox.append(h('p', { class: 'mute' }, 'About ' + j.travel.minutes + ' min drive' + (j.travel.estimated ? ' (estimated, including rush hour)' : '') + '. Pick one of the open times:'));
     if (j.far && j.far.known && j.far.over) slotBox.append(msg('warn', 'This is about ' + j.far.minutes + ' minutes from the usual spot. Meetups more than ' + j.far.limit + ' minutes away have a higher chance of being rejected.'));
     const dates = Object.keys(j.slots).sort();
@@ -738,13 +756,14 @@ function sendForm() {
       sel('dev', 'What kind of item is it?', ['', 'Phone', 'PC / Laptop', 'Accessory']),
       f('model', 'Model', { placeholder: 'Exact model', list: 'models' }), f('ask', 'Asking price ($) (optional)', { inputmode: 'decimal' }), f('price', 'Price reduced to ($)', { inputmode: 'decimal' }),
       f('bf', 'Seller name'), f('ph', 'Seller phone or email (any format)', { inputmode: 'tel' }),
-      f('ml', 'Meetup location / address (or the seller address if at their place)', { list: 'places' }),
+      f('ml', 'Meetup location / address (or the seller address if at their place)', { autocomplete: 'off', placeholder: 'Start typing: a place, street or address' }), placeBox,
       h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn', type: 'button', id: 'chk', onclick: checkTimes }, 'Check meetup times')), slotBox,
       f('color', 'Color (optional)'), sel('cond', 'Condition (optional)', CONDS), devBox));
     $('#price', extra).parentNode.after(guideBox);
     $('#dev', extra).addEventListener('change', e => { st.dev = e.target.value; drawDev(); });
     $('#ml', extra).addEventListener('change', () => { if ($('#ml', extra).value.trim()) checkTimes(); });
-    $('#ml', extra).addEventListener('input', () => { slotBox.textContent = ''; slotData = null; pick = { d: '', t: '' }; });
+    $('#ml', extra).addEventListener('input', () => { slotBox.textContent = ''; slotData = null; pick = { d: '', t: '' }; clearTimeout(placeT); placeT = setTimeout(suggestNow, 300); });
+    $('#ml', extra).addEventListener('focus', () => { if (!$('#ml', extra).value.trim()) suggestNow(); });
     drawGuide();
   }
   LISTING.forEach(([k, t, d]) => typeBox.append(h('label', { class: 'opt' }, h('input', { type: 'radio', name: 'lt', value: k, checked: k === 'sent', onchange: () => { st.type = k; drawExtra(); } }), h('span', null, h('b', null, t), h('div', { class: 'mute' }, d)))));
@@ -830,8 +849,7 @@ function sendForm() {
   fillNames();
   // The saved guide (your edits) loads in the background; the form switches to it as soon as it arrives.
   api('price_guide').then(j => { applyGuide(j); fillNames(); gcur = null; if (form.isConnected) drawGuide(); }).catch(() => { });
-  const places = ['3060 Artesian Dr, Mississauga, ON'].concat(recents.map(r => (r.vals || {}).ml || '')).filter((x, i, a) => x && a.indexOf(x) === i);
-  form.append(dl, h('datalist', { id: 'places' }, places.map(n => h('option', { value: n }))));
+  form.append(dl);
   form.addEventListener('change', e => {
     const t = e.target; if (!t || (t.id !== 'model' && t.id !== 'qn')) return;
     const m = String(t.value || '').trim().toLowerCase(); if (!m) return;

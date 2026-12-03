@@ -874,25 +874,59 @@ function bandOf_(date, min) {
   if (min >= 930 && min < 1110) return 'pm';       // 15:30-18:30 weekday rush hour
   return 'mid';
 }
-function mapsMinutes_(origin, dest, when) {
+function mapsMinutes_(origin, dest, when, probe) {
   const res = Maps.newDirectionFinder().setOrigin(origin).setDestination(dest).setMode(Maps.DirectionFinder.Mode.DRIVING).setDepart(when).getDirections();
   const leg = res && res.routes && res.routes[0] && res.routes[0].legs && res.routes[0].legs[0];
+  if (probe) probe.traffic = !!(leg && leg.duration_in_traffic);
   const sec = leg && ((leg.duration_in_traffic || leg.duration || {}).value);
   return sec ? Math.ceil(sec / 60) : null;
 }
+/* ---------- places: understand short or partial addresses the way Google Maps does ---------- */
+// Searches are biased to the Greater Toronto Area, so "Tim Hortons Dundas", "3351 Southwick" or "Square One" work without a city or postal code. Results are cached for 6 hours.
+const GTA_BOX = [43.35, -80.35, 44.15, -78.75];       // south-west lat/lng, north-east lat/lng
+function placeSearch_(text) {
+  text = clean_(text, 200);
+  if (text.length < 3) return [];
+  if (typeof Maps.newGeocoder !== 'function') return [{ addr: text }];
+  const key = 'pl:' + sha256_(text.toLowerCase()).slice(0, 24);
+  try { const c = CacheService.getScriptCache().get(key); if (c) return JSON.parse(c); } catch (e) { }
+  let out = [];
+  try {
+    const r = Maps.newGeocoder().setRegion('ca').setBounds(GTA_BOX[0], GTA_BOX[1], GTA_BOX[2], GTA_BOX[3]).geocode(text);
+    const res = (r && r.status === 'OK' && r.results) || [];
+    const inBox = x => { const l = x.geometry && x.geometry.location; return l && l.lat >= GTA_BOX[0] - 0.5 && l.lat <= GTA_BOX[2] + 0.5 && l.lng >= GTA_BOX[1] - 0.5 && l.lng <= GTA_BOX[3] + 0.5; };
+    const near = res.filter(inBox);
+    out = (near.length ? near : res).slice(0, 5).map(x => ({ addr: clean_(x.formatted_address, 200) })).filter(x => x.addr);
+  } catch (e) { return []; }
+  try { CacheService.getScriptCache().put(key, JSON.stringify(out), 21600); } catch (e) { }
+  return out;
+}
+// The best full address for what was typed (or the typed text itself when the Maps geocoder is unavailable). null when nothing matches.
+function resolveAddr_(text) {
+  const hits = placeSearch_(text);
+  return hits.length ? hits[0].addr : null;
+}
+function suggestPlaces_(c, body) {
+  const t = clean_(body.text, 200);
+  if (t.length < 3) return { ok: true, places: [] };
+  return { ok: true, places: placeSearch_(t).map(x => x.addr) };
+}
 function travelBands_(origin, dest) {
   // Driving minutes in four situations: weekday morning rush, weekday midday, weekday evening rush, weekend. Cached for 6 hours.
-  dest = clean_(dest, 200);
+  dest = resolveAddr_(dest); origin = resolveAddr_(origin) || origin;
+  if (!dest) return null;
   const key = 'tb:' + sha256_(origin + '|' + dest).slice(0, 24);
   try { const c = CacheService.getScriptCache().get(key); if (c) return JSON.parse(c); } catch (e) { }
   const today = nowLocal_().date;
   let wd = addDays_(today, 1); while ([0, 6].indexOf(dowOf_(wd)) >= 0) wd = addDays_(wd, 1);
-  // Two Maps lookups (each one takes a second or two), not four: weekday midday, and weekday evening rush. Morning rush uses the evening figure, weekends use midday.
+  // One Maps lookup (each takes a second or two). A second one, for the evening rush, is made only when Maps actually returns traffic figures; otherwise a rush-hour allowance is added below.
   const out = {};
   try {
-    const mid = mapsMinutes_(origin, dest, parseLocal_(wd, 720)), pm = mapsMinutes_(origin, dest, parseLocal_(wd, 1050));
-    if (mid === null || pm === null) throw new Error('no route');
-    out.mid = mid; out.pm = Math.max(pm, mid); out.am = out.pm; out.wk = mid;
+    const probe = {}, mid = mapsMinutes_(origin, dest, parseLocal_(wd, 720), probe);
+    if (mid === null) throw new Error('no route');
+    let pm = mid;
+    if (probe.traffic) { const p = mapsMinutes_(origin, dest, parseLocal_(wd, 1050)); if (p !== null) pm = Math.max(p, mid); }
+    out.mid = mid; out.pm = pm; out.am = out.pm; out.wk = mid;
   } catch (e) { return null; }
   out.estimated = false;
   if (out.pm === out.mid) { out.am = Math.ceil(out.mid * 1.35); out.pm = Math.ceil(out.mid * 1.45); out.estimated = true; }   // Maps gave no traffic data: add a rush-hour allowance
@@ -924,7 +958,7 @@ function meetSlots_(c, body) {
   const loc = clean_(body.location, 200);
   if (!loc) return { ok: false, error: 'invalid', message: 'Enter the meetup location or address first.' };
   const bands = travelBands_(cfg_('home_address'), loc);
-  if (!bands) return { ok: false, error: 'maps', message: 'Could not work out the drive to that address. Check it and try again.' };
+  if (!bands) return { ok: false, error: 'maps', message: 'Could not find that place. Pick one of the suggestions under the box, or add the street and city.' };
   const rules = activeRules_(), others = bookedBlocks_(''), now = nowLocal_(), pk = cfgNum_('pickup_minutes');
   const dayS = hm_(cfg_('day_start')), dayE = hm_(cfg_('day_end')), slots = {};
   for (let i = 0; i < cfgNum_('lookahead_days'); i++) {
@@ -933,7 +967,7 @@ function meetSlots_(c, body) {
     if (list.length) slots[date] = list;
   }
   const far = farInfo_(loc, bands);
-  return { ok: true, slots: slots, travel: { minutes: bands.mid, estimated: bands.estimated }, far: far };
+  return { ok: true, slots: slots, travel: { minutes: bands.mid, estimated: bands.estimated }, far: far, place: resolveAddr_(loc) || loc };
 }
 function setSetting_(c, key, val) {
   const r = readTab_(TAB.settings).rows.find(x => x['Key'] === key);
@@ -1145,7 +1179,7 @@ function adminPushTest_() {
 }
 
 // Speed: only requests that CHANGE the sheet wait in the single-file line (the script lock). Plain reads (tab screens, duplicate check, meetup times) run straight away, so one lead being saved never stalls everyone else's screens.
-const READ_ONLY_ACTIONS = ['check_dup', 'meet_slots', 'my_finds', 'my_payouts', 'profile', 'get_find', 'price_guide', 'admin_finds', 'admin_get_find', 'admin_finders', 'admin_payouts', 'admin_scoreboard', 'admin_rates', 'admin_alerts', 'admin_avail', 'admin_price_guide'];
+const READ_ONLY_ACTIONS = ['suggest_places', 'check_dup', 'meet_slots', 'my_finds', 'my_payouts', 'profile', 'get_find', 'price_guide', 'admin_finds', 'admin_get_find', 'admin_finders', 'admin_payouts', 'admin_scoreboard', 'admin_rates', 'admin_alerts', 'admin_avail', 'admin_price_guide'];
 function needsLock_(a, body) {
   if (READ_ONLY_ACTIONS.indexOf(a) >= 0) return false;
   if (a === 'admin_push' && body && body.enable === undefined) return false;   // just reading the phone-alert status
@@ -1202,12 +1236,14 @@ function doPost(e) {
         case 'admin_remove_rule': return json(adminRemoveRule_(c, body));
         case 'admin_set_rate': return json(adminSetRate_(c, body));
         case 'admin_set_price_guide': return json(adminSetPriceGuide_(c, body));
+        case 'suggest_places': return json(suggestPlaces_(c, body));
         case 'price_guide': return json(priceGuide_());
       }
       return json({ ok: false, error: 'unknown' });
     }
     switch (a) {
       case 'profile': return json(profile_(c));
+      case 'suggest_places': return json(suggestPlaces_(c, body));
       case 'price_guide': return json(priceGuide_());
       case 'set_prefs': return json(setPrefs_(c, body));
       case 'check_dup': { const d = checkDup_(body.url); return json(d.ok ? { ok: true, duplicate: d.duplicate, site: d.site } : d); }

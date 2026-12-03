@@ -92,3 +92,11 @@ Paste the new script, run `setupTabs` (adds a Push Topic column at the far right
 - It is stored in Finder Settings (key `price_guide`) and every save is written to Finder History (`price_guide_changed`, with which targets moved). "Back to built-in guide" clears it.
 - Finders only read it. The form picks up a new guide within a minute or two (or on the next reload).
 - To use it: paste the new `finder-apps-script.gs`, then Deploy > Manage deployments > edit > New version. No new tab or column is needed.
+
+## Meetup addresses like Google Maps
+
+- Finders no longer need a full address. Typing a few letters ("southwick", "tim hortons dundas", "square one") shows Google Maps suggestions (searched around the GTA); tapping one fills the full address and checks the open times straight away. With no letters typed, the field offers quick picks (3060 Artesian Dr and places used before).
+- "Check meetup times" on short text also works: the script finds the best match, uses its full address for the drive time, and tells the finder "Using this address: ..." (the box is filled with it). If nothing matches, the message says to pick a suggestion or add the street and city.
+- Faster: a new place now costs one Google Maps drive lookup (a second one, for evening rush, only if Maps returns traffic figures; otherwise the usual rush-hour allowance is added and the form says "estimated"). Searches and drive times are cached for 6 hours, so a repeat place is instant.
+- Paste the new `finder-apps-script.gs` and redeploy a New version. Google may ask once more for Maps permission (the geocoder uses the same Maps service the script already uses).
+- Tests: `node tests/finder-portal.test.mjs` and `python3 tests/ui-finder-form.py` use a pretend Google Maps; the first real check is on your live deployment.
