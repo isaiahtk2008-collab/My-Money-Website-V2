@@ -7,7 +7,7 @@ from playwright.sync_api import sync_playwright
 
 PAGE = pathlib.Path(__file__).resolve().parent.parent / 'index.html'
 SHOTS = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else pathlib.Path('/tmp')
-DEF = ['home', 'spending', 'reselling', 'inventory', 'investing', 'trading', 'data', 'owed']
+DEF = ['home', 'spending', 'reselling', 'inventory', 'investing', 'trading', 'data', 'owed', 'finders']
 fails, passed = [], 0
 
 def check(name, cond, extra=''):
@@ -44,7 +44,7 @@ with sync_playwright() as p:
     x, y = center(page, 'home'); _, y2 = center(page, 'owed')
     page.mouse.move(x, y); page.mouse.down(); page.mouse.move(x, y + 20, steps=4); page.mouse.move(x, y2 + 25, steps=20); page.mouse.up()
     page.wait_for_timeout(250)
-    want = DEF[1:] + ['home']
+    want = DEF[1:-1] + ['home', 'finders']
     check('mouse drag moves Home to the bottom', order(page) == want, order(page))
     check('a drag does NOT open the page', view(page) == 'data')
     check('order saved', json.loads(saved(page)) == want, saved(page))
@@ -57,14 +57,16 @@ with sync_playwright() as p:
     check('order survives reload', order(page) == want, order(page))
     # keyboard
     page.focus('#rail .nav[data-v=home]'); page.keyboard.press('Alt+ArrowUp')
-    want2 = ['spending', 'reselling', 'inventory', 'investing', 'trading', 'data', 'home', 'owed']
+    want2 = ['spending', 'reselling', 'inventory', 'investing', 'trading', 'data', 'home', 'owed', 'finders']
     check('Alt+Up moves the focused button', order(page) == want2, order(page))
     check('focus stays on the moved button', page.evaluate("document.activeElement.dataset.v") == 'home')
-    check('screen-reader announcement', 'moved to position 7 of 8' in page.inner_text('#navlive'), page.inner_text('#navlive'))
-    page.keyboard.press('Alt+ArrowDown'); page.keyboard.press('Alt+ArrowDown')
+    check('screen-reader announcement', 'moved to position 7 of 9' in page.inner_text('#navlive'), page.inner_text('#navlive'))
+    page.keyboard.press('Alt+ArrowDown'); page.keyboard.press('Alt+ArrowDown'); page.keyboard.press('Alt+ArrowDown')
     check('Alt+Down stops at the end', order(page)[-1] == 'home', order(page))
+    page.focus('#rail .nav[data-v=finders]'); page.keyboard.press('Alt+ArrowUp')
+    check('Finders can be moved', order(page).index('finders') == 6, order(page))
     # every screen loads in the custom order
-    for v in DEF:
+    for v in DEF[:-1]:
         page.evaluate(f"go('{v}')"); page.wait_for_timeout(120)
         check(f'screen {v} loads', page.evaluate('document.querySelector("#view").innerText.length')>20)
     # reset
@@ -78,13 +80,21 @@ with sync_playwright() as p:
     # a menu order saved BEFORE the Trading tab existed (7 entries) keeps its order, and Trading slots in after Investing
     page.evaluate("v=>localStorage.setItem('mm.nav.order',v)", '["spending","home","reselling","inventory","investing","data","owed"]'); page.reload()
     page.wait_for_function("typeof store!=='undefined' && store.D && store.D.expenses.length>3")
-    check('an old 7-tab saved order is kept and Trading slots in after Investing', order(page) == ['spending', 'home', 'reselling', 'inventory', 'investing', 'trading', 'data', 'owed'], order(page))
+    check('an old 7-tab saved order is kept and Trading slots in after Investing', order(page) == ['spending', 'home', 'reselling', 'inventory', 'investing', 'trading', 'data', 'owed', 'finders'], order(page))
     page.evaluate("v=>localStorage.setItem('mm.nav.order',v)", '["home","spending","reselling","inventory","investing","data","owed"]'); page.reload()
     page.wait_for_function("typeof store!=='undefined' && store.D && store.D.expenses.length>3")
     check('an old 7-tab DEFAULT order stays the default (no Reset button)', order(page) == DEF and page.locator('.navreset').count() == 0, order(page))
     # pure function
-    r = page.evaluate("[orderNav(null,VIEW_NAMES),orderNav([...VIEW_NAMES].reverse(),VIEW_NAMES),orderNav('x',VIEW_NAMES)]")
+    r = page.evaluate("[orderNav(null,NAV_IDS()),orderNav([...NAV_IDS()].reverse(),NAV_IDS()),orderNav('x',NAV_IDS())]")
     check('orderNav pure checks', r[0] == DEF and r[1] == DEF[::-1] and r[2] == DEF)
+    page.evaluate("v=>localStorage.setItem('mm.nav.order',v)", json.dumps(DEF[:-1][::-1])); page.reload()
+    page.wait_for_function("typeof store!=='undefined' && store.D && store.D.expenses.length>3")
+    check('an 8-tab saved order is kept with Finders last', order(page) == DEF[:-1][::-1] + ['finders'], order(page))
+    page.evaluate("localStorage.removeItem('mm.nav.order');localStorage.setItem('fp.pending','3');dispatchEvent(new Event('fp-pending'))")
+    fb = page.locator('#rail .nav[data-v=finders] .nbadge')
+    shown = fb.count() == 1 and fb.inner_text() == '3'
+    page.evaluate("localStorage.removeItem('fp.pending');dispatchEvent(new Event('fp-pending'))")
+    check('pending badge shows the count and clears', (shown or page.evaluate('mmIsDemoGuest()')) and fb.count() == 0)
     # visibility look
     fs = page.eval_on_selector('#rail .nav span', 'e=>getComputedStyle(e).fontSize')
     check('nav label is 12px', fs == '12px', fs)
@@ -98,7 +108,7 @@ with sync_playwright() as p:
     def t(kind, x=0, y=0): cdp.send('Input.dispatchTouchEvent', {'type': kind, 'touchPoints': [] if kind == 'touchEnd' else [{'x': x, 'y': y}]})
     bar = page.locator('#rail').bounding_box(); check('bottom bar on phone', bar['y'] > 600)
     page.tap('#rail .nav[data-v=reselling]'); check('tap opens the page on phone', view(page) == 'reselling')
-    sx, sy = center(page, 'home'); ex, _ = center(page, 'owed')
+    sx, sy = center(page, 'home'); ex, _ = center(page, 'finders')
     t('touchStart', sx, sy); page.wait_for_timeout(420)
     for i in range(1, 21): t('touchMove', sx + (ex - sx) * i / 20 + 12, sy); page.wait_for_timeout(15)
     t('touchEnd'); page.wait_for_timeout(250)

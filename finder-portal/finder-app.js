@@ -255,6 +255,21 @@ function startWarm() {
   scheduleCheck();
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.token) { WARM_MS = 30000; QUIET = 0; checkChanged(); } });
 }
+// Tells the page around the portal how many leads are waiting for review (admin only). Only the number is kept, never lead details.
+function setPending(n) {
+  try {
+    const v = n == null ? null : String(n);
+    if (localStorage.getItem('fp.pending') === v) return;
+    if (v === null) localStorage.removeItem('fp.pending'); else localStorage.setItem('fp.pending', v);
+    dispatchEvent(new Event('fp-pending'));
+  } catch (e) { }
+}
+function notePending(action, j) {
+  if (S.role !== 'admin' || !j || !j.ok) return;
+  const q = action === 'admin_boot' ? j.admin_finds : action === 'admin_finds' ? j : null;
+  if (q && q.ok && q.counts) setPending(q.counts.Pending || 0);
+}
+const MOVES_PENDING = ['admin_set_status', 'admin_bulk_status', 'admin_mark_purchased', 'admin_unpurchase', 'admin_block_seller'];
 async function apiRaw(action, data) {
   const body = Object.assign({ action: action }, data || {});
   if (S.token) body.token = S.token;
@@ -267,11 +282,14 @@ async function apiRaw(action, data) {
     try { j = JSON.parse(txt); if (!j || typeof j !== 'object') throw new Error('not an object'); }
     catch (pe) { return { ok: false, error: 'not-json', message: 'The server answered, but not with data (HTTP ' + r.status + '). In Apps Script, open Deploy > Manage deployments and check it is a Web app with "Who has access: Anyone".' }; }
   } catch (e) { return { ok: false, error: 'network', message: '' + (e && e.name === 'AbortError' ? 'The server took too long to answer. Press the button to try again.' : 'Cannot reach the server (' + (e && e.message ? e.message : 'network error') + ').') + ' Check your connection and that the script link at the top of this page is the right one.' }; }
+  notePending(action, j);
+  if (S.role === 'admin' && j && j.ok && MOVES_PENDING.indexOf(action) >= 0) apiRaw('admin_finds', { status: 'Pending' });
   if (j && j.error === 'auth' && S.token) { signOut(true); }
   return j;
 }
 function signOut(expired) {
   CACHE.clear(); clearTimeout(WARM); WARM = null; S.ver = '';
+  if (S.role === 'admin') setPending(null);
   if (S.token && !expired) api('logout');
   S.role = null; S.token = ''; S.name = ''; S.finderId = ''; S.asFinder = ''; S.openFind = null; S.welcome = null;
   store('fp.role', null); store('fp.token', null); store('fp.name', null); store('fp.fid', null);
