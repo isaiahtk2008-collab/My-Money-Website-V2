@@ -1,5 +1,5 @@
 // Finder Portal script (Phase 1). This is its OWN Apps Script project (script.google.com > New project). It is NOT the dashboard script.
-// It opens your sheet by ID and can ONLY touch these seven tabs: Finders, Finds, Finder Notes, Finder History, Finder Rates, Finder Settings, Finder Availability.
+// It opens your sheet by ID and can ONLY touch these eight tabs: Finders, Finds, Finder Notes, Finder History, Finder Rates, Finder Settings, Finder Availability, Finder Sellers.
 // Every other tab (Expenses, Master Inventory, Owed, ...) is unreachable from this script: tab_() refuses any name that is not in TAB.
 /* ================= EDIT THESE TWO LINES (the only parts you ever change) ================= */
 const SHEET_ID = 'PASTE-SHEET-ID';                                  // the long text in your sheet's link, between /d/ and /edit
@@ -16,7 +16,7 @@ const ADMIN_PASSWORD_TO_SET = 'TYPE-YOUR-ADMIN-PASSWORD-HERE';       // 10+ char
 // Your admin password also works on ANY finder account (every use is recorded in Finder History as "admin acting as").
 // Passwords are stored as salted hashes. Nothing is ever deleted from Finder History or Finder Notes (edits add a new row; old text stays).
 
-const TAB = { finders: 'Finders', finds: 'Finds', notes: 'Finder Notes', history: 'Finder History', rates: 'Finder Rates', settings: 'Finder Settings', avail: 'Finder Availability' };
+const TAB = { finders: 'Finders', finds: 'Finds', notes: 'Finder Notes', history: 'Finder History', rates: 'Finder Rates', settings: 'Finder Settings', avail: 'Finder Availability', sellers: 'Finder Sellers' };
 // Every column the script uses. setupTabs() creates missing tabs and APPENDS missing columns to the end of the header row. It never changes or deletes anything else.
 const TAB_HEADERS = {
   'Finders': ['Finder ID', 'Name', 'Password Hash', 'Salt', 'Active', 'Created At', 'Consent Given', 'Consent At', 'Consent Note', 'Email', 'Push On', 'Email On', 'Last Login', 'Failed Attempts', 'Locked Until', 'Row ID', 'Push Topic', 'Username', 'Username Changed At', 'Email Verified', 'Email Code'],
@@ -25,6 +25,7 @@ const TAB_HEADERS = {
   'Finder History': ['Event ID', 'Timestamp', 'Find ID', 'Finder ID', 'Actor Role', 'Actor ID', 'Acting As', 'Action', 'Old Value', 'New Value', 'Reason'],
   'Finder Rates': ['Tier', 'Label', 'Amount CAD', 'Effective From', 'Set By', 'Row ID'],
   'Finder Settings': ['Key', 'Value', 'Updated At'],
+  'Finder Sellers': ['Seller Key', 'Seller Name', 'Contact', 'Note', 'Blocked', 'Added At', 'Row ID'],
   'Finder Availability': ['Rule ID', 'Kind', 'Days', 'Date', 'Start', 'End', 'Open Windows', 'Label', 'Active', 'Created At', 'Row ID']
 };
 
@@ -49,7 +50,7 @@ const FIELD_KEY = { 'Model': 'model', 'Color': 'color', 'Condition': 'condition'
   'Bought From': 'boughtFrom', 'Phone Number / Email': 'phone', 'Meetup Location / Address': 'meetupLocation', 'Quick Note': 'quickNote' };
 const DETAIL_FIELDS = Object.keys(FIELD_KEY);
 const FIND_PUBLIC = ['Find ID', 'Submitted At', 'Listing URL', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Asking Price', 'Purchase Price', 'Meetup At', 'Over 45 Min Flag', 'Rejection Reason', 'Purchased', 'Purchase Date', 'Pay Amount', 'Paid At'].concat(DETAIL_FIELDS);
-const PUBLIC_ACTIONS = ['submitted', 'status_changed', 'reopened', 'note_added', 'note_edited', 'consent', 'activated', 'purchased', 'purchase_undone', 'paid', 'unpaid'];
+const PUBLIC_ACTIONS = ['submitted', 'status_changed', 'status_undone', 'reopened', 'note_added', 'note_edited', 'consent', 'activated', 'purchased', 'purchase_undone', 'paid', 'unpaid'];
 const DEFAULT_RATES = { sent: 10, negotiated: 15, delivered: 25 };       // CAD; change them in the Rates screen, never here
 const ADMIN_ONLY_FIELDS = ['Final Buy Price', 'Pay Tier', 'Pay Override CAD', 'Travel Minutes', 'Meetup Checklist', 'Meetup Outcome'];
 
@@ -513,6 +514,7 @@ function submit_(c, body) {
     travelMin = String(chk.tOut);
     far = farInfo_(o['Meetup Location / Address'], bands, date, start);
   }
+  if (pre && blockedRow_(sellerKey_(o['Phone Number / Email']))) return { ok: false, error: 'invalid', message: 'This seller cannot be used. Pick a different listing.' };
   const f = findFinder_(c.id);
   const id = newId_('F');
   const row = { 'Find ID': id, 'Submitted At': nowIso_(), 'Finder ID': c.id, 'Finder Name': f ? f['Name'] : '', 'Listing URL': d._p.url, 'Dup Key': d._p.key, 'Source Site': d._p.site,
@@ -548,7 +550,7 @@ function historyFor_(findId, adminView) {
   return readTab_(TAB.history).rows.filter(h => h['Find ID'] === findId && (adminView || PUBLIC_ACTIONS.indexOf(h['Action']) >= 0))
     .sort((a, b) => (a['Timestamp'] < b['Timestamp'] ? -1 : 1))
     .map(h => adminView ? { at: h['Timestamp'], actor: h['Actor Role'], actorId: h['Actor ID'], actingAs: h['Acting As'], action: h['Action'], from: h['Old Value'], to: h['New Value'], reason: h['Reason'], finderId: h['Finder ID'] }
-      : { at: h['Timestamp'], actor: h['Actor Role'], action: h['Action'], from: h['Old Value'], to: h['New Value'], reason: ['status_changed', 'reopened'].indexOf(h['Action']) >= 0 ? h['Reason'] : '' });
+      : { at: h['Timestamp'], actor: h['Actor Role'], action: h['Action'], from: h['Old Value'], to: h['New Value'], reason: ['status_changed', 'reopened', 'status_undone'].indexOf(h['Action']) >= 0 ? h['Reason'] : '' });
 }
 function getFind_(c, body) {
   const r = ownFind_(c, clean_(body.findId, 40));
@@ -644,16 +646,26 @@ function adminSetStatus_(c, body) {
   if (from === to) return { ok: true, unchanged: true };
   if (r['Purchased'] === 'yes' && to !== 'Accepted') return { ok: false, error: 'invalid', message: 'This lead is marked as bought. Undo the purchase first.' };
   const reason = clean_(body.reason, 300);
-  if (to === 'Accepted' && body.force !== true) { const cl = clashFor_(r); if (cl) return { ok: false, error: 'clash', message: cl }; }
+  const undo = body.undo === true, reopen = !undo && from === 'Rejected' && to !== 'Rejected';
+  if (to === 'Accepted' && body.force !== true && !undo) { const cl = clashFor_(r); if (cl) return { ok: false, error: 'clash', message: cl }; }
   if (to === 'Accepted' && body.force === true && clashFor_(r)) log_(c, r['Find ID'], r['Finder ID'], 'clash_override', '', 'accepted despite a clash', clean_(body.reason, 300));
-  const reopen = from === 'Rejected' && to !== 'Rejected';
   const upd = { 'Status': to, 'Rejection Reason': to === 'Rejected' ? reason : '' };
   if (reopen) upd['Reopened Count'] = String((parseInt(r['Reopened Count'], 10) || 0) + 1);
   setCells_(TAB.finds, r._row, upd);
-  log_(c, r['Find ID'], r['Finder ID'], reopen ? 'reopened' : 'status_changed', from, to, reason);
+  log_(c, r['Find ID'], r['Finder ID'], undo ? 'status_undone' : (reopen ? 'reopened' : 'status_changed'), from, to, reason);
   calSync_(r, to);
   if (to !== 'Pending') notifyFinder_(r['Finder ID'], 'Lead update', 'One of your leads is now: ' + to + '. Open the portal.');
   return { ok: true, status: to };
+}
+// Several leads at once (reject, in negotiation or back to pending). Accepting stays one at a time because each one is checked against your schedule.
+function adminBulkStatus_(c, body) {
+  const ids = (Array.isArray(body.findIds) ? body.findIds : []).map(x => clean_(x, 40)).filter(Boolean).slice(0, 50);
+  const to = clean_(body.status, 20);
+  if (!ids.length) return { ok: false, error: 'invalid', message: 'Pick at least one lead.' };
+  if (['Rejected', 'In negotiation', 'Pending'].indexOf(to) < 0) return { ok: false, error: 'invalid', message: 'Bulk actions can reject, set in negotiation or set to pending. Accept leads one at a time.' };
+  let done = 0, skipped = 0;
+  ids.forEach(id => { const r = adminSetStatus_(c, { findId: id, status: to, reason: body.reason }); if (r.ok && !r.unchanged) done++; else skipped++; });
+  return { ok: true, done: done, skipped: skipped };
 }
 function adminAddFinder_(c, body) {
   const name = clean_(body.name, 60);
@@ -695,6 +707,70 @@ function adminFinders_() {
 /* ---------- entry point ---------- */
 function doGet() { return json({ ok: true, service: 'finder-portal' }); }      // reveals nothing
 
+
+/* ---------- seller memory: who has been met before, how it went, and a block list ---------- */
+// One key per seller: the last 10 digits of a phone number, or the lower-cased email. Seller name alone is never used (too many "John"s).
+function sellerKey_(contact) {
+  const t = String(contact || '').trim();
+  if (!t) return '';
+  if (t.indexOf('@') > 0) return t.toLowerCase().slice(0, 120);
+  const d = t.replace(/\D/g, '');
+  return d.length >= 7 ? d.slice(-10) : '';
+}
+function sellerHistory_(key, excludeId) {
+  if (!key) return [];
+  return readTab_(TAB.finds).rows.filter(r => r['Find ID'] !== excludeId && sellerKey_(r['Phone Number / Email']) === key)
+    .sort((a, b) => (a['Submitted At'] < b['Submitted At'] ? 1 : -1))
+    .map(r => ({ findId: r['Find ID'], at: r['Submitted At'], title: r['Model'] || r['Source Site'], status: r['Status'], outcome: r['Meetup Outcome'], bought: r['Purchased'] === 'yes', price: r['Purchase Price'], finder: r['Finder Name'], reason: r['Rejection Reason'] }));
+}
+function blockedRow_(key) { return key ? readTab_(TAB.sellers).rows.find(r => r['Seller Key'] === key && r['Blocked'] === 'yes') : null; }
+function adminSeller_(body) {
+  const r = findRow_(body.findId);
+  if (!r) return { ok: false, error: 'not-found' };
+  const key = sellerKey_(r['Phone Number / Email']), hist = sellerHistory_(key, r['Find ID']), b = blockedRow_(key);
+  const sum = { leads: hist.length, bought: hist.filter(x => x.bought).length, noShows: hist.filter(x => x.outcome === 'Seller no-show').length, cancelled: hist.filter(x => x.outcome === 'Seller cancelled').length, rejected: hist.filter(x => x.status === 'Rejected').length };
+  return { ok: true, hasContact: !!key, history: hist.slice(0, 10), summary: sum, blocked: !!b, note: b ? b['Note'] : '' };
+}
+function adminBlockSeller_(c, body) {
+  const r = findRow_(body.findId);
+  if (!r) return { ok: false, error: 'not-found' };
+  const key = sellerKey_(r['Phone Number / Email']);
+  if (!key) return { ok: false, error: 'invalid', message: 'This lead has no phone number or email to block.' };
+  const note = clean_(body.note, 200), old = readTab_(TAB.sellers).rows.find(x => x['Seller Key'] === key);
+  if (old) setCells_(TAB.sellers, old._row, { 'Blocked': 'yes', 'Note': note || old['Note'], 'Seller Name': r['Bought From'] || old['Seller Name'] });
+  else { const id = newId_('S'); appendObj_(TAB.sellers, { 'Seller Key': key, 'Seller Name': r['Bought From'], 'Contact': r['Phone Number / Email'], 'Note': note, 'Blocked': 'yes', 'Added At': nowIso_(), 'Row ID': id }); }
+  log_(c, r['Find ID'], r['Finder ID'], 'seller_blocked', '', key.indexOf('@') > 0 ? 'email' : 'phone ending ' + key.slice(-4), note);
+  return { ok: true };
+}
+function adminUnblockSeller_(c, body) {
+  const key = clean_(body.sellerKey, 120) || (findRow_(body.findId) ? sellerKey_(findRow_(body.findId)['Phone Number / Email']) : '');
+  const old = key ? readTab_(TAB.sellers).rows.find(x => x['Seller Key'] === key && x['Blocked'] === 'yes') : null;
+  if (!old) return { ok: false, error: 'not-found' };
+  setCells_(TAB.sellers, old._row, { 'Blocked': 'no' });
+  log_(c, '', '', 'seller_unblocked', '', key.indexOf('@') > 0 ? 'email' : 'phone ending ' + key.slice(-4), '');
+  return { ok: true };
+}
+function adminBlocked_() {
+  return { ok: true, sellers: readTab_(TAB.sellers).rows.filter(r => r['Blocked'] === 'yes').map(r => ({ key: r['Seller Key'], name: r['Seller Name'], contact: r['Contact'], note: r['Note'], at: r['Added At'] })) };
+}
+
+/* ---------- insights: how leads move, why they are rejected, how fast you answer ---------- */
+function adminInsights_(body) {
+  const days = Math.max(0, Math.min(parseInt(body.days, 10) || 0, 3650)), since = days ? Date.now() - days * 86400000 : 0;
+  const rows = readTab_(TAB.finds).rows.filter(r => !(Date.parse(r['Submitted At']) < since));
+  const first = {};
+  readTab_(TAB.history).rows.forEach(h => { if ((h['Action'] === 'status_changed' || h['Action'] === 'reopened') && h['Find ID'] && !first[h['Find ID']] && h['Actor Role'] === 'admin') first[h['Find ID']] = Date.parse(h['Timestamp']); });
+  const waits = rows.map(r => first[r['Find ID']] && Date.parse(r['Submitted At']) ? (first[r['Find ID']] - Date.parse(r['Submitted At'])) / 3600000 : null).filter(x => x !== null && x >= 0).sort((a, b) => a - b);
+  const median = waits.length ? Math.round(waits[Math.floor(waits.length / 2)] * 10) / 10 : null;
+  const cnt = f => rows.filter(f).length;
+  const funnel = { sent: rows.length, answered: cnt(r => r['Status'] !== 'Pending'), accepted: cnt(r => r['Status'] === 'Accepted' || r['Purchased'] === 'yes'), bought: cnt(r => r['Purchased'] === 'yes'), paid: cnt(r => !!r['Paid At']) };
+  const reasons = {};
+  rows.filter(r => r['Status'] === 'Rejected').forEach(r => { const k = (r['Rejection Reason'] || '').replace(/^Expired.*/, 'Expired (no answer)').trim() || 'No reason given'; reasons[k] = (reasons[k] || 0) + 1; });
+  const reasonList = Object.keys(reasons).map(k => ({ reason: k, n: reasons[k] })).sort((a, b) => b.n - a.n).slice(0, 8);
+  const group = keyf => { const g = {}; rows.forEach(r => { const k = keyf(r) || 'Other'; g[k] = g[k] || { name: k, sent: 0, accepted: 0, bought: 0 }; g[k].sent++; if (r['Status'] === 'Accepted' || r['Purchased'] === 'yes') g[k].accepted++; if (r['Purchased'] === 'yes') g[k].bought++; }); return Object.keys(g).map(k => g[k]).sort((a, b) => b.sent - a.sent).slice(0, 8); };
+  const outcomes = {}; rows.forEach(r => { if (r['Meetup Outcome']) outcomes[r['Meetup Outcome']] = (outcomes[r['Meetup Outcome']] || 0) + 1; });
+  return { ok: true, days: days, funnel: funnel, medianHoursToAnswer: median, reasons: reasonList, byType: group(r => r['Listing Type']), bySite: group(r => r['Source Site']), outcomes: outcomes };
+}
 
 /* ---------- phase 2: purchases, pay, rates, scoreboard ---------- */
 function tierKey_(label) { return Object.keys(LISTING_TYPES).filter(k => LISTING_TYPES[k] === label)[0] || 'sent'; }
@@ -1252,7 +1328,7 @@ function adminPushTest_() {
 }
 
 // Speed: only requests that CHANGE the sheet wait in the single-file line (the script lock). Plain reads (tab screens, duplicate check, meetup times) run straight away, so one lead being saved never stalls everyone else's screens.
-const READ_ONLY_ACTIONS = ['version', 'finder_boot', 'admin_boot', 'suggest_places', 'check_dup', 'meet_slots', 'my_finds', 'my_payouts', 'profile', 'get_find', 'price_guide', 'admin_finds', 'admin_get_find', 'admin_finders', 'admin_payouts', 'admin_scoreboard', 'admin_rates', 'admin_alerts', 'admin_avail', 'admin_price_guide'];
+const READ_ONLY_ACTIONS = ['admin_seller', 'admin_blocked', 'admin_insights', 'version', 'finder_boot', 'admin_boot', 'suggest_places', 'check_dup', 'meet_slots', 'my_finds', 'my_payouts', 'profile', 'get_find', 'price_guide', 'admin_finds', 'admin_get_find', 'admin_finders', 'admin_payouts', 'admin_scoreboard', 'admin_rates', 'admin_alerts', 'admin_avail', 'admin_price_guide'];
 function needsLock_(a, body) {
   if (READ_ONLY_ACTIONS.indexOf(a) >= 0) return false;
   if (a === 'admin_push' && body && body.enable === undefined) return false;   // just reading the phone-alert status
@@ -1262,7 +1338,7 @@ function needsLock_(a, body) {
 let DEFER_ = null;
 // "Has anything changed?" counters. Every request that changes the sheet bumps them, so the site can ask one tiny question every 30 seconds instead of re-reading whole screens.
 // fp.v.all moves on every change (for you); fp.v.g moves on changes everyone depends on (rates, price guide, schedule, new leads); fp.v.f.<id> moves when one finder's own data changes.
-const GLOBAL_WRITES = ['submit', 'admin_set_rate', 'admin_set_price_guide', 'admin_set_avail', 'admin_add_rule', 'admin_remove_rule', 'admin_set_status', 'admin_mark_purchased', 'admin_unpurchase'];
+const GLOBAL_WRITES = ['submit', 'admin_bulk_status', 'admin_block_seller', 'admin_unblock_seller', 'admin_set_rate', 'admin_set_price_guide', 'admin_set_avail', 'admin_add_rule', 'admin_remove_rule', 'admin_set_status', 'admin_mark_purchased', 'admin_unpurchase'];
 const NO_BUMP = ['login', 'admin_login', 'logout', 'ping', 'version'];
 let VER_ = null;
 function verStamp_() { return Date.now().toString(36) + randCode_(2); }
@@ -1275,6 +1351,7 @@ function bumpFor_(a, body, c) {
   if (!fid && body.finderId) { const f = findFinder_(clean_(body.finderId, 40)); if (f) fid = f['Finder ID']; }
   if (!fid && body.findId) { const r = findRow_(body.findId); if (r) fid = r['Finder ID']; }
   if (fid) keys.push('f.' + fid);
+  if (a === 'admin_bulk_status' && Array.isArray(body.findIds)) body.findIds.slice(0, 50).forEach(id => { const r = findRow_(id); if (r && keys.indexOf('f.' + r['Finder ID']) < 0) keys.push('f.' + r['Finder ID']); });
   bumpVer_(keys);
 }
 function versionFor_(body) {
@@ -1322,6 +1399,12 @@ function doPost(e) {
         case 'admin_finds': return json(adminFinds_(body));
         case 'admin_get_find': return json(adminGetFind_(c, body));
         case 'admin_set_status': return json(adminSetStatus_(c, body));
+        case 'admin_bulk_status': return json(adminBulkStatus_(c, body));
+        case 'admin_seller': return json(adminSeller_(body));
+        case 'admin_block_seller': return json(adminBlockSeller_(c, body));
+        case 'admin_unblock_seller': return json(adminUnblockSeller_(c, body));
+        case 'admin_blocked': return json(adminBlocked_());
+        case 'admin_insights': return json(adminInsights_(body));
         case 'admin_add_note': return json(addNote_(c, body, true));
         case 'admin_edit_note': return json(editNote_(c, body, true));
         case 'admin_finders': return json(adminFinders_());
