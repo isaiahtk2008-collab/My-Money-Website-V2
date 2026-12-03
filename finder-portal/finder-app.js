@@ -78,6 +78,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline-offset:0
 header.top{position:sticky;top:0;z-index:15;backdrop-filter:blur(8px);background:color-mix(in srgb,var(--p-bg) 88%,transparent)}
 h2{font-size:22px;font-weight:600}h3{font-size:17px;font-weight:600}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+:host(:not(.fp-embed)){min-height:100vh;min-height:100dvh}
 /* loading skeletons */
 .skel{height:58px;border-radius:var(--p-r2);margin:10px 0;background:linear-gradient(90deg,var(--p-card) 25%,color-mix(in srgb,var(--p-line) 70%,var(--p-card)) 50%,var(--p-card) 75%);background-size:200% 100%;animation:sk 1.3s linear infinite;border:1px solid var(--p-line)}
 @keyframes sk{from{background-position:200% 0}to{background-position:-200% 0}}
