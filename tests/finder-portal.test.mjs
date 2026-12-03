@@ -1317,6 +1317,17 @@ t('link preview: reads title, description and price from the preview tags; a log
   assert.equal(env.post({ action: 'link_preview', url: 'https://www.kijiji.ca/v-x/1234567890' }).ok, false, 'must be signed in');
   assert.equal(env.post({ action: 'link_preview', token: sam.token, url: 'http://169.254.169.254/' }).ok, false);
 });
+t('link preview: the admin can read it too; the photo is passed on only from the listing sites\' picture servers; nothing is written', () => {
+  const { env, adm } = setup();
+  let img = 'https://scontent.xx.fbcdn.net/v/a.jpg?x=1&amp;y=2';
+  env.stubs.fetch = () => page('<meta property="og:title" content="Galaxy Z Flip 6 256GB"><meta property="og:image" content="' + img + '">');
+  const before = JSON.stringify(env.grids);
+  const a = env.post({ action: 'link_preview', token: adm.token, url: 'https://www.facebook.com/marketplace/item/1112223334/' });
+  assert.deepEqual([a.ok, a.found, a.image], [true, true, 'https://scontent.xx.fbcdn.net/v/a.jpg?x=1&y=2']);
+  img = 'https://evil.example.com/fbcdn.net/a.jpg';
+  assert.equal(env.post({ action: 'link_preview', token: adm.token, url: 'https://www.facebook.com/marketplace/item/5556667778/' }).image, '');
+  assert.equal(JSON.stringify(env.grids), before, 'the sheet is untouched');
+});
 t('link preview: a Facebook share link is resolved only when it redirects to a real Marketplace item', () => {
   const { env, mk } = setup();
   const sam = mk('Sam');

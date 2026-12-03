@@ -217,6 +217,7 @@ h2{font-size:22px;font-weight:600}h3{font-size:17px;font-weight:600}
 .pglist.cards .pggroup,.pglist.cards .pgrow[open]{grid-column:1/-1}
 .pglist.cards .pgrow:not([open])>summary{flex-wrap:wrap;align-content:center;gap:4px 8px;padding:10px 12px;min-height:76px}
 .pglist.cards .pgrow:not([open]) .pgname{flex:1 1 100%;white-space:normal}.pglist.cards .pgrow:not([open]) .pgmeta{display:inline;flex:1 1 100%;white-space:normal}.pglist.cards .pgrow:not([open]) .pgprice{text-align:left;font-size:16px;font-weight:700}
+.lprev{margin-top:16px;border-top:1px solid var(--p-line);padding-top:14px;display:flex;flex-direction:column;gap:10px}.lprev p{margin:0}.lpimg{width:100%;max-height:320px;object-fit:contain;border-radius:14px;background:rgba(127,127,127,.15)}.lptitle,.lpdesc{overflow-wrap:anywhere}.lpdesc{white-space:pre-line;max-height:180px;overflow:auto}
 .meter{border:1px solid var(--p-line);border-radius:14px;padding:12px;margin:0 0 12px}.track{height:7px;border-radius:9px;background:rgba(127,127,127,.3);margin:8px 0 6px;overflow:hidden}.track i{display:block;height:100%}.track i.under{background:var(--p-ok)}.track i.over{background:var(--p-bad)}
 .sum{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 12px}.sum>div{border:1px solid var(--p-line);border-radius:14px;padding:10px}.sum b{display:block;font-size:19px}.sum small{color:var(--p-mute)}
 .mini{display:flex;align-items:center;gap:8px;border:1px solid var(--p-line);border-radius:12px;padding:6px 6px 6px 12px;margin:0 0 7px}.mini .selx{order:0}.mini span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1699,6 +1700,34 @@ function verdictFor(f) {
   return { g: g, p: p, cls: 'under', text: p < g.lo ? '$' + Math.round(g.lo - p) + ' under guide' : 'Within guide' };
 }
 const safeUrl = u => (/^https?:\/\//i.test(u || '') ? u : '');
+/* Listing preview in the admin side panel. Read-only: it asks the script for the link's preview tags and never writes anything.
+   If anything fails, the panel stays as it was and just says why. */
+let PREVIEW_WAIT = null;
+function listingPreview(url) {
+  const box = h('section', { class: 'lprev', 'aria-label': 'Listing preview', 'aria-live': 'polite' });
+  const say = (text, retry) => { box.textContent = ''; box.append(h('p', { class: 'mute' }, text)); if (retry) box.append(h('button', { type: 'button', class: 'btn', onclick: () => load(true) }, 'Try again')); };
+  async function load(force) {
+    say('Loading preview...');
+    let j;
+    try { j = await api('link_preview', { url: url }, force); } catch (e) { j = null; }
+    if (!box.isConnected) return;
+    if (!j || !j.ok) { say(j && j.error === 'unknown' ? 'Previews turn on after the finder script is updated.' : (j && j.message) || 'The preview could not be loaded.', true); return; }
+    if (!j.found) { say(j.site === 'Facebook' ? 'Facebook did not share a preview for this listing. Use Open listing to see it.' : 'This site did not share a preview. Use Open listing to see it.', true); return; }
+    const d = parseListingText([j.title, j.price ? '$' + j.price : '', j.description].filter(Boolean).join('\n'));
+    const price = +j.price > 1 ? j.price : d.price;
+    box.textContent = '';
+    if (/^https:\/\//i.test(j.image || '')) box.append(h('img', { class: 'lpimg', src: j.image, alt: 'Listing photo', referrerpolicy: 'no-referrer', onerror: e => e.target.remove() }));
+    box.append(h('b', { class: 'lptitle' }, j.title),
+      kv([['Listed price', price ? '$' + price : ''], ['Storage (GB)', d.storageGb], ['RAM', d.ram], ['Processor', d.cpu], ['Graphics', d.gpu1], ['Colour', d.color], ['Condition', d.cond], ['Charger', d.charger], ['Original box', d.originalBox], ['Contact', d.phone]]));
+    if (j.description) box.append(h('p', { class: 'lpdesc' }, j.description));
+    box.append(h('p', { class: 'mute' }, 'Read from the listing preview. Check the listing before you pay.'));
+  }
+  // A short pause, so arrowing quickly down the list does not look up every lead on the way.
+  clearTimeout(PREVIEW_WAIT);
+  say('Loading preview...');
+  PREVIEW_WAIT = setTimeout(() => { if (box.isConnected) load(false); }, 350);
+  return box;
+}
 async function queue(box) {
   const bar = h('div', { class: 'tabs' }, ['Pending', 'In negotiation', 'Accepted', 'Rejected', 'All'].map(s => h('button', { class: 'tab', 'aria-selected': String(S.filter === s), onclick: () => { S.filter = s; render(); } }, s)));
   const list = h('div'), tiles = h('div', { class: 'tiles' }), tools = h('div', { class: 'qtools' });
@@ -1827,6 +1856,7 @@ async function queue(box) {
       body.append(h('div', { class: 'dockacts' }, url ? h('a', { class: 'btn', href: url, target: '_blank', rel: 'noopener noreferrer' }, 'Open listing ↗') : null,
         h('button', { type: 'button', class: 'btn', onclick: () => open(one['Find ID']) }, 'Notes and history'),
         offer ? h('button', { type: 'button', class: 'btn', onclick: async () => { const text = 'Hi, would you take $' + offer + ' for the ' + one['Model'] + '?'; try { await navigator.clipboard.writeText(text); toast('Copied: ' + text); } catch (e) { toast('Could not copy. Offer: ' + text); } } }, 'Copy offer $' + offer) : null));
+      if (url) body.append(listingPreview(url));
     } else body.append(h('p', { class: 'mute' }, 'Click a lead to see its details.'));
     if (!targets.length) return;
     const why = whyBox('textarea');

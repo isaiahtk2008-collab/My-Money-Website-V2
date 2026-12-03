@@ -1211,6 +1211,7 @@ function resolveAddr_(text) {
    Fetches the page the same way any visitor's browser would and reads only the preview tags (title, description, price).
    Facebook often shows a login page to scripts: then "found" is false and the app falls back to paste or screenshot. */
 const PREVIEW_HOSTS = /(^|\.)(facebook\.com|kijiji\.ca|craigslist\.org|ebay\.com|ebay\.ca)$/;
+const PREVIEW_IMG = /^https:\/\/([a-z0-9-]+\.)*(fbcdn\.net|media\.kijiji\.ca|ebayimg\.com|images\.craigslist\.org)\/[^\s"'<>\\]*$/i;
 const PREVIEW_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
 function htmlText_(s) {
   return String(s || '').replace(/&#x([0-9a-f]+);/gi, (m, h) => String.fromCharCode(parseInt(h, 16))).replace(/&#(\d+);/g, (m, d) => String.fromCharCode(parseInt(d, 10)))
@@ -1242,14 +1243,14 @@ function resolveShareCached_(u) {
   return real;
 }
 function linkPreview_(c, body) {
-  if (!rateOk_(c.id, 'preview', 30, 600)) return TOO_FAST;
+  if (!rateOk_(c.id, 'preview', c.role === 'admin' ? 120 : 30, 600)) return TOO_FAST;
   let u = clean_(body.url, 600), resolved = '';
   if (/^https:\/\/(www\.|m\.)?facebook\.com\/share\//i.test(u)) { resolved = resolveShareCached_(u); if (!resolved) return { ok: true, found: false, site: 'Facebook', shareLink: true }; u = resolved; }
   const p = parseListingX_(u);
   if (!p.ok) return p;
   const host = /^https:\/\/([^\/?#:]*)/i.exec(p.url)[1].toLowerCase().replace(/^(www|m)\./, '');
   if (!PREVIEW_HOSTS.test(host)) return { ok: true, found: false, site: p.site };
-  const cache = CacheService.getScriptCache(), ck = 'pv:' + sha256_(p.key).slice(0, 20);
+  const cache = CacheService.getScriptCache(), ck = 'pv2:' + sha256_(p.key).slice(0, 20);
   try { const hit = cache.get(ck); if (hit) { const o = JSON.parse(hit); if (resolved) o.url = resolved; return o; } } catch (e) { }
   let html = '';
   try {
@@ -1261,7 +1262,10 @@ function linkPreview_(c, body) {
   let price = metaOf_(html, ['product:price:amount', 'og:price:amount']);
   if (!price) { const m = /"price"\s*:\s*"?(\d[\d,.]*)/.exec(html); if (m) price = m[1]; }
   if (/^(facebook|log in|log into|login|sign up|sign in|kijiji|ebay)$/i.test(title) || /log in or sign up|connect with friends/i.test(desc)) { title = ''; }
-  const out = { ok: true, found: !!(title && !/^(facebook|log in)/i.test(title)), site: p.site, title: title.slice(0, 200), description: desc.slice(0, 1200), price: String(price || '').replace(/,/g, '').slice(0, 12), url: resolved || undefined };
+  // The photo is only passed on when it lives on the listing sites' own picture servers.
+  let image = title ? metaOf_(html, ['og:image:secure_url', 'og:image', 'twitter:image']) : '';
+  if (!PREVIEW_IMG.test(image) || image.length > 1500) image = '';
+  const out = { ok: true, image: image, found: !!(title && !/^(facebook|log in)/i.test(title)), site: p.site, title: title.slice(0, 200), description: desc.slice(0, 1200), price: String(price || '').replace(/,/g, '').slice(0, 12), url: resolved || undefined };
   try { cache.put(ck, JSON.stringify(out), 600); } catch (e) { }
   return out;
 }
@@ -1641,6 +1645,7 @@ function doPost(e) {
         case 'admin_set_rate': return json(adminSetRate_(c, body));
         case 'admin_set_price_guide': return json(adminSetPriceGuide_(c, body));
         case 'suggest_places': return json(suggestPlaces_(c, body));
+        case 'link_preview': return json(linkPreview_(c, body));
         case 'price_guide': return json(priceGuide_(true));
       }
       return json({ ok: false, error: 'unknown' });
