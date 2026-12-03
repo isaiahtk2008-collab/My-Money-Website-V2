@@ -1032,7 +1032,7 @@ t('a crash is written to Finder History for the admin (action name and error tex
 t('links: a user name in front of the host is refused (facebook.com@evil...), short and share links are refused, real ids still work', () => {
   const { env, mk } = setup();
   const sam = mk('Sam');
-  for (const u of ['https://facebook.com@evil.example/marketplace/item/123456789', 'https://www.facebook.com/share/p/1AbCdEf/', 'https://fb.me/abc123', 'https://bit.ly/xyz1234', 'http://www.kijiji.ca/v-x/2000000999', 'https://127.0.0.1/marketplace/item/1234567', 'https://www.facebook.com/marketplace/item/12345/ x'])
+  for (const u of ['https://facebook.com@evil.example/marketplace/item/123456789', 'https://fb.me/abc123', 'https://bit.ly/xyz1234', 'http://www.kijiji.ca/v-x/2000000999', 'https://127.0.0.1/marketplace/item/1234567', 'https://www.facebook.com/marketplace/item/12345/ x'])
     assert.equal(env.post({ token: sam.token, ...lead({ url: u }) }).ok, false, u);
   assert.equal(env.post({ token: sam.token, ...lead({ url: 'https://www.facebook.com/marketplace/item/123456789/?ref=x&fbclid=abc' }) }).ok, true);
   assert.equal(env.post({ action: 'check_dup', token: sam.token, url: 'https://m.facebook.com/marketplace/item/123456789' }).duplicate, true);
@@ -1310,5 +1310,21 @@ t('open times also come back as a full grid, so the app can gray out the unavail
   assert.ok(r.slots[wed].every(x => r.grid[wed].includes(x)));
   assert.ok(Object.keys(r.slots).every(d => r.grid[d]));
   assert.ok(!JSON.stringify(r).includes('School'), 'the reason is never sent');
+});
+t('share links: accepted as sent (even with words around them), duplicates caught, other facebook pages still refused', () => {
+  const { env, mk } = setup();
+  const sam = mk('Sam');
+  env.stubs.fetch = () => ({ getResponseCode: () => 302, getHeaders: () => ({ Location: 'https://www.facebook.com/login/' }), getContentText: () => '' });
+  assert.equal(env.post({ token: sam.token, ...lead({ url: 'Check this out https://www.facebook.com/share/1AbCdEfGh/?mibextid=wwXIfr' }) }).ok, true);
+  assert.equal(env.post({ action: 'check_dup', token: sam.token, url: 'https://m.facebook.com/share/1AbCdEfGh' }).duplicate, true);
+  assert.equal(env.post({ action: 'check_dup', token: sam.token, url: 'https://www.facebook.com/share/p/ZyXwVu987/' }).duplicate, false);
+  assert.equal(env.post({ token: sam.token, ...lead({ url: 'https://www.facebook.com/someprofile' }) }).ok, false);
+});
+t('share links: when Facebook reveals the listing, it matches the same listing sent by its full link', () => {
+  const { env, mk } = setup();
+  const sam = mk('Sam');
+  assert.equal(env.post({ token: sam.token, ...lead({ url: 'https://www.facebook.com/marketplace/item/246813579/' }) }).ok, true);
+  env.stubs.fetch = () => ({ getResponseCode: () => 302, getHeaders: () => ({ Location: 'https://www.facebook.com/marketplace/item/246813579/?ref=share' }), getContentText: () => '' });
+  assert.equal(env.post({ action: 'check_dup', token: sam.token, url: 'https://www.facebook.com/share/QqWwEe123/' }).duplicate, true);
 });
 console.log('\n' + passed + ' tests passed');
