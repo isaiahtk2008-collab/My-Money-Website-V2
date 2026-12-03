@@ -58,6 +58,7 @@ a{color:var(--p-acc)}
 .step{display:flex;align-items:flex-start;margin:8px 0 2px}.step>div{flex:1;text-align:center;position:relative;font-size:12px;color:var(--p-mute)}.step>div:before{content:'';display:block;width:16px;height:16px;border-radius:50%;border:2px solid var(--p-line);background:var(--p-bg);margin:0 auto 4px;position:relative;z-index:1}
 .step>div:after{content:'';position:absolute;top:7px;left:calc(-50% + 8px);right:calc(50% + 8px);height:2px;background:var(--p-line)}.step>div:first-child:after{display:none}
 .step>div.on{color:var(--p-text)}.step>div.on:before{background:var(--p-ok);border-color:var(--p-ok)}.step>div.on:after{background:var(--p-ok)}.step>div.now:before{box-shadow:0 0 0 4px color-mix(in srgb,var(--p-ok) 25%,transparent)}.step>div.bad:before{background:var(--p-bad);border-color:var(--p-bad)}.step>div.bad{color:var(--p-bad)}
+.auto{border-color:var(--p-ok)!important;box-shadow:0 0 0 1px var(--p-ok)}
 .bars{margin:6px 0}.bars .br{display:grid;grid-template-columns:96px 1fr 44px;gap:8px;align-items:center;font-size:14px;margin:5px 0}.bars .tr{height:10px;border-radius:6px;background:var(--p-line);overflow:hidden}.bars .tr i{display:block;height:100%;background:var(--p-acc);border-radius:6px}
 
 /* ---- Phase 3 design layer: tonal surfaces, scale, motion, focus, navigation ---- */
@@ -197,7 +198,7 @@ function fmt(iso) { const d = new Date(iso); return isNaN(d) ? (iso || '') : d.t
 function money(v) { return v === '' || v == null ? '' : '$' + v; }
 
 // Speed: screens that only read data are remembered for 2 minutes and quietly refreshed in the background every minute, so tabs open instantly and stay current. A change clears only the screens it affects (a new lead clears the lead lists, not Profile).
-const READS = ['admin_seller', 'admin_blocked', 'admin_insights', 'suggest_places', 'price_guide', 'my_finds', 'my_payouts', 'profile', 'get_find', 'admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_alerts', 'admin_push', 'admin_rates', 'meet_slots'];
+const READS = ['link_preview', 'admin_seller', 'admin_blocked', 'admin_insights', 'suggest_places', 'price_guide', 'my_finds', 'my_payouts', 'profile', 'get_find', 'admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_alerts', 'admin_push', 'admin_rates', 'meet_slots'];
 const FRESH_MS = 120000;
 const AFFECTS = { submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
 const CACHE = new Map();
@@ -699,6 +700,63 @@ function boughtPanel(j, reload) {
 /* ---------- finder screens ---------- */
 const CONDS = ['', 'New', 'Used - Like New', 'Used - Good', 'Used - Fair', 'Used - Bad', 'Unusable-Parts'];
 const YN = ['', 'Yes', 'No'];
+/* ---------- read listing text (pasted, from a screenshot, or from a link preview). Plain rules, no AI. Returns only what it is fairly sure of. ---------- */
+const COLORS = ['black', 'white', 'silver', 'gray', 'grey', 'gold', 'blue', 'red', 'green', 'purple', 'pink', 'yellow', 'orange', 'graphite', 'midnight', 'starlight', 'space gray', 'titanium', 'natural', 'rose gold', 'teal', 'cream'];
+function parseListingText(raw) {
+  const text = String(raw || '').replace(/\r/g, '').replace(/[ \t]+/g, ' ').trim();
+  const out = {};
+  if (!text) return out;
+  const lines = text.split('\n').map(x => x.trim()).filter(Boolean);
+  const pm = /(?:CA\$|C\$|\$)\s?(\d{1,3}(?:,\d{3})+|\d{1,6})(?:\.\d{2})?/.exec(text);
+  if (pm) out.price = pm[1].replace(/,/g, '');
+  const skip = /^(\$?\s?[\d,.]+|free|listed .*|marketplace|message|send|share|save|details|condition|description|seller.*|log in.*|sign up.*|facebook|ca\$[\d,.]+)$/i;
+  let title = lines.find(l => !skip.test(l) && l.length > 2 && !/^(listed|ago|in )/i.test(l)) || '';
+  title = title.replace(/\s*[-|·•]\s*(CA\$|C\$|\$)\s?[\d,.]+.*$/, '').replace(/(CA\$|C\$|\$)\s?[\d,.]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 90);
+  if (title) out.model = title;
+  const head = (title + ' ' + lines.slice(0, 3).join(' ')).toLowerCase(), lc = text.toLowerCase();
+  const accessory = /\b(case|cover|charger|cable|airpods?|earbuds|headphones|keyboard|mouse|controller|stand|screen protector|adapter|dock)\b/.test(title.toLowerCase()) && !/\b(with|incl|includes|including|and|plus|laptop|macbook)\b/.test(title.toLowerCase());
+  if (accessory) out.dev = 'Accessory';
+  else if (/\b(iphone|galaxy [sazfn]\d|pixel \d|oneplus|xiaomi|motorola|moto [gef]|samsung galaxy|smartphone|cell ?phone|ipad)\b/.test(head) || /\b(iphone|galaxy s\d|pixel \d)\b/.test(lc)) out.dev = 'Phone';
+  else if (/\b(laptop|macbook|thinkpad|notebook|chromebook|xps|zenbook|ideapad|inspiron|latitude|pavilion|gaming pc|desktop|workstation|all-in-one|imac|mac mini)\b/.test(head) || /\b(ryzen|i[3579]-\d{4,5}|rtx ?\d{4}|gtx ?\d{3,4})\b/.test(lc)) out.dev = 'PC / Laptop';
+  const sm = /\b(\d{1,4})\s?(gb|tb)\b(?!\s?(ram|memory|ddr))/i.exec(text);
+  if (sm) { const n = parseInt(sm[1], 10), gb = /tb/i.test(sm[2]) ? n * 1024 : n; if (out.dev === 'Phone' ? gb >= 16 : true) out.storageGb = String(gb); }
+  const rm = /\b(\d{1,3})\s?gb\s?(ram|ddr\d|memory)/i.exec(text) || /\b(?:ram|memory)\s?:?\s?(\d{1,3})\s?gb/i.exec(text);
+  if (rm) out.ram = rm[1] + 'GB';
+  const st = /\b(nvme|ssd|hdd)\b/i.exec(text); if (st) out.storageType = st[1].toUpperCase().replace('NVME', 'NVMe');
+  const cp = /\b(i[3579]-?\d{4,5}[a-z]{0,2}|ryzen [3579] \d{4}[a-z]{0,2}|core ultra [579]|apple m[1-4]( pro| max| ultra)?)\b/i.exec(text); if (cp) out.cpu = cp[0];
+  const gp = /\b((?:rtx|gtx|rx) ?\d{3,4}(?: ?ti| ?super| ?xt)?)\b/i.exec(text); if (gp) out.gpu1 = gp[1].toUpperCase().replace(/\s+/g, ' ');
+  const cm = new RegExp('\\b(' + COLORS.join('|') + ')\\b', 'i').exec(head + ' ' + lc.slice(0, 600)); if (cm) out.color = cm[1].replace(/\b\w/g, c => c.toUpperCase());
+  const cond = /\b(brand new|sealed|new in box|nib|never used)\b/.test(lc) ? 'New' : /\b(parts only|for parts|not working|doesn'?t (turn|power) on|water damage)\b/.test(lc) ? 'Unusable-Parts' : /\b(cracked|broken|damaged|shattered)\b/.test(lc) ? 'Used - Bad' : /\b(like new|mint|excellent condition|perfect condition|barely used)\b/.test(lc) ? 'Used - Like New' : /\b(scratch|scuff|dent|worn|fair condition)/.test(lc) ? 'Used - Fair' : /\b(good condition|works great|works perfectly|great condition|used)\b/.test(lc) ? 'Used - Good' : '';
+  if (cond) out.cond = cond;
+  const ph = /(?:\+?1[\s.-]?)?\(?\b(\d{3})\)?[\s.-](\d{3})[\s.-](\d{4})\b/.exec(text); if (ph) out.phone = ph[1] + '-' + ph[2] + '-' + ph[3];
+  const em = /[\w.+-]+@[\w-]+\.[\w.]+/.exec(text); if (em && !out.phone) out.phone = em[0];
+  return out;
+}
+/* Screenshot reading (OCR) runs on the finder's own device with files that ship with the portal (ocr/ folder). Loaded only when first used. Nothing is uploaded. */
+const OCR_BASE = (function () { try { return (document.currentScript && document.currentScript.src || '').replace(/[^\/]*$/, '') + 'ocr/'; } catch (e) { return 'ocr/'; } })();
+let OCR_LOAD = null;
+function loadOcr() {
+  if (window.Tesseract) return Promise.resolve();
+  if (!OCR_LOAD) OCR_LOAD = new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = OCR_BASE + 'tesseract.min.js'; sc.onload = ok; sc.onerror = () => { OCR_LOAD = null; no(new Error('load')); }; document.head.append(sc); });
+  return OCR_LOAD;
+}
+// Shrinks big phone screenshots first (faster, and just as readable).
+async function smallImage(file) {
+  try {
+    const bmp = await createImageBitmap(file), k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
+    c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+    return await new Promise(r => c.toBlob(b => r(b || file), 'image/png'));
+  } catch (e) { return file; }
+}
+async function ocrImage(file) {
+  if (!file || !/^image\//.test(file.type || 'image/png') || file.size > 25 * 1024 * 1024) throw new Error('image');
+  await loadOcr();
+  const img = await smallImage(file);
+  const r = await window.Tesseract.recognize(img, 'eng', { workerPath: OCR_BASE + 'worker.min.js', corePath: OCR_BASE, langPath: OCR_BASE, workerBlobURL: false, gzip: true });
+  return String(r && r.data && r.data.text || '');
+}
+const AUTO_LABELS = { model: 'Name', price: 'Price', dev: 'Kind', storageGb: 'Storage', ram: 'RAM', storageType: 'Drive', cpu: 'CPU', gpu1: 'GPU', color: 'Color', cond: 'Condition', phone: 'Seller contact' };
 const TYPE_FIELDS = {
   'Phone': [['storageGb', 'Storage (GB)'], ['originalBox', 'Original Box', YN], ['caseIncl', 'Case', YN], ['charger', 'Charger', YN], ['screenCondition', 'Screen Condition']],
   'PC / Laptop': [['ram', 'RAM'], ['cpu', 'CPU (and specs)'], ['gpu1', 'GPU 1 (and specs)'], ['gpu2', 'GPU 2 (and specs)'], ['storageType', 'Storage (SSD, HDD or NVME)'], ['screenSize', 'Screen Size, Hertz'], ['charger', 'Original Charger', YN]],
@@ -838,7 +896,65 @@ function sendForm() {
     dupState = j.duplicate;
     dupBox.append(j.duplicate ? msg('err', 'Already submitted.') : msg('good', 'Not submitted yet (' + j.site + ').'));
   }
-  url.addEventListener('change', checkDup);
+  /* Fill it in for me: three ways to get the details without typing (the link itself, pasted text, a screenshot). Only empty boxes are filled, and filled boxes are marked so the finder can check them. */
+  const AUTO = {}, autoOut = h('div', { 'aria-live': 'polite' });
+  const setVal = (id, v, got) => {
+    const el = $('#' + id, form); if (!el || v == null || v === '' || String(el.value).trim()) return;
+    if (el.tagName === 'SELECT' && ![...el.options].some(o => o.value === v)) return;
+    el.value = v; el.classList.add('auto'); el.addEventListener('input', () => el.classList.remove('auto'), { once: true }); got.push(id);
+  };
+  function applyAuto() {
+    const got = [], A = AUTO;
+    if (st.type === 'sent') { const q = $('#qn', form); if (q && A.model) setVal('qn', (A.model + (A.storageGb && !/\d\s?(gb|tb)/i.test(A.model) ? ' ' + A.storageGb + 'GB' : '')).slice(0, 120), got); return got; }
+    if (A.dev && $('#dev', form) && !$('#dev', form).value) { setVal('dev', A.dev, got); st.dev = A.dev; drawDev(); }
+    setVal('model', A.model, got); setVal('ask', A.price, got); setVal('color', A.color, got); setVal('cond', A.cond, got); setVal('ph', A.phone, got);
+    ['storageGb', 'ram', 'storageType', 'cpu', 'gpu1'].forEach(k => setVal('x_' + k, A[k], got));
+    return got;
+  }
+  function absorb(parsed, source) {
+    const keys = Object.keys(parsed || {});
+    keys.forEach(k => { if (AUTO[k] == null) AUTO[k] = parsed[k]; });
+    const got = applyAuto();
+    autoOut.textContent = '';
+    if (!keys.length) { autoOut.append(msg('warn', 'Could not find any details in that. You can fill them in yourself, or try another way.')); return; }
+    autoOut.append(msg('good', source + ' Filled in: ' + keys.map(k => AUTO_LABELS[k]).filter(Boolean).join(', ') + '. Please check the green boxes.' + (st.type === 'sent' ? ' The other details are only needed if you negotiated.' : '')));
+  }
+  async function readLink() {
+    autoOut.textContent = ''; autoOut.append(h('p', { class: 'mute' }, 'Reading the link...'));
+    const j = await api('link_preview', { url: url.value.trim() });
+    autoOut.textContent = '';
+    if (j.ok && j.url && j.url !== url.value.trim()) { url.value = j.url; await checkDup(); }
+    if (!j.ok || !j.found) { if (j.ok) autoOut.append(msg('warn', (j.shareLink ? 'That share link could not be opened. ' : 'Facebook and some other sites do not let us read the link. ') + 'No problem: paste the listing text or add a screenshot below.')); return; }
+    absorb(parseListingText([j.title, j.price ? '$' + j.price : '', j.description].filter(Boolean).join('\n')), 'Read from the link.');
+  }
+  async function onUrl() {
+    const v = url.value.trim();
+    if (/^https:\/\/(www\.|m\.)?facebook\.com\/share\//i.test(v)) {
+      autoOut.textContent = ''; autoOut.append(h('p', { class: 'mute' }, 'Opening the share link...'));
+      const j = await api('link_preview', { url: v });
+      autoOut.textContent = '';
+      if (j.ok && j.url) { url.value = j.url; }
+      else if (j.ok && j.shareLink) autoOut.append(msg('warn', 'Facebook share links cannot be opened here. Open the listing, copy the link from the address bar, then paste it. Or paste the listing text below.'));
+    }
+    await checkDup();
+    if (dupState === false) readLink();
+  }
+  url.addEventListener('change', onUrl);
+  url.addEventListener('paste', () => setTimeout(() => url.dispatchEvent(new Event('change')), 60));
+  const paste = h('textarea', { id: 'paste', rows: '3', placeholder: 'Paste the listing text here (title, price, description)', 'aria-label': 'Paste the listing text' });
+  const shotIn = h('input', { type: 'file', accept: 'image/*', id: 'shot', class: 'sr', tabindex: '-1', onchange: e => { const fl = e.target.files && e.target.files[0]; if (fl) readShot(fl); e.target.value = ''; } });
+  const autoCard = h('div', { class: 'card' }, h('b', null, 'Fill it in for me'), h('div', { class: 'mute' }, 'Skip the typing. We read the link by ourselves when we can. If not, paste the listing text or add a screenshot of it.'),
+    paste, h('div', { class: 'row', style: 'margin-top:8px' },
+      h('button', { type: 'button', class: 'btn', onclick: () => absorb(parseListingText(paste.value), 'Read your text.') }, 'Fill from text'),
+      h('button', { type: 'button', class: 'btn', onclick: () => { if (url.value.trim()) readLink(); else { autoOut.textContent = ''; autoOut.append(msg('err', 'Paste the link first.')); } } }, 'Read my link'),
+      h('button', { type: 'button', class: 'btn', onclick: () => shotIn.click() }, 'Add a screenshot'), shotIn), autoOut);
+  async function readShot(file) {
+    autoOut.textContent = ''; autoOut.append(h('p', { class: 'mute' }, 'Reading the screenshot on your phone... (first time can take up to 30 seconds)'));
+    try {
+      const text = await window.FinderApp.ocr(file);
+      paste.value = text; absorb(parseListingText(text), 'Read from the screenshot.');
+    } catch (e) { autoOut.textContent = ''; autoOut.append(msg('err', 'Could not read that screenshot. Try a clearer one, or paste the text.')); }
+  }
   const f = (id, label, props) => h('div', null, h('label', { for: id }, label), h('input', Object.assign({ id: id, maxlength: '300' }, props || {})));
   const sel = (id, label, opts) => h('div', null, h('label', { for: id }, label), h('select', { id: id }, ...opts.map(o => h('option', { value: o }, o || 'Choose...'))));
   const typeBox = h('div', { class: 'types', role: 'radiogroup', 'aria-label': 'Listing type' });
@@ -969,7 +1085,7 @@ function sendForm() {
   function drawExtra() {
     extra.textContent = '';
     const q = $('#quick', box); if (q) q.style.display = st.type === 'sent' ? '' : 'none';
-    if (st.type === 'sent') { const qb = $('#quick', box); if (qb) qb.append(guideBox); drawGuide(); return; }
+    if (st.type === 'sent') { const qb = $('#quick', box); if (qb) qb.append(guideBox); drawGuide(); applyAuto(); return; }
     extra.append(h('div', { class: 'fields' }, h('h3', null, 'Negotiated details'),
       sel('dev', 'What kind of item is it?', ['', 'Phone', 'PC / Laptop', 'Accessory']),
       f('model', 'Model', { placeholder: 'Exact model', list: 'models' }), f('ask', 'Asking price ($) (optional)', { inputmode: 'decimal' }), f('price', 'Price reduced to ($)', { inputmode: 'decimal' }),
@@ -983,7 +1099,7 @@ function sendForm() {
     $('#ml', extra).addEventListener('change', () => { if ($('#ml', extra).value.trim()) checkTimes(); });
     $('#ml', extra).addEventListener('input', () => { slotBox.textContent = ''; slotData = null; pick = { d: '', t: '' }; clearTimeout(placeT); placeT = setTimeout(suggestNow, 300); });
     $('#ml', extra).addEventListener('focus', () => { if (!$('#ml', extra).value.trim()) suggestNow(); });
-    drawGuide();
+    drawGuide(); applyAuto();
   }
   LISTING.forEach(([k, t, d]) => typeBox.append(h('label', { class: 'opt' }, h('input', { type: 'radio', name: 'lt', value: k, checked: k === 'sent', onchange: () => { st.type = k; drawExtra(); } }), h('span', null, h('b', null, t), h('div', { class: 'mute' }, d)))));
   const db = h('input', { type: 'checkbox', id: 'db' });
@@ -1003,7 +1119,7 @@ function sendForm() {
     out.textContent = ''; out.append(saveDrafts(all) ? msg('good', 'Draft saved on this device. Find it under Drafts.') : msg('err', 'Could not save the draft (browser storage is blocked).'));
   } }, 'Save draft');
   const form = h('form', { class: 'lead-form', onsubmit: e => e.preventDefault() },
-    h('label', { for: 'url' }, 'Link to listing'), url, dupBox,
+    h('label', { for: 'url' }, 'Link to listing'), url, dupBox, autoCard,
     h('label', null, 'What did you do?'), typeBox,
     h('div', { id: 'quick' }, f('qn', 'What is it? (optional, one line)', { placeholder: 'e.g. iPhone 13, 128GB, good price', list: 'models' })),
     extra, h('label', { class: 'opt', style: 'margin-top:14px' }, db, h('span', null, DEALBREAKERS)), h('div', { class: 'row', style: 'margin-top:14px' }, submit, saveBtn), out);
@@ -1083,6 +1199,13 @@ function sendForm() {
     box.prepend(h('div', { style: 'margin-bottom:8px' }, h('button', { class: 'btn', type: 'button', onclick: () => { const c = Object.assign({}, last, { vals: Object.assign({}, last.vals, { url: '' }), pick: { d: '', t: '' } }); restore(c, 'Copied your last lead. Paste the new link and change what is different.'); } }, 'Start from my last lead')));
   }
   if (draft) restore(draft, 'Draft opened. Tick the box at the bottom again before sending.');
+  // Shared into the portal from another app (Share > Finder Portal): the link, and any text that came with it, are filled in.
+  let shared = ''; try { shared = sessionStorage.getItem('fp.share') || ''; if (shared) sessionStorage.removeItem('fp.share'); } catch (e) { }
+  if (shared && !draft) setTimeout(() => {
+    const m = /https:\/\/[^\s<>"']+/.exec(shared), rest = (m ? shared.replace(m[0], '') : shared).replace(/\s+/g, ' ').trim();
+    if (m) { url.value = m[0]; onUrl(); }
+    if (rest.length > 12) { paste.value = rest; absorb(parseListingText(rest), 'Read the text you shared.'); }
+  }, 50);
   else { const cur = lsGet(curKey(), null); if (cur && hasContent(cur)) { restore(cur, 'Brought back what you were typing.'); out.append(h('button', { class: 'btn', type: 'button', onclick: () => { lsSet(curKey(), null); S.draft = null; render(); } }, 'Clear form')); } }
   return box;
 }
@@ -1365,5 +1488,5 @@ function host(embed) {
   if (S.token) setTimeout(() => { prefetch(); pump(); drawOutbox(); startWarm(); }, 400);
   return HOST;
 }
-window.FinderApp = { host: host };
+window.FinderApp = { host: host, parse: parseListingText, ocr: ocrImage };
 })();

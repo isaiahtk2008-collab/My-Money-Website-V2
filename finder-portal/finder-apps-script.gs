@@ -1098,6 +1098,62 @@ function resolveAddr_(text) {
   const hits = placeSearch_(text);
   return hits.length ? hits[0].addr : null;
 }
+/* ---------- read a listing's link preview so the finder does not have to type the details ----------
+   Fetches the page the same way any visitor's browser would and reads only the preview tags (title, description, price).
+   Facebook often shows a login page to scripts: then "found" is false and the app falls back to paste or screenshot. */
+const PREVIEW_HOSTS = /(^|\.)(facebook\.com|kijiji\.ca|craigslist\.org|ebay\.com|ebay\.ca)$/;
+const PREVIEW_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
+function htmlText_(s) {
+  return String(s || '').replace(/&#x([0-9a-f]+);/gi, (m, h) => String.fromCharCode(parseInt(h, 16))).replace(/&#(\d+);/g, (m, d) => String.fromCharCode(parseInt(d, 10)))
+    .replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+}
+function metaOf_(html, names) {
+  for (let i = 0; i < names.length; i++) {
+    const n = names[i].replace(/[.:]/g, '\\$&');
+    const m = new RegExp('<meta[^>]+(?:property|name)=["\']' + n + '["\'][^>]*?content=["\']([^"\']*)["\']', 'i').exec(html) || new RegExp('<meta[^>]+content=["\']([^"\']*)["\'][^>]*?(?:property|name)=["\']' + n + '["\']', 'i').exec(html);
+    if (m && m[1]) return htmlText_(m[1]);
+  }
+  return '';
+}
+// A Facebook share link (facebook.com/share/...) redirects to the real listing. Only the redirect target is read, and only if it is a real Marketplace link.
+function resolveShare_(u) {
+  try {
+    const r = UrlFetchApp.fetch(u, { muteHttpExceptions: true, followRedirects: false, headers: { 'User-Agent': PREVIEW_UA } });
+    const h = r.getHeaders ? r.getHeaders() : {}, loc = h['Location'] || h['location'] || '';
+    const pl = parseListingX_(String(loc).split('?')[0]);
+    return pl.ok && pl.site === 'Facebook' ? pl.url : '';
+  } catch (e) { return ''; }
+}
+function linkPreview_(c, body) {
+  if (!rateOk_(c.id, 'preview', 30, 600)) return TOO_FAST;
+  let u = clean_(body.url, 600), resolved = '';
+  if (/^https:\/\/(www\.|m\.)?facebook\.com\/share\//i.test(u)) { resolved = resolveShare_(u); if (!resolved) return { ok: true, found: false, site: 'Facebook', shareLink: true }; u = resolved; }
+  const p = parseListingX_(u);
+  if (!p.ok) return p;
+  const host = /^https:\/\/([^\/?#:]*)/i.exec(p.url)[1].toLowerCase().replace(/^(www|m)\./, '');
+  if (!PREVIEW_HOSTS.test(host)) return { ok: true, found: false, site: p.site };
+  const cache = CacheService.getScriptCache(), ck = 'pv:' + sha256_(p.key).slice(0, 20);
+  try { const hit = cache.get(ck); if (hit) { const o = JSON.parse(hit); if (resolved) o.url = resolved; return o; } } catch (e) { }
+  let html = '';
+  try {
+    const r = UrlFetchApp.fetch(p.url, { muteHttpExceptions: true, followRedirects: true, headers: { 'User-Agent': PREVIEW_UA, 'Accept-Language': 'en-CA,en;q=0.9' } });
+    if (r.getResponseCode() === 200) html = String(r.getContentText() || '').slice(0, 300000);
+  } catch (e) { }
+  let title = metaOf_(html, ['og:title', 'twitter:title']) || htmlText_((/<title[^>]*>([^<]*)<\/title>/i.exec(html) || [])[1]);
+  const desc = metaOf_(html, ['og:description', 'description', 'twitter:description']);
+  let price = metaOf_(html, ['product:price:amount', 'og:price:amount']);
+  if (!price) { const m = /"price"\s*:\s*"?(\d[\d,.]*)/.exec(html); if (m) price = m[1]; }
+  if (/^(facebook|log in|log into|login|sign up|sign in|kijiji|ebay)$/i.test(title) || /log in or sign up|connect with friends/i.test(desc)) { title = ''; }
+  const out = { ok: true, found: !!(title && !/^(facebook|log in)/i.test(title)), site: p.site, title: title.slice(0, 200), description: desc.slice(0, 1200), price: String(price || '').replace(/,/g, '').slice(0, 12), url: resolved || undefined };
+  try { cache.put(ck, JSON.stringify(out), 600); } catch (e) { }
+  return out;
+}
+// RUN THIS YOURSELF to see what a Facebook (or any) link returns: put a real link in TEST_URL, run testLinkPreview, then open View > Logs.
+function testLinkPreview() {
+  const TEST_URL = 'https://www.facebook.com/marketplace/item/PASTE_A_REAL_ITEM_ID_HERE/';
+  const out = linkPreview_({ id: 'test' }, { url: TEST_URL });
+  Logger.log(JSON.stringify(out, null, 2));
+}
 function suggestPlaces_(c, body) {
   if (!rateOk_(c.id, 'places', 60, 60)) return TOO_FAST;
   const t = clean_(body.text, 200);
@@ -1364,7 +1420,7 @@ function adminPushTest_() {
 }
 
 // Speed: only requests that CHANGE the sheet wait in the single-file line (the script lock). Plain reads (tab screens, duplicate check, meetup times) run straight away, so one lead being saved never stalls everyone else's screens.
-const READ_ONLY_ACTIONS = ['admin_seller', 'admin_blocked', 'admin_insights', 'version', 'finder_boot', 'admin_boot', 'suggest_places', 'check_dup', 'meet_slots', 'my_finds', 'my_payouts', 'profile', 'get_find', 'price_guide', 'admin_finds', 'admin_get_find', 'admin_finders', 'admin_payouts', 'admin_scoreboard', 'admin_rates', 'admin_alerts', 'admin_avail', 'admin_price_guide'];
+const READ_ONLY_ACTIONS = ['admin_seller', 'admin_blocked', 'admin_insights', 'version', 'finder_boot', 'admin_boot', 'suggest_places', 'link_preview', 'check_dup', 'meet_slots', 'my_finds', 'my_payouts', 'profile', 'get_find', 'price_guide', 'admin_finds', 'admin_get_find', 'admin_finders', 'admin_payouts', 'admin_scoreboard', 'admin_rates', 'admin_alerts', 'admin_avail', 'admin_price_guide'];
 function needsLock_(a, body) {
   if (READ_ONLY_ACTIONS.indexOf(a) >= 0) return false;
   if (a === 'admin_push' && body && body.enable === undefined) return false;   // just reading the phone-alert status
@@ -1475,6 +1531,7 @@ function doPost(e) {
       case 'finder_boot': return json(finderBoot_(c));
       case 'profile': return json(profile_(c));
       case 'suggest_places': return json(suggestPlaces_(c, body));
+      case 'link_preview': return json(linkPreview_(c, body));
       case 'price_guide': return json(priceGuide_());
       case 'set_prefs': return json(setPrefs_(c, body));
       case 'email_send_code': return json(emailSendCode_(c));
