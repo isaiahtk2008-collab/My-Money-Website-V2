@@ -128,3 +128,14 @@ Paste the new script, run `setupTabs` (adds a Push Topic column at the far right
 - Limits: address suggestions 60/min, meetup times 20/min, notes 20 per 10 min, at most 3 open meetups per finder (Finder Settings `max_open_meetups`).
 - A bought lead can't be rejected or reset until you undo the purchase. Pay totals are exact to the cent.
 - Site: the word "null" on the sign-in screen is gone (`tests/ui-finder-auth-screen.py`). `server.js` no longer serves dotfiles, `tests/` or `.gs`/`.md` files. GitHub Actions now runs every node test on each pull request.
+
+## Speed rework (change check, one-request start, batched writes) and removal of finder phone alerts
+
+**Script: paste the new `finder-apps-script.gs`, put `SHEET_ID` back on the top line, Save, then Deploy > Manage deployments > edit > New version.** No new columns. The site and script must be updated together.
+
+- The site no longer re-reads every screen each minute. It asks one tiny question ("did anything change?", action `version`) every 30 seconds while the page is open and visible, slows to 60-90 seconds when quiet, pauses when the tab is hidden, backs off after a network problem, and reloads only when the answer changed. A finder's check only moves when their own data or something shared (new lead, rates, price guide, schedule) changes; yours moves on every change.
+- The first screens load in ONE request (`finder_boot` / `admin_boot`) instead of 4-5. These and `version` never wait in the lock line.
+- Several cells of one row are written in one go (`setCells_`): "Mark as bought" went from 12 sheet calls to 3 for the write.
+- Lists show the newest 300 leads (with a "Showing the newest 300 of N" note); older leads stay in the sheet.
+- Finder phone alerts (ntfy) are removed: no Phone notifications switch, no setup card, nothing is pushed to finders. Email alerts (verified address) stay. Your own phone alerts (Schedule tab) are unchanged.
+- Username: after changing it, the header, profile, sign-up card and the "last signed in as" reminder update at once, with a "Username saved" message (`tests/ui-finder-username.py`).

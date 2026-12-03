@@ -105,16 +105,45 @@ async function api(action, data, force) {
   return j;
 }
 function screenList() { return S.role === 'admin' && !S.asFinder ? [['admin_finds', { status: 'Pending' }], ['admin_avail'], ['admin_payouts'], ['admin_scoreboard'], ['admin_finders']] : [['my_finds'], ['my_payouts'], ['profile'], ['price_guide']]; }
-function prefetch(force) {
-  const list = screenList();
-  let i = 0; const tok = S.token;
-  // The reads no longer queue behind each other on the server, so they go out together.
-  list.forEach(([a, d]) => { if (S.token === tok) api(a, d, force).then(j => { if (a === 'price_guide') applyGuide(j); }).catch(() => { }); });
+// One request fetches the usual first screens together and fills the screen cache (one server start-up instead of four or five).
+function seedCache(boot) {
+  const adminSide = S.role === 'admin' && !S.asFinder, now = Date.now();
+  screenList().forEach(([a, d]) => { const j = boot && boot[a]; if (j && j.ok) { CACHE.set(cacheKey(a, d), { t: now, j: JSON.stringify(j) }); if (a === 'price_guide') applyGuide(j); } });
+  return adminSide;
 }
-let WARM = null;
+let BOOTING = false;
+async function prefetch(force) {
+  if (BOOTING) return; BOOTING = true;
+  const tok = S.token, adminSide = S.role === 'admin' && !S.asFinder;
+  try {
+    const boot = await apiRaw(adminSide ? 'admin_boot' : 'finder_boot');
+    if (S.token !== tok) return;
+    if (boot && boot.ok) seedCache(boot);
+    const v = await apiRaw('version'); if (v && v.ok && S.token === tok) S.ver = v.v;
+  } catch (e) { } finally { BOOTING = false; }
+}
+// Keeping screens fresh: instead of re-reading everything every minute, ask one tiny question ("did anything change?") and only reload when the answer is yes.
+// Checks pause while the page is hidden, come back the moment it is shown again, slow down when nothing is happening and back off after a network problem.
+let WARM = null, WARM_MS = 30000, QUIET = 0;
+function scheduleCheck() { clearTimeout(WARM); WARM = setTimeout(checkChanged, WARM_MS); }
+async function checkChanged() {
+  if (!S.token) { WARM = null; return; }
+  if (document.hidden || OUT.run) { scheduleCheck(); return; }
+  const tok = S.token;
+  try {
+    const r = await apiRaw('version');
+    if (S.token !== tok) return;
+    if (r && r.ok) {
+      if (S.ver && r.v !== S.ver) { S.ver = r.v; CACHE.clear(); QUIET = 0; WARM_MS = 30000; await prefetch(true); if (!S.openFind && ((S.role === 'admin' && !S.asFinder && S.tab === 'queue') || (S.role === 'finder' && S.tab === 'mine'))) render(); }
+      else { S.ver = r.v; QUIET++; WARM_MS = QUIET > 6 ? 90000 : QUIET > 2 ? 60000 : 30000; }
+    } else if (r && r.error !== 'auth') WARM_MS = Math.min(WARM_MS * 2, 300000);
+  } catch (e) { WARM_MS = Math.min(WARM_MS * 2, 300000); }
+  scheduleCheck();
+}
 function startWarm() {
   if (WARM) return;
-  WARM = setInterval(() => { if (!S.token || document.hidden || OUT.run) return; prefetch(true); }, 60000);
+  scheduleCheck();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && S.token) { WARM_MS = 30000; QUIET = 0; checkChanged(); } });
 }
 async function apiRaw(action, data) {
   const body = Object.assign({ action: action }, data || {});
@@ -132,7 +161,7 @@ async function apiRaw(action, data) {
   return j;
 }
 function signOut(expired) {
-  CACHE.clear();
+  CACHE.clear(); clearTimeout(WARM); WARM = null; S.ver = '';
   if (S.token && !expired) api('logout');
   S.role = null; S.token = ''; S.name = ''; S.finderId = ''; S.asFinder = ''; S.openFind = null; S.welcome = null;
   store('fp.role', null); store('fp.token', null); store('fp.name', null); store('fp.fid', null);
@@ -892,6 +921,7 @@ async function myLeads(box) {
   box.textContent = '';
   if (!j.ok) { box.append(msg('err', j.message || 'Could not load.')); return; }
   if (!j.finds.length) { box.append(h('p', { class: 'mute' }, 'No leads yet. Send your first one.')); return; }
+  if (j.more) box.append(h('p', { class: 'mute' }, 'Showing your newest ' + j.finds.length + ' of ' + j.total + ' leads.'));
   j.finds.forEach(f => box.append(h('div', { class: 'card click', tabindex: '0', role: 'button', onclick: () => { S.openFind = f['Find ID']; render(); }, onkeydown: e => { if (e.key === 'Enter') { S.openFind = f['Find ID']; render(); } } },
     h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, title(f)), pill(f['Status'])), h('div', { class: 'mute' }, money(f['Asking Price']) + ' - ' + f['Listing Type'] + ' - ' + fmt(f['Submitted At'])))));
 }
@@ -950,26 +980,26 @@ async function profile(box) {
   box.textContent = '';
   if (!j.ok) { box.append(msg('err', 'Could not load.')); return; }
   const out = h('div');
+  if (S.flash) { box.append(msg('good', S.flash)); S.flash = ''; }
   const mk = (id, label, on, note) => h('label', { class: 'opt' }, h('input', { type: 'checkbox', id: id, checked: on }), h('span', null, h('b', null, label), note ? h('div', { class: 'mute' }, note) : null));
   const email = h('input', { id: 'email', type: 'email', value: j.email || '', autocomplete: 'email' }), vCode = h('input', { inputmode: 'numeric', maxlength: '6', placeholder: '6-digit code', autocomplete: 'one-time-code' }), vOut = h('div');
   const un = h('input', { id: 'uname', value: j.username || '', maxlength: '20', autocomplete: 'off', autocapitalize: 'none', placeholder: 'e.g. skater22' }), unOut = h('div');
   box.append(h('div', { class: 'card' }, h('h2', null, j.name), h('div', { class: 'mute' }, 'Finder ID: ' + j.finderId),
     h('div', { class: 'msg good' }, 'To sign in, use your Finder ID (' + j.finderId + ')' + (j.username ? ' or your username (' + j.username + ')' : '') + ' and your password.'),
     h('label', { for: 'uname' }, 'Username (you can sign in with it)'), un, h('div', { class: 'mute' }, j.usernameNextAt ? 'You can change it again on ' + fmt(j.usernameNextAt).split(',').slice(0, 2).join(',') + '.' : 'You can change it once a week.'),
-    h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn', type: 'button', onclick: async () => { const r = await api('set_username', { username: un.value.trim() }); unOut.textContent = ''; if (r.ok) { if (!S.asFinder) { S.name = r.name; store('fp.name', S.name); } unOut.append(msg('good', 'Saved. You can change it again in a week.')); } else unOut.append(msg('err', r.message || 'Could not save.')); } }, 'Save username')), unOut,
-    h('h3', null, 'Alerts'), mk('push', 'Phone notifications', j.pushOn, 'A short alert when a lead is accepted, rejected or paid.'), mk('mail', 'Email notifications', j.emailOn, 'The same alerts by email. Add your email below.'),
+    h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn', type: 'button', onclick: async () => { const r = await api('set_username', { username: un.value.trim() }); unOut.textContent = ''; if (r.ok) { if (!S.asFinder) { S.name = r.name; store('fp.name', S.name); lsSet(HINT_KEY, { id: S.finderId, un: r.username || '' }); } if (S.welcome) S.welcome.un = r.username || ''; S.flash = r.username ? 'Username saved: ' + r.username + '. Sign in with it or your Finder ID.' : 'Username removed. Sign in with your Finder ID.'; clearCache(); render(); } else unOut.append(msg('err', r.message || 'Could not save.')); } }, 'Save username')), unOut,
+    h('h3', null, 'Alerts'), mk('mail', 'Email notifications', j.emailOn, 'A short email when a lead is accepted, rejected or paid. Add and verify your email below.'),
     h('label', { for: 'email' }, 'Email'), email,
     j.email ? (j.emailVerified ? h('div', { class: 'mute' }, 'Email verified.') : h('div', { class: 'msg warn' }, 'Not verified yet. Press Save, then Send code, and type the 6-digit code we email you. Emails are only sent to verified addresses.',
       h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn', type: 'button', onclick: async () => { const r = await api('email_send_code'); vOut.textContent = ''; vOut.append(r.ok ? msg('good', 'Code sent. Check your email.') : msg('err', r.message || 'Could not send.')); } }, 'Send code'), vCode,
         h('button', { class: 'btn pri', type: 'button', onclick: async () => { const r = await api('email_verify', { code: vCode.value }); vOut.textContent = ''; if (r.ok) { clearCache(); render(); } else vOut.append(msg('err', r.message || 'Wrong code.')); } }, 'Verify')), vOut)) : null,
     h('div', { style: 'margin-top:12px' }, h('button', { class: 'btn pri', onclick: async () => {
       out.textContent = '';
-      const r = await api('set_prefs', { pushOn: $('#push', box).checked, emailOn: $('#mail', box).checked, email: email.value.trim() });
+      const r = await api('set_prefs', { emailOn: $('#mail', box).checked, email: email.value.trim() });
       if (r.ok) { render(); return; }
       out.append(msg('err', r.message || 'Could not save.'));
     } }, 'Save')), out, h('h3', null, 'Pay'), h('p', { class: 'mute' }, 'You are paid by e-transfer when a purchase goes through. Pay window: ' + (j.payByDays === 'TBD' ? 'to be confirmed' : j.payByDays + ' days') + '.')));
   // Never pass a maybe-null value straight to Element.append: the browser writes the word "null" on screen.
-  if (j.pushOn && j.pushTopic) box.append(pushSteps(j.pushTopic, 'push_test'));
 }
 
 /* ---------- admin screens ---------- */
@@ -981,6 +1011,7 @@ async function queue(box) {
   list.textContent = '';
   if (!j.ok) { list.append(msg('err', 'Could not load.')); return; }
   if (!j.finds.length) list.append(h('p', { class: 'mute' }, 'Nothing here.'));
+  if (j.more) list.append(h('p', { class: 'mute' }, 'Showing the newest ' + j.finds.length + ' of ' + j.total + '. Use the status buttons above to narrow it down.'));
   j.finds.forEach(f => list.append(h('div', { class: 'card click', tabindex: '0', role: 'button', onclick: () => { S.openFind = f['Find ID']; render(); }, onkeydown: e => { if (e.key === 'Enter') { S.openFind = f['Find ID']; render(); } } },
     h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, title(f)), pill(f['Status'])),
     h('div', { class: 'mute' }, money(f['Asking Price']) + (f['Purchase Price'] ? ' > ' + money(f['Purchase Price']) : '') + ' - ' + f['Listing Type'] + ' - ' + nm(f['Finder Name'], f['Username']) + ' - ' + fmt(f['Submitted At'])))));
