@@ -172,6 +172,8 @@ html.mm-guest .rail { top: calc(34px + env(safe-area-inset-top, 0px)); height: c
 @media (max-width:720px){.lg-fab{bottom:calc(78px + env(safe-area-inset-bottom,0px));right:max(16px,env(safe-area-inset-right,0px))}}
 @media print{.lg-fab{display:none}}
 html.fp-selecting .lg-fab{display:none!important}
+html.fp-panel body{padding-right:var(--fp-w,360px)}
+html.fp-panel .lg-fab{right:calc(var(--fp-w,360px) + 20px)}
 .drawer.lg{padding-bottom:0;position:relative}
 .lg-stat{margin:0 0 12px}
 .lg-scan{display:flex;align-items:center;gap:12px;width:100%;margin:0 0 6px;padding:10px 12px;border-radius:14px;border:var(--ap3-w,1px) dashed var(--line);background:var(--surface2);color:var(--ink);text-align:left;cursor:pointer}
@@ -6476,7 +6478,7 @@ function vFinders() {
   // Finder Portal built into this page (finder-portal/finder-app.js). It signs in on its own and talks to its own script, never to this dashboard's.
   return { html: `<div id="fpslot"><p class="muted">Loading Finders...</p></div>`, mount() {
     const slot = document.getElementById('fpslot'); if (!slot) return;
-    const put = () => { const el = window.FinderApp.host(true); if (el.parentNode !== slot) { slot.textContent = ''; slot.append(el); } };
+    const put = () => { const el = window.FinderApp.host(true); if (el.parentNode !== slot) { slot.textContent = ''; slot.append(el); } if (window.FinderApp.sync) window.FinderApp.sync(); };
     if (window.FinderApp) return put();
     loadFinderApp().then(() => { if (S.view === 'finders') put(); }).catch(() => { slot.innerHTML = '<p class="muted">Could not load the Finder tab. Check your connection and refresh.</p>'; });
   } };
@@ -7352,7 +7354,7 @@ function setupTop(){
 function render(){
   if(!store.D)return;
   const y=window.scrollY;destroyCharts();setupTop();
-  if(S.view!=='finders')document.documentElement.classList.remove('fp-selecting');
+  if(S.view!=='finders')document.documentElement.classList.remove('fp-selecting','fp-panel');
   const v=VIEWS[S.view]();$('#view').innerHTML=v.html;
   $$('[data-tbl]').forEach(el=>fillTable(el.dataset.tbl));
   try{v.mount&&v.mount()}catch(e){console.error(e)}
