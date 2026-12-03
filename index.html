@@ -6470,8 +6470,14 @@ document.addEventListener('submit', e => {
 });
 
 function vFinders() {
-  // The Finder Portal (finder-portal/) shown inside this page. It signs in on its own and talks to its own script, never to this dashboard's.
-  return { html: `<section class="card" style="padding:0;overflow:hidden"><iframe id="finderframe" src="finder-portal/" title="Finder Portal" referrerpolicy="no-referrer" style="display:block;width:100%;height:calc(100vh - 150px);min-height:560px;border:0;background:var(--surface)"></iframe></section>` };
+  // Finder Portal built into this page (finder-portal/finder-app.js). It signs in on its own and talks to its own script, never to this dashboard's.
+  return { html: `<div id="fpslot"><p class="muted">Loading Finders...</p></div>`, mount() {
+    const slot = document.getElementById('fpslot'); if (!slot) return;
+    const put = () => { const el = window.FinderApp.host(true); if (el.parentNode !== slot) { slot.textContent = ''; slot.append(el); } };
+    if (window.FinderApp) return put();
+    if (!window.__fpLoading) window.__fpLoading = new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'finder-portal/finder-app.js'; sc.onload = ok; sc.onerror = no; document.head.append(sc); });
+    window.__fpLoading.then(() => { if (S.view === 'finders') put(); }).catch(() => { slot.innerHTML = '<p class="muted">Could not load the Finder tab. Check your connection and refresh.</p>'; window.__fpLoading = null; });
+  } };
 }
 function vOwed() {
   const m = owedModel(store.base || store.raw);

@@ -15,6 +15,7 @@ export function startPreview(port = 8765, adminPw = 'preview-admin-pass') {
   const srv = http.createServer((req, res) => {
     const u = (req.url || '/').split('?')[0];
     if (req.method === 'GET' && u === '/') { res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }); res.end(fs.readFileSync(page)); return; }
+    if (req.method === 'GET' && (u === '/finder-app.js' || u === '/start.js')) { res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' }); res.end(fs.readFileSync(path.join(here, '..', '..', 'finder-portal', u.slice(1)))); return; }
     if (req.method === 'POST' && u === '/api') {
       let b = '';
       req.on('data', d => { b += d; });

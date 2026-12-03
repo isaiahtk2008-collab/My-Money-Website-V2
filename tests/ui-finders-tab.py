@@ -1,5 +1,5 @@
 # Run with: python3 tests/ui-finders-tab.py   (needs: pip install playwright && playwright install chromium)
-# Proves the Finders tab opens the Finder Portal INSIDE the dashboard (an iframe), on desktop (menu) and phone (Security & Settings),
+# Proves the Finders tab opens the Finder Portal INSIDE the dashboard (built in, no separate page or frame), on desktop (menu) and phone (Security & Settings),
 # that it does not change the 8 normal menu tabs, and that nothing errors. Serves the repo on a local port; never touches Google.
 import pathlib, subprocess, sys, time
 from playwright.sync_api import sync_playwright
@@ -28,14 +28,15 @@ try:
             check(f'{name}: 8 normal menu tabs unchanged', pg.locator('#rail button.nav').count() == 8)
             if name == 'desktop': pg.click('button.navlink')
             else: pg.tap('#secbtn'); pg.wait_for_selector('#overlay button[data-act=finders]'); pg.tap('#overlay button[data-act=finders]')
-            pg.wait_for_selector('#finderframe')
+            pg.wait_for_selector('#fpslot > div')
             check(f'{name}: opens inside the site, not a new page', pg.evaluate('S.view') == 'finders' and pg.url.startswith(f'http://localhost:{PORT}/index.html'))
-            pg.frame_locator('#finderframe').locator('text=Finder Portal').first.wait_for(timeout=8000)
+            pg.locator('#fpslot >> text=Welcome').first.wait_for(timeout=8000)
+            check(f'{name}: not an iframe', pg.locator('iframe').count() == 0)
             check(f'{name}: the portal loads in the frame', True)
             check(f'{name}: no page errors', errs == [], errs)
             if name == 'desktop':
                 pg.click('#rail button.nav[data-v=home]'); pg.wait_for_function("S.view==='home'")
-                check('desktop: other tabs still work after Finders', pg.locator('#finderframe').count() == 0)
+                check('desktop: other tabs still work after Finders', pg.locator('#fpslot').count() == 0)
         b.close()
 finally:
     srv.terminate()

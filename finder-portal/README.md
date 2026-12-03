@@ -3,13 +3,14 @@
 A separate site and script for your finders (scouts). It does NOT change the dashboard, `apps-script.gs`, or `index.html` at the repo root.
 
 - `finder-apps-script.gs`: its own Apps Script project. It can only touch six tabs: `Finders`, `Finds`, `Finder Notes`, `Finder History`, `Finder Rates`, `Finder Settings`.
-- `index.html`: the finder site (finders and the admin console, one page).
+- `finder-app.js`: the whole portal (finders and the admin console). The dashboard's Finders tab and `index.html` both load it. The script link (`API_URL_SETTING`) is at the top of this file.
+- `index.html` + `start.js`: the standalone finder page that just loads `finder-app.js`.
 
 ## Set up on the TESTING copy of the sheet first
 1. script.google.com > New project. Paste `finder-apps-script.gs`. Set `SHEET_ID` to the testing sheet's ID.
 2. Fill in the two lines at the very top (`SHEET_ID`, `ADMIN_PASSWORD_TO_SET`), Save, pick `setupAdminPassword` in the toolbar and Run (log says "Admin password saved."). Then erase your password from that line and Save again. Keep your private copy of the script out of GitHub.
 3. Pick `selfCheck` and Run. The log must say `SELF CHECK OK`.
-4. Deploy > New deployment > Web app > Execute as: Me > Anyone. Paste the `/exec` link into `API_URL_SETTING` in `index.html`.
+4. Deploy > New deployment > Web app > Execute as: Me > Anyone. Paste the `/exec` link into `API_URL_SETTING` in `finder-app.js`.
 5. Host `finder-portal/` on GitHub Pages (or any static host). Open it, choose Admin, sign in, add a finder.
 
 ## Local preview (no Google involved)
