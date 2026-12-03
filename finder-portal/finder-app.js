@@ -210,6 +210,12 @@ h2{font-size:22px;font-weight:600}h3{font-size:17px;font-weight:600}
 .pgedit .pglow{grid-column:1/3;display:flex;align-items:center;margin:0}.pgedit .btn{min-height:34px;padding:5px 12px}
 .pgaddons>summary{cursor:pointer;font-weight:700}.pgaddons{padding:10px 14px}
 @media (max-width:500px){.pgmeta{display:none}}
+.pgbar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin:0 0 10px}.pgbar .slots{margin:0}.pgbar .btn{min-height:38px}
+.pggroup{margin:10px 0 2px;font-size:12.5px;color:var(--p-mute)}
+.pglist.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(180px,100%),1fr));gap:8px;align-items:start}
+.pglist.cards .pggroup,.pglist.cards .pgrow[open]{grid-column:1/-1}
+.pglist.cards .pgrow:not([open])>summary{flex-wrap:wrap;align-content:center;gap:4px 8px;padding:10px 12px;min-height:76px}
+.pglist.cards .pgrow:not([open]) .pgname{flex:1 1 100%;white-space:normal}.pglist.cards .pgrow:not([open]) .pgmeta{display:inline;flex:1 1 100%;white-space:normal}.pglist.cards .pgrow:not([open]) .pgprice{text-align:left;font-size:16px;font-weight:700}
 .meter{border:1px solid var(--p-line);border-radius:14px;padding:12px;margin:0 0 12px}.track{height:7px;border-radius:9px;background:rgba(127,127,127,.3);margin:8px 0 6px;overflow:hidden}.track i{display:block;height:100%}.track i.under{background:var(--p-ok)}.track i.over{background:var(--p-bad)}
 .sum{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 12px}.sum>div{border:1px solid var(--p-line);border-radius:14px;padding:10px}.sum b{display:block;font-size:19px}.sum small{color:var(--p-mute)}
 .mini{display:flex;align-items:center;gap:8px;border:1px solid var(--p-line);border-radius:12px;padding:6px 6px 6px 12px;margin:0 0 7px}.mini .selx{order:0}.mini span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -709,6 +715,7 @@ async function guideEditor(box) {
   const j = await api('price_guide', undefined, true);
   box.textContent = '';
   if (!j.ok) { box.append(msg('err', j.message || 'Could not load the guide.')); return; }
+  const sheet = j.sheet || null;       // missing until the new finder script is deployed
   applyGuide(j);
   const g = JSON.parse(JSON.stringify(G));
   const list = h('div', { class: 'pglist' }), out = h('div');
@@ -727,11 +734,11 @@ async function guideEditor(box) {
       ondragover: e => { if (dragged && dragged !== r) e.preventDefault(); },
       ondrop: e => { if (!dragged || dragged === r) return; e.preventDefault(); const box_ = r.getBoundingClientRect(); list.insertBefore(dragged, e.clientY > box_.top + box_.height / 2 ? r.nextSibling : r); moved(); }
     }, sum, h('div', { class: 'pgedit' },
-      field('Model name', h('input', { 'data-f': 'n', maxlength: '80', value: it.n }), ' wide'),
+      field('Model name', h('input', { 'data-f': 'n', maxlength: '80', value: it.n, onchange: () => { if (fillWords()) hint.textContent = 'Match words added. You can change them.'; } }), ' wide'),
       field('Low ($)', h('input', { 'data-f': 'lo', inputmode: 'decimal', value: String(it.lo) })),
       field('High ($)', h('input', { 'data-f': 'hi', inputmode: 'decimal', value: String(it.hi) })),
       field('Item type', h('select', { 'data-f': 'k' }, ...['Phone', 'PC / Laptop', 'Accessory'].map(k => h('option', { value: k, selected: k === it.k }, k)))),
-      field('Match words (commas)', h('input', { 'data-f': 'a', maxlength: '200', value: it.a.join(', ') }), ' wide'),
+      field('Match words (commas, filled in for you if empty)', h('input', { 'data-f': 'a', maxlength: '200', value: it.a.join(', ') }), ' wide'),
       field('Note (optional)', h('input', { 'data-f': 'note', maxlength: '200', value: it.note || '' }), ' wide'),
       h('label', { class: 'pglow' }, h('input', { type: 'checkbox', 'data-f': 'low', checked: !!it.low }), 'Low priority'),
       h('button', { type: 'button', class: 'btn bad', onclick: () => { r.remove(); arrange(); } }, 'Remove')));
@@ -744,9 +751,11 @@ async function guideEditor(box) {
     paint();
     return r;
   };
-  let dragged = null, sortBy = lsGet('fp.pgSort', 'auto');
+  let dragged = null, sortBy = lsGet('fp.pgSort', 'auto'), view = lsGet('fp.pgView', 'list');
   const val = (r, f) => r.querySelector('[data-f=' + f + ']').value;
-  const byName = (x, y) => val(x, 'n').localeCompare(val(y, 'n'), undefined, { numeric: true, sensitivity: 'base' });
+  const family = r => val(r, 'n').toLowerCase().replace(/^samsung (galaxy )?/, 'samsung ').replace(/\+/g, ' +');
+  const byName = (x, y) => family(x).localeCompare(family(y), undefined, { numeric: true, sensitivity: 'base' });
+  const brandOf = r => { const n = val(r, 'n').trim(); if (!n) return 'New'; const m = /^(samsung|google|apple|macbook|iphone|microsoft|asus|rtx|gtx|lenovo|dell|hp|acer|msi|sony)\b/i.exec(n); const w = m ? m[1].toLowerCase() : n.split(/\s+/)[0].toLowerCase(); return ({ macbook: 'Apple', iphone: 'Apple', rtx: 'Graphics card laptops', gtx: 'Graphics card laptops', hp: 'HP', msi: 'MSI' })[w] || w.charAt(0).toUpperCase() + w.slice(1); };
   const SORTS = {
     auto: (x, y) => val(x, 'k').localeCompare(val(y, 'k')) * -1 || byName(x, y),
     name: byName,
@@ -758,20 +767,60 @@ async function guideEditor(box) {
     [['auto', 'Auto: type, then name'], ['name', 'Name'], ['high', 'Highest price'], ['low', 'Lowest price'], ['manual', 'My order']].map(([v, t]) => h('option', { value: v }, t)));
   if (sortBy !== 'manual' && !SORTS[sortBy]) sortBy = 'auto';
   sorter.value = sortBy;
+  if (['list', 'group', 'cards'].indexOf(view) < 0) view = 'list';
+  const views = h('div', { class: 'slots pgviews', role: 'group', 'aria-label': 'View' });
+  const drawViews = () => { views.textContent = ''; [['list', 'List'], ['group', 'Grouped'], ['cards', 'Cards']].forEach(([v, t]) => views.append(h('button', { type: 'button', class: 'slot', 'data-view': v, 'aria-pressed': String(view === v), onclick: () => { view = v; lsSet('fp.pgView', v); drawViews(); arrange(); } }, t))); };
+  drawViews();
   const hint = h('p', { class: 'mute pghint' });
   const arrange = () => {
-    const rows = $$('[data-row]', list), t = find.value.trim().toLowerCase(), manual = sortBy === 'manual';
-    const order = manual ? rows : rows.slice().sort(SORTS[sortBy]);
-    order.forEach((r, i) => { r.style.order = String(i); });
-    rows.forEach(r => { r.hidden = !!t && (val(r, 'n') + ' ' + val(r, 'a') + ' ' + val(r, 'k')).toLowerCase().indexOf(t) < 0; r.querySelector('summary').draggable = manual && !t; });
-    list.classList.toggle('manual', manual && !t);
-    hint.textContent = manual ? (t ? 'Clear the search to rearrange.' : 'Drag a row or use the arrows, then press Save price guide to keep your order.') : '';
+    const rows = $$('[data-row]', list), t = find.value.trim().toLowerCase(), manual = sortBy === 'manual', grouped = view === 'group';
+    rows.forEach(r => { r.hidden = !!t && (val(r, 'n') + ' ' + val(r, 'a') + ' ' + val(r, 'k')).toLowerCase().indexOf(t) < 0; r.querySelector('summary').draggable = manual && !t && !grouped; });
+    let order = manual ? rows.slice() : rows.slice().sort(SORTS[sortBy]);
+    $$('.pggroup', list).forEach(x => x.remove());
+    const groupOf = r => val(r, 'k') + ' · ' + brandOf(r);
+    if (grouped) {
+      const kinds = ['Phone', 'PC / Laptop', 'Accessory'];
+      const pos = new Map(order.map((r, i) => [r, i]));
+      order.sort((x, y) => kinds.indexOf(val(x, 'k')) - kinds.indexOf(val(y, 'k')) || brandOf(x).localeCompare(brandOf(y)) || pos.get(x) - pos.get(y));
+    }
+    let n = 0, last = null;
+    order.forEach(r => {
+      if (grouped && !r.hidden && groupOf(r) !== last) { last = groupOf(r); const head = h('h4', { class: 'pggroup' }, last + ' (' + order.filter(x => !x.hidden && groupOf(x) === last).length + ')'); head.style.order = String(n++); list.append(head); }
+      r.style.order = String(n++);
+    });
+    list.classList.toggle('manual', manual && !t && !grouped);
+    list.classList.toggle('cards', view === 'cards');
+    hint.textContent = manual ? (grouped ? 'Switch to List or Cards to rearrange.' : t ? 'Clear the search to rearrange.' : 'Drag a row or use the arrows, then press Save price guide to keep your order.') : '';
   };
   const moved = () => { arrange(); hint.textContent = 'Order changed. Press Save price guide to keep it.'; };
+  // Fills empty match words only; anything you typed is left alone. A word another model already uses is not given out twice.
+  const fillWords = () => {
+    const rows = $$('[data-row]', list), words = r => val(r, 'a').split(',').map(x => normG(x).trim()).filter(Boolean);
+    const used = new Set(); rows.forEach(r => words(r).forEach(w => used.add(w)));
+    let filled = 0;
+    rows.forEach(r => {
+      if (words(r).length || !val(r, 'n').trim()) return;
+      let w = matchWords(val(r, 'n')).filter(x => !used.has(x));
+      if (!w.length) w = [normG(val(r, 'n')).trim().slice(0, 40)].filter(x => x && !used.has(x));
+      if (!w.length) return;
+      w.forEach(x => used.add(x)); r.querySelector('[data-f=a]').value = w.join(', '); filled++;
+    });
+    return filled;
+  };
+  // Puts the rows themselves in sorted order, so that is the order that gets saved (and written to the sheet).
+  const reorder = () => { $$('[data-row]', list).sort(SORTS.auto).forEach(r => list.append(r)); };
+  const autoSort = () => {
+    const filled = fillWords();
+    reorder(); sortBy = 'auto'; sorter.value = sortBy; lsSet('fp.pgSort', sortBy); find.value = '';
+    $$('[data-row]', list).forEach(r => { r.open = false; });
+    arrange();
+    hint.textContent = 'Sorted ' + $$('[data-row]', list).length + ' models and added match words to ' + filled + '. Press Save price guide to keep it.';
+  };
   g.items.forEach(it => list.append(rowEl(it)));
   arrange();
   const lines = (id, label, arr) => h('div', null, h('label', { for: id }, label), h('textarea', { id: id }, arr.join('\n')));
   const collect = () => {
+    fillWords(); if (sortBy === 'auto') { reorder(); arrange(); }
     const get = (r, f) => r.querySelector('[data-f=' + f + ']');
     return {
       items: $$('[data-row]', list).map(r => ({ n: get(r, 'n').value, a: get(r, 'a').value.split(','), lo: get(r, 'lo').value, hi: get(r, 'hi').value, k: get(r, 'k').value, low: get(r, 'low').checked, note: get(r, 'note').value })),
@@ -779,17 +828,32 @@ async function guideEditor(box) {
       addNotes: $('#addNotes', box).value.split('\n'), deductNotes: $('#deductNotes', box).value.split('\n')
     };
   };
-  const done = async r => { out.textContent = ''; if (r.ok) { applyGuide(await api('price_guide', undefined, true)); out.append(msg('good', 'Saved. Finders get it the next time their form loads (within a minute or two).')); } else out.append(msg('err', r.message || 'Could not save.')); };
+  const done = async (r, retry) => {
+    out.textContent = '';
+    if (r.ok) {
+      const x = await api('price_guide', undefined, true); applyGuide(x); if (sheet && x.sheet) Object.assign(sheet, x.sheet);
+      out.append(msg('good', 'Saved. Finders get it the next time their form loads (within a minute or two).' + (r.backedUp ? ' Backed up to the "Finder Price Guide" tab.' : '')));
+      if (r.backedUp === false) out.append(msg('err', 'Not backed up: the first row of the "Finder Price Guide" tab is not the expected header.'));
+    } else {
+      out.append(msg('err', r.message || 'Could not save.'));
+      if (r.error === 'sheet_changed' && retry) out.append(h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: () => guideEditor(box) }, 'Reload from sheet'), sureBtn('Overwrite the sheet tab', 'Really overwrite?', 'bad', () => retry({ overwriteSheet: true }))));
+    }
+  };
+  const send = async extra => { const r = await api('admin_set_price_guide', Object.assign({ sheetSig: sheet ? sheet.sig : '' }, extra.reset ? {} : { guide: collect() }, extra)); await done(r, more => send(Object.assign({}, extra, more))); return r; };
+  const sheetNote = !sheet ? msg('err', 'Sheet backup is off until you paste the new finder script and deploy a new version.')
+    : sheet.problem ? msg('err', sheet.problem)
+    : sheet.fromSheet ? msg('good', 'Showing your changes from the "Finder Price Guide" tab. Finders already see them.')
+    : h('p', { class: 'mute' }, sheet.sig ? 'Backed up in your sheet, tab "Finder Price Guide". You can edit models there too.' : 'Press Save price guide once to copy this list into a "Finder Price Guide" tab in your sheet.');
   box.append(h('h2', null, 'Price guide'), h('p', { class: 'mute' }, 'Targets, add-on amounts and notes finders see on the "Send a lead" form. All prices CAD. Every save is logged in Finder History.'),
     h('details', { class: 'card pgaddons' }, h('summary', null, 'Add-on amounts'),
       h('div', { class: 'row' }, num('c_colorLo', 'Non-standard colour: from (+$)', g.cfg.colorLo), num('c_colorHi', 'to (+$)', g.cfg.colorHi)),
       h('div', { class: 'row' }, num('c_storStep', 'Storage: per step above 128GB (+$)', g.cfg.storStep), num('c_tbLo', '1TB or more, extra from (+$)', g.cfg.tbLo), num('c_tbHi', 'to (+$)', g.cfg.tbHi)),
       h('div', { class: 'row' }, num('c_maxOff', 'Most a finder may ask off the asking price ($)', g.cfg.maxOff)),
       lines('addNotes', 'Other add-ons (reminders, one per line)', g.addNotes), lines('deductNotes', 'Deductions to look for (one per line)', g.deductNotes)),
-    h('h3', null, 'Models and targets'), h('div', { class: 'qtools' }, find, sorter), hint, list,
+    sheetNote, h('h3', null, 'Models and targets'), h('div', { class: 'qtools' }, find, sorter), h('div', { class: 'pgbar' }, views, h('button', { type: 'button', class: 'btn', onclick: autoSort }, 'Auto sort + match words')), hint, list,
     h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { type: 'button', class: 'btn', onclick: () => { const r = rowEl({ n: '', a: [], lo: '', hi: '', k: 'Phone', low: false, note: '' }); find.value = ''; list.append(r); arrange(); r.style.order = '-1'; r.open = true; r.querySelector('input').focus(); } }, 'Add a model'),
-      h('button', { type: 'button', class: 'btn pri', onclick: async e => { const btn = e.currentTarget; btn.disabled = true; try { await done(await api('admin_set_price_guide', { guide: collect() })); } finally { btn.disabled = false; } } }, 'Save price guide'),
-      sureBtn('Back to built-in guide', 'Really reset?', 'bad', async () => { const r = await api('admin_set_price_guide', { reset: true }); await done(r); if (r.ok) guideEditor(box); })), out);
+      h('button', { type: 'button', class: 'btn pri', onclick: async e => { const btn = e.currentTarget; btn.disabled = true; try { await send({}); } finally { btn.disabled = false; } } }, 'Save price guide'),
+      sureBtn('Back to built-in guide', 'Really reset?', 'bad', async () => { const r = await send({ reset: true }); if (r.ok) guideEditor(box); })), out);
 }
 function checklistPanel(j, reload, items, outcomes) {
   const f = j.find; if (f['Status'] !== 'Accepted' || !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(f['Meetup At'] || '')) return null;
@@ -1052,6 +1116,18 @@ function guideFor(text) {
     G.items.forEach(g => { const base = g.n.toLowerCase().replace(/\s*\(.*\)/, ''); if (/\(/.test(g.n) && t.indexOf(' ' + base + ' ') >= 0 && base.length > bl) { best = g; bl = base.length; } });
   }
   return best;
+}
+// Match words made from a model name (used when the box is left empty). Same rules as autoWords_() in the script.
+function matchWords(name) {
+  const paren = (/\(([^)]*)\)/.exec(String(name)) || [])[1] || '';
+  const spec = /only/i.test(paren) ? '' : normG(paren).trim();
+  const full = normG(String(name).replace(/\([^)]*\)/g, ' ') + ' ' + spec).trim();
+  let short = full.replace(/^(?:(?:samsung|galaxy|google|microsoft|asus|apple) )+/, '');
+  if (short.length < 2 || /^\d+\+?$/.test(short)) short = full;
+  const out = [short];
+  if (/\+/.test(short)) out.push(short.replace(/\s*\+/g, ' plus').replace(/\s+/g, ' ').trim());
+  const z = /^z (flip|fold) ?(\d+.*)$/.exec(short); if (z) out.push(z[1] + ' ' + z[2]);
+  return out.map(x => x.slice(0, 40).trim()).filter(Boolean);
 }
 function cadR(lo, hi) { return lo === hi ? '$' + lo : '$' + lo + ' to $' + hi; }
 function sendForm() {

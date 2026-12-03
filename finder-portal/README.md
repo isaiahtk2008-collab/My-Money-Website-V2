@@ -93,6 +93,14 @@ Paste the new script, run `setupTabs` (adds a Push Topic column at the far right
 - Finders only read it. The form picks up a new guide within a minute or two (or on the next reload).
 - To use it: paste the new `finder-apps-script.gs`, then Deploy > Manage deployments > edit > New version. No new tab or column is needed.
 
+## Price guide views, auto sort and the sheet tab
+
+- **View:** List, Grouped (by item type and brand) or Cards. Saved on that device.
+- **Auto sort + match words:** sorts the models (type, then name) and fills any empty match words from the model name. Words you typed are never changed. Press Save to keep it.
+- **Sheet tab `Finder Price Guide`:** Save writes the models there. You can also add or edit rows in the tab: Model Name and Low ($) are enough (High defaults to Low, item type and match words are guessed, Low Priority takes `yes`). Add-on amounts and reminder lists are edited on the site.
+- A bad row is never shown to finders; the site tells you which row, and will not overwrite the tab unless you choose to.
+- Install: paste the new script, run `setupTabs`, then Deploy a New version.
+
 ## Meetup addresses like Google Maps
 
 - Finders no longer need a full address. Typing a few letters ("southwick", "tim hortons dundas", "square one") shows Google Maps suggestions (searched around the GTA); tapping one fills the full address and checks the open times straight away. With no letters typed, the field offers quick picks (3060 Artesian Dr and places used before).
