@@ -161,6 +161,18 @@ h2{font-size:22px;font-weight:600}h3{font-size:17px;font-weight:600}
 :host(.fp-embed) .lead-form>.opt{margin-top:16px}
 :host(.fp-embed) .lead-form>.row>*{flex:0 0 auto;min-width:140px;min-height:42px}
 @media (max-width:700px){:host(.fp-embed) .card,:host(.fp-embed) .lead-form{padding:14px}:host(.fp-embed) .tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}:host(.fp-embed) .lead-form>.row>*{flex:1 1 140px}:host(.fp-embed) .btn{min-height:42px}:host(.fp-embed) :is(.tab,.chip,.slot){min-height:40px}}
+.selbar{position:sticky;bottom:16px;z-index:6;display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:14px 0 0;padding:10px;background:var(--p-card);border:1px solid var(--p-line);border-radius:20px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.selbar[hidden],.sellink[hidden]{display:none}
+.selhead{display:flex;align-items:center;gap:10px;padding-left:6px}.selcount{font-size:14px;white-space:nowrap}
+.sellink{background:none;border:0;padding:6px 2px;font:inherit;font-size:12.5px;font-weight:600;color:var(--p-mute);text-decoration:underline;cursor:pointer;white-space:nowrap}
+.selx{order:-1;width:30px;height:30px;border-radius:50%;border:0;background:transparent;color:var(--p-text);font:inherit;font-size:20px;line-height:1;cursor:pointer}.selx:hover{background:rgba(127,127,127,.2)}
+.selbar .selwhy{flex:1 1 180px;width:auto;min-width:0}
+.selacts{display:flex;gap:8px}.selacts .btn{white-space:nowrap}
+.card.click:has(.selbox:checked){border-color:var(--p-acc)}
+:host(.fp-embed) .selbar{border:var(--p-edge);border-radius:var(--p-r2);background:var(--surface,#161a21)}
+:host(.fp-embed) .selbar .selwhy{min-height:38px;padding:7px 14px}
+:host(:not(.fp-embed)) .selbar{bottom:72px}
+@media (max-width:700px){.selhead{flex:1 1 100%}.selx{order:0;margin-left:auto}.selbar .selwhy{flex-basis:100%}.selacts{flex:1 1 100%}.selacts .btn{flex:1}:host(.fp-embed) .selbar{position:fixed;left:10px;right:10px;margin:0;bottom:calc(84px + env(safe-area-inset-bottom,0px))}:host(.fp-embed) div:has(>.selbar:not([hidden])){padding-bottom:190px}}
 `;
 // Paste your finder script's /exec link here (finder-apps-script.gs > Deploy > Web app).
 const API_URL_SETTING = 'https://script.google.com/macros/s/AKfycbxRYMLUgZ41Cdhm7ZVJ_B2jZW_D7HZNg1yxa9KU1xMM44J1P7PbKRff0m6tUtdpu5M/exec';
@@ -1391,6 +1403,8 @@ async function profile(box) {
 }
 
 /* ---------- admin screens ---------- */
+// Lets the dashboard tuck its floating + button away while the selection bar is up.
+function selecting(on) { document.documentElement.classList.toggle('fp-selecting', on); }
 async function queue(box) {
   const bar = h('div', { class: 'tabs' }, ['Pending', 'In negotiation', 'Accepted', 'Rejected', 'All'].map(s => h('button', { class: 'tab', 'aria-selected': String(S.filter === s), onclick: () => { S.filter = s; render(); } }, s)));
   const list = h('div'), tiles = h('div', { class: 'tiles' });
@@ -1407,15 +1421,16 @@ async function queue(box) {
   }
   if (!j.finds.length) list.append(h('p', { class: 'mute' }, 'Nothing here.'));
   if (j.more) list.append(h('p', { class: 'mute' }, 'Showing the newest ' + j.finds.length + ' of ' + j.total + '. Use the status buttons above to narrow it down.'));
-  const sel = new Set(), bulkBar = h('div', { class: 'bar', hidden: '' });
-  const refreshBar = () => {
-    bulkBar.textContent = ''; bulkBar.hidden = !sel.size; if (!sel.size) return;
-    const why = h('input', { maxlength: '300', placeholder: 'Reason (optional)', 'aria-label': 'Reason for these leads' });
-    const go = to => async () => { const r = await api('admin_bulk_status', { findIds: [...sel], status: to, reason: why.value }); if (r.ok) { toast(r.done + ' lead' + (r.done === 1 ? '' : 's') + ' marked ' + to + (r.skipped ? ', ' + r.skipped + ' skipped' : '')); clearCache(); render(); } else toast(r.message || 'Could not do that.'); };
-    bulkBar.append(h('b', null, sel.size + ' selected'), why, h('div', { class: 'row', style: 'margin-top:8px' },
-      h('button', { class: 'btn', onclick: go('In negotiation') }, 'In negotiation'), h('button', { class: 'btn', onclick: go('Pending') }, 'Pending'), h('button', { class: 'btn bad', onclick: go('Rejected') }, 'Reject'),
-      h('button', { class: 'btn', onclick: () => { sel.clear(); $$('.selbox', list).forEach(c => { c.checked = false; }); refreshBar(); } }, 'Clear')));
-  };
+  const sel = new Set(), bulkBar = h('div', { class: 'selbar', role: 'region', 'aria-label': 'Selected leads', hidden: '' });
+  const count = h('b', { class: 'selcount', 'aria-live': 'polite' }), why = h('input', { class: 'selwhy', maxlength: '300', placeholder: 'Add a reason (optional)', 'aria-label': 'Reason for these leads' });
+  const boxes = () => $$('.selbox', list);
+  const tick = on => { boxes().forEach(c => { if (c.checked !== on) c.click(); }); };
+  const all = h('button', { type: 'button', class: 'sellink', onclick: () => tick(true) }, 'Select all');
+  const go = to => async () => { const r = await api('admin_bulk_status', { findIds: [...sel], status: to, reason: why.value }); if (r.ok) { toast(r.done + ' lead' + (r.done === 1 ? '' : 's') + ' marked ' + to + (r.skipped ? ', ' + r.skipped + ' skipped' : '')); selecting(false); clearCache(); render(); } else toast(r.message || 'Could not do that.'); };
+  // The button for the status you are already filtered to would do nothing, so it is left out.
+  const acts = [['In negotiation', 'Negotiating', ''], ['Pending', 'Pending', ''], ['Rejected', 'Reject', ' bad']].filter(a => a[0] !== S.filter).map(([to, label, cls]) => h('button', { type: 'button', class: 'btn' + cls, onclick: go(to) }, label));
+  bulkBar.append(h('div', { class: 'selhead' }, count, all, h('button', { type: 'button', class: 'selx', 'aria-label': 'Clear selection', title: 'Clear selection', onclick: () => { tick(false); why.value = ''; } }, '\u00d7')), why, h('div', { class: 'selacts' }, acts));
+  const refreshBar = () => { bulkBar.hidden = !sel.size; count.textContent = sel.size + ' selected'; all.hidden = sel.size >= boxes().length; selecting(sel.size > 0); };
   j.finds.forEach(f => list.append(h('div', { class: 'card click', tabindex: '0', role: 'button', onclick: () => { S.openFind = f['Find ID']; render(); }, onkeydown: e => { if (e.target === e.currentTarget && e.key === 'Enter') { S.openFind = f['Find ID']; render(); } } },
     h('div', { class: 'row', style: 'justify-content:space-between' }, h('span', { class: 'row' }, f['Status'] !== 'Accepted' ? h('input', { type: 'checkbox', class: 'selbox', 'aria-label': 'Select ' + title(f), onclick: e => { e.stopPropagation(); e.target.checked ? sel.add(f['Find ID']) : sel.delete(f['Find ID']); refreshBar(); } }) : null, h('b', null, title(f))), pill(f['Status'])),
     h('div', { class: 'mute' }, money(f['Asking Price']) + (f['Purchase Price'] ? ' > ' + money(f['Purchase Price']) : '') + ' - ' + f['Listing Type'] + ' - ' + nm(f['Finder Name'], f['Username']) + ' - ' + fmt(f['Submitted At'])))));
@@ -1460,6 +1475,7 @@ function guard(where, fn) {
   try { const r = fn(); if (r && typeof r.then === 'function') r.catch(e => showCrash(where, e)); } catch (e) { showCrash(where, e); }
 }
 function render(notice) {
+  selecting(false);
   try { const cr = ROOT && $('#crash'); if (cr) cr.textContent = ''; } catch (x) { }
   if (!S.role) { $('#who').textContent = ''; renderAuth(notice); return; }
   const app = $('#app'); app.textContent = '';
