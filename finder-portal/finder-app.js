@@ -1468,13 +1468,17 @@ async function queue(box) {
     const t = Q.q.trim().toLowerCase();
     const a = j.finds.filter(f => !t || [title(f), f['Finder Name'], f['Username'], f['Source Site'], f['Quick Note']].join(' ').toLowerCase().indexOf(t) >= 0);
     const gap = f => { const v = verdictFor(f); return v ? v.g.hi - v.p : -Infinity; };
+    // The script sends leads newest first. Sorting by finder keeps that order inside each finder.
+    const who = f => nm(f['Finder Name'], f['Username']);
+    if (Q.sort === 'old') a.reverse();
+    if (Q.sort === 'finder') a.sort((x, y) => who(x).localeCompare(who(y), undefined, { sensitivity: 'base' }));
     if (Q.sort === 'low') a.sort((x, y) => (priceOf(x) || Infinity) - (priceOf(y) || Infinity));
     if (Q.sort === 'deal') a.sort((x, y) => gap(y) - gap(x) || 0);
     return a;
   };
   const open = id => { S.openFind = id; render(); };
   const search = h('input', { class: 'qsearch', type: 'search', placeholder: 'Search leads', 'aria-label': 'Search leads', value: Q.q, oninput: e => { Q.q = e.target.value; draw(); } });
-  const sort = h('select', { class: 'qsort', 'aria-label': 'Sort leads', onchange: e => { Q.sort = e.target.value; draw(); } }, [['new', 'Newest'], ['low', 'Lowest price'], ['deal', 'Best deal']].map(([v, t]) => h('option', { value: v }, t)));
+  const sort = h('select', { class: 'qsort', 'aria-label': 'Sort leads', onchange: e => { Q.sort = e.target.value; draw(); } }, [['new', 'Newest'], ['old', 'Oldest'], ['low', 'Lowest price'], ['deal', 'Best deal'], ['finder', 'Finder (A–Z)']].map(([v, t]) => h('option', { value: v }, t)));
   sort.value = Q.sort;
   tools.append(search, sort);
   if (wideMQ.matches) tools.append(h('button', { type: 'button', class: 'btn qdetails', 'aria-pressed': String(docked), onclick: () => { lsSet('fp.panelOff', docked ? true : null); render(); } }, docked ? 'Hide details' : 'Show details'));
