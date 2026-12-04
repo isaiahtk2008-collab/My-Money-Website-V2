@@ -79,7 +79,7 @@ t('add finder, invite activates once, password stored hashed, consent recorded w
   assert.equal(a.inviteCode.length, 10);
   const f0 = rows(env, 'Finders')[0];
   assert.ok(f0['Password Hash'].startsWith('INVITE:'));
-  assert.ok(!JSON.stringify(f0).includes(a.inviteCode));                       // invite code itself is never stored
+  assert.equal(f0['Invite Code'], a.inviteCode);                               // kept for you to read until used
   const noConsent = env.post({ action: 'activate', finderId: a.finderId, inviteCode: a.inviteCode, password: 'my-own-password-1' });
   assert.equal(noConsent.error, 'consent');
   const weak = env.post({ action: 'activate', finderId: a.finderId, inviteCode: a.inviteCode, password: 'short', consent: true });
@@ -829,6 +829,58 @@ t('phase 5 phone alerts (admin): own private code, new leads and reminders push 
   assert.equal(env.pushes.length, 0);
   env.pushes.length = 0; env.ctx.pushTo_('../../evil', 't', 'x'); env.ctx.pushTo_('fp-zz', 't', 'x');
   assert.equal(env.pushes.length, 0);                                           // a malformed code never reaches the network
+});
+
+// ---------- username limit holes and profile pictures ----------
+const JPG = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQ==';
+const ago = ms => new Date(Date.now() - ms).toISOString();
+function cell(env, tab, id, col, val) { const g = env.grids[tab]; g.find(r => r[g[0].indexOf('Finder ID')] === id)[g[0].indexOf(col)] = val; }
+
+t('usernames: removing a name and adding another cannot skip the 7 day wait', () => {
+  const { env, adm, mk } = setup(); const a = mk('Ana');
+  const set = u => env.post({ action: 'set_username', token: a.token, username: u });
+  assert.equal(set('one_name').ok, true); assert.equal(set('two_name').ok, true);
+  assert.equal(set('').error, 'cooldown');
+  cell(env, 'Finders', a.id, 'Username Changed At', ago(8 * 86400000));
+  assert.equal(set('').ok, true); assert.equal(set('three_name').error, 'cooldown');
+  cell(env, 'Finders', a.id, 'Username Changed At', ago(8 * 86400000));
+  assert.equal(set('three_name').ok, true); assert.equal(set('four_name').error, 'cooldown');
+  assert.equal(env.post({ action: 'admin_set_username', token: adm.token, finderId: a.id, username: '' }).ok, true);
+  assert.equal(set('after_clear').ok, true);
+});
+
+t('pictures: saved, limited to one change every 30 minutes, removable any time, only small JPEG data', () => {
+  const { env, adm, mk } = setup(); const a = mk('Ana'), b = mk('Ben');
+  const set = (image, token = a.token, extra = {}) => env.post({ action: 'set_avatar', token, image, ...extra });
+  for (const bad of ['https://evil.example/x.jpg', 'data:image/svg+xml;base64,PHN2Zz4=', 'data:image/jpeg;base64,/9j/"><script>', 'data:image/jpeg;base64,/9j/' + 'A'.repeat(31000), 5, undefined]) assert.equal(set(bad).error, 'invalid', String(bad).slice(0, 40));
+  const r = set(JPG); assert.equal(r.avatar, JPG); assert.ok(Date.parse(r.avatarNextAt) > Date.now() + 29 * 60000);
+  assert.equal(set(JPG).error, 'cooldown');
+  assert.equal(set('').avatar, ''); assert.equal(set(JPG).error, 'cooldown');          // removing does not reset the wait
+  cell(env, 'Finder Avatars', a.id, 'Changed At', ago(31 * 60000));
+  assert.equal(set(JPG).ok, true);
+  assert.equal(set(JPG, adm.token, { asFinder: a.id }).ok, true);                       // you are never limited
+  assert.equal(env.post({ action: 'profile', token: b.token }).avatar, '');
+  assert.equal(env.post({ action: 'admin_avatars', token: b.token }).ok, false);       // finders cannot see others
+  assert.equal(env.post({ action: 'admin_clear_avatar', token: b.token, finderId: a.id }).ok, false);
+  assert.equal(env.post({ action: 'admin_avatars', token: adm.token }).avatars[a.id], JPG);
+  assert.equal(env.post({ action: 'admin_clear_avatar', token: adm.token, finderId: a.id }).ok, true);
+  assert.deepEqual(env.post({ action: 'admin_avatars', token: adm.token }).avatars, {});
+  assert.equal(rows(env, 'Finder Avatars').length, 1);
+  assert.ok(!JSON.stringify(env.grids['Finder History']).includes('/9j/'));            // history never stores the picture
+});
+
+t('invite code: you can see it until it is used, then it is erased; finders never receive it', () => {
+  const { env, adm } = setup();
+  const a = env.post({ action: 'admin_add_finder', token: adm.token, name: 'Ivy Real' });
+  const mine = () => env.post({ action: 'admin_finders', token: adm.token }).finders.find(f => f.finderId === a.finderId);
+  assert.equal(mine().inviteCode, a.inviteCode);
+  const r = env.post({ action: 'admin_reset_finder', token: adm.token, finderId: a.finderId });
+  assert.equal(mine().inviteCode, r.inviteCode);
+  const act = env.post({ action: 'activate', finderId: a.finderId, inviteCode: r.inviteCode, password: 'my-own-password-1', consent: true, consentNote: 'ok', username: 'ivy_1' });
+  assert.equal(act.ok, true);
+  assert.equal(mine().inviteCode, ''); assert.equal(mine().name, 'Ivy Real'); assert.equal(mine().username, 'ivy_1');
+  assert.equal(rows(env, 'Finders').find(x => x['Finder ID'] === a.finderId)['Invite Code'], '');
+  assert.ok(!JSON.stringify(env.post({ action: 'finder_boot', token: act.token })).includes(r.inviteCode));
 });
 
 // ---------- usernames ----------

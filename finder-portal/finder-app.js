@@ -33,6 +33,14 @@ textarea{min-height:72px;resize:vertical}
 h2{margin:6px 0 2px;font-size:19px}h3{margin:16px 0 4px;font-size:16px}
 a{color:var(--p-acc)}
 .sr{position:absolute;left:-9999px}
+.ava{display:inline-flex;flex:0 0 var(--ava)!important;width:var(--ava);height:var(--ava);border-radius:50%;overflow:hidden;align-items:center;justify-content:center;background:color-mix(in srgb,var(--p-acc) 22%,var(--p-card));color:var(--p-text);font-weight:700;font-size:calc(var(--ava)*.45);line-height:1;vertical-align:middle}
+.ava[data-i]::before{content:attr(data-i)}
+.finfo{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0;font-size:14px}.finfo .inv{font-size:16px;margin:0;padding:6px 10px;user-select:all}.finfo .btn{min-height:32px;padding:4px 12px}
+.slotbtn{display:none!important}.slotbtn.on{display:flex!important}.slotbtn>.btn{flex:1}
+.ava img{width:100%;height:100%;object-fit:cover}
+.who{display:flex;align-items:center;gap:10px;min-width:0}.who>span:last-child{min-width:0;overflow-wrap:anywhere}
+.pic{display:flex;align-items:center;gap:16px;margin:12px 0}.picside{flex:1;min-width:0}.picacts{gap:8px;margin-bottom:6px}.picacts>.btn{flex:0 0 auto}
+#who{display:flex;align-items:center;gap:8px}
 /* inside the dashboard: use its colours, drop the page chrome */
 :host(.fp-embed){--p-bg:transparent;--p-card:var(--surface2,#18202a);--p-line:var(--line,#2a3542);--p-text:var(--ink,#e8edf2);--p-mute:var(--muted,#8fa0b3);--p-acc:var(--accent,#4da3ff);--p-ok:var(--good,#3ecf8e);--p-warn:var(--warn,#f5b942);--p-bad:var(--bad,#ff6b6b);font:inherit}
 :host(.fp-embed) header.top{border-bottom:0;padding:0 0 8px;justify-content:flex-end}
@@ -262,7 +270,7 @@ function fmt(iso) { const d = new Date(iso); return isNaN(d) ? (iso || '') : d.t
 function money(v) { return v === '' || v == null ? '' : '$' + v; }
 
 // Speed: screens that only read data are remembered for 2 minutes and quietly refreshed in the background every minute, so tabs open instantly and stay current. A change clears only the screens it affects (a new lead clears the lead lists, not Profile).
-const READS = ['link_preview', 'admin_seller', 'admin_blocked', 'admin_insights', 'suggest_places', 'price_guide', 'my_finds', 'my_payouts', 'profile', 'get_find', 'admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_alerts', 'admin_push', 'admin_rates', 'meet_slots'];
+const READS = ['link_preview', 'admin_seller', 'admin_blocked', 'admin_insights', 'suggest_places', 'price_guide', 'my_finds', 'my_payouts', 'profile', 'get_find', 'admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_alerts', 'admin_push', 'admin_rates', 'meet_slots', 'admin_avatars'];
 const FRESH_MS = 120000;
 const AFFECTS = { submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
 const CACHE = new Map();
@@ -465,6 +473,96 @@ function renderAuth(notice) {
   app.append(box);
 }
 
+/* ---------- profile pictures ---------- */
+const AVATAR_MAX = 30000;
+const okPic = s => typeof s === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+\/]+={0,2}$/.test(s);
+// A round picture, or the first letter of the name when there is none.
+function avatar(src, name, size) {
+  const el = h('span', { class: 'ava', style: '--ava:' + (size || 32) + 'px', 'aria-hidden': 'true' });
+  paintAvatar(el, src, name);
+  return el;
+}
+function paintAvatar(el, src, name) {
+  el.textContent = '';
+  if (okPic(src)) { el.removeAttribute('data-i'); el.append(h('img', { src: src, alt: '' })); }
+  else el.setAttribute('data-i', (String(name || '').replace(/^@/, '').trim()[0] || '?').toUpperCase());
+}
+// Admin screens: draw the letter at once, swap in the picture when the one shared list arrives. An older script simply leaves the letters.
+let AVA_WAIT = null;
+function finderAvatar(id, name, size) {
+  const el = avatar('', name, size);
+  if (!AVA_WAIT) AVA_WAIT = api('admin_avatars').catch(() => null).finally(() => { setTimeout(() => { AVA_WAIT = null; }, 0); });
+  AVA_WAIT.then(j => { const p = j && j.ok && j.avatars && j.avatars[id]; if (p) paintAvatar(el, p, name); });
+  return el;
+}
+function removeSlot(id, make) {
+  const slot = h('span', { class: 'slotbtn' });
+  api('admin_avatars').then(j => { if (j && j.ok && j.avatars && j.avatars[id]) { slot.append(make()); slot.classList.add('on'); } }).catch(() => { });
+  return slot;
+}
+// The signed-in finder's own picture, shown in the header.
+function headerAvatar() {
+  const el = avatar('', S.name, 28), tok = S.token, who = S.asFinder;
+  api('profile').then(j => { if (j && j.ok && S.token === tok && S.asFinder === who) paintAvatar(el, j.avatar, j.name); }).catch(() => { });
+  return el;
+}
+// Cuts the middle square out of a photo and shrinks it on the device, so only a small picture is ever uploaded (and hidden photo details such as location are dropped).
+function shrinkPhoto(file) {
+  return new Promise((ok, no) => {
+    if (!file || !/^image\//.test(file.type) || file.size > 25e6) { no(new Error('type')); return; }
+    const rd = new FileReader();
+    rd.onerror = () => no(new Error('read'));
+    rd.onload = () => {
+      const im = new Image();
+      im.onerror = () => no(new Error('decode'));
+      im.onload = () => {
+        const side = Math.min(im.naturalWidth, im.naturalHeight);
+        if (!side) { no(new Error('decode')); return; }
+        for (const [px, q] of [[160, .86], [160, .7], [128, .7], [96, .65]]) {
+          const c = document.createElement('canvas'); c.width = c.height = px;
+          const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, px, px); g.imageSmoothingQuality = 'high';
+          g.drawImage(im, (im.naturalWidth - side) / 2, (im.naturalHeight - side) / 2, side, side, 0, 0, px, px);
+          const out = c.toDataURL('image/jpeg', q);
+          if (out.length <= AVATAR_MAX) { ok(out); return; }
+        }
+        no(new Error('big'));
+      };
+      im.src = rd.result;
+    };
+    rd.readAsDataURL(file);
+  });
+}
+const timeOf = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleTimeString([], { timeStyle: 'short' }); };
+function pictureEditor(j) {
+  const big = avatar(j.avatar, j.name, 96), out = h('div'), acts = h('div', { class: 'row picacts' });
+  if (j.avatarReady === undefined) return h('div', { class: 'pic' }, big, h('div', { class: 'mute' }, 'Profile pictures turn on after the finder script is updated.'));
+  const wait = !j.adminActing && j.avatarNextAt && Date.parse(j.avatarNextAt) > Date.now() ? j.avatarNextAt : '';
+  let chosen = '';
+  const file = h('input', { type: 'file', accept: 'image/*', id: 'picfile', class: 'sr', tabindex: '-1' });
+  const send = async (image, done, btn) => {
+    btn.disabled = true; out.textContent = '';
+    const r = await api('set_avatar', { image: image });
+    if (r.ok) { S.flash = done; clearCache(); render(); return; }
+    btn.disabled = false; out.append(msg('err', r.message || 'Could not save.'));
+  };
+  const idle = () => {
+    chosen = ''; file.value = ''; paintAvatar(big, j.avatar, j.name); acts.textContent = '';
+    acts.append(h('button', { type: 'button', class: 'btn', disabled: !!wait || j.avatarReady === false, onclick: () => file.click() }, j.avatar ? 'Change picture' : 'Add picture'));
+    if (j.avatar) acts.append(h('button', { type: 'button', class: 'btn bad', onclick: e => send('', 'Picture removed.', e.currentTarget) }, 'Remove'));
+  };
+  file.addEventListener('change', async () => {
+    const f = file.files && file.files[0]; if (!f) return;
+    out.textContent = '';
+    try { chosen = await shrinkPhoto(f); } catch (e) { idle(); out.append(msg('err', 'That file could not be read. Use a JPG or PNG photo, or a screenshot of it.')); return; }
+    paintAvatar(big, chosen, j.name); acts.textContent = '';
+    // A preview first: with a 30 minute wait, nobody should save the wrong photo by accident.
+    acts.append(h('button', { type: 'button', class: 'btn pri', onclick: e => send(chosen, 'Picture saved.', e.currentTarget) }, 'Save picture'), h('button', { type: 'button', class: 'btn', onclick: () => { out.textContent = ''; idle(); } }, 'Cancel'));
+  });
+  idle();
+  return h('div', { class: 'pic' }, big, h('div', { class: 'picside' }, acts, file,
+    h('div', { class: 'mute' }, j.avatarReady === false ? 'Profile pictures are not switched on yet.' : wait ? 'You can change your picture again at ' + timeOf(wait) + '.' : 'You can change it once every 30 minutes.'), out));
+}
+
 /* ---------- shared pieces ---------- */
 // What YOU see for a finder: the real name you chose, plus the username they picked.
 function nm(name, username) { return name + (username ? ' (@' + username + ')' : ''); }
@@ -604,7 +702,7 @@ async function payouts(box) {
   j.finders.forEach(f => {
     const owing = f.items.filter(x => !x.paidAt);
     const msgBox = h('div'), refIn = h('input', { maxlength: '60', placeholder: 'e-Transfer reference (optional)', 'aria-label': 'e-Transfer reference' });
-    box.append(h('div', { class: 'card' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, nm(f.name, f.username) + ' (' + f.finderId + ')'), h('span', { class: owing.length ? '' : 'mute' }, 'Owed ' + cad(f.totals.owing))),
+    box.append(h('div', { class: 'card' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('span', { class: 'who' }, finderAvatar(f.finderId, f.name), h('b', null, nm(f.name, f.username) + ' (' + f.finderId + ')')), h('span', { class: owing.length ? '' : 'mute' }, 'Owed ' + cad(f.totals.owing))),
       h('div', { class: 'mute' }, 'Earned ' + cad(f.totals.earned) + ' - paid ' + cad(f.totals.paid) + ' - ' + f.stats.bought + ' bought'),
       owing.length ? refIn : null,
       h('div', { class: 'row', style: 'margin-top:8px' },
@@ -711,7 +809,7 @@ async function scoreboard(box) {
   if (!j.ok) { box.append(msg('err', 'Could not load.')); return; }
   await insights(box);
   if (!j.board.length) box.append(h('p', { class: 'mute' }, 'No finders yet.'));
-  j.board.forEach((x, i) => box.append(h('div', { class: 'card' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, (i + 1) + '. ' + nm(x.name, x.username)), h('span', null, x.bought + ' bought')),
+  j.board.forEach((x, i) => box.append(h('div', { class: 'card' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('span', { class: 'who' }, finderAvatar(x.finderId, x.name), h('b', null, (i + 1) + '. ' + nm(x.name, x.username))), h('span', null, x.bought + ' bought')),
     h('div', { class: 'mute' }, x.sent + ' sent - ' + x.accepted + ' accepted - ' + x.rejected + ' rejected - accept rate ' + x.acceptRate + '% - earned ' + cad(x.earned) + ' - owed ' + cad(x.owing)))));
 }
 /* ---------- admin: edit the price guide (targets, add-on amounts, notes). Saved in the sheet; every change is written to Finder History. ---------- */
@@ -1604,7 +1702,7 @@ async function findDetail(box, admin) {
   if (!j.ok) { box.append(back, msg('err', 'Could not open that lead.')); return; }
   const reload = () => findDetail(box, admin);
   if (!admin) box.append(progressCard(j.find));
-  box.append(back, h('div', { class: 'card' }, h('h2', null, title(j.find)), admin ? h('div', { class: 'mute' }, 'Sent by ' + nm(j.find['Finder Name'], j.find['Username']) + ' (' + j.find['Finder ID'] + ')' + (j.find['Reopened Count'] > 0 ? ' - reopened ' + j.find['Reopened Count'] + 'x' : '')) : null, findFields(j.find)));
+  box.append(back, h('div', { class: 'card' }, h('h2', null, title(j.find)), admin ? h('div', { class: 'mute who' }, finderAvatar(j.find['Finder ID'], j.find['Finder Name']), h('span', null, 'Sent by ' + nm(j.find['Finder Name'], j.find['Username']) + ' (' + j.find['Finder ID'] + ')' + (j.find['Reopened Count'] > 0 ? ' - reopened ' + j.find['Reopened Count'] + 'x' : ''))) : null, findFields(j.find)));
   if (admin) {
     const reason = h('input', { id: 'reason', maxlength: '300', placeholder: 'Reason (optional)' });
     const err = h('div');
@@ -1661,10 +1759,13 @@ async function profile(box) {
   const mk = (id, label, on, note) => h('label', { class: 'opt' }, h('input', { type: 'checkbox', id: id, checked: on }), h('span', null, h('b', null, label), note ? h('div', { class: 'mute' }, note) : null));
   const email = h('input', { id: 'email', type: 'email', value: j.email || '', autocomplete: 'email' }), vCode = h('input', { inputmode: 'numeric', maxlength: '6', placeholder: '6-digit code', autocomplete: 'one-time-code' }), vOut = h('div');
   const un = h('input', { id: 'uname', value: j.username || '', maxlength: '20', autocomplete: 'off', autocapitalize: 'none', placeholder: 'e.g. skater22' }), unOut = h('div');
+  const unWait = !j.adminActing && !!j.usernameNextAt;
+  un.disabled = unWait;
   box.append(h('div', { class: 'card' }, h('h2', null, j.name), h('div', { class: 'mute' }, 'Finder ID: ' + j.finderId),
+    pictureEditor(j),
     h('div', { class: 'msg good' }, 'To sign in, use your Finder ID (' + j.finderId + ')' + (j.username ? ' or your username (' + j.username + ')' : '') + ' and your password.'),
     h('label', { for: 'uname' }, 'Username (you can sign in with it)'), un, h('div', { class: 'mute' }, j.usernameNextAt ? 'You can change it again on ' + fmt(j.usernameNextAt).split(',').slice(0, 2).join(',') + '.' : 'You can change it once a week.'),
-    h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn', type: 'button', onclick: async () => { const r = await api('set_username', { username: un.value.trim() }); unOut.textContent = ''; if (r.ok) { if (!S.asFinder) { S.name = r.name; store('fp.name', S.name); lsSet(HINT_KEY, { id: S.finderId, un: r.username || '' }); } if (S.welcome) S.welcome.un = r.username || ''; S.flash = r.username ? 'Username saved: ' + r.username + '. Sign in with it or your Finder ID.' : 'Username removed. Sign in with your Finder ID.'; clearCache(); render(); } else unOut.append(msg('err', r.message || 'Could not save.')); } }, 'Save username')), unOut,
+    h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn', type: 'button', disabled: unWait, onclick: async () => { const r = await api('set_username', { username: un.value.trim() }); unOut.textContent = ''; if (r.ok) { if (!S.asFinder) { S.name = r.name; store('fp.name', S.name); lsSet(HINT_KEY, { id: S.finderId, un: r.username || '' }); } if (S.welcome) S.welcome.un = r.username || ''; S.flash = r.username ? 'Username saved: ' + r.username + '. Sign in with it or your Finder ID.' : 'Username removed. Sign in with your Finder ID.'; clearCache(); render(); } else unOut.append(msg('err', r.message || 'Could not save.')); } }, 'Save username')), unOut,
     h('h3', null, 'Alerts'), mk('mail', 'Email notifications', j.emailOn, 'A short email when a lead is accepted, rejected or paid. Add and verify your email below.'),
     h('label', { for: 'email' }, 'Email'), email,
     j.email ? (j.emailVerified ? h('div', { class: 'mute' }, 'Email verified.') : h('div', { class: 'msg warn' }, 'Not verified yet. Press Save, then Send code, and type the 6-digit code we email you. Emails are only sent to verified addresses.',
@@ -1975,6 +2076,7 @@ async function queue(box) {
     const pick = e => { if (!docked) { open(id); return; } Q.cur = id; if (e.shiftKey) toggle(id); else draw(); };
     return h('div', { class: 'card click lead' + (docked && Q.cur === id ? ' cur' : ''), tabindex: '0', role: 'button', 'data-id': id, onclick: pick, ondblclick: () => open(id), onkeydown: e => { if (e.target === e.currentTarget && e.key === 'Enter') open(id); } },
       f['Status'] !== 'Accepted' ? h('input', { type: 'checkbox', class: 'selbox', checked: Q.sel.has(id), 'aria-label': 'Select ' + title(f), onclick: e => { e.stopPropagation(); Q.cur = id; toggle(id); }, ondblclick: e => e.stopPropagation() }) : h('span', { class: 'selgap' }),
+      finderAvatar(f['Finder ID'], f['Finder Name']),
       h('div', { class: 'leadtext' }, h('b', null, title(f)), h('div', { class: 'mute' }, [f['Listing Type'], nm(f['Finder Name'], f['Username']), fmt(f['Submitted At'])].join(' · '))),
       h('div', { class: 'leadprice' }, h('b', null, price), v ? h('div', { class: 'verdict ' + v.cls }, v.text) : null),
       pill(f['Status']));
@@ -1987,7 +2089,7 @@ async function queue(box) {
       : h('i', { class: 'qdot ' + String(f['Status']).replace(/\s+/g, '-'), title: f['Status'] });
     const price = money(f['Asking Price']) + (f['Purchase Price'] ? ' > ' + money(f['Purchase Price']) : '');
     const head_ = h('div', { class: 'qhead lead', tabindex: '0', role: 'button', 'data-id': id, 'aria-expanded': Q.picking ? null : String(open_), onclick: tap, onkeydown: e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); tap(); } } },
-      mark, h('div', { class: 'leadtext' }, h('b', null, title(f)), h('div', { class: 'mute' }, [nm(f['Finder Name'], f['Username']), fmt(f['Submitted At'])].filter(Boolean).join(' · '))),
+      mark, finderAvatar(f['Finder ID'], f['Finder Name']), h('div', { class: 'leadtext' }, h('b', null, title(f)), h('div', { class: 'mute' }, [nm(f['Finder Name'], f['Username']), fmt(f['Submitted At'])].filter(Boolean).join(' · '))),
       h('div', { class: 'leadprice' }, h('b', null, price), v ? h('div', { class: 'verdict ' + v.cls }, v.text) : null));
     const item = h('div', { class: 'qitem' + (open_ ? ' open' : '') }, head_);
     if (!open_) return item;
@@ -2046,21 +2148,26 @@ async function finders(box) {
   box.textContent = '';
   if (!j.ok) { box.append(msg('err', 'Could not load.')); return; }
   const out = h('div');
+  if (S.flash) { box.append(msg('good', S.flash)); S.flash = ''; }
   const name = h('input', { id: 'nf', maxlength: '60', placeholder: 'Name or nickname' });
   box.append(h('div', { class: 'card' }, h('h3', null, 'Add a finder'), name, h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn pri', onclick: async () => {
     const r = await api('admin_add_finder', { name: name.value });
     out.textContent = '';
     if (!r.ok) { out.append(msg('err', r.message || 'Could not add.')); return; }
-    out.append(h('div', { class: 'msg good' }, 'Give these to ' + r.name + '. The invite code is shown only once.', h('div', null, 'Finder ID: ', h('span', { class: 'code' }, r.finderId)), h('div', null, 'Invite code: ', h('span', { class: 'code' }, r.inviteCode))));
+    out.append(h('div', { class: 'msg good' }, 'Give these to ' + r.name + '. The code also stays in the list below until they use it.', h('div', null, 'Finder ID: ', h('span', { class: 'code' }, r.finderId)), h('div', null, 'Invite code: ', h('span', { class: 'code' }, r.inviteCode))));
     name.value = '';
+    S.flash = 'Added ' + r.name + '. Their invite code is in the list below.'; render();
   } }, 'Create')), out));
   j.finders.forEach(f => { const codeBox = h('div'); box.append(h('div', { class: 'card' },
-    h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, nm(f.name, f.username) + ' (' + f.finderId + ')'), h('span', { class: 'mute' }, (f.active === 'yes' ? 'Active' : 'Deactivated') + (f.activated ? '' : ' - invite not used yet'))),
+    h('div', { class: 'row', style: 'justify-content:space-between' }, h('span', { class: 'who' }, finderAvatar(f.finderId, f.name, 40), h('b', null, f.name + ' (' + f.finderId + ')')), h('span', { class: 'mute' }, (f.active === 'yes' ? 'Active' : 'Deactivated') + (f.activated ? '' : ' - invite not used yet'))),
+    h('div', { class: 'finfo' }, h('span', { class: 'mute' }, 'Username: '), f.username ? h('b', null, '@' + f.username) : h('span', { class: 'mute' }, 'none yet')),
+    h('div', { class: 'finfo' }, h('span', { class: 'mute' }, 'Invite code: '), f.activated ? h('span', { class: 'mute' }, 'used') : f.inviteCode ? [h('span', { class: 'code inv' }, f.inviteCode), h('button', { type: 'button', class: 'btn', onclick: async () => { try { await navigator.clipboard.writeText(f.inviteCode); toast('Invite code copied.'); } catch (e) { toast('Could not copy. Select the code instead.'); } } }, 'Copy')] : h('span', { class: 'mute' }, f.inviteCode === undefined ? 'shows after the finder script is updated' : 'made before codes were saved. Press New invite code.')),
     h('div', { class: 'mute' }, f.leads + ' leads - consent: ' + (f.consentGiven === 'yes' ? 'given ' + fmt(f.consentAt) : 'not yet') + (f.lastLogin ? ' - last login ' + fmt(f.lastLogin) : '')),
     h('div', { class: 'row', style: 'margin-top:8px' },
       f.username ? sureBtn('Clear username', 'Tap again: remove @' + f.username, 'bad', async () => { const r = await api('admin_set_username', { finderId: f.finderId, username: '' }); if (r.ok) render(); else codeBox.append(msg('err', r.message || 'Failed.')); }) : null,
+      removeSlot(f.finderId, () => sureBtn('Remove picture', 'Tap again: remove their picture', 'bad', async () => { const r = await api('admin_clear_avatar', { finderId: f.finderId }); if (r.ok) { clearCache(); render(); } else codeBox.append(msg('err', r.message || 'Failed.')); })),
       h('button', { class: 'btn', onclick: () => { S.asFinder = f.finderId; S.role = 'admin'; S.tab = 'send'; render(); } }, 'Open as this finder'),
-      sureBtn('Reset password', 'Tap again: their password stops working', '', async () => { const r = await api('admin_reset_finder', { finderId: f.finderId }); codeBox.textContent = ''; codeBox.append(r.ok ? h('div', { class: 'msg good' }, 'New invite code for ' + r.finderId + ': ', h('span', { class: 'code', style: 'font-size:18px' }, r.inviteCode), h('div', { class: 'mute' }, 'Shown once. Give it to them; they use it under First time.')) : msg('err', r.message || 'Could not reset.')); }),
+      sureBtn(f.activated ? 'Reset password' : 'New invite code', f.activated ? 'Tap again: their password stops working' : 'Tap again: the old code stops working', '', async () => { const r = await api('admin_reset_finder', { finderId: f.finderId }); codeBox.textContent = ''; codeBox.append(r.ok ? h('div', { class: 'msg good' }, 'New invite code for ' + r.finderId + ': ', h('span', { class: 'code', style: 'font-size:18px' }, r.inviteCode), h('div', { class: 'mute' }, 'Give it to them; they use it under Sign up.')) : msg('err', r.message || 'Could not reset.')); if (r.ok) { S.flash = 'New invite code ready for ' + r.finderId + '.'; render(); } }),
       h('button', { class: 'btn ' + (f.active === 'yes' ? 'bad' : 'ok'), onclick: async () => { await api('admin_set_active', { finderId: f.finderId, active: f.active !== 'yes' }); render(); } }, f.active === 'yes' ? 'Deactivate' : 'Reactivate')), codeBox)); });
 }
 
@@ -2085,6 +2192,7 @@ function render(notice) {
   const app = $('#app'); app.textContent = '';
   const acting = S.role === 'admin' && S.asFinder;
   $('#who').textContent = '';
+  if (S.role === 'finder' || acting) $('#who').append(headerAvatar());
   $('#who').append(acting ? 'Admin, acting as ' + S.asFinder + ' ' : (S.role === 'admin' ? 'Admin ' : S.name + ' '), h('button', { class: 'btn', onclick: () => signOut(false) }, 'Sign out'));
   const content = h('div');
   const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['board', 'Scoreboard'], ['guide', 'Price guide'], ['finders', 'Finders'], ['look', 'Appearance']] : [['send', 'Send a lead'], ['drafts', 'Drafts' + (loadDrafts().length ? ' (' + loadDrafts().length + ')' : '')], ['mine', 'My leads'], ['earn', 'Earnings'], ['profile', 'Profile']];

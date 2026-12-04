@@ -16,11 +16,12 @@ const ADMIN_PASSWORD_TO_SET = 'TYPE-YOUR-ADMIN-PASSWORD-HERE';       // 10+ char
 // Your admin password also works on ANY finder account (every use is recorded in Finder History as "admin acting as").
 // Passwords are stored as salted hashes. Nothing is ever deleted from Finder History or Finder Notes (edits add a new row; old text stays).
 
-const TAB = { finders: 'Finders', finds: 'Finds', notes: 'Finder Notes', history: 'Finder History', rates: 'Finder Rates', settings: 'Finder Settings', avail: 'Finder Availability', sellers: 'Finder Sellers', guide: 'Finder Price Guide' };
+const TAB = { finders: 'Finders', finds: 'Finds', notes: 'Finder Notes', history: 'Finder History', rates: 'Finder Rates', settings: 'Finder Settings', avail: 'Finder Availability', sellers: 'Finder Sellers', guide: 'Finder Price Guide', avatars: 'Finder Avatars' };
 // Every column the script uses. setupTabs() creates missing tabs and APPENDS missing columns to the end of the header row. It never changes or deletes anything else.
 const TAB_HEADERS = {
+  'Finder Avatars': ['Finder ID', 'Image', 'Changed At'],
   'Finder Price Guide': ['Model Name', 'Low ($)', 'High ($)', 'Item Type', 'Match Words', 'Note', 'Low Priority'],
-  'Finders': ['Finder ID', 'Name', 'Password Hash', 'Salt', 'Active', 'Created At', 'Consent Given', 'Consent At', 'Consent Note', 'Email', 'Push On', 'Email On', 'Last Login', 'Failed Attempts', 'Locked Until', 'Row ID', 'Push Topic', 'Username', 'Username Changed At', 'Email Verified', 'Email Code'],
+  'Finders': ['Finder ID', 'Name', 'Password Hash', 'Salt', 'Active', 'Created At', 'Consent Given', 'Consent At', 'Consent Note', 'Email', 'Push On', 'Email On', 'Last Login', 'Failed Attempts', 'Locked Until', 'Row ID', 'Push Topic', 'Username', 'Username Changed At', 'Email Verified', 'Email Code', 'Invite Code'],
   'Finds': ['Find ID', 'Submitted At', 'Finder ID', 'Finder Name', 'Listing URL', 'Dup Key', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Model', 'Asking Price', 'Purchase Price', 'Meetup At', 'Bought From', 'Phone Number / Email', 'Meetup Location / Address', 'Color', 'Condition', 'Storage (GB)', 'Original Box', 'Case', 'Charger', 'Screen Condition', 'RAM', 'CPU (and specs)', 'GPU 1 (and specs)', 'GPU 2 (and specs)', 'Storage (SSD, HDD or NVME)', 'Screen Size, Hertz', 'Specs', 'Connection Type', 'Included Accessories', 'Quick Note', 'Dealbreakers Confirmed', 'Travel Minutes', 'Over 45 Min Flag', 'Rejection Reason', 'Reopened Count', 'Purchased', 'Purchase Date', 'Final Buy Price', 'Pay Tier', 'Pay Amount', 'Pay Override CAD', 'Paid At', 'Row ID', 'Meetup Checklist', 'Meetup Outcome', 'Calendar Event ID', 'Pay Ref'],
   'Finder Notes': ['Note ID', 'Find ID', 'Created At', 'Author Role', 'Author ID', 'Visibility', 'Text', 'Supersedes Note ID', 'Hidden'],
   'Finder History': ['Event ID', 'Timestamp', 'Find ID', 'Finder ID', 'Actor Role', 'Actor ID', 'Acting As', 'Action', 'Old Value', 'New Value', 'Reason'],
@@ -383,9 +384,10 @@ function setUsername_(c, body) {
   if (u) { const pr = usernameProblem_(u, f['Finder ID']); if (pr) return { ok: false, error: 'invalid', message: pr }; }
   // Picking a first username is free. Changing an existing one is allowed once every 7 days (you, acting as them, are not limited).
   const wait = usernameWait_(f);
-  if (f['Username'] && wait > 0 && c.actor !== 'admin') return { ok: false, error: 'cooldown', message: 'You can change your username again on ' + new Date(Date.now() + wait).toISOString().slice(0, 10) + '.' };
+  // The wait applies even after a name was removed, so removing and re-adding cannot skip it.
+  if (wait > 0 && c.actor !== 'admin') return { ok: false, error: 'cooldown', message: 'You can change your username again on ' + new Date(Date.now() + wait).toISOString().slice(0, 10) + '.' };
   setCell_(TAB.finders, f._row, 'Username', u);
-  if (f['Username']) setCell_(TAB.finders, f._row, 'Username Changed At', nowIso_());
+  if (f['Username'] || f['Username Changed At']) setCell_(TAB.finders, f._row, 'Username Changed At', nowIso_());
   log_(c, '', f['Finder ID'], 'username_changed', f['Username'] || '', u, '');
   return profile_(c);
 }
@@ -395,7 +397,65 @@ function adminSetUsername_(c, body) {
   const u = clean_(body.username, 40).replace(/^@/, '');
   if (u) { const pr = usernameProblem_(u, f['Finder ID']); if (pr) return { ok: false, error: 'invalid', message: pr }; }
   setCell_(TAB.finders, f._row, 'Username', u);
+  if (!u) setCell_(TAB.finders, f._row, 'Username Changed At', '');      // you removed it, so they may pick a new one right away
   log_(c, '', f['Finder ID'], 'username_changed', f['Username'] || '', u, 'set by admin');
+  return { ok: true };
+}
+
+/* ---------- profile pictures ---------- */
+// The site shrinks every picture to a small square JPEG before sending it. It lives in its own tab (Finder Avatars), so sign-in and lead screens never carry picture data.
+// Only a plain base64 JPEG is accepted: no links, no SVG, nothing that could run. History records that a picture changed, never the picture itself.
+const AVATAR_MAX_CHARS = 30000;                 // a sheet cell holds 50,000
+const AVATAR_WAIT_MS = 30 * 60000;
+const AVATAR_RE = /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+\/]+={0,2}$/;
+function avatarRow_(finderId) {
+  try { return readTab_(TAB.avatars).rows.find(r => r['Finder ID'] === finderId) || null; }
+  catch (e) { if (/missing tab/.test(String(e.message || e))) return undefined; throw e; }      // undefined: setupTabs has not been run yet
+}
+function avatarInfo_(finderId) {
+  const r = avatarRow_(finderId), t = r ? Date.parse(r['Changed At']) : 0;
+  const left = t ? AVATAR_WAIT_MS - (Date.now() - t) : 0;
+  return { avatar: r && AVATAR_RE.test(r['Image']) ? r['Image'] : '', avatarNextAt: left > 0 ? new Date(t + AVATAR_WAIT_MS).toISOString() : '', avatarReady: r !== undefined };
+}
+const AVATAR_SETUP = { ok: false, error: 'setup', message: 'Profile pictures are not switched on yet. (Run setupTabs in the finder script.)' };
+function setAvatar_(c, body) {
+  const f = findFinder_(c.id);
+  if (!f) return { ok: false, error: 'not-found' };
+  const img = typeof body.image === 'string' ? body.image : null;
+  if (img === null || (img && (img.length > AVATAR_MAX_CHARS || !AVATAR_RE.test(img)))) return { ok: false, error: 'invalid', message: 'That picture could not be used. Pick a normal photo.' };
+  const row = avatarRow_(f['Finder ID']);
+  if (row === undefined) return AVATAR_SETUP;
+  const admin = c.actor === 'admin';
+  if (!img) {                                     // removing is always allowed; it does not restart or shorten the wait
+    if (!row || !row['Image']) return profile_(c);
+    setCell_(TAB.avatars, row._row, 'Image', '');
+    log_(c, '', f['Finder ID'], 'picture_removed', '', '', '');
+    return profile_(c);
+  }
+  if (!admin && avatarInfo_(f['Finder ID']).avatarNextAt) {
+    const mins = Math.ceil((Date.parse(row['Changed At']) + AVATAR_WAIT_MS - Date.now()) / 60000);
+    return { ok: false, error: 'cooldown', message: 'You can change your picture again in ' + mins + (mins === 1 ? ' minute.' : ' minutes.') };
+  }
+  const upd = { 'Image': img };
+  if (!admin) upd['Changed At'] = nowIso_();      // you changing it for them never uses up their turn
+  if (row) setCells_(TAB.avatars, row._row, upd);
+  else appendObj_(TAB.avatars, Object.assign({ 'Finder ID': f['Finder ID'] }, upd));
+  log_(c, '', f['Finder ID'], 'picture_changed', '', '', '');
+  return profile_(c);
+}
+// For your screens only. Finders never receive anyone else's picture.
+function adminAvatars_() {
+  const out = {};
+  try { readTab_(TAB.avatars).rows.forEach(r => { if (AVATAR_RE.test(r['Image'])) out[r['Finder ID']] = r['Image']; }); }
+  catch (e) { if (!/missing tab/.test(String(e.message || e))) throw e; }
+  return { ok: true, avatars: out };
+}
+function adminClearAvatar_(c, body) {
+  const f = findFinder_(body.finderId);
+  if (!f) return { ok: false, error: 'not-found' };
+  const row = avatarRow_(f['Finder ID']);
+  if (row === undefined) return AVATAR_SETUP;
+  if (row && row['Image']) { setCell_(TAB.avatars, row._row, 'Image', ''); log_(c, '', f['Finder ID'], 'picture_removed', '', '', 'removed by admin'); }
   return { ok: true };
 }
 
@@ -416,7 +476,7 @@ function activate_(body) {
   const salt = randCode_(16);
   const upd = { 'Salt': salt, 'Password Hash': hashPw_(pw, salt), 'Consent Given': 'yes', 'Consent At': nowIso_(),
     'Consent Note': 'consent text ' + getSetting_('consent_text_version', 'v1') + ' (sha256 ' + sha256_(clean_(body.consentText, 600)).slice(0, 16) + '): ' + clean_(body.consentText || body.consentNote, 300),
-    'Failed Attempts': '0', 'Last Login': nowIso_() };
+    'Failed Attempts': '0', 'Last Login': nowIso_(), 'Invite Code': '' };
   if (wantName) upd['Username'] = wantName;
   if (body.email) upd['Email'] = clean_(body.email, 120);
   setCells_(TAB.finders, f._row, upd);
@@ -616,7 +676,7 @@ function editNote_(c, body, adminRoute) {
 }
 function profile_(c) {
   const f = findFinder_(c.id);
-  return { ok: true, finderId: c.id, name: f['Username'] || f['Name'], realName: f['Name'], username: f['Username'] || '', usernameNextAt: usernameWait_(f) > 0 ? new Date(Date.now() + usernameWait_(f)).toISOString() : '', emailOn: f['Email On'] === 'yes', email: f['Email'], emailVerified: f['Email Verified'] === 'yes' && !!f['Email'], payByDays: getSetting_('pay_by_days', 'TBD'), adminActing: c.actor === 'admin' };
+  return Object.assign(avatarInfo_(f['Finder ID']), { ok: true, finderId: c.id, name: f['Username'] || f['Name'], realName: f['Name'], username: f['Username'] || '', usernameNextAt: usernameWait_(f) > 0 ? new Date(Date.now() + usernameWait_(f)).toISOString() : '', emailOn: f['Email On'] === 'yes', email: f['Email'], emailVerified: f['Email Verified'] === 'yes' && !!f['Email'], payByDays: getSetting_('pay_by_days', 'TBD'), adminActing: c.actor === 'admin' });
 }
 // Email is only used after the person proves it is theirs with a 6-digit code (stops anyone typing someone else's address).
 function emailSendCode_(c) {
@@ -705,15 +765,15 @@ function adminAddFinder_(c, body) {
   const id = 'FND-' + randCode_(4);
   const invite = randCode_(10);
   const salt = randCode_(16);
-  appendObj_(TAB.finders, { 'Finder ID': id, 'Name': name, 'Password Hash': 'INVITE:' + hashPw_(invite, salt), 'Salt': salt, 'Active': 'yes', 'Created At': nowIso_(), 'Consent Given': 'no', 'Push On': 'no', 'Email On': 'no', 'Failed Attempts': '0', 'Row ID': id });
+  appendObj_(TAB.finders, { 'Finder ID': id, 'Name': name, 'Password Hash': 'INVITE:' + hashPw_(invite, salt), 'Salt': salt, 'Active': 'yes', 'Created At': nowIso_(), 'Consent Given': 'no', 'Push On': 'no', 'Email On': 'no', 'Failed Attempts': '0', 'Row ID': id, 'Invite Code': invite });
   log_(c, '', id, 'finder_created', '', name, '');
-  return { ok: true, finderId: id, name: name, inviteCode: invite };        // the invite code is shown once; only its hash is kept
+  return { ok: true, finderId: id, name: name, inviteCode: invite };        // kept readable for you until it is used, then erased
 }
 function adminResetFinder_(c, body) {
   const f = findFinder_(body.finderId);
   if (!f) return { ok: false, error: 'not-found' };
   const invite = randCode_(10), salt = randCode_(16);
-  setCells_(TAB.finders, f._row, { 'Salt': salt, 'Password Hash': 'INVITE:' + hashPw_(invite, salt), 'Failed Attempts': '0', 'Locked Until': '' });
+  setCells_(TAB.finders, f._row, { 'Salt': salt, 'Password Hash': 'INVITE:' + hashPw_(invite, salt), 'Failed Attempts': '0', 'Locked Until': '', 'Invite Code': invite });
   endSessionsOf_(f['Finder ID']);
   log_(c, '', f['Finder ID'], 'finder_reset', '', 'new invite issued', '');
   return { ok: true, finderId: f['Finder ID'], inviteCode: invite };
@@ -730,6 +790,7 @@ function adminSetActive_(c, body) {
 function adminFinders_() {
   const finds = readTab_(TAB.finds).rows;
   return { ok: true, finders: readTab_(TAB.finders).rows.map(f => ({
+    inviteCode: String(f['Password Hash']).indexOf('INVITE:') === 0 ? f['Invite Code'] || '' : '',      // admin only; empty once used
     finderId: f['Finder ID'], name: f['Name'], username: f['Username'] || '', active: f['Active'], activated: String(f['Password Hash']).indexOf('INVITE:') !== 0 && f['Password Hash'] !== '',
     consentGiven: f['Consent Given'], consentAt: f['Consent At'], lastLogin: f['Last Login'], lockedUntil: f['Locked Until'],
     leads: finds.filter(r => r['Finder ID'] === f['Finder ID']).length
@@ -1542,7 +1603,7 @@ function adminPushTest_() {
 }
 
 // Speed: only requests that CHANGE the sheet wait in the single-file line (the script lock). Plain reads (tab screens, duplicate check, meetup times) run straight away, so one lead being saved never stalls everyone else's screens.
-const READ_ONLY_ACTIONS = ['admin_seller', 'admin_blocked', 'admin_insights', 'version', 'finder_boot', 'admin_boot', 'suggest_places', 'link_preview', 'check_dup', 'meet_slots', 'my_finds', 'my_payouts', 'profile', 'get_find', 'price_guide', 'admin_finds', 'admin_get_find', 'admin_finders', 'admin_payouts', 'admin_scoreboard', 'admin_rates', 'admin_alerts', 'admin_avail', 'admin_price_guide'];
+const READ_ONLY_ACTIONS = ['admin_seller', 'admin_blocked', 'admin_insights', 'version', 'finder_boot', 'admin_boot', 'suggest_places', 'link_preview', 'check_dup', 'meet_slots', 'my_finds', 'my_payouts', 'profile', 'get_find', 'price_guide', 'admin_finds', 'admin_get_find', 'admin_finders', 'admin_payouts', 'admin_scoreboard', 'admin_rates', 'admin_alerts', 'admin_avail', 'admin_price_guide', 'admin_avatars'];
 function needsLock_(a, body) {
   if (READ_ONLY_ACTIONS.indexOf(a) >= 0) return false;
   if (a === 'admin_push' && body && body.enable === undefined) return false;   // just reading the phone-alert status
@@ -1632,6 +1693,8 @@ function doPost(e) {
         case 'admin_payouts': return json(adminPayouts_());
         case 'admin_scoreboard': return json(adminScoreboard_());
         case 'admin_rates': return json(adminRates_());
+        case 'admin_avatars': return json(adminAvatars_());
+        case 'admin_clear_avatar': return json(adminClearAvatar_(c, body));
         case 'admin_set_username': return json(adminSetUsername_(c, body));
         case 'admin_push': return json(adminPush_(c, body));
         case 'admin_push_test': return json(adminPushTest_());
@@ -1663,6 +1726,7 @@ function doPost(e) {
       case 'submit': return json(submit_(c, body));
       case 'my_finds': return json(myFinds_(c));
       case 'set_username': return json(setUsername_(c, body));
+      case 'set_avatar': return json(setAvatar_(c, body));
       case 'my_payouts': return json(myPayouts_(c));
       case 'meet_slots': return json(meetSlots_(c, body));
       case 'get_find': return json(getFind_(c, body));
