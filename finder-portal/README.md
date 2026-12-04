@@ -205,3 +205,14 @@ After pasting the script: put `SHEET_ID` back on the top line, Save, deploy a Ne
 The times list now shows each open stretch as time buttons, and each unavailable stretch (school, blocked time, drive and notice rules) as one gray "Not available" line. The finder never sees why. The backend (`meet_slots`) also returns `grid`, every time of each day. Paste the new script and deploy a New version; no new tab or column.
 
 If a school day shows open times that should be blocked, the rule is missing from the Schedule tab (Finder Availability): add or re-enable it there.
+
+## Profile pictures and the username limit
+
+**Script: paste the new `finder-apps-script.gs`, put `SHEET_ID` back on the top line, Save, run `setupTabs` once (adds the `Finder Avatars` tab), run `selfCheck`, then Deploy > Manage deployments > edit > New version.**
+
+- Finders add a picture in Profile. It is cropped to a square and shrunk on their device, previewed, then saved. One change every 30 minutes; removing is allowed any time and does not reset the wait.
+- You see pictures on the queue, lead details, Finders, Payouts and Scoreboard screens, and can use "Remove picture" on the Finders tab. Finders only ever see their own.
+- Only small JPEG data is accepted. History logs that a picture changed, never the picture.
+- Username limit fix: removing a username and adding another no longer skips the 7-day wait. "Clear username" by you lets them pick a new one right away.
+- Finders tab: each card shows your name for them, their username, picture and invite code. The code is kept readable (new `Invite Code` column) only until it is used, then erased. Codes made earlier exist only as a hash; press New invite code to get a visible one.
+- Tests: `node tests/finder-portal.test.mjs` and `python3 tests/ui-finder-profile.py`.
