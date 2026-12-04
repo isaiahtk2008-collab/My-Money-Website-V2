@@ -58,15 +58,15 @@ t('Google delete only marks the row, and a missing task is never treated as dele
   live().find(x => x.title === 'Call shop').deleted = true; run(); assert.equal(rec('t_sub').del, true); assert.equal(rec('t_sub').data.title, 'Call shop');
   G.tasks.L1 = []; run(); assert.equal(rec('t_web').del, false);
 });
-t('a mass delete in Google is held back', () => {
-  for (let i = 0; i < 30; i++) G.tasks.L1.push({ id: 'm' + i, title: 'm' + i, status: 'needsAction', updated: new Date().toISOString() });
-  run(); G.tasks.L1.forEach(x => { x.deleted = true; });
-  assert.match(ctx.plannerGoogle_(ss, 'sync').google.error, /deleted in Google at once/); assert.equal(rec('g_m3').del, false);
-});
 t('deleting a list on the website bins its tasks and keeps the Google list', () => {
   save('l_x', 'list', { name: 'Temp', order: 3, sort: 'my' }); save('t_x', 'task', task({ list: 'l_x', title: 'x' })); run();
   save('t_x', 'task', rec('t_x').data, true); save('l_x', 'list', rec('l_x').data, true); ctx.plannerGoogle_(ss, 'sync');
   assert.equal(live().filter(x => x.title === 'x').length, 0); assert.ok(G.lists.some(l => l.title === 'Temp'));
+});
+t('a mass delete in Google is held back', () => {
+  for (let i = 0; i < 30; i++) G.tasks.L1.push({ id: 'm' + i, title: 'm' + i, status: 'needsAction', updated: new Date().toISOString() });
+  run(); G.tasks.L1.forEach(x => { x.deleted = true; });
+  assert.match(ctx.plannerGoogle_(ss, 'sync').google.error, /deleted in Google at once/); assert.equal(rec('g_m3').del, false);
 });
 t('turning off removes the timer', () => { ctx.plannerGoogle_(ss, 'off'); assert.equal(triggers.length, 0); });
 console.log(count, 'passed');
