@@ -24,6 +24,14 @@ for w, h in ((1400, 900), (390, 800)):
             pg.goto(f"http://localhost:{info['port']}/?api=/api")
             rows = pg.locator('.lead'); rows.first.wait_for(); time.sleep(1.5)
             n = rows.count()
+            closed = lambda: pg.locator('.dock').count() == 0 and pg.locator('.qbody').count() == 0
+            check(f'{w}: details closed until a lead is picked', closed())
+            if w > 1000:
+                rows.first.click(); time.sleep(0.2)
+                check(f'{w}: picking a lead opens details', pg.locator('.dock').count() == 1)
+                pg.locator('[aria-label="Close details"]').click(); time.sleep(0.2)
+                check(f'{w}: close button closes details', closed())
+            rows.first.click(); time.sleep(0.3)
             reject = pg.locator('[data-to="Rejected"]').first
             reject.click(); time.sleep(0.15)
             check(f'{w}: lead leaves Pending at once', rows.count() == n - 1, rows.count())
@@ -40,6 +48,7 @@ for w, h in ((1400, 900), (390, 800)):
             if n - 2 == 0: pass
             pg.locator('.tab', has_text='Rejected').first.click(); time.sleep(1)
             r0 = rows.count()
+            rows.first.click(); time.sleep(0.3)
             pg.locator('[data-to="Pending"]').first.click(); time.sleep(0.15)
             check(f'{w}: reopen instant', rows.count() == r0 - 1, (r0, rows.count()))
             pg.locator('.toast button').click(); time.sleep(0.2)
@@ -48,6 +57,7 @@ for w, h in ((1400, 900), (390, 800)):
             check(f'{w}: undo holds', rows.count() == r0, (r0, rows.count()))
             # refused save is put back
             pg.evaluate('window.__fail = true')
+            if pg.locator('[data-to="Pending"]').count() == 0: rows.first.click(); time.sleep(0.3)
             pg.locator('[data-to="Pending"]').first.click()
             pg.locator('.toast', has_text='Not saved').wait_for(timeout=10000); time.sleep(0.5)
             check(f'{w}: refused change is put back', rows.count() == r0, (r0, rows.count()))
