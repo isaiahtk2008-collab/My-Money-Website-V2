@@ -198,6 +198,7 @@ h2{font-size:22px;font-weight:600}h3{font-size:17px;font-weight:600}
 :host(:not(.fp-embed)) .dockfoot textarea{min-height:44px;height:44px}
 :host(:not(.fp-embed)) .dockfoot .dockacts{position:sticky;bottom:0;margin-top:0;padding:8px 0 12px;background:var(--p-card)}
 :host(:not(.fp-embed)) .dockfoot .dockacts .btn{padding:7px 10px}
+.savechip{position:fixed;left:12px;bottom:12px;z-index:60;padding:7px 14px;border-radius:99px;border:1px solid var(--p-line);background:var(--p-card);font-size:13px;color:var(--p-mute);pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.2)}
 /* price guide: compact rows */
 .pglist{display:flex;flex-direction:column;gap:3px}.pghint{margin:0 0 6px}.pghint:empty{display:none}
 .pgrow{border:1px solid var(--p-line);border-radius:10px;background:var(--p-card)}.pgrow[open]{border-color:var(--p-acc)}.pgrow[hidden]{display:none}
@@ -299,13 +300,13 @@ let WARM = null, WARM_MS = 30000, QUIET = 0;
 function scheduleCheck() { clearTimeout(WARM); WARM = setTimeout(checkChanged, WARM_MS); }
 async function checkChanged() {
   if (!S.token) { WARM = null; return; }
-  if (document.hidden || OUT.run) { scheduleCheck(); return; }
+  if (document.hidden || OUT.run || SAVE.run || SAVE.ops.length) { scheduleCheck(); return; }
   const tok = S.token;
   try {
     const r = await apiRaw('version');
     if (S.token !== tok) return;
     if (r && r.ok) {
-      if (S.ver && r.v !== S.ver) { S.ver = r.v; CACHE.clear(); QUIET = 0; WARM_MS = 30000; await prefetch(true); const typing = ROOT.activeElement && /^(TEXTAREA|INPUT)$/.test(ROOT.activeElement.tagName) && ROOT.activeElement.type !== 'checkbox'; if (!typing && !S.openFind && ((S.role === 'admin' && !S.asFinder && S.tab === 'queue') || (S.role === 'finder' && S.tab === 'mine'))) render(); }
+      if (S.ver && r.v !== S.ver) { S.ver = r.v; CACHE.clear(); QUIET = 0; WARM_MS = 30000; await prefetch(true); const typing = ROOT.activeElement && /^(TEXTAREA|INPUT)$/.test(ROOT.activeElement.tagName) && ROOT.activeElement.type !== 'checkbox'; if (!typing && !S.openFind && ((S.role === 'admin' && !S.asFinder && S.tab === 'queue') || (S.role === 'finder' && S.tab === 'mine'))) { if (S.role === 'admin' && SAVE.view && SAVE.view.alive()) await quietRefresh(); else render(); } }
       else { S.ver = r.v; QUIET++; WARM_MS = QUIET > 6 ? 90000 : QUIET > 2 ? 60000 : 30000; }
     } else if (r && r.error !== 'auth') WARM_MS = Math.min(WARM_MS * 2, 300000);
   } catch (e) { WARM_MS = Math.min(WARM_MS * 2, 300000); }
@@ -355,6 +356,8 @@ function signOut(expired) {
   const kept = lsGet(KEEP_KEY, null);
   if (kept && S.role === 'admin' && kept.token === S.token) lsSet(KEEP_KEY, null);
   CACHE.clear(); clearTimeout(WARM); WARM = null; S.ver = '';
+  clearTimeout(SAVE.timer); SAVE.view = null;
+  if (!expired && S.role === 'admin') { SAVE.ops = []; lsSet(SAVE_KEY, null); }
   if (S.role === 'admin') setPending(null);
   if (S.token && !expired) api('logout');
   S.role = null; S.token = ''; S.name = ''; S.finderId = ''; S.asFinder = ''; S.openFind = null; S.welcome = null;
@@ -1728,6 +1731,104 @@ function listingPreview(url) {
   PREVIEW_WAIT = setTimeout(() => { if (box.isConnected) load(false); }, 350);
   return box;
 }
+/* ---------- admin decisions save in the background ----------
+   A tap changes the screen at once. The change then waits in this line and is sent to the sheet one request at a time
+   (leads with the same new status and reason go together). If the sheet refuses or cannot be reached, the lead is put back and you are told. */
+const SAVE = { ops: [], run: false, timer: null, view: null, loaded: false, waits: [2000, 5000, 10000] };
+const SAVE_KEY = 'fp.decisions';
+function keepOps() { lsSet(SAVE_KEY, SAVE.ops.length ? SAVE.ops : null); drawSaving(); }
+// Anything still unsaved when the page was closed is picked up again (only if it is recent, so an old tap never overrides newer work).
+function restoreOps() {
+  if (SAVE.loaded) return; SAVE.loaded = true;
+  const old = lsGet(SAVE_KEY, []);
+  if (Array.isArray(old)) SAVE.ops = old.filter(o => o && o.id && o.snap && Date.now() - o.t < 1800000).map(o => Object.assign(o, { sending: false }));
+  if (SAVE.ops.length) kick(0);
+}
+function applyOp(raw, filter, op) {
+  const fits = filter === 'All' || filter === op.to || (filter === 'Bought' && op.snap['Purchased'] === 'yes');
+  const at = raw.finds.findIndex(f => f['Find ID'] === op.id), cur = at >= 0 ? raw.finds[at]['Status'] : op.from;
+  if (at < 0 && filter === 'All') return;
+  if (cur === op.to) return;
+  if (raw.counts) { raw.counts[cur] = Math.max(0, (raw.counts[cur] || 0) - 1); raw.counts[op.to] = (raw.counts[op.to] || 0) + 1; }
+  const next = Object.assign({}, at >= 0 ? raw.finds[at] : op.snap, { 'Status': op.to, 'Rejection Reason': op.to === 'Rejected' ? op.reason : '' });
+  if (at >= 0) { if (fits) raw.finds[at] = next; else raw.finds.splice(at, 1); }
+  else if (fits) { raw.finds.push(next); raw.finds.sort((a, b) => (a['Submitted At'] < b['Submitted At'] ? 1 : -1)); }
+}
+function overlay(raw, filter) {
+  const j = Object.assign({}, raw, { finds: (raw.finds || []).slice(), counts: raw.counts && Object.assign({}, raw.counts) });
+  SAVE.ops.forEach(op => applyOp(j, filter, op));
+  return j;
+}
+function paintSaving() { if (SAVE.view) SAVE.view.paint(); const v = SAVE.view; if (v && v.raw.counts) setPending(overlay(v.raw, v.filter).counts.Pending || 0); }
+function drawSaving() {
+  if (!ROOT) return;
+  let el = $('.savechip');
+  const n = S.role === 'admin' ? SAVE.ops.length : 0;
+  if (!n) { if (el) el.remove(); return; }
+  if (!el) { el = h('div', { class: 'savechip', role: 'status' }); ROOT.append(el); }
+  el.textContent = 'Saving ' + n + ' change' + (n === 1 ? '' : 's') + ' to the sheet...';
+}
+// One lead, one waiting change: a second tap before the first is sent simply replaces it.
+function decide(f, to, reason, extra) {
+  const id = f['Find ID'], i = SAVE.ops.findIndex(o => o.id === id && !o.sending);
+  let from = f['Status'], snap = f;
+  if (i >= 0) { const o = SAVE.ops.splice(i, 1)[0]; from = o.from; snap = o.snap; if (to === from) return; }
+  SAVE.ops.push(Object.assign({ id: id, from: from, to: to, reason: reason || '', snap: Object.assign({}, snap), t: Date.now(), tries: 0, sending: false }, extra || {}));
+}
+function undoDecisions(before) {
+  before.forEach(b => {
+    const i = SAVE.ops.findIndex(o => o.id === b.id && !o.sending && o.to === b.to);
+    if (i >= 0) SAVE.ops.splice(i, 1);
+    else SAVE.ops.push({ id: b.id, from: b.to, to: b.status, reason: b.reason, undo: true, snap: Object.assign({}, b.snap, { 'Status': b.to }), t: Date.now(), tries: 0, sending: false });
+  });
+  keepOps(); paintSaving(); kick();
+}
+function kick(ms) { if (SAVE.run) return; clearTimeout(SAVE.timer); SAVE.timer = setTimeout(drain, ms === undefined ? 400 : ms); }
+async function drain() {
+  if (SAVE.run || !SAVE.ops.length || !S.token || S.role !== 'admin') return;
+  SAVE.run = true;
+  const tok = S.token;
+  try {
+    while (SAVE.ops.length && S.token === tok) {
+      const first = SAVE.ops[0];
+      const single = o => o.to === 'Accepted' || o.undo;
+      const batch = [first];
+      if (!single(first)) for (let i = 1; i < SAVE.ops.length && batch.length < 50; i++) { const o = SAVE.ops[i]; if (single(o) || o.to !== first.to || o.reason !== first.reason) break; batch.push(o); }
+      batch.forEach(o => { o.sending = true; });
+      const r = batch.length > 1 ? await apiRaw('admin_bulk_status', { findIds: batch.map(o => o.id), status: first.to, reason: first.reason })
+        : await apiRaw('admin_set_status', { findId: first.id, status: first.to, reason: first.reason, force: first.force === true, undo: first.undo === true });
+      if (S.token !== tok || (r && r.error === 'auth')) { batch.forEach(o => { o.sending = false; }); break; }
+      if (!r.ok && ['network', 'busy', 'server', 'not-json'].indexOf(r.error) >= 0 && first.tries < SAVE.waits.length) {
+        const wait = SAVE.waits[first.tries];
+        batch.forEach(o => { o.sending = false; o.tries++; });
+        await new Promise(ok => setTimeout(ok, wait));
+        continue;
+      }
+      SAVE.ops = SAVE.ops.filter(o => batch.indexOf(o) < 0);
+      CACHE.clear();
+      if (r.ok) {
+        if (SAVE.view) batch.forEach(o => applyOp(SAVE.view.raw, SAVE.view.filter, o));
+        if (r.skipped) toast(r.skipped + ' lead' + (r.skipped === 1 ? ' was' : 's were') + ' skipped by the sheet.');
+      } else {
+        const name = title(first.snap) + (batch.length > 1 ? ' and ' + (batch.length - 1) + ' more' : '');
+        if (r.error === 'clash') toast(name + ': ' + r.message, 'Accept anyway', async () => { decide(first.snap, 'Accepted', first.reason, { force: true }); keepOps(); paintSaving(); kick(0); });
+        else toast('Not saved, put back: ' + name + '. ' + (r.message || ''));
+      }
+      keepOps(); paintSaving();
+    }
+  } finally { SAVE.run = false; keepOps(); }
+  // Everything is saved: quietly read the sheet again so counts and lists match it exactly, without rebuilding the screen.
+  if (!SAVE.ops.length && S.token === tok) await quietRefresh();
+  else if (S.token === tok) kick(5000);
+}
+async function quietRefresh() {
+  const v = SAVE.view; if (!v || !v.alive()) return;
+  const ver = await apiRaw('version');
+  const raw = await api('admin_finds', { status: v.filter === 'All' ? '' : v.filter }, true);
+  if (SAVE.view !== v || !v.alive() || !raw.ok) return;
+  if (ver && ver.ok) S.ver = ver.v;
+  v.raw = raw; v.paint();
+}
 async function queue(box) {
   const bar = h('div', { class: 'tabs' }, ['Pending', 'In negotiation', 'Accepted', 'Rejected', 'All'].map(s => h('button', { class: 'tab', 'aria-selected': String(S.filter === s), onclick: () => { S.filter = s; render(); } }, s)));
   const list = h('div'), tiles = h('div', { class: 'tiles' }), tools = h('div', { class: 'qtools' });
@@ -1736,11 +1837,16 @@ async function queue(box) {
   if (compact) bar.classList.add('qchips');
   loading(list);
   box.textContent = ''; box.append(...(compact ? [bar, tools, list] : [tiles, bar, tools, list]));
-  const [j, pg] = await Promise.all([api('admin_finds', { status: S.filter === 'All' ? '' : S.filter }), api('price_guide').catch(() => null)]);
+  restoreOps();
+  const filter = S.filter;
+  const [raw, pg] = await Promise.all([api('admin_finds', { status: filter === 'All' ? '' : filter }), api('price_guide').catch(() => null)]);
   if (!box.isConnected) return;
   if (pg && pg.ok) applyGuide(pg);
   list.textContent = '';
-  if (!j.ok) { list.append(msg('err', 'Could not load.')); return; }
+  if (!raw.ok) { list.append(msg('err', 'Could not load.')); return; }
+  let j = overlay(raw, filter);
+  function paintCounts() {
+  tiles.textContent = '';
   if (j.counts) {
     // An older deployed script sends no allCount or bought: the total is then added up from the statuses and the Bought tile waits for the new script.
     const total = j.allCount !== undefined ? j.allCount : Object.values(j.counts).reduce((a, b) => a + b, 0);
@@ -1754,9 +1860,11 @@ async function queue(box) {
     bar.append(...['Pending', 'In negotiation', 'Accepted', 'Rejected'].map(st => chip(st, st === 'In negotiation' ? 'Negotiating' : st, j.counts[st] || 0)),
       ...(j.bought !== undefined ? [chip('Bought', 'Bought', j.bought)] : []), chip('All', 'All', total));
   }
+  }
+  paintCounts();
   // What you ticked and typed survives a background refresh; changing the status filter starts clean.
   if (Q.filter !== S.filter) { Q.filter = S.filter; Q.sel.clear(); Q.cur = ''; Q.why = ''; Q.picking = false; Q.closed = false; }
-  const byId = new Map(j.finds.map(f => [f['Find ID'], f]));
+  let byId = new Map(j.finds.map(f => [f['Find ID'], f]));
   Q.sel.forEach(id => { if (!byId.has(id)) Q.sel.delete(id); });
   const docked = wideMQ.matches && !lsGet('fp.panelOff', false);
   const shown = () => {
@@ -1789,29 +1897,23 @@ async function queue(box) {
   const selectAll = () => { pickable().forEach(f => Q.sel.add(f['Find ID'])); if (compact) setPicking(true); draw(); };
   const allBtn = h('button', { type: 'button', class: 'btn qall', onclick: () => { if (allPicked()) clear(); else selectAll(); } }, 'Select all');
   tools.append(allBtn);
-  let busy = false;
-  async function act(to, force) {
+  // The screen changes at once and the next lead is ready; saving happens behind it.
+  function act(to) {
     const many = picked(), targets = (many.length ? many : (docked || compact) && byId.has(Q.cur) ? [byId.get(Q.cur)] : []).filter(f => f['Status'] !== to);
-    if (!targets.length || busy) return;
-    busy = true;
-    try {
-      const before = targets.map(f => ({ id: f['Find ID'], status: f['Status'], reason: f['Rejection Reason'] || '' }));
-      const r = many.length ? await api('admin_bulk_status', { findIds: before.map(x => x.id), status: to, reason: Q.why })
-        : await api('admin_set_status', { findId: before[0].id, status: to, reason: Q.why, force: force === true });
-      if (!r.ok) {
-        const err = ROOT.querySelector('.qerr');
-        if (r.error === 'clash' && err) { err.textContent = ''; err.append(msg('warn', r.message), h('button', { type: 'button', class: 'btn', onclick: () => act(to, true) }, 'Accept anyway')); }
-        else toast(r.message || 'Could not do that.');
-        return;
-      }
-      const done = many.length ? r.done : 1;
-      Q.sel.clear(); Q.why = ''; Q.picking = false; selecting(false); clearCache(); render();
-      toast(done + ' lead' + (done === 1 ? '' : 's') + ' marked ' + to + (r.skipped ? ', ' + r.skipped + ' skipped' : ''), 'Undo', async () => {
-        let failed = 0;
-        for (const b of before) { const u = await api('admin_set_status', { findId: b.id, status: b.status, reason: b.reason, undo: true }); if (!u.ok) failed++; }
-        clearCache(); render(); if (failed) toast(failed + ' could not be undone.');
-      });
-    } finally { busy = false; }
+    if (!targets.length) return;
+    if (targets.some(f => f['Purchased'] === 'yes' && to !== 'Accepted')) { toast('A lead marked as bought cannot change. Undo the purchase first.'); return; }
+    const why = Q.why, before = targets.map(f => ({ id: f['Find ID'], status: f['Status'], reason: f['Rejection Reason'] || '', to: to, snap: f }));
+    const order = shown().map(f => f['Find ID']), gone = new Set(before.map(x => x.id)), at = Math.max(0, order.indexOf(Q.cur));
+    const next = order.slice(at).concat(order.slice(0, at).reverse()).find(id => !gone.has(id)) || '';
+    const wasRow = ROOT.activeElement && ROOT.activeElement.classList && ROOT.activeElement.classList.contains('lead');
+    targets.forEach(f => decide(f, to, why));
+    Q.sel.clear(); Q.why = ''; setPicking(false); selecting(false);
+    if (gone.has(Q.cur) && next) { Q.cur = next; Q.closed = false; }
+    keepOps(); paintSaving();
+    if (wasRow) { const el = $$('.lead', list).find(x => x.getAttribute('data-id') === Q.cur); if (el) el.focus({ preventScroll: true }); }
+    const n = before.length;
+    toast(n + ' lead' + (n === 1 ? '' : 's') + ' marked ' + to, 'Undo', async () => undoDecisions(before));
+    kick();
   }
   const actionButtons = (targets, bulk) => [['Accepted', 'Accept', ' ok'], ['In negotiation', 'Negotiating', ''], ['Pending', 'Pending', ''], ['Rejected', 'Reject', ' bad']]
     // Accepting stays one lead at a time (each is checked against your schedule); a button that would change nothing is left out.
@@ -1923,7 +2025,19 @@ async function queue(box) {
     else if (k === ' ') { e.preventDefault(); if (t.querySelector('.selbox')) toggle(t.getAttribute('data-id')); }
     else if (k === 'n' || k === 'r') { e.preventDefault(); Q.cur = t.getAttribute('data-id'); act(k === 'n' ? 'In negotiation' : 'Rejected'); }
   };
-  draw();
+  SAVE.view = {
+    filter: filter, raw: raw, alive: () => list.isConnected,
+    paint: () => {
+      if (!list.isConnected) return;
+      j = overlay(SAVE.view.raw, filter); byId = new Map(j.finds.map(f => [f['Find ID'], f]));
+      Q.sel.forEach(id => { if (!byId.has(id)) Q.sel.delete(id); });
+      // Do not pull the page out from under someone typing a reason.
+      const at = ROOT.activeElement, typing = at && at.classList && at.classList.contains('selwhy');
+      paintCounts(); if (!typing) draw();
+    }
+  };
+  draw(); drawSaving();
+  if (SAVE.ops.length) kick();
 }
 async function finders(box) {
   loading(box);
@@ -2003,7 +2117,7 @@ function host(embed) {
   HOST = document.createElement('div');
   if (embed) HOST.className = 'fp-embed';
   ['keydown', 'keyup', 'keypress'].forEach(t => HOST.addEventListener(t, e => e.stopPropagation()));
-  addEventListener('beforeunload', e => { if (S.token && lsGet(outKey(), []).length) { e.preventDefault(); e.returnValue = ''; } });
+  addEventListener('beforeunload', e => { if (S.token && (lsGet(outKey(), []).length || SAVE.ops.length)) { e.preventDefault(); e.returnValue = ''; } });
   addEventListener('error', ev => { if (ev && /finder-app\.js/.test(String(ev.filename || ''))) showCrash('page', ev.error || ev.message); });
   addEventListener('unhandledrejection', ev => { const r = ev && ev.reason; if (r && /finder-app\.js/.test(String(r.stack || ''))) showCrash('background', r); });
   addEventListener('pagehide', () => { if (FLUSH) FLUSH(); }); document.addEventListener('visibilitychange', () => { if (document.hidden && FLUSH) FLUSH(); });
