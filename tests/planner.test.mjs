@@ -29,7 +29,7 @@ const sheet = () => { const cells = []; return { cells, getLastRow: () => cells.
 const ss = { getSheetByName: k => tabs[k] || null, insertSheet: k => (tabs[k] = sheet()), getNumSheets: () => 1 };
 const mk = title => { if (calBroken) throw new Error('no permission'); const id = 'e' + (++ev); const e = { title, reminders: [], getId: () => id, addPopupReminder: m => e.reminders.push(m), deleteEvent: () => events.delete(id) }; events.set(id, e); return e; };
 const cal = { createEvent: mk, createAllDayEvent: mk, getEventById: id => events.get(id) || null };
-const ctx = { console, CalendarApp: { getCalendarsByName: () => [cal], createCalendar: () => cal }, Session: { getScriptTimeZone: () => 'America/Toronto' }, Utilities: { formatDate: () => '2026-12-03' } };
+const ctx = { console, PropertiesService: { getScriptProperties: () => ({ getProperty: () => null }) }, CalendarApp: { getCalendarsByName: () => [cal], createCalendar: () => cal }, Session: { getScriptTimeZone: () => 'America/Toronto' }, Utilities: { formatDate: () => '2026-12-03' } };
 vm.createContext(ctx); vm.runInContext(load('apps-script.gs'), ctx);
 const now = Date.now();
 const task = (t, over) => ({ id: 't_one', kind: 'task', t, del: false, gid: '', data: Object.assign({ title: '=HACK()', due: '2026-12-04', time: '16:30', done: false, alert: true }, over) });

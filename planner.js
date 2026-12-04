@@ -70,6 +70,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = pure; re
 let db = { recs: {}, dirty: {} };
 try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.recs) db = s; } catch (_) {}
 const ui = Object.assign({ view: 'tasks', side: 'all', hidden: {}, closed: {}, jf: 'all' }, (() => { try { return JSON.parse(localStorage.getItem(KEY + '.ui')) || {}; } catch (_) { return {}; } })());
+let google = null, gLast = 0, gForce = false;
 let el = null, status = '', busy = false, again = false, timer = 0, edit = null, undo = null;
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); localStorage.setItem(KEY + '.ui', JSON.stringify(ui)); } catch (_) { status = 'This device is out of storage space.'; } };
 const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -103,13 +104,16 @@ async function sync() {
   if (busy) { again = true; return; }
   busy = true;
   try {
-    merge((await call(c, { action: 'planner_get' })).records);
-    let calErr = '';
+    const first = await call(c, { action: 'planner_get' });
+    merge(first.records);
+    google = first.google || null;
+    let calErr = '', sent = 0;
     for (let n = 0; n < 200; n++) {
       const items = Object.keys(db.dirty).slice(0, 50).map(i => db.recs[i]).filter(Boolean);
       if (!items.length) break;
       status = 'Saving ' + Object.keys(db.dirty).length + ' changes...'; paint();
       const j = await call(c, { action: 'planner_set', items });
+      sent += items.length;
       if (j.calendar && j.calendar.error) calErr = j.calendar.error;
       const bad = (j.skipped || []).filter(s => s.reason !== 'older');
       items.forEach(it => { if (db.recs[it.id].t === it.t && !bad.some(s => s.id === it.id)) delete db.dirty[it.id]; });
@@ -117,10 +121,36 @@ async function sync() {
       if (bad.length) throw new Error(bad.length + ' items were refused (' + bad[0].reason + ')');
     }
     status = calErr ? 'Saved, but Calendar reminders failed: ' + calErr : 'Synced with your sheet';
+    // Google Tasks: after your own changes, when you press sync, or once a minute at most.
+    if (google && google.on && (sent || gForce || Date.now() - gLast > 60000)) {
+      status = 'Syncing with Google Tasks...'; paint();
+      try {
+        const g = await call(c, { action: 'planner_google', mode: 'sync' });
+        merge(g.records); gLast = Date.now();
+        const s = g.google || {};
+        status = s.error ? 'Google Tasks: ' + s.error : s.more ? 'Google Tasks: more to copy, press ⟳ again' : 'Synced with your sheet and Google Tasks';
+      } catch (e) { status = 'Saved to your sheet. Google Tasks failed: ' + (e.message || ''); }
+    }
+    gForce = false;
   } catch (e) {
     status = e.message === 'old' ? 'Saved on this device. Update and redeploy your Apps Script to sync.'
       : e.message === 'auth' ? 'Saved on this device. Sign in again to sync.' : 'Saved on this device, will retry. ' + (e.message || '');
   }
+  busy = false; save(); paint();
+  if (again) { again = false; sync(); }
+}
+
+async function switchGoogle(on) {
+  const c = creds();
+  if (demo() || !c.url || !c.secret) { status = 'Sign in and connect your sheet first.'; return paint(); }
+  if (busy) { status = 'Still syncing, try again in a moment.'; return paint(); }
+  if (on && !confirm('Turn on two-way sync with Google Tasks? Your website tasks will be copied to Google, and your Google tasks to the website.')) return;
+  busy = true; status = on ? 'Turning on Google Tasks sync...' : 'Turning off...'; paint();
+  try {
+    const g = await call(c, { action: 'planner_google', mode: on ? 'on' : 'off' });
+    google = g.google; merge(g.records); gLast = Date.now();
+    status = !google.on ? 'Google Tasks sync is off.' : google.error ? 'Google Tasks: ' + google.error : google.more ? 'Google Tasks: more to copy, press ⟳' : 'Google Tasks sync is on.';
+  } catch (e) { status = e.message === 'old' ? 'Update and redeploy your Apps Script first.' : e.message; }
   busy = false; save(); paint();
   if (again) { again = false; sync(); }
 }
@@ -263,7 +293,7 @@ function tasksView() {
   const nav = (v, label) => `<button class="pl-nav" data-p="side" data-v="${v}" aria-pressed="${ui.side === v}">${label}</button>`;
   return `<div class="pl-tasks"><aside><button class="pl-primary" data-p="create">＋ Create</button>${nav('all', 'All tasks')}${nav('star', '☆ Starred')}<h4>Lists</h4>
     ${ls.map(l => `<div class="pl-li"><input type="checkbox" data-c="show" data-v="${h(l.id)}"${ui.hidden[l.id] ? '' : ' checked'} aria-label="Show ${h(l.data.name)}"><button data-p="side" data-v="${h(l.id)}" aria-pressed="${ui.side === l.id}">${h(l.data.name)}</button><small>${tasksIn(l.id).filter(t => !t.data.done).length || ''}</small></div>`).join('')}
-    <button class="pl-nav" data-p="newlist">＋ Create new list</button><label class="pl-nav pl-import">Import from Google Tasks<input type="file" accept=".json,application/json" data-c="import" hidden></label></aside>
+    <button class="pl-nav" data-p="newlist">＋ Create new list</button><label class="pl-nav pl-import">Import from Google Tasks<input type="file" accept=".json,application/json" data-c="import" hidden></label><button class="pl-nav" data-p="gsync">${google && google.on ? '✓ Google sync on · Turn off' : '⇄ Turn on Google Tasks sync'}</button></aside>
     <div class="pl-cols">${cols.join('') || '<p class="pl-empty">Tick a list to show it.</p>'}</div></div>`;
 }
 function paint() {
@@ -285,7 +315,8 @@ function click(e) {
   const p = b.dataset.p, v = b.dataset.v;
   if (p === 'close' && b.classList.contains('pl-scrim') && e.target !== b) return;
   const row_ = b.closest('.pl-task'), col = b.closest('[data-list]'), id = row_ && row_.dataset.id, lid = col && col.dataset.list;
-  if (p === 'sync') return void sync();
+  if (p === 'sync') { gForce = true; return void sync(); }
+  if (p === 'gsync') return void switchGoogle(!(google && google.on));
   else if (p === 'side') ui.side = v;
   else if (p === 'done') toggleDone(id);
   else if (p === 'star') change([id], r => { r.data.star = !r.data.star; r.data.starAt = r.data.star ? Date.now() : 0; });

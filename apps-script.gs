@@ -768,7 +768,7 @@ function plannerRecords_(rows) {
 function plannerGet_(ss) {
   const sh = plannerSheet_(ss, false);
   if (sh === null) return { ok: false, error: 'planner tab conflict' };
-  return { ok: true, planner: 1, records: plannerRecords_(plannerRows_(sh)) };
+  return { ok: true, planner: 1, google: { on: gtOn_() }, records: plannerRecords_(plannerRows_(sh)) };
 }
 
 // What the calendar event for a row should look like, or '' when there should be none.
@@ -854,13 +854,233 @@ function plannerSet_(ss, items) {
     changed.push(i); applied.push(id);
   });
   const calendar = plannerCalendar_(rows, changed);
-  if (rows.length) {
-    if (rows.length + 1 > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), rows.length + 1 - sh.getMaxRows());
-    if (rows.length > before) sh.getRange(before + 2, 1, rows.length - before, PLANNER_HEADER.length).setNumberFormat('@');
-    if (rows.length > before) sh.getRange(before + 2, 1, rows.length - before, PLANNER_HEADER.length).setValues(rows.slice(before));
-    changed.forEach(function (i) { if (i < before) sh.getRange(i + 2, 1, 1, PLANNER_HEADER.length).setValues([rows[i]]); });
-  }
+  plannerWrite_(sh, rows, before, changed);
   return { ok: true, planner: 1, applied: applied, skipped: skipped, calendar: calendar, records: plannerRecords_(rows) };
+}
+
+/* ---------- GOOGLE TASKS, TWO-WAY ----------
+   Off until you turn it on from the Tasks tab. Needs the "Tasks API" service added in the editor (Services, +).
+   Synced: lists, titles, notes, subtasks, due dates, completion. Stars, due times, repeats and order stay on the website.
+   "MM GTasks" remembers what both sides looked like after the last sync, so it can tell which side changed. If both did, the newer change wins.
+   Nothing is thrown away: a task deleted on the website is first copied to the Google list "Deleted from My Money";
+   a task deleted in Google is only marked deleted in "MM Planner" (its row stays). Google lists are never deleted. */
+const GT_TAB = 'MM GTasks';
+const GT_HEADER = ['ID', 'Google ID', 'Google List ID', 'Last synced'];
+const GT_BIN = 'Deleted from My Money';
+const GT_PROP = 'mm.gtasks';
+const GT_BUDGET_MS = 60000;   // one run stops here and carries on next time, so other saves are never held up for long
+const GT_MAX_REMOTE_DELETES = 25;
+
+// Run this once from the editor after adding the Tasks API service, and approve the permissions.
+function authorizeGoogleTasks() { ScriptApp.getProjectTriggers(); return Tasks.Tasklists.list({ maxResults: 1 }); }
+
+function gtOn_() { return PropertiesService.getScriptProperties().getProperty(GT_PROP) === 'on'; }
+
+function gtAll_(fn) {
+  const out = []; let page;
+  do { const r = fn(page) || {}; (r.items || []).forEach(function (x) { out.push(x); }); page = r.nextPageToken; } while (page);
+  return out;
+}
+
+// The synced fields of a website row and of a Google task, written the same way so they can be compared.
+function gtSig_(title, notes, due, done, list, parent) { return JSON.stringify([String(title || '').slice(0, 1024), String(notes || '').slice(0, 8000), due || '', !!done, list || '', parent || '']); }
+
+function gtTimer() {
+  if (!gtOn_()) return;
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return;
+  try { gtSync_(SpreadsheetApp.getActiveSpreadsheet()); } finally { lock.releaseLock(); }
+}
+
+function gtSwitch_(on) {
+  PropertiesService.getScriptProperties().setProperty(GT_PROP, on ? 'on' : 'off');
+  try {
+    const have = ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'gtTimer'; });
+    if (on && !have.length) ScriptApp.newTrigger('gtTimer').timeBased().everyMinutes(10).create();
+    if (!on) have.forEach(function (t) { ScriptApp.deleteTrigger(t); });
+  } catch (e) { return 'The 10 minute timer could not be set: ' + String(e && e.message || e).slice(0, 150); }
+  return '';
+}
+
+function plannerGoogle_(ss, mode) {
+  if (mode === 'off') { gtSwitch_(false); return { ok: true, planner: 1, google: { on: false } }; }
+  if (typeof Tasks === 'undefined') return { ok: false, error: 'In Apps Script, add the "Tasks API" service (Services, +), run authorizeGoogleTasks once, then redeploy.' };
+  let warn = '';
+  if (mode === 'on') warn = gtSwitch_(true);
+  if (!gtOn_()) return { ok: true, planner: 1, google: { on: false } };
+  const res = gtSync_(ss);
+  if (warn) res.google.error = res.google.error || warn;
+  return res;
+}
+
+function gtSync_(ss) {
+  const started = Date.now();
+  const sh = plannerSheet_(ss, true);
+  if (!sh) return { ok: false, error: 'planner tab conflict' };
+  let map = ss.getSheetByName(GT_TAB);
+  if (!map) { map = ss.insertSheet(GT_TAB, ss.getNumSheets()); map.getRange('A:D').setNumberFormat('@'); map.getRange(1, 1, 1, GT_HEADER.length).setValues([GT_HEADER]); map.setFrozenRows(1); }
+  if (String(map.getRange(1, 1, 1, 1).getValues()[0][0]) !== GT_HEADER[0]) return { ok: false, error: 'The "MM GTasks" tab is not the one this script made.' };
+  const rows = plannerRows_(sh), before = rows.length, changed = {};
+  const mapN = map.getLastRow() - 1;
+  const links = {}, byGid = {};
+  (mapN > 0 ? map.getRange(2, 1, mapN, GT_HEADER.length).getValues() : []).forEach(function (m) {
+    const l = { gid: String(m[1]), list: String(m[2]), sig: String(m[3]) };
+    links[String(m[0])] = l; if (l.gid) byGid[l.gid] = String(m[0]);
+  });
+  const at = {}; rows.forEach(function (r, i) { at[r[0]] = i; });
+  const stats = { toGoogle: 0, fromGoogle: 0, error: '', more: false };
+  const data = function (i) { try { return JSON.parse(rows[i][7]); } catch (e) { return null; } };
+  const late = function () { if (Date.now() - started < GT_BUDGET_MS) return false; stats.more = true; return true; };
+  const link = function (id, gid, list, sig) { links[id] = { gid: gid, list: list, sig: sig }; if (gid) byGid[gid] = id; };
+  const writeRow = function (id, kind, d, del, gid) {
+    let i = at[id];
+    if (i === undefined) { i = rows.length; at[id] = i; rows.push([id, '', '', '', '', '', '', '']); }
+    const r = rows[i];
+    r[1] = kind; r[2] = String(Math.max(Date.now(), (Number(r[2]) || 0) + 1)); r[3] = del ? '1' : ''; r[4] = gid;
+    r[6] = tx_(String(d.title || d.name || '').slice(0, 300)); r[7] = JSON.stringify(d);
+    changed[i] = true; stats.fromGoogle++;
+  };
+  const newId = function (gid) { let id = 'g_' + String(gid).replace(/[^\w-]/g, '').slice(0, 100); while (at[id] !== undefined) id += '~g'; return id; };
+
+  try {
+    /* lists */
+    const glists = gtAll_(function (p) { return Tasks.Tasklists.list({ maxResults: 100, pageToken: p }); });
+    const bins = glists.filter(function (l) { return l.title === GT_BIN; });
+    const live = glists.filter(function (l) { return l.title !== GT_BIN; });
+    const gl = {}; live.forEach(function (l) { gl[l.id] = l; });
+    const listOf = {}, dead = {};   // website list id -> Google list id
+    rows.forEach(function (r, i) {
+      const d = data(i); if (r[1] !== 'list' || !d) return;
+      let l = links[r[0]];
+      if (!l && r[3] !== '1') {
+        const hit = (gl[r[4]] && !byGid[r[4]] && gl[r[4]]) || live.filter(function (g) { return !byGid[g.id] && g.title === d.name; })[0];
+        if (hit) { link(r[0], hit.id, '', hit.title); l = links[r[0]]; }
+        else if (!late()) { const made = Tasks.Tasklists.insert({ title: String(d.name || 'Untitled list') }); gl[made.id] = made; link(r[0], made.id, '', made.title); l = links[r[0]]; stats.toGoogle++; }
+      }
+      if (!l || !gl[l.gid]) return;
+      listOf[r[0]] = l.gid;
+      if (r[3] === '1') { dead[l.gid] = true; return; }   // still read, so its deleted tasks are handled; nothing new is brought into it
+      const g = gl[l.gid];
+      if (d.name !== l.sig) { Tasks.Tasklists.patch({ title: String(d.name) }, l.gid); g.title = d.name; l.sig = d.name; stats.toGoogle++; }
+      else if (g.title !== l.sig) { d.name = g.title; writeRow(r[0], 'list', d, false, l.gid); l.sig = g.title; }
+    });
+    live.forEach(function (g, n) {
+      if (byGid[g.id] || !gl[g.id]) return;
+      const id = newId(g.id);
+      writeRow(id, 'list', { name: g.title || 'Untitled list', order: 1000 + n, sort: 'my' }, false, g.id);
+      link(id, g.id, '', g.title); listOf[id] = g.id;
+    });
+    const webList = {}; Object.keys(listOf).forEach(function (id) { webList[listOf[id]] = id; });
+
+    /* read every Google task, including completed, hidden and deleted ones */
+    const gt = {};
+    live.forEach(function (l) {
+      if (!webList[l.id]) return;
+      gtAll_(function (p) { return Tasks.Tasks.list(l.id, { maxResults: 100, pageToken: p, showCompleted: true, showHidden: true, showDeleted: true }); }).forEach(function (t) {
+        if (gt[t.id] && t.deleted) return;
+        t.listId = l.id; gt[t.id] = t;
+      });
+    });
+    const gsig = function (t) { return gtSig_(t.title, t.notes, t.due ? String(t.due).slice(0, 10) : '', t.status === 'completed', t.listId, t.parent || ''); };
+    const lsig = function (d) { const p = d.parent && links[d.parent] ? links[d.parent].gid : ''; return gtSig_(d.title, d.notes, d.due, d.done, listOf[d.list], p); };
+    const remoteGone = Object.keys(links).filter(function (id) { const t = gt[links[id].gid]; return t && t.deleted && at[id] !== undefined && rows[at[id]][3] !== '1'; });
+    const holdDeletes = remoteGone.length > GT_MAX_REMOTE_DELETES;
+    if (holdDeletes) stats.error = remoteGone.length + ' tasks were deleted in Google at once, so none were removed here. Delete them on the website if you meant it.';
+
+    let bin = bins[0] ? bins[0].id : '';
+    const keepCopy = function (t) {
+      if (!bin) bin = Tasks.Tasklists.insert({ title: GT_BIN }).id;
+      Tasks.Tasks.insert({ title: t.title || '', notes: t.notes || '', due: t.due, status: t.status }, bin);
+    };
+    const body = function (d) { return { title: String(d.title || '').slice(0, 1024), notes: String(d.notes || '').slice(0, 8000), due: d.due ? d.due + 'T00:00:00.000Z' : null, status: d.done ? 'completed' : 'needsAction', completed: d.done ? new Date(d.doneAt || Date.now()).toISOString() : null }; };
+    const create = function (id, d) {
+      const list = listOf[d.list], parent = d.parent && links[d.parent] ? links[d.parent].gid : '';
+      const made = Tasks.Tasks.insert(body(d), list, parent ? { parent: parent } : {});
+      made.listId = list; made.parent = parent; gt[made.id] = made;
+      link(id, made.id, list, lsig(d)); rows[at[id]][4] = made.id; changed[at[id]] = true; stats.toGoogle++;
+    };
+
+    /* website -> Google, and Google -> website for tasks already linked; parents before subtasks */
+    const taskRows = rows.map(function (r, i) { return i; }).filter(function (i) { return rows[i][1] === 'task' && data(i); })
+      .sort(function (a, b) { return (data(a).parent ? 1 : 0) - (data(b).parent ? 1 : 0); });
+    const claimed = {};
+    taskRows.forEach(function (i) {
+      const r = rows[i], id = r[0], d = data(i), del = r[3] === '1';
+      let l = links[id];
+      if (!l) {
+        if (del || !listOf[d.list]) return;
+        // match an earlier import (same Google ID), or an identical task, before making a new one
+        let hit = gt[r[4]] && !gt[r[4]].deleted && !byGid[r[4]] ? gt[r[4]] : null;
+        if (!hit) hit = Object.keys(gt).map(function (k) { return gt[k]; }).filter(function (t) { return !t.deleted && !byGid[t.id] && t.listId === listOf[d.list] && t.title === d.title && (t.due ? String(t.due).slice(0, 10) : '') === (d.due || ''); })[0];
+        if (hit) { link(id, hit.id, hit.listId, gsig(hit)); l = links[id]; r[4] = hit.id; changed[i] = true; }
+        else { if (!d.done && d.title && !late()) create(id, d); return; }
+      }
+      const t = gt[l.gid];
+      claimed[l.gid] = true;
+      if (!l.sig) return;                                   // already settled as deleted
+      if (del) {
+        if (late()) return;
+        if (t && !t.deleted) { keepCopy(t); Tasks.Tasks.remove(t.listId, t.id); stats.toGoogle++; }
+        l.sig = ''; return;
+      }
+      if (!t) return;                                       // not seen this time: never treated as deleted
+      // gone from the old list because the website moved it (or its parent) to another list: make it in the new one
+      if (t.deleted && listOf[d.list] && listOf[d.list] !== l.list) { if (!late()) create(id, d); return; }
+      if (t.deleted) { if (!holdDeletes) { writeRow(id, 'task', d, true, l.gid); l.sig = ''; } return; }
+      if (!listOf[d.list]) return;
+      const mine = lsig(d), theirs = gsig(t);
+      if (mine === theirs) { l.sig = mine; l.list = t.listId; return; }
+      const iChanged = mine !== l.sig, theyChanged = theirs !== l.sig;
+      if (iChanged && (!theyChanged || Number(r[2]) >= Date.parse(t.updated || 0))) {
+        if (late()) return;
+        if (listOf[d.list] !== t.listId) {                  // moved to another list: make it there, then remove the old one
+          create(id, d); Tasks.Tasks.remove(t.listId, t.id); claimed[links[id].gid] = true; return;
+        }
+        const parent = d.parent && links[d.parent] ? links[d.parent].gid : '';
+        Tasks.Tasks.patch(body(d), t.listId, t.id);
+        if ((t.parent || '') !== parent) Tasks.Tasks.move(t.listId, t.id, parent ? { parent: parent } : {});
+        l.sig = mine; stats.toGoogle++;
+      } else if (theyChanged) {
+        const due = t.due ? String(t.due).slice(0, 10) : '', done = t.status === 'completed';
+        d.title = t.title || ''; d.notes = t.notes || '';
+        if (due !== (d.due || '')) { d.due = due; d.time = ''; if (!due) d.repeat = null; }
+        if (done !== !!d.done) { d.done = done; d.doneAt = done ? Date.parse(t.completed || t.updated) || Date.now() : 0; }
+        d.list = webList[t.listId] || d.list;
+        if (t.parent && byGid[t.parent]) d.parent = byGid[t.parent]; else if (!d.parent || links[d.parent]) d.parent = '';
+        writeRow(id, 'task', d, false, t.id); l.sig = theirs; l.list = t.listId;
+      }
+    });
+
+    /* tasks that only exist in Google; parents first */
+    Object.keys(gt).map(function (k) { return gt[k]; })
+      .filter(function (t) { return !t.deleted && !byGid[t.id] && !claimed[t.id] && webList[t.listId] && !dead[t.listId] && (t.title || t.notes); })
+      .sort(function (a, b) { return (a.parent ? 1 : 0) - (b.parent ? 1 : 0) || String(a.position || '').localeCompare(String(b.position || '')); })
+      .forEach(function (t, n) {
+        const done = t.status === 'completed', id = newId(t.id);
+        writeRow(id, 'task', { list: webList[t.listId], parent: t.parent && byGid[t.parent] ? byGid[t.parent] : '', title: t.title || '', notes: t.notes || '', due: t.due ? String(t.due).slice(0, 10) : '', time: '', repeat: null,
+          star: false, starAt: 0, done: done, doneAt: done ? Date.parse(t.completed || t.updated) || Date.now() : 0, order: 1000 + n, alert: false }, false, t.id);   // Google already reminds you about its own tasks
+        link(id, t.id, t.listId, gsig(t));
+      });
+  } catch (e) {
+    stats.error = String(e && e.message || e).slice(0, 200);
+  } finally {
+    // Whatever was done is always written down, so a failure part way never makes duplicates next time.
+    const touched = Object.keys(changed).map(Number);
+    if (touched.length) { plannerCalendar_(rows, touched); plannerWrite_(sh, rows, before, touched); }
+    const out = Object.keys(links).map(function (id) { return [id, links[id].gid, links[id].list, links[id].sig]; });
+    if (out.length) {
+      if (out.length + 1 > map.getMaxRows()) map.insertRowsAfter(map.getMaxRows(), out.length + 1 - map.getMaxRows());
+      map.getRange(2, 1, out.length, GT_HEADER.length).setNumberFormat('@'); map.getRange(2, 1, out.length, GT_HEADER.length).setValues(out);
+    }
+  }
+  return { ok: true, planner: 1, google: { on: true, toGoogle: stats.toGoogle, fromGoogle: stats.fromGoogle, more: stats.more, error: stats.error }, records: plannerRecords_(rows) };
+}
+
+function plannerWrite_(sh, rows, before, changed) {
+  if (!rows.length) return;
+  if (rows.length + 1 > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), rows.length + 1 - sh.getMaxRows());
+  if (rows.length > before) { sh.getRange(before + 2, 1, rows.length - before, PLANNER_HEADER.length).setNumberFormat('@'); sh.getRange(before + 2, 1, rows.length - before, PLANNER_HEADER.length).setValues(rows.slice(before)); }
+  changed.forEach(function (i) { if (i < before) sh.getRange(i + 2, 1, 1, PLANNER_HEADER.length).setValues([rows[i]]); });
 }
 
 // A plain GET only ever answers the harmless status ping below. It never returns sheet data and never needs a token, so it
@@ -1510,6 +1730,7 @@ function doPost(e) {
 
     // Journal and Tasks: reads and writes the "MM Planner" tab (and its own calendar) only. Handled before anything that could add a row.
     if (body.action === 'planner_get') { wrote = false; return json(plannerGet_(SpreadsheetApp.getActiveSpreadsheet())); }
+    if (body.action === 'planner_google') { wrote = false; return json(plannerGoogle_(SpreadsheetApp.getActiveSpreadsheet(), String(body.mode || 'sync'))); }
     if (body.action === 'planner_set') { wrote = false; return json(plannerSet_(SpreadsheetApp.getActiveSpreadsheet(), Array.isArray(body.items) ? body.items : [])); }
 
     // Save settings (themes, appearance, login record) to the "MM Settings" tab only (also handled before anything that could add a row).
