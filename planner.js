@@ -71,6 +71,9 @@ let db = { recs: {}, dirty: {} };
 try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.recs) db = s; } catch (_) {}
 const ui = Object.assign({ view: 'tasks', side: 'all', hidden: {}, closed: {}, jf: 'all' }, (() => { try { return JSON.parse(localStorage.getItem(KEY + '.ui')) || {}; } catch (_) { return {}; } })());
 let google = null, gLast = 0, gForce = false;
+// The switch shows where you last left it straight away; the script's answer (shared by all your devices) then confirms it.
+const gOn = () => !!(google ? google.on : ui.gon);
+function setGoogle(g) { google = g || null; if (google) { ui.gon = !!google.on; save(); } }
 let el = null, status = '', busy = false, again = false, timer = 0, edit = null, undo = null;
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); localStorage.setItem(KEY + '.ui', JSON.stringify(ui)); } catch (_) { status = 'This device is out of storage space.'; } };
 const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -106,7 +109,7 @@ async function sync() {
   try {
     const first = await call(c, { action: 'planner_get' });
     merge(first.records);
-    google = first.google || null;
+    setGoogle(first.google);
     let calErr = '', sent = 0;
     for (let n = 0; n < 200; n++) {
       const items = Object.keys(db.dirty).slice(0, 50).map(i => db.recs[i]).filter(Boolean);
@@ -148,7 +151,7 @@ async function switchGoogle(on) {
   busy = true; status = on ? 'Turning on Google Tasks sync...' : 'Turning off...'; paint();
   try {
     const g = await call(c, { action: 'planner_google', mode: on ? 'on' : 'off' });
-    google = g.google; merge(g.records); gLast = Date.now();
+    setGoogle(g.google); merge(g.records); gLast = Date.now();
     status = !google.on ? 'Google Tasks sync is off.' : google.error ? 'Google Tasks: ' + google.error : google.more ? 'Google Tasks: more to copy, press ⟳' : 'Google Tasks sync is on.';
   } catch (e) { status = e.message === 'old' ? 'Update and redeploy your Apps Script first.' : e.message; }
   busy = false; save(); paint();
@@ -303,7 +306,7 @@ function paint() {
   if (el.querySelector('.pl-edit') && edit && !edit.fresh) { const s = el.querySelector('.pl-status'); if (s) s.textContent = status; return; }
   const keep = a && el.contains(a) && a.closest('.pl-add') ? { list: a.closest('[data-list]').dataset.list, v: a.value } : null;
   const sx = (el.querySelector('.pl-cols') || {}).scrollLeft || 0;
-  el.innerHTML = `<div class="pl-bar">${ui.view === 'tasks' ? `<button class="pl-sw" data-p="gsync" role="switch" aria-checked="${!!(google && google.on)}"><i aria-hidden="true"></i>Google Tasks sync: <b>${google && google.on ? 'On' : 'Off'}</b></button>` : ''}<span></span><small class="pl-status" role="status">${h(status)}</small><button class="pl-icon" data-p="sync" aria-label="Sync now">⟳</button></div>
+  el.innerHTML = `<div class="pl-bar">${ui.view === 'tasks' ? `<button class="pl-sw" data-p="gsync" role="switch" aria-checked="${gOn()}"><i aria-hidden="true"></i>Google Tasks sync: <b>${gOn() ? 'On' : 'Off'}</b></button>` : ''}<span></span><small class="pl-status" role="status">${h(status)}</small><button class="pl-icon" data-p="sync" aria-label="Sync now">⟳</button></div>
     ${ui.view === 'tasks' ? tasksView() : journal()}${editor()}${undo ? `<div class="pl-undo">${h(undo.label)} <button data-p="undo">Undo</button></div>` : ''}`;
   if (edit) edit.fresh = false;
   const c = el.querySelector('.pl-cols'); if (c) c.scrollLeft = sx;
@@ -316,7 +319,7 @@ function click(e) {
   if (p === 'close' && b.classList.contains('pl-scrim') && e.target !== b) return;
   const row_ = b.closest('.pl-task'), col = b.closest('[data-list]'), id = row_ && row_.dataset.id, lid = col && col.dataset.list;
   if (p === 'sync') { gForce = true; return void sync(); }
-  if (p === 'gsync') return void switchGoogle(!(google && google.on));
+  if (p === 'gsync') return void switchGoogle(!gOn());
   else if (p === 'side') ui.side = v;
   else if (p === 'done') toggleDone(id);
   else if (p === 'star') change([id], r => { r.data.star = !r.data.star; r.data.starAt = r.data.star ? Date.now() : 0; });
