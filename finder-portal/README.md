@@ -222,6 +222,6 @@ If a school day shows open times that should be blocked, the rule is missing fro
 Site only: no new script, tab or column.
 
 - Profile changes update in place; the screen is no longer rebuilt and reloaded after a save.
-- Username saves when the finder leaves the box, pictures when chosen, both after a 5 second countdown with Cancel (because of the 7 day and 30 minute limits). Emptying the username box never removes a name; the button does.
+- Username saves when the finder leaves the box, pictures when chosen, both after a 20 second countdown with Cancel (because of the 7 day and 30 minute limits). Emptying the username box never removes a name; the button does.
 - Email and the notifications tick box save as soon as they are changed.
 - Anything typed on Send a lead appears under Drafts by itself and leaves it when sent or emptied.

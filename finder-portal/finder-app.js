@@ -535,7 +535,7 @@ function shrinkPhoto(file) {
 }
 const timeOf = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleTimeString([], { timeStyle: 'short' }); };
 // A short, cancellable countdown before an automatic save. Used where a wrong save would lock the finder out of changing it (username 7 days, picture 30 minutes).
-const AUTO_WAIT = 5;
+const AUTO_WAIT = 20;
 function countdown(out, text, nowLabel, commit, cancel) {
   let left = AUTO_WAIT, timer = null, live = true;
   const tok = S.token, as = S.asFinder, line = h('span');
