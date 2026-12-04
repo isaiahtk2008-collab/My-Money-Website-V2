@@ -374,13 +374,13 @@ function usernameProblem_(u, selfId) {
   return clash ? 'That username is taken. Try another.' : '';
 }
 function usernameOf_(finderId) { const f = readTab_(TAB.finders).rows.find(r => r['Finder ID'] === finderId); return f ? f['Username'] || '' : ''; }
-const USERNAME_WAIT_MS = 7 * 86400000;
-function usernameWait_(f) { const t = Date.parse(f['Username Changed At']); return t && Date.now() - t < USERNAME_WAIT_MS ? USERNAME_WAIT_MS - (Date.now() - t) : 0; }
+function usernameWait_(f) { const t = Date.parse(f['Username Changed At']), ms = opt_('username_wait_days') * 86400000; return t && Date.now() - t < ms ? ms - (Date.now() - t) : 0; }
 function setUsername_(c, body) {
   const f = findFinder_(c.id);
   if (!f) return { ok: false, error: 'not-found' };
   const u = clean_(body.username, 40).replace(/^@/, '');
   if (u === (f['Username'] || '')) return profile_(c);
+  if (c.actor !== 'admin' && !opt_('allow_username')) return { ok: false, error: 'off', message: 'Username changes are switched off right now.' };
   if (u) { const pr = usernameProblem_(u, f['Finder ID']); if (pr) return { ok: false, error: 'invalid', message: pr }; }
   // Picking a first username is free. Changing an existing one is allowed once every 7 days (you, acting as them, are not limited).
   const wait = usernameWait_(f);
@@ -406,7 +406,6 @@ function adminSetUsername_(c, body) {
 // The site shrinks every picture to a small square JPEG before sending it. It lives in its own tab (Finder Avatars), so sign-in and lead screens never carry picture data.
 // Only a plain base64 JPEG is accepted: no links, no SVG, nothing that could run. History records that a picture changed, never the picture itself.
 const AVATAR_MAX_CHARS = 30000;                 // a sheet cell holds 50,000
-const AVATAR_WAIT_MS = 30 * 60000;
 const AVATAR_RE = /^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+\/]+={0,2}$/;
 function avatarRow_(finderId) {
   try { return readTab_(TAB.avatars).rows.find(r => r['Finder ID'] === finderId) || null; }
@@ -414,8 +413,8 @@ function avatarRow_(finderId) {
 }
 function avatarInfo_(finderId) {
   const r = avatarRow_(finderId), t = r ? Date.parse(r['Changed At']) : 0;
-  const left = t ? AVATAR_WAIT_MS - (Date.now() - t) : 0;
-  return { avatar: r && AVATAR_RE.test(r['Image']) ? r['Image'] : '', avatarNextAt: left > 0 ? new Date(t + AVATAR_WAIT_MS).toISOString() : '', avatarReady: r !== undefined };
+  const ms = opt_('picture_wait_minutes') * 60000, left = t ? ms - (Date.now() - t) : 0;
+  return { avatar: r && AVATAR_RE.test(r['Image']) ? r['Image'] : '', avatarNextAt: left > 0 ? new Date(t + ms).toISOString() : '', avatarReady: r !== undefined };
 }
 const AVATAR_SETUP = { ok: false, error: 'setup', message: 'Profile pictures are not switched on yet. (Run setupTabs in the finder script.)' };
 function setAvatar_(c, body) {
@@ -432,8 +431,9 @@ function setAvatar_(c, body) {
     log_(c, '', f['Finder ID'], 'picture_removed', '', '', '');
     return profile_(c);
   }
+  if (!admin && !opt_('allow_pictures')) return { ok: false, error: 'off', message: 'New profile pictures are switched off right now.' };
   if (!admin && avatarInfo_(f['Finder ID']).avatarNextAt) {
-    const mins = Math.ceil((Date.parse(row['Changed At']) + AVATAR_WAIT_MS - Date.now()) / 60000);
+    const mins = Math.ceil((Date.parse(row['Changed At']) + opt_('picture_wait_minutes') * 60000 - Date.now()) / 60000);
     return { ok: false, error: 'cooldown', message: 'You can change your picture again in ' + mins + (mins === 1 ? ' minute.' : ' minutes.') };
   }
   const upd = { 'Image': img };
@@ -472,6 +472,7 @@ function activate_(body) {
   if (pw.toLowerCase() === String(f['Name']).toLowerCase() || pw.toLowerCase() === String(f['Finder ID']).toLowerCase()) return { ok: false, error: 'weak', message: 'Your password cannot be your name or Finder ID.' };
   if (String(getSetting_('consent_required', 'yes')).toLowerCase() === 'yes' && body.consent !== true) return { ok: false, error: 'consent', message: 'You need to confirm the consent box (a parent or guardian must okay this if you are under 18).' };
   const wantName = clean_(body.username, 40).replace(/^@/, '');
+  if (wantName && !opt_('allow_username')) return { ok: false, error: 'off', message: 'Usernames are switched off right now. Leave that box empty.' };
   if (wantName) { const pr = usernameProblem_(wantName, f['Finder ID']); if (pr) return { ok: false, error: 'invalid', message: pr }; }
   const salt = randCode_(16);
   const upd = { 'Salt': salt, 'Password Hash': hashPw_(pw, salt), 'Consent Given': 'yes', 'Consent At': nowIso_(),
@@ -541,6 +542,7 @@ function checkDup_(url) {
   return { ok: true, duplicate: !!hit, site: p.site, _hit: hit || null, _p: p };
 }
 function submit_(c, body) {
+  if (c.actor !== 'admin' && opt_('leads_paused')) return { ok: false, error: 'paused', message: opt_('pause_message') || 'New leads are paused right now.' };
   const d = checkDup_(body.url);
   if (!d.ok) return d;
   if (d.duplicate) {
@@ -676,7 +678,7 @@ function editNote_(c, body, adminRoute) {
 }
 function profile_(c) {
   const f = findFinder_(c.id);
-  return Object.assign(avatarInfo_(f['Finder ID']), { ok: true, finderId: c.id, name: f['Username'] || f['Name'], realName: f['Name'], username: f['Username'] || '', usernameNextAt: usernameWait_(f) > 0 ? new Date(Date.now() + usernameWait_(f)).toISOString() : '', emailOn: f['Email On'] === 'yes', email: f['Email'], emailVerified: f['Email Verified'] === 'yes' && !!f['Email'], payByDays: getSetting_('pay_by_days', 'TBD'), adminActing: c.actor === 'admin' });
+  return Object.assign(avatarInfo_(f['Finder ID']), { ok: true, finderId: c.id, name: f['Username'] || f['Name'], realName: f['Name'], username: f['Username'] || '', usernameNextAt: usernameWait_(f) > 0 ? new Date(Date.now() + usernameWait_(f)).toISOString() : '', emailOn: f['Email On'] === 'yes', email: f['Email'], emailVerified: f['Email Verified'] === 'yes' && !!f['Email'], payByDays: getSetting_('pay_by_days', 'TBD'), opts: finderOpts_(), adminActing: c.actor === 'admin' });
 }
 // Email is only used after the person proves it is theirs with a 6-digit code (stops anyone typing someone else's address).
 function emailSendCode_(c) {
@@ -954,6 +956,7 @@ function levelFor_(bought) {
 }
 // Anonymous leaderboard: ranks and bought counts only. Other finders' names, pay and leads are never included.
 function myBoard_(c, rows) {
+  if (!opt_('show_leaderboard')) return { top: [], you: null, total: 0 };
   const counts = {};
   (rows || readTab_(TAB.finds).rows).forEach(r => { if (r['Purchased'] === 'yes') counts[r['Finder ID']] = (counts[r['Finder ID']] || 0) + 1; });
   const ids = Object.keys(counts).sort((a, b) => counts[b] - counts[a] || (a < b ? -1 : 1));
@@ -1402,6 +1405,50 @@ function meetSlots_(c, body) {
   const far = farInfo_(loc, bands);
   return { ok: true, slots: slots, grid: grid, travel: { minutes: bands.mid, estimated: bands.estimated }, far: far, place: resolveAddr_(loc) || loc };
 }
+/* ---------- settings only you can change (kept in Finder Settings; every change is written to History) ---------- */
+const ADMIN_SETTINGS = {
+  undo_seconds: { type: 'int', min: 0, max: 120, dflt: '20' },
+  username_wait_days: { type: 'int', min: 0, max: 365, dflt: '7' },
+  picture_wait_minutes: { type: 'int', min: 0, max: 10080, dflt: '30' },
+  allow_username: { type: 'yesno', dflt: 'yes' },
+  allow_pictures: { type: 'yesno', dflt: 'yes' },
+  leads_paused: { type: 'yesno', dflt: 'no' },
+  pause_message: { type: 'text', max: 200, dflt: '' },
+  announcement: { type: 'text', max: 300, dflt: '' },
+  daily_cap: { type: 'int', min: 1, max: 500, dflt: '30' },
+  max_open_meetups: { type: 'int', min: 1, max: 50, dflt: '3' },
+  pay_by_days: { type: 'int', min: 0, max: 90, dflt: '', blank: true },
+  show_leaderboard: { type: 'yesno', dflt: 'yes' }
+};
+function opt_(key) {
+  const d = ADMIN_SETTINGS[key], v = String(getSetting_(key, d.dflt));
+  if (d.type === 'yesno') return v.toLowerCase() === 'yes' ? true : v.toLowerCase() === 'no' ? false : d.dflt === 'yes';
+  if (d.type === 'int') { const n = parseInt(v, 10); return isNaN(n) || n < d.min || n > d.max ? (d.dflt === '' ? '' : Number(d.dflt)) : n; }
+  return v;
+}
+function adminSettings_() { const o = {}; Object.keys(ADMIN_SETTINGS).forEach(k => { o[k] = opt_(k); }); return { ok: true, settings: o }; }
+function adminSetSettings_(c, body) {
+  const want = body.settings && typeof body.settings === 'object' ? body.settings : {}, out = [];
+  // Everything is checked first, so one bad box never leaves the settings half saved.
+  for (const k of Object.keys(want)) {
+    if (!Object.prototype.hasOwnProperty.call(ADMIN_SETTINGS, k)) return { ok: false, error: 'invalid', message: 'Unknown setting.' };
+    const d = ADMIN_SETTINGS[k], v = want[k];
+    if (d.type === 'yesno') { if (typeof v !== 'boolean') return { ok: false, error: 'invalid', message: 'Use on or off.' }; out.push([k, v ? 'yes' : 'no']); }
+    else if (d.type === 'int') {
+      const t = String(v).trim();
+      if (!(d.blank && t === '') && !(/^\d{1,6}$/.test(t) && +t >= d.min && +t <= d.max)) return { ok: false, error: 'invalid', message: k.replace(/_/g, ' ') + ': enter a whole number from ' + d.min + ' to ' + d.max + '.' };
+      out.push([k, t]);
+    } else out.push([k, clean_(v, d.max)]);
+  }
+  out.forEach(p => { if (String(getSetting_(p[0], ADMIN_SETTINGS[p[0]].dflt)) !== p[1]) setSetting_(c, p[0], p[1]); });
+  return adminSettings_();
+}
+// What a finder's screen needs to know. Never anything about other finders.
+function finderOpts_() {
+  return { undoSeconds: opt_('undo_seconds'), usernameWaitDays: opt_('username_wait_days'), pictureWaitMinutes: opt_('picture_wait_minutes'), allowUsername: opt_('allow_username'), allowPictures: opt_('allow_pictures'),
+    leadsPaused: opt_('leads_paused'), pauseMessage: opt_('pause_message'), announcement: opt_('announcement') };
+}
+
 function setSetting_(c, key, val) {
   const r = readTab_(TAB.settings).rows.find(x => x['Key'] === key);
   if (r) { if (r['Value'] === val) return; setCell_(TAB.settings, r._row, 'Value', val); setCell_(TAB.settings, r._row, 'Updated At', nowIso_()); }
@@ -1603,7 +1650,7 @@ function adminPushTest_() {
 }
 
 // Speed: only requests that CHANGE the sheet wait in the single-file line (the script lock). Plain reads (tab screens, duplicate check, meetup times) run straight away, so one lead being saved never stalls everyone else's screens.
-const READ_ONLY_ACTIONS = ['admin_seller', 'admin_blocked', 'admin_insights', 'version', 'finder_boot', 'admin_boot', 'suggest_places', 'link_preview', 'check_dup', 'meet_slots', 'my_finds', 'my_payouts', 'profile', 'get_find', 'price_guide', 'admin_finds', 'admin_get_find', 'admin_finders', 'admin_payouts', 'admin_scoreboard', 'admin_rates', 'admin_alerts', 'admin_avail', 'admin_price_guide', 'admin_avatars'];
+const READ_ONLY_ACTIONS = ['admin_seller', 'admin_blocked', 'admin_insights', 'version', 'finder_boot', 'admin_boot', 'suggest_places', 'link_preview', 'check_dup', 'meet_slots', 'my_finds', 'my_payouts', 'profile', 'get_find', 'price_guide', 'admin_finds', 'admin_get_find', 'admin_finders', 'admin_payouts', 'admin_scoreboard', 'admin_rates', 'admin_alerts', 'admin_avail', 'admin_price_guide', 'admin_avatars', 'admin_settings'];
 function needsLock_(a, body) {
   if (READ_ONLY_ACTIONS.indexOf(a) >= 0) return false;
   if (a === 'admin_push' && body && body.enable === undefined) return false;   // just reading the phone-alert status
@@ -1613,7 +1660,7 @@ function needsLock_(a, body) {
 let DEFER_ = null;
 // "Has anything changed?" counters. Every request that changes the sheet bumps them, so the site can ask one tiny question every 30 seconds instead of re-reading whole screens.
 // fp.v.all moves on every change (for you); fp.v.g moves on changes everyone depends on (rates, price guide, schedule, new leads); fp.v.f.<id> moves when one finder's own data changes.
-const GLOBAL_WRITES = ['submit', 'admin_bulk_status', 'admin_block_seller', 'admin_unblock_seller', 'admin_set_rate', 'admin_set_price_guide', 'admin_set_avail', 'admin_add_rule', 'admin_remove_rule', 'admin_set_status', 'admin_mark_purchased', 'admin_unpurchase'];
+const GLOBAL_WRITES = ['admin_set_settings', 'submit', 'admin_bulk_status', 'admin_block_seller', 'admin_unblock_seller', 'admin_set_rate', 'admin_set_price_guide', 'admin_set_avail', 'admin_add_rule', 'admin_remove_rule', 'admin_set_status', 'admin_mark_purchased', 'admin_unpurchase'];
 const NO_BUMP = ['login', 'admin_login', 'logout', 'ping', 'version'];
 let VER_ = null;
 function verStamp_() { return Date.now().toString(36) + randCode_(2); }
@@ -1693,6 +1740,8 @@ function doPost(e) {
         case 'admin_payouts': return json(adminPayouts_());
         case 'admin_scoreboard': return json(adminScoreboard_());
         case 'admin_rates': return json(adminRates_());
+        case 'admin_settings': return json(adminSettings_());
+        case 'admin_set_settings': return json(adminSetSettings_(c, body));
         case 'admin_avatars': return json(adminAvatars_());
         case 'admin_clear_avatar': return json(adminClearAvatar_(c, body));
         case 'admin_set_username': return json(adminSetUsername_(c, body));

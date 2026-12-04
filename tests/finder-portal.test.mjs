@@ -883,6 +883,29 @@ t('invite code: you can see it until it is used, then it is erased; finders neve
   assert.ok(!JSON.stringify(env.post({ action: 'finder_boot', token: act.token })).includes(r.inviteCode));
 });
 
+t('settings: only you can change them, bad values change nothing, and the script enforces them', () => {
+  const { env, adm, mk } = setup(); const a = mk('Ana');
+  const set = (settings, token = adm.token) => env.post({ action: 'admin_set_settings', token, settings });
+  assert.equal(env.post({ action: 'profile', token: a.token }).opts.undoSeconds, 20);
+  assert.equal(set({ undo_seconds: '5' }, a.token).ok, false);
+  assert.equal(env.post({ action: 'admin_settings', token: a.token }).ok, false);
+  assert.equal(set({ undo_seconds: '45', daily_cap: '0' }).ok, false);
+  assert.equal(env.post({ action: 'admin_settings', token: adm.token }).settings.undo_seconds, 20);
+  for (const bad of [{ consent_required: 'no' }, { __proto__x: 1 }, { allow_pictures: 'yes' }, { undo_seconds: '121' }]) assert.equal(set(bad).ok, false);
+  assert.equal(set({ undo_seconds: '0', username_wait_days: '0', picture_wait_minutes: '0', announcement: 'Hello team', pay_by_days: '3' }).ok, true);
+  const p = env.post({ action: 'profile', token: a.token });
+  assert.equal(p.opts.undoSeconds, 0); assert.equal(p.opts.announcement, 'Hello team'); assert.equal(p.payByDays, '3');
+  for (const u of ['aaa_1', 'bbb_2', 'ccc_3']) assert.equal(env.post({ action: 'set_username', token: a.token, username: u }).ok, true);
+  for (let i = 0; i < 2; i++) assert.equal(env.post({ action: 'set_avatar', token: a.token, image: JPG }).ok, true);
+  assert.equal(set({ allow_username: false, allow_pictures: false, leads_paused: true, pause_message: 'Back Monday', show_leaderboard: false }).ok, true);
+  assert.equal(env.post({ action: 'set_username', token: a.token, username: 'ddd_4' }).error, 'off');
+  assert.equal(env.post({ action: 'set_avatar', token: a.token, image: JPG }).error, 'off');
+  assert.equal(env.post({ action: 'set_avatar', token: a.token, image: '' }).ok, true);
+  assert.equal(env.post(lead({ token: a.token, url: 'https://www.kijiji.ca/v-phone/x/1712345678' })).message, 'Back Monday');
+  assert.deepEqual(env.post({ action: 'my_payouts', token: a.token }).board.top, []);
+  assert.ok(rows(env, 'Finder History').some(h => h['Action'] === 'setting_changed' && h['Reason'] === 'leads_paused'));
+});
+
 // ---------- usernames ----------
 t('usernames: finders pick one at sign-up or later, it is unique and safe, works for sign-in, and you always see the real name next to it', () => {
   const { env, adm, mk } = setup();
