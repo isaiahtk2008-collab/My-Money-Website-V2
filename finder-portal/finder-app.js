@@ -1949,7 +1949,7 @@ async function queue(box) {
         ...many.map(f => h('div', { class: 'mini' }, h('span', null, title(f)), h('b', null, money(f['Purchase Price'] || f['Asking Price'])), h('button', { type: 'button', class: 'selx', 'aria-label': 'Remove ' + title(f), onclick: () => toggle(f['Find ID']) }, '×'))));
     } else if (one) {
       const v = verdictFor(one), g = guideFor(one['Model']), url = safeUrl(one['Listing URL']);
-      body.append(h('h2', null, title(one)));
+      body.append(h('div', { class: 'selhead' }, h('h2', { style: 'flex:1;min-width:0;margin:0;overflow-wrap:anywhere' }, title(one)), h('button', { type: 'button', class: 'selx', 'aria-label': 'Close details', title: 'Close details', onclick: () => { Q.cur = ''; Q.why = ''; draw(); } }, '×')));
       if (g) body.append(h('div', { class: 'meter' }, h('div', null, priceOf(one) ? h('b', null, '$' + priceOf(one) + ' ') : 'No price given. ', 'Guide for ' + g.n + ': ' + cadR(g.lo, g.hi)),
         v ? h('div', { class: 'track' }, h('i', { class: v.cls, style: 'width:' + Math.min(100, Math.round(v.p / g.hi * 80)) + '%' })) : null, v ? h('div', { class: 'verdict ' + v.cls }, v.text) : null));
       body.append(kv([['Status', pill(one['Status'])], ['Asking', money(one['Asking Price'])], ['Reduced to', money(one['Purchase Price'])], ['Type', one['Listing Type']], ['Device', one['Device Type']], ['Condition', one['Condition']], ['Storage (GB)', one['Storage (GB)']],
@@ -2003,14 +2003,15 @@ async function queue(box) {
   }
   function draw() {
     const items = shown(), at = ROOT.activeElement, focusId = at && at.getAttribute && at.getAttribute('data-id'), boxLabel = at && at.classList && at.classList.contains('selbox') ? at.getAttribute('aria-label') : '';
-    if ((docked || (compact && !Q.closed)) && !items.some(f => f['Find ID'] === Q.cur)) Q.cur = items.length ? items[0]['Find ID'] : '';
+    // Nothing is opened for you: the details stay closed until you pick a lead.
+    if (!items.some(f => f['Find ID'] === Q.cur)) Q.cur = '';
     list.textContent = '';
     if (!items.length) list.append(h('p', { class: 'mute' }, j.finds.length ? 'No leads match that search.' : 'Nothing here.'));
     if (j.more) list.append(h('p', { class: 'mute' }, 'Showing the newest ' + j.finds.length + ' of ' + j.total + '. Search and sort cover these; use the status buttons above to narrow it down.'));
     if (!compact) items.forEach(f => list.append(row(f)));
     else if (items.length) list.append(h('div', { class: 'qlist' }, items.map(compactRow)));
     allBtn.textContent = allPicked() ? 'Deselect all' : 'Select all'; allBtn.disabled = !pickable().length;
-    if (docked) { list.append(h('p', { class: 'mute keys' }, 'Shift-click selects. With a lead focused: arrows move, Space selects, N negotiating, R reject, Enter opens it.'), dock); drawPanel(); }
+    if (docked) { list.append(h('p', { class: 'mute keys' }, 'Shift-click selects. With a lead focused: arrows move, Space selects, N negotiating, R reject, Enter opens it.')); if (Q.cur || Q.sel.size) { list.append(dock); drawPanel(); } }
     else { list.append(selbar); drawBar(); }
     if (focusId) { const el = $$('.lead', list).find(x => x.getAttribute('data-id') === focusId); if (el) el.focus({ preventScroll: true }); }
     if (boxLabel) { const el = $$('.selbox', list).find(x => x.getAttribute('aria-label') === boxLabel); if (el) el.focus({ preventScroll: true }); }
