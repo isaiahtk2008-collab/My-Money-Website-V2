@@ -4334,7 +4334,7 @@ async function undoEdit(info,el){
 
 /* ================= COMMAND PALETTE + HELP ================= */
 function cmdList(){
-  return [...VIEW_NAMES.map(v=>({g:'Go to',t:VIEW_LABEL[v],a:()=>go(v)})),{g:'Go to',t:'Journal & Tasks',a:()=>go('planner')},{g:'Go to',t:'Finders',a:()=>go('finders')},
+  return [...VIEW_NAMES.map(v=>({g:'Go to',t:VIEW_LABEL[v],a:()=>go(v)})),{g:'Go to',t:'Tasks',a:()=>go('planner')},{g:'Go to',t:'Journal',a:()=>go('journal')},{g:'Go to',t:'Finders',a:()=>go('finders')},
     {g:'Actions',t:'Switch theme (auto / light / dark)',a:cycleTheme},{g:'Actions',t:(S.privacy?'Show':'Hide')+' amounts (privacy mode)',a:togglePrivacy},
     {g:'Actions',t:'Show keyboard shortcuts',a:openHelp},{g:'Actions',t:'Open Data & sync',a:()=>go('data')},{g:'Actions',t:'Reset filters',a:()=>{S.F={};S.rstat='All';S.rtrade='All';S.kind='All';render();toast('Filters reset')}}];
 }
@@ -7197,8 +7197,8 @@ if (!window.__ssSetBound) {
   });
 }
 /* ===== STATUS SIGNALS SETTINGS END ===== */
-const VIEWS={planner:vPlanner,finders:vFinders,home:vHome,spending:vSpending,reselling:vReselling,inventory:vInventory,investing:vInvesting,trading:vTrading,data:vData,owed:vOwed};
-const SUBS={spending:'Where your money goes',reselling:'What your flips earn',inventory:'Devices waiting to sell',investing:'Your portfolios',trading:'Journal, positions and stats',data:'Sources, sync and quality',owed:'Loans and deposits',planner:'Notes, milestones and to-dos'};
+const VIEWS={planner:()=>vPlanner('tasks'),journal:()=>vPlanner('journal'),finders:vFinders,home:vHome,spending:vSpending,reselling:vReselling,inventory:vInventory,investing:vInvesting,trading:vTrading,data:vData,owed:vOwed};
+const SUBS={spending:'Where your money goes',reselling:'What your flips earn',inventory:'Devices waiting to sell',investing:'Your portfolios',trading:'Journal, positions and stats',data:'Sources, sync and quality',owed:'Loans and deposits',planner:'Your to-do lists',journal:'Notes and milestones'};
 
 /* ===== NAV REORDER (drag a menu button to move it; order saved on this device only) ===== */
 function orderNav(saved,defaults){
@@ -7210,14 +7210,14 @@ function orderNav(saved,defaults){
   }catch(_){return defaults.slice()}
 }
 /* every movable menu button: the 8 screens plus Finders */
-const NAV_IDS=()=>[...VIEW_NAMES,'finders','planner'];
-/* Journal & Tasks (planner.js), loaded the first time the screen is opened */
-function vPlanner(){
+const NAV_IDS=()=>[...VIEW_NAMES,'finders','planner','journal'];
+/* Tasks and Journal (planner.js), loaded the first time either screen is opened */
+function vPlanner(tab){
   return {html:'<div id="plslot"><div id="plroot"><p class="muted">Loading...</p></div></div>',mount(){
     const slot=document.getElementById('plslot');if(!slot)return;
-    const put=()=>{if(!window.__plNode){window.__plNode=document.createElement('div');window.__plNode.id='plroot'}slot.textContent='';slot.append(window.__plNode);window.Planner.mount(window.__plNode)};
+    const put=()=>{if(!window.__plNode){window.__plNode=document.createElement('div');window.__plNode.id='plroot'}slot.textContent='';slot.append(window.__plNode);window.Planner.mount(window.__plNode,tab)};
     if(window.Planner)return put();
-    const sc=document.createElement('script');sc.src='planner.js';sc.onload=()=>{if(S.view==='planner'&&slot.isConnected)put()};sc.onerror=()=>{sc.remove();slot.textContent='Could not load this tab. Check your connection and refresh.'};document.head.append(sc)}};
+    const sc=document.createElement('script');sc.src='planner.js';sc.onload=()=>{if(slot.isConnected)put()};sc.onerror=()=>{sc.remove();slot.textContent='Could not load this tab. Check your connection and refresh.'};document.head.append(sc)}};
 }
 /* leads waiting for your review, as last reported by the Finder tab (admin sign-in only) */
 function finderPending(){try{if(typeof mmIsDemoGuest==='function'&&mmIsDemoGuest())return 0;const n=Math.floor(Number(localStorage.getItem('fp.pending')));return n>0?n:0}catch(_){return 0}}
@@ -7236,7 +7236,9 @@ function navOrder(){
     /* a menu order saved before Finders could be moved keeps its order, with Finders last */
     if(Array.isArray(a)&&a.length===VIEW_NAMES.length&&!a.includes('finders'))a=[...a,'finders'];
     /* a menu order saved before Journal & Tasks existed keeps its order, with the new button last */
-    if(Array.isArray(a)&&a.length===NAV_IDS().length-1&&!a.includes('planner'))a=[...a,'planner'];
+    if(Array.isArray(a)&&a.length===NAV_IDS().length-2&&!a.includes('planner'))a=[...a,'planner'];
+    /* a menu order saved before Journal had its own button keeps its order, with Journal right after Tasks */
+    if(Array.isArray(a)&&a.length===NAV_IDS().length-1&&!a.includes('journal')){const i=a.indexOf('planner');a=a.slice();a.splice(i<0?a.length:i+1,0,'journal')}
     return orderNav(a,NAV_IDS())}catch(_){return NAV_IDS()}
 }
 function navIsCustom(){const o=navOrder();const d=NAV_IDS();return o.some((v,i)=>v!==d[i])}
@@ -7340,11 +7342,11 @@ function matchfixStatus() {
 }
 function setupTop(){
   const h=new Date().getHours();
-  $('#ttl').textContent=S.view==='home'?(h<12?'Good morning':h<18?'Good afternoon':'Good evening')+(window.mmGuest||(window.matchMedia&&matchMedia('(max-width:700px)').matches)?'':', Isaiah'):({spending:'Spending',reselling:'Reselling',inventory:'Stock',investing:'Investing',trading:'Trading',data:'Data & sync',owed:'Owed',finders:'Finders',planner:'Journal & Tasks'})[S.view];
+  $('#ttl').textContent=S.view==='home'?(h<12?'Good morning':h<18?'Good afternoon':'Good evening')+(window.mmGuest||(window.matchMedia&&matchMedia('(max-width:700px)').matches)?'':', Isaiah'):({spending:'Spending',reselling:'Reselling',inventory:'Stock',investing:'Investing',trading:'Trading',data:'Data & sync',owed:'Owed',finders:'Finders',planner:'Tasks',journal:'Journal'})[S.view];
   $('#sub').textContent=S.view==='home'?new Date().toLocaleDateString('en-CA',{weekday:'long',month:'long',day:'numeric'})+' · '+((store.source.kind==='embedded'||mmIsDemoGuest())?'Demo data, not your numbers':store.source.name+', '+ago(store.syncedAt)):SUBS[S.view];
   document.title='My Money';
   let __railX=0;try{__railX=$('#rail').scrollLeft||0}catch(_){}
-  $('#rail').innerHTML=`<button type="button" class="logo" data-sec="open" aria-label="Security &amp; Settings" title="Security &amp; Settings">$</button>`+((od,dp)=>{try{od=owedModel(store.base||store.raw).totals.overdue||0}catch(e){od=0}try{dp=dupeCount()}catch(e){dp=0}return navOrder().map(v=>{if(v==='planner')return window.mmGuest?'':`<button type="button" class="nav" data-act="go" data-v="planner" ${S.view==='planner'?'aria-current="page"':''}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/></svg><span>Tasks</span></button>`;if(v==='finders'){const n=finderPending(),say=n+(n===1?' lead':' leads')+' waiting for review';return `<button class="nav${n?' fpwait':''}" data-act="go" data-v="finders" title="${n?say:'Finder Portal'}" ${S.view===v?'aria-current="page"':''}${n?` aria-label="Finders, ${say}"`:''}>${ICON.user}<span>Finders</span>${n?`<i class="nbadge" aria-hidden="true">${n>99?'99+':n}</i>`:''}</button>`}const cnt=v==='owed'?od:v==='data'?dp:0,urg=cnt>0;return `<button class="nav${urg?' urgent':''}" data-act="go" data-v="${v}" ${S.view===v?'aria-current="page"':''}${urg?` aria-label="${v==='owed'?'Owed, '+cnt+' overdue':'Data, '+cnt+(cnt===1?' possible duplicate':' possible duplicates')}"`:''}>${ICON[VIEW_ICON[v]]}<span>${VIEW_LABEL[v]}</span>${urg?`<i class="nbadge" aria-hidden="true">${cnt>99?'99+':cnt}</i>`:''}</button>`}).join('')})()+'<span class="sp"></span>'+(navIsCustom()?'<button type="button" class="navreset" data-act="navreset" title="Put the menu back in the original order">Reset order</button>':'');
+  $('#rail').innerHTML=`<button type="button" class="logo" data-sec="open" aria-label="Security &amp; Settings" title="Security &amp; Settings">$</button>`+((od,dp)=>{try{od=owedModel(store.base||store.raw).totals.overdue||0}catch(e){od=0}try{dp=dupeCount()}catch(e){dp=0}return navOrder().map(v=>{if(v==='planner')return window.mmGuest?'':`<button type="button" class="nav" data-act="go" data-v="planner" ${S.view==='planner'?'aria-current="page"':''}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/></svg><span>Tasks</span></button>`;if(v==='journal')return window.mmGuest?'':`<button type="button" class="nav" data-act="go" data-v="journal" ${S.view==='journal'?'aria-current="page"':''}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg><span>Journal</span></button>`;if(v==='finders'){const n=finderPending(),say=n+(n===1?' lead':' leads')+' waiting for review';return `<button class="nav${n?' fpwait':''}" data-act="go" data-v="finders" title="${n?say:'Finder Portal'}" ${S.view===v?'aria-current="page"':''}${n?` aria-label="Finders, ${say}"`:''}>${ICON.user}<span>Finders</span>${n?`<i class="nbadge" aria-hidden="true">${n>99?'99+':n}</i>`:''}</button>`}const cnt=v==='owed'?od:v==='data'?dp:0,urg=cnt>0;return `<button class="nav${urg?' urgent':''}" data-act="go" data-v="${v}" ${S.view===v?'aria-current="page"':''}${urg?` aria-label="${v==='owed'?'Owed, '+cnt+' overdue':'Data, '+cnt+(cnt===1?' possible duplicate':' possible duplicates')}"`:''}>${ICON[VIEW_ICON[v]]}<span>${VIEW_LABEL[v]}</span>${urg?`<i class="nbadge" aria-hidden="true">${cnt>99?'99+':cnt}</i>`:''}</button>`}).join('')})()+'<span class="sp"></span>'+(navIsCustom()?'<button type="button" class="navreset" data-act="navreset" title="Put the menu back in the original order">Reset order</button>':'');
   try{const rl=$('#rail');if(rl&&rl.scrollWidth>rl.clientWidth+1){rl.scrollLeft=__railX;const cur=rl.querySelector('.nav[aria-current="page"]');if(cur){const l=cur.offsetLeft,r=l+cur.offsetWidth,pad=16;if(l-pad<rl.scrollLeft)rl.scrollLeft=Math.max(0,l-pad);else if(r+pad>rl.scrollLeft+rl.clientWidth)rl.scrollLeft=r+pad-rl.clientWidth}}}catch(_){}
   let mf;try{mf=matchfixStatus()}catch(_){mf={cls:'',label:'Check matching',title:'Check that every device matches its sheet row',badge:''}}
   $('#tools').innerHTML=`<button class="ibtn search" data-act="palette" aria-label="Search">${ICON.search}<span>Search</span><kbd>⌘K</kbd></button>
@@ -7370,7 +7372,7 @@ function render(){
   try{v.mount&&v.mount()}catch(e){console.error(e)}
   window.scrollTo(0,y);
 }
-function go(v,reset=true){if(!VIEW_NAMES.includes(v)&&v!=='finders'&&v!=='planner')return;S.view=v;S.bucket=null;render();if(reset)window.scrollTo(0,0);try{if(location.hash.slice(1)!==v)location.hash=v}catch(e){}}
+function go(v,reset=true){if(!VIEW_NAMES.includes(v)&&v!=='finders'&&v!=='planner'&&v!=='journal')return;S.view=v;S.bucket=null;render();if(reset)window.scrollTo(0,0);try{if(location.hash.slice(1)!==v)location.hash=v}catch(e){}}
 function applyTheme(){const r=document.documentElement;if(S.theme==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',S.theme)}
 function cycleTheme(){S.theme=({auto:'light',light:'dark',dark:'auto'})[S.theme];LS.set('theme',S.theme);applyTheme();render();toast('Theme: '+S.theme)}
 function togglePrivacy(){S.privacy=!S.privacy;LS.set('privacy',S.privacy?'1':'0');document.body.classList.toggle('privacy',S.privacy);render();toast(S.privacy?'Amounts hidden':'Amounts shown')}
@@ -7476,7 +7478,7 @@ document.addEventListener('keydown',e=>{
 });
 document.addEventListener('input',e=>{const q=e.target.dataset&&e.target.dataset.q;if(q){TS[q].q=e.target.value;TS[q].shown=50;fillTable(q)}});
 document.addEventListener('change',e=>{if(e.target.id==='cs'||e.target.id==='ce'){S.cs=$('#cs').value;S.ce=$('#ce').value;render()}});
-window.addEventListener('hashchange',()=>{const v=location.hash.slice(1);if((VIEW_NAMES.includes(v)||v==='finders'||v==='planner')&&v!==S.view){S.view=v;render();window.scrollTo(0,0)}});
+window.addEventListener('hashchange',()=>{const v=location.hash.slice(1);if((VIEW_NAMES.includes(v)||v==='finders'||v==='planner'||v==='journal')&&v!==S.view){S.view=v;render();window.scrollTo(0,0)}});
 matchMedia('(prefers-color-scheme:dark)').addEventListener&&matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>{if(S.theme==='auto')render()});
 
 /* The on-device passcode lock was removed. Forget any old passcode so nobody is left locked out. */
@@ -7487,7 +7489,7 @@ matchMedia('(prefers-color-scheme:dark)').addEventListener&&matchMedia('(prefers
   try{
     S.theme=LS.get('theme')||'auto';S.privacy=LS.get('privacy')==='1';S.range=LS.get('range')||'90d';if(!RANGES.some(r=>r[0]===S.range))S.range='90d';
     applyTheme();document.body.classList.toggle('privacy',S.privacy);
-    const h=location.hash.slice(1);if(VIEW_NAMES.includes(h)||h==='finders'||h==='planner')S.view=h;
+    const h=location.hash.slice(1);if(VIEW_NAMES.includes(h)||h==='finders'||h==='planner'||h==='journal')S.view=h;
     store.set(embeddedRaw(),EmbeddedSource);
     const sid=LS.get('sheetId');
     const rc=mmRcRead(LS.get('lgUrl'));   /* fast start: the last good read, labelled with its real age, until the live read below replaces it */
