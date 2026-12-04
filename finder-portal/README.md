@@ -225,3 +225,9 @@ Site only: no new script, tab or column.
 - Username saves when the finder leaves the box, pictures when chosen, both after a 20 second countdown with Cancel (because of the 7 day and 30 minute limits). Emptying the username box never removes a name; the button does.
 - Email and the notifications tick box save as soon as they are changed.
 - Anything typed on Send a lead appears under Drafts by itself and leaves it when sent or emptied.
+
+## Admin Settings tab
+
+**Script: paste the new `finder-apps-script.gs`, put `SHEET_ID` back on the top line, Save, deploy a New version.** No new tabs or columns (values live in Finder Settings).
+
+Admin > Settings (gear): auto-save countdown, username and picture waits, switch username or picture changes off, pause new leads with a message, daily lead and open meetup limits, announcement, pay window, leaderboard on/off. Every change is logged in History. The script enforces the limits, not just the page. You acting as a finder are not blocked.

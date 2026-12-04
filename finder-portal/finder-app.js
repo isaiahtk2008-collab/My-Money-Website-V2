@@ -271,7 +271,7 @@ function fmt(iso) { const d = new Date(iso); return isNaN(d) ? (iso || '') : d.t
 function money(v) { return v === '' || v == null ? '' : '$' + v; }
 
 // Speed: screens that only read data are remembered for 2 minutes and quietly refreshed in the background every minute, so tabs open instantly and stay current. A change clears only the screens it affects (a new lead clears the lead lists, not Profile).
-const READS = ['link_preview', 'admin_seller', 'admin_blocked', 'admin_insights', 'suggest_places', 'price_guide', 'my_finds', 'my_payouts', 'profile', 'get_find', 'admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_alerts', 'admin_push', 'admin_rates', 'meet_slots', 'admin_avatars'];
+const READS = ['link_preview', 'admin_seller', 'admin_blocked', 'admin_insights', 'suggest_places', 'price_guide', 'my_finds', 'my_payouts', 'profile', 'get_find', 'admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_alerts', 'admin_push', 'admin_rates', 'meet_slots', 'admin_avatars', 'admin_settings'];
 const FRESH_MS = 120000;
 const AFFECTS = { set_username: [], set_avatar: [], set_prefs: [], email_send_code: [], email_verify: [], submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
 const CACHE = new Map();
@@ -535,9 +535,10 @@ function shrinkPhoto(file) {
 }
 const timeOf = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleTimeString([], { timeStyle: 'short' }); };
 // A short, cancellable countdown before an automatic save. Used where a wrong save would lock the finder out of changing it (username 7 days, picture 30 minutes).
-const AUTO_WAIT = 20;
+const AUTO_WAIT = 20;                    // used until your setting arrives from the script
+const autoWait = () => (S.opts && Number.isInteger(S.opts.undoSeconds) ? S.opts.undoSeconds : AUTO_WAIT);
 function countdown(out, text, nowLabel, commit, cancel) {
-  let left = AUTO_WAIT, timer = null, live = true;
+  let left = autoWait(), timer = null, live = true;
   const tok = S.token, as = S.asFinder, line = h('span');
   const stop = () => { live = false; clearInterval(timer); out.textContent = ''; };
   const go = () => { if (!live) return; stop(); if (S.token === tok && S.asFinder === as) commit(); };      // signed out or switched account: nothing is sent
@@ -545,7 +546,7 @@ function countdown(out, text, nowLabel, commit, cancel) {
   show(); out.textContent = '';
   out.append(h('div', { class: 'msg warn auto-wait', role: 'status' }, line, h('div', { class: 'row picacts', style: 'margin-top:8px' },
     h('button', { type: 'button', class: 'btn pri', onclick: go }, nowLabel), h('button', { type: 'button', class: 'btn', onclick: () => { stop(); if (cancel) cancel(); } }, 'Cancel'))));
-  timer = setInterval(() => { left--; if (left <= 0) go(); else show(); }, 1000);
+  if (left <= 0) setTimeout(go, 0); else timer = setInterval(() => { left--; if (left <= 0) go(); else show(); }, 1000);
   return { stop: stop, now: go };
 }
 // Sends one change to your own profile and keeps the answer, so the screen updates in place without loading again.
@@ -562,6 +563,7 @@ function showWho(j) {
 function pictureEditor(j, saved, note) {
   const big = avatar(j.avatar, j.name, 96), out = h('div', { 'aria-live': 'polite' }), acts = h('div', { class: 'row picacts' });
   if (j.avatarReady === undefined) return h('div', { class: 'pic' }, big, h('div', { class: 'mute' }, 'Profile pictures turn on after the finder script is updated.'));
+  const o = j.opts || {}, off = !j.adminActing && o.allowPictures === false, mins = o.pictureWaitMinutes === undefined ? 30 : o.pictureWaitMinutes;
   const wait = !j.adminActing && j.avatarNextAt && Date.parse(j.avatarNextAt) > Date.now() ? j.avatarNextAt : '';
   let pending = null;
   const file = h('input', { type: 'file', accept: 'image/*', id: 'picfile', class: 'sr', tabindex: '-1' });
@@ -575,7 +577,7 @@ function pictureEditor(j, saved, note) {
   const idle = () => {
     if (pending) pending.stop(); pending = null;
     file.value = ''; out.textContent = ''; paintAvatar(big, j.avatar, j.name); acts.textContent = '';
-    acts.append(h('button', { type: 'button', class: 'btn', disabled: !!wait || j.avatarReady === false, onclick: () => file.click() }, j.avatar ? 'Change picture' : 'Add picture'));
+    acts.append(h('button', { type: 'button', class: 'btn', disabled: off || !!wait || j.avatarReady === false, onclick: () => file.click() }, j.avatar ? 'Change picture' : 'Add picture'));
     if (j.avatar) acts.append(h('button', { type: 'button', class: 'btn bad', onclick: () => send('', 'Picture removed.') }, 'Remove'));
   };
   file.addEventListener('change', async () => {
@@ -589,7 +591,7 @@ function pictureEditor(j, saved, note) {
   idle();
   if (note) out.append(msg('good', note));
   return h('div', { class: 'pic' }, big, h('div', { class: 'picside' }, acts, file,
-    h('div', { class: 'mute' }, j.avatarReady === false ? 'Profile pictures are not switched on yet.' : wait ? 'You can change your picture again at ' + timeOf(wait) + '.' : 'Saves by itself. You can change it once every 30 minutes.'), out));
+    h('div', { class: 'mute' }, j.avatarReady === false ? 'Profile pictures are not switched on yet.' : off ? 'New pictures are switched off right now.' : wait ? 'You can change your picture again at ' + timeOf(wait) + '.' : 'Saves by itself.' + (mins ? ' You can change it once every ' + mins + ' minute' + (mins === 1 ? '' : 's') + '.' : '')), out));
 }
 
 /* ---------- shared pieces ---------- */
@@ -1799,13 +1801,15 @@ async function profile(box) {
   box.textContent = '';
   if (!first.ok) { box.append(msg('err', 'Could not load.')); return; }
   let j = first;
+  if (j.opts) S.opts = j.opts;
   const title_ = h('h2'), signIn = h('div', { class: 'msg good' }), picSlot = h('div'), unSlot = h('div'), mailSlot = h('div');
   const head = () => { title_.textContent = j.name; signIn.textContent = 'To sign in, use your Finder ID (' + j.finderId + ')' + (j.username ? ' or your username (' + j.username + ')' : '') + ' and your password.'; };
   // Each part of the screen redraws itself only, so nothing you are typing elsewhere is lost.
   const drawPic = note => { picSlot.textContent = ''; picSlot.append(pictureEditor(j, (r, done) => { j = r; head(); showWho(j); drawPic(done); }, note)); };
 
   function drawUsername(note) {
-    const locked = !j.adminActing && !!j.usernameNextAt;
+    const o = j.opts || {}, off = !j.adminActing && o.allowUsername === false, days = o.usernameWaitDays === undefined ? 7 : o.usernameWaitDays;
+    const locked = off || (!j.adminActing && !!j.usernameNextAt);
     const un = h('input', { id: 'uname', value: j.username || '', maxlength: '20', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', placeholder: 'e.g. skater22', disabled: locked });
     const out = h('div', { 'aria-live': 'polite' });
     let pending = null, busy = false;
@@ -1834,7 +1838,7 @@ async function profile(box) {
     un.addEventListener('keydown', e => { if (e.key === 'Enter') un.blur(); });
     unSlot.textContent = '';
     unSlot.append(h('label', { for: 'uname' }, 'Username (you can sign in with it)'), un,
-      h('div', { class: 'mute' }, locked ? 'You can change it again on ' + fmt(j.usernameNextAt).split(',').slice(0, 2).join(',') + '.' : 'Saves by itself when you leave the box. You can change it once a week.'),
+      h('div', { class: 'mute' }, off ? 'Username changes are switched off right now.' : locked ? 'You can change it again on ' + fmt(j.usernameNextAt).split(',').slice(0, 2).join(',') + '.' : 'Saves by itself when you leave the box.' + (days ? ' You can change it once every ' + days + ' day' + (days === 1 ? '' : 's') + '.' : '')),
       h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn', type: 'button', disabled: locked, onclick: save }, 'Save username')), out);
     if (note) out.append(msg('good', note));
   }
@@ -2267,6 +2271,66 @@ async function finders(box) {
       h('button', { class: 'btn ' + (f.active === 'yes' ? 'bad' : 'ok'), onclick: async () => { await api('admin_set_active', { finderId: f.finderId, active: f.active !== 'yes' }); render(); } }, f.active === 'yes' ? 'Deactivate' : 'Reactivate')), codeBox)); });
 }
 
+/* ---------- admin settings ---------- */
+const SETTING_GROUPS = [
+  ['Auto-save and limits', [
+    ['undo_seconds', 'int', 'Auto-save countdown (seconds)', 'Time a finder has to cancel before a username or picture saves. 0 saves at once.'],
+    ['username_wait_days', 'int', 'Days between username changes', '0 means no wait.'],
+    ['picture_wait_minutes', 'int', 'Minutes between picture changes', '0 means no wait.'],
+    ['allow_username', 'yesno', 'Finders can change usernames'],
+    ['allow_pictures', 'yesno', 'Finders can upload pictures']]],
+  ['Leads', [
+    ['leads_paused', 'yesno', 'Pause new leads', 'Finders see your message, and anything they send is kept in their Drafts.'],
+    ['pause_message', 'text', 'Pause message (optional)'],
+    ['daily_cap', 'int', 'Leads per finder in 24 hours'],
+    ['max_open_meetups', 'int', 'Unanswered meetups per finder']]],
+  ['What finders see', [
+    ['announcement', 'text', 'Announcement (optional)', 'Shown at the top of every finder screen. Empty hides it.'],
+    ['pay_by_days', 'int', 'Pay window in days (optional)', 'Empty shows "to be confirmed".'],
+    ['show_leaderboard', 'yesno', 'Show the anonymous leaderboard']]]
+];
+async function adminSettings(box) {
+  loading(box);
+  const j = await api('admin_settings', undefined, true);
+  box.textContent = '';
+  if (!j.ok) { box.append(msg('err', j.error === 'unknown' ? 'Settings turn on after the finder script is updated.' : j.message || 'Could not load.')); return; }
+  const inputs = {}, out = h('div', { 'aria-live': 'polite' });
+  let shown = j.settings;
+  SETTING_GROUPS.forEach(([name, rows]) => {
+    const card = h('div', { class: 'card' }, h('h3', null, name));
+    rows.forEach(([k, type, label, help]) => {
+      const id = 'set_' + k, note = help ? h('div', { class: 'mute' }, help) : null;
+      if (type === 'yesno') { inputs[k] = h('input', { type: 'checkbox', id: id, checked: shown[k] === true }); card.append(h('label', { class: 'opt', style: 'margin-top:10px' }, inputs[k], h('span', null, h('b', null, label), note))); return; }
+      inputs[k] = h('input', Object.assign({ id: id, value: String(shown[k]) }, type === 'int' ? { inputmode: 'numeric', maxlength: '6' } : { maxlength: k === 'announcement' ? '300' : '200' }));
+      card.append(h('label', { for: id }, label), inputs[k]); if (note) card.append(note);
+    });
+    box.append(card);
+  });
+  const save = h('button', { type: 'button', class: 'btn pri', onclick: async () => {
+    const changed = {};
+    Object.keys(inputs).forEach(k => { const el = inputs[k], v = el.type === 'checkbox' ? el.checked : el.value.trim(); if (String(v) !== String(shown[k])) changed[k] = v; });
+    out.textContent = '';
+    if (!Object.keys(changed).length) { out.append(msg('warn', 'Nothing has changed.')); return; }
+    save.disabled = true; out.append(h('div', { class: 'mute' }, 'Saving...'));
+    const r = await api('admin_set_settings', { settings: changed });
+    save.disabled = false; out.textContent = '';
+    if (!r.ok) { out.append(msg('err', r.message || 'Could not save.')); return; }
+    shown = r.settings; out.append(msg('good', 'Settings saved. Finders pick them up within a minute or two.'));
+  } }, 'Save settings');
+  box.append(h('div', { class: 'card' }, save, out));
+}
+// Your announcement and pause notice, at the top of every finder screen.
+function finderNotices() {
+  const slot = h('div'), tok = S.token, as = S.asFinder;
+  api('profile').then(p => {
+    if (!p || !p.ok || !p.opts || S.token !== tok || S.asFinder !== as) return;
+    S.opts = p.opts;
+    if (p.opts.announcement) slot.append(h('div', { class: 'msg good notice' }, p.opts.announcement));
+    if (p.opts.leadsPaused) slot.append(h('div', { class: 'msg warn notice' }, p.opts.pauseMessage || 'New leads are paused right now.'));
+  }).catch(() => { });
+  return slot;
+}
+
 /* ---------- shell ---------- */
 // If one screen breaks, show a calm message with a Reload button instead of a blank page. Drafts and queued leads live on the device and are not touched.
 function showCrash(where, e) {
@@ -2291,11 +2355,12 @@ function render(notice) {
   if (S.role === 'finder' || acting) $('#who').append(headerAvatar());
   $('#who').append(acting ? 'Admin, acting as ' + S.asFinder + ' ' : (S.role === 'admin' ? 'Admin ' : h('span', { class: 'whoname' }, S.name + ' ')), h('button', { class: 'btn', onclick: () => signOut(false) }, 'Sign out'));
   const content = h('div');
-  const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['board', 'Scoreboard'], ['guide', 'Price guide'], ['finders', 'Finders'], ['look', 'Appearance']] : [['send', 'Send a lead'], ['drafts', 'Drafts' + (loadDrafts().length ? ' (' + loadDrafts().length + ')' : '')], ['mine', 'My leads'], ['earn', 'Earnings'], ['profile', 'Profile']];
+  const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['board', 'Scoreboard'], ['guide', 'Price guide'], ['finders', 'Finders'], ['settings', '\u2699 Settings'], ['look', 'Appearance']] : [['send', 'Send a lead'], ['drafts', 'Drafts' + (loadDrafts().length ? ' (' + loadDrafts().length + ')' : '')], ['mine', 'My leads'], ['earn', 'Earnings'], ['profile', 'Profile']];
   const bar = h('div', { class: 'tabs', role: 'tablist', onkeydown: e => { if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; const t = $$('.tab', bar), i = t.indexOf(e.target); if (i < 0) return; e.preventDefault(); t[(i + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : t.length - 1)) % t.length].focus(); } }, tabsFor.map(([k, t]) => h('button', { class: 'tab', role: 'tab', 'aria-selected': String(S.tab === k && !S.openFind), onclick: () => { S.tab = k; S.openFind = null; render(); } }, t)));
   if (acting) app.append(msg('warn', 'You are acting as a finder. Everything you do is recorded as "admin acting as ' + S.asFinder + '".'), h('button', { class: 'btn', onclick: () => { S.asFinder = ''; S.tab = 'queue'; S.openFind = null; render(); } }, 'Back to admin'));
   const wc = acting ? null : welcomeCard();
   if (wc) app.append(wc);
+  if (S.role === 'finder' || acting) app.append(finderNotices());
   if (HOST.classList.contains('fp-embed')) app.append(h('div', { class: 'fpbar' }, bar, h('div', { class: 'fpwho' }, ...$('#who').childNodes)), content);
   else app.append(bar, content);
   const adminView = S.role === 'admin' && !acting;
@@ -2307,6 +2372,7 @@ function render(notice) {
     else if (S.tab === 'profile') return profile(content);
     else if (S.tab === 'queue') return queue(content);
     else if (S.tab === 'finders') return finders(content);
+    else if (S.tab === 'settings') return adminSettings(content);
     else if (S.tab === 'sched') return schedule(content);
     else if (S.tab === 'payouts') return payouts(content);
     else if (S.tab === 'board') return scoreboard(content);
