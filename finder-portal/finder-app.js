@@ -37,6 +37,7 @@ a{color:var(--p-acc)}
 .ava[data-i]::before{content:attr(data-i)}
 .finfo{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0;font-size:14px}.finfo .inv{font-size:16px;margin:0;padding:6px 10px;user-select:all}.finfo .btn{min-height:32px;padding:4px 12px}
 .slotbtn{display:none!important}.slotbtn.on{display:flex!important}.slotbtn>.btn{flex:1}
+.row>.sw{flex:0 0 32px}
 .ava img{width:100%;height:100%;object-fit:cover}
 .who{display:flex;align-items:center;gap:10px;min-width:0}.who>span:last-child{min-width:0;overflow-wrap:anywhere}
 .pic{display:flex;align-items:center;gap:16px;margin:12px 0}.picside{flex:1;min-width:0}.picacts{gap:8px;margin-bottom:6px}.picacts>.btn{flex:0 0 auto}
