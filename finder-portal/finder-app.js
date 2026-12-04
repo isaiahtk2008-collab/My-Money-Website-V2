@@ -273,7 +273,7 @@ function money(v) { return v === '' || v == null ? '' : '$' + v; }
 // Speed: screens that only read data are remembered for 2 minutes and quietly refreshed in the background every minute, so tabs open instantly and stay current. A change clears only the screens it affects (a new lead clears the lead lists, not Profile).
 const READS = ['link_preview', 'admin_seller', 'admin_blocked', 'admin_insights', 'suggest_places', 'price_guide', 'my_finds', 'my_payouts', 'profile', 'get_find', 'admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_alerts', 'admin_push', 'admin_rates', 'meet_slots', 'admin_avatars'];
 const FRESH_MS = 120000;
-const AFFECTS = { submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
+const AFFECTS = { set_username: [], set_avatar: [], set_prefs: [], email_send_code: [], email_verify: [], submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
 const CACHE = new Map();
 function cacheKey(action, data) { return [action, JSON.stringify(data || {}), S.token, S.asFinder].join('|'); }
 function clearCache(actions) { if (!actions) { CACHE.clear(); return; } CACHE.forEach((v, k) => { if (actions.indexOf(k.split('|')[0]) >= 0) CACHE.delete(k); }); }
@@ -377,7 +377,7 @@ const HINT_KEY = 'fp.hint';
 function signInHint() { const x = lsGet(HINT_KEY, null); return x && typeof x === 'object' && (x.id || x.un) ? x : null; }
 function welcomeCard() {
   const w = S.welcome; if (!w || S.role !== 'finder') return null;
-  return h('div', { class: 'msg good' }, h('b', null, 'You are signed up. Keep this for next time:'),
+  return h('div', { class: 'msg good welcome' }, h('b', null, 'You are signed up. Keep this for next time:'),
     h('div', null, 'Finder ID: ', h('span', { class: 'code', style: 'font-size:16px' }, w.id)),
     w.un ? h('div', null, 'Username: ', h('span', { class: 'code', style: 'font-size:16px' }, w.un), ' (you can sign in with this instead of the ID)') : h('div', { class: 'mute' }, 'You did not pick a username. Sign in with your Finder ID, or pick a username under Profile.'),
     h('div', { class: 'mute' }, 'Use the password you just chose. It is not saved here.'),
@@ -503,7 +503,7 @@ function removeSlot(id, make) {
 }
 // The signed-in finder's own picture, shown in the header.
 function headerAvatar() {
-  const el = avatar('', S.name, 28), tok = S.token, who = S.asFinder;
+  const el = avatar('', S.name, 28); el.classList.add('whoava'); const tok = S.token, who = S.asFinder;
   api('profile').then(j => { if (j && j.ok && S.token === tok && S.asFinder === who) paintAvatar(el, j.avatar, j.name); }).catch(() => { });
   return el;
 }
@@ -534,34 +534,62 @@ function shrinkPhoto(file) {
   });
 }
 const timeOf = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleTimeString([], { timeStyle: 'short' }); };
-function pictureEditor(j) {
-  const big = avatar(j.avatar, j.name, 96), out = h('div'), acts = h('div', { class: 'row picacts' });
+// A short, cancellable countdown before an automatic save. Used where a wrong save would lock the finder out of changing it (username 7 days, picture 30 minutes).
+const AUTO_WAIT = 5;
+function countdown(out, text, nowLabel, commit, cancel) {
+  let left = AUTO_WAIT, timer = null, live = true;
+  const tok = S.token, as = S.asFinder, line = h('span');
+  const stop = () => { live = false; clearInterval(timer); out.textContent = ''; };
+  const go = () => { if (!live) return; stop(); if (S.token === tok && S.asFinder === as) commit(); };      // signed out or switched account: nothing is sent
+  const show = () => { line.textContent = text + ' in ' + left + 's. '; };
+  show(); out.textContent = '';
+  out.append(h('div', { class: 'msg warn auto-wait', role: 'status' }, line, h('div', { class: 'row picacts', style: 'margin-top:8px' },
+    h('button', { type: 'button', class: 'btn pri', onclick: go }, nowLabel), h('button', { type: 'button', class: 'btn', onclick: () => { stop(); if (cancel) cancel(); } }, 'Cancel'))));
+  timer = setInterval(() => { left--; if (left <= 0) go(); else show(); }, 1000);
+  return { stop: stop, now: go };
+}
+// Sends one change to your own profile and keeps the answer, so the screen updates in place without loading again.
+async function saveProfile(action, data) {
+  const r = await api(action, data);
+  if (r && r.ok && r.finderId) CACHE.set(cacheKey('profile'), { t: Date.now(), j: JSON.stringify(r) });
+  return r;
+}
+function showWho(j) {
+  const nameEl = ROOT.querySelector('.whoname'), avaEl = ROOT.querySelector('.whoava');
+  if (!S.asFinder) { S.name = j.name; store('fp.name', S.name); lsSet(HINT_KEY, { id: S.finderId, un: j.username || '' }); if (nameEl) nameEl.textContent = j.name + ' '; }
+  if (avaEl) paintAvatar(avaEl, j.avatar, j.name);
+}
+function pictureEditor(j, saved, note) {
+  const big = avatar(j.avatar, j.name, 96), out = h('div', { 'aria-live': 'polite' }), acts = h('div', { class: 'row picacts' });
   if (j.avatarReady === undefined) return h('div', { class: 'pic' }, big, h('div', { class: 'mute' }, 'Profile pictures turn on after the finder script is updated.'));
   const wait = !j.adminActing && j.avatarNextAt && Date.parse(j.avatarNextAt) > Date.now() ? j.avatarNextAt : '';
-  let chosen = '';
+  let pending = null;
   const file = h('input', { type: 'file', accept: 'image/*', id: 'picfile', class: 'sr', tabindex: '-1' });
-  const send = async (image, done, btn) => {
-    btn.disabled = true; out.textContent = '';
-    const r = await api('set_avatar', { image: image });
-    if (r.ok) { S.flash = done; clearCache(); render(); return; }
-    btn.disabled = false; out.append(msg('err', r.message || 'Could not save.'));
+  const send = async (image, done) => {
+    acts.querySelectorAll('button').forEach(b => { b.disabled = true; });
+    out.textContent = ''; out.append(h('div', { class: 'mute' }, 'Saving...'));
+    const r = await saveProfile('set_avatar', { image: image });
+    if (r.ok) { saved(r, done); return; }
+    idle(); out.append(msg('err', r.message || 'Could not save.'));
   };
   const idle = () => {
-    chosen = ''; file.value = ''; paintAvatar(big, j.avatar, j.name); acts.textContent = '';
+    if (pending) pending.stop(); pending = null;
+    file.value = ''; out.textContent = ''; paintAvatar(big, j.avatar, j.name); acts.textContent = '';
     acts.append(h('button', { type: 'button', class: 'btn', disabled: !!wait || j.avatarReady === false, onclick: () => file.click() }, j.avatar ? 'Change picture' : 'Add picture'));
-    if (j.avatar) acts.append(h('button', { type: 'button', class: 'btn bad', onclick: e => send('', 'Picture removed.', e.currentTarget) }, 'Remove'));
+    if (j.avatar) acts.append(h('button', { type: 'button', class: 'btn bad', onclick: () => send('', 'Picture removed.') }, 'Remove'));
   };
   file.addEventListener('change', async () => {
     const f = file.files && file.files[0]; if (!f) return;
-    out.textContent = '';
-    try { chosen = await shrinkPhoto(f); } catch (e) { idle(); out.append(msg('err', 'That file could not be read. Use a JPG or PNG photo, or a screenshot of it.')); return; }
+    idle();
+    let chosen = '';
+    try { chosen = await shrinkPhoto(f); } catch (e) { out.append(msg('err', 'That file could not be read. Use a JPG or PNG photo, or a screenshot of it.')); return; }
     paintAvatar(big, chosen, j.name); acts.textContent = '';
-    // A preview first: with a 30 minute wait, nobody should save the wrong photo by accident.
-    acts.append(h('button', { type: 'button', class: 'btn pri', onclick: e => send(chosen, 'Picture saved.', e.currentTarget) }, 'Save picture'), h('button', { type: 'button', class: 'btn', onclick: () => { out.textContent = ''; idle(); } }, 'Cancel'));
+    pending = countdown(out, 'Saving this picture', 'Save picture', () => send(chosen, 'Picture saved.'), () => { pending = null; idle(); });
   });
   idle();
+  if (note) out.append(msg('good', note));
   return h('div', { class: 'pic' }, big, h('div', { class: 'picside' }, acts, file,
-    h('div', { class: 'mute' }, j.avatarReady === false ? 'Profile pictures are not switched on yet.' : wait ? 'You can change your picture again at ' + timeOf(wait) + '.' : 'You can change it once every 30 minutes.'), out));
+    h('div', { class: 'mute' }, j.avatarReady === false ? 'Profile pictures are not switched on yet.' : wait ? 'You can change your picture again at ' + timeOf(wait) + '.' : 'Saves by itself. You can change it once every 30 minutes.'), out));
 }
 
 /* ---------- shared pieces ---------- */
@@ -1187,14 +1215,15 @@ async function pump() {
 function draftKey() { return 'fp.drafts.' + (S.asFinder || S.finderId || 'me'); }
 function loadDrafts() { try { const a = JSON.parse(localStorage.getItem(draftKey()) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
 function saveDrafts(a) { try { localStorage.setItem(draftKey(), JSON.stringify(a.slice(0, 30))); return true; } catch (e) { return false; } }
+function countDrafts() { const n = loadDrafts().length, t = $$('.tab').find(x => /^Drafts/.test(x.textContent)); if (t) t.textContent = 'Drafts' + (n ? ' (' + n + ')' : ''); }
 function draftsScreen(box) {
   const list = loadDrafts();
   box.append(h('h2', null, 'Drafts'), h('p', { class: 'mute' }, 'Saved on this phone or computer only. Open one to finish it.'));
-  if (!list.length) { box.append(h('div', { class: 'card mute' }, 'No drafts yet. On "Send a lead", press Save draft to keep one for later.')); return; }
+  if (!list.length) { box.append(h('div', { class: 'card mute' }, 'No drafts yet. Anything you type on "Send a lead" is kept here until you send it.')); return; }
   list.forEach(d => {
     const v = d.vals || {};
     const title = v.model || v.qn || (v.url ? v.url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 50) : 'Untitled draft');
-    const del = h('button', { class: 'btn bad', type: 'button', onclick: () => { if (del.dataset.sure !== '1') { del.dataset.sure = '1'; del.textContent = 'Really delete?'; return; } saveDrafts(loadDrafts().filter(x => x.id !== d.id)); render(); } }, 'Delete');
+    const del = h('button', { class: 'btn bad', type: 'button', onclick: () => { if (del.dataset.sure !== '1') { del.dataset.sure = '1'; del.textContent = 'Really delete?'; return; } saveDrafts(loadDrafts().filter(x => x.id !== d.id)); const c = lsGet(curKey(), null); if (c && c.id === d.id) lsSet(curKey(), null); render(); } }, 'Delete');
     box.append(h('div', { class: 'card' }, h('b', null, title), h('div', { class: 'mute' }, 'Saved ' + fmt(d.savedAt)), d.err ? msg('err', d.err) : null,
       h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn pri', type: 'button', onclick: () => { S.draft = d; S.tab = 'send'; render(); } }, 'Continue'), del)));
   });
@@ -1272,6 +1301,7 @@ function sendForm() {
   const st = { type: 'sent', dev: '' };
   const draft = S.draft; S.draft = null;
   let curId = draft ? draft.id : null, wantPick = null;
+  let autoMade = !!(draft && draft.auto);        // true when the draft was created by typing, not by the Save draft button
   const out = h('div');
   const dupBox = h('div');
   const url = h('input', { id: 'url', type: 'url', inputmode: 'url', placeholder: 'https://...', autocomplete: 'off', required: true });
@@ -1533,7 +1563,7 @@ function sendForm() {
   const saveBtn = h('button', { class: 'btn', type: 'button', onclick: () => {
     const sn = snapshot();
     if (!hasContent(sn)) { out.textContent = ''; out.append(msg('err', 'Nothing to save yet.')); return; }
-    curId = curId || 'd' + Date.now().toString(36);
+    curId = curId || 'd' + Date.now().toString(36); autoMade = false;
     const rec = Object.assign(sn, { id: curId, savedAt: new Date().toISOString() });
     const all = loadDrafts().filter(x => x.id !== curId); all.unshift(rec);
     out.textContent = ''; out.append(saveDrafts(all) ? msg('good', 'Draft saved on this device. Find it under Drafts.') : msg('err', 'Could not save the draft (browser storage is blocked).'));
@@ -1577,7 +1607,20 @@ function sendForm() {
   };
   // Never lose what was typed: it is kept on this device as you type, and comes back if the page is swiped away, refreshed or closed.
   let saveT = null;
-  const autosave = () => { clearTimeout(saveT); saveT = setTimeout(() => { const sn = snapshot(); lsSet(curKey(), hasContent(sn) ? sn : null); }, 350); };
+  const keep = () => {
+    const sn = snapshot(), has = hasContent(sn);
+    let list = loadDrafts();
+    if (has) {
+      const old = curId && list.find(x => x.id === curId);
+      if (!curId) { curId = 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); autoMade = true; }
+      const d = Object.assign({}, sn, { id: curId, savedAt: new Date().toISOString(), auto: autoMade });
+      if (old) saveDrafts(list.map(x => x.id === curId ? d : x));
+      else if (list.length < 30) saveDrafts([d].concat(list));        // a full list never loses an older draft; the form itself is still kept
+    } else if (autoMade && curId) { saveDrafts(list.filter(x => x.id !== curId)); curId = null; autoMade = false; }
+    lsSet(curKey(), has ? Object.assign({}, sn, { id: curId, auto: autoMade }) : null);
+    countDrafts();
+  };
+  const autosave = () => { clearTimeout(saveT); saveT = setTimeout(() => { if (form.isConnected) keep(); }, 350); };
   form.addEventListener('input', autosave); form.addEventListener('change', autosave);
   form.addEventListener('input', e => {
     const id = e.target && e.target.id;
@@ -1592,7 +1635,7 @@ function sendForm() {
     if (g && d && !d.value) { d.value = g.k; st.dev = g.k; drawDev(); }
   });
   // Save at once (no waiting) the moment the page is hidden, swiped away or closed (listeners are added once, in host()).
-  FLUSH = () => { if (!form.isConnected) return; clearTimeout(saveT); const sn = snapshot(); if (hasContent(sn)) lsSet(curKey(), sn); };
+  FLUSH = () => { if (!form.isConnected) return; clearTimeout(saveT); keep(); };
   // Autofill: models you sent before are suggested, and picking one fills in the details you gave last time (only empty boxes).
   const recents = lsGet(recentKey(), []);
   const dl = h('datalist', { id: 'models' });
@@ -1626,7 +1669,7 @@ function sendForm() {
     if (m) { url.value = m[0]; onUrl(); }
     if (rest.length > 12) { paste.value = rest; absorb(parseListingText(rest), 'Read the text you shared.'); }
   }, 50);
-  else { const cur = lsGet(curKey(), null); if (cur && hasContent(cur)) { restore(cur, 'Brought back what you were typing.'); out.append(h('button', { class: 'btn', type: 'button', onclick: () => { lsSet(curKey(), null); S.draft = null; render(); } }, 'Clear form')); } }
+  else { const cur = lsGet(curKey(), null); if (cur && hasContent(cur)) { curId = cur.id || null; autoMade = !!cur.auto; restore(cur, 'Brought back what you were typing.'); out.append(h('button', { class: 'btn', type: 'button', onclick: () => { clearTimeout(saveT); if (autoMade && curId) saveDrafts(loadDrafts().filter(x => x.id !== curId)); lsSet(curKey(), null); S.draft = null; render(); } }, 'Clear form')); } }
   return box;
 }
 async function myLeads(box) {
@@ -1696,7 +1739,7 @@ function proofPack(j) {
   const a = h('a', { href: url, download: 'proof-' + f['Find ID'] + '.txt' }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 async function findDetail(box, admin) {
-  loading(box);
+  if (!box.childElementCount) loading(box);
   const [j, al] = await Promise.all([api(admin ? 'admin_get_find' : 'get_find', { findId: S.openFind }), admin ? api('admin_alerts') : null]);
   box.textContent = '';
   const back = h('button', { class: 'btn', onclick: () => { S.openFind = null; render(); } }, 'Back');
@@ -1752,33 +1795,85 @@ function pushSteps(topic, testAction) {
       h('button', { class: 'btn pri', type: 'button', onclick: async () => { const r = await api(testAction); out.textContent = ''; out.append(r.ok ? msg('good', 'Test sent. Check your phone.') : msg('err', r.message || 'Could not send.')); } }, 'Send test')), out);
 }
 async function profile(box) {
-  const j = await api('profile');
+  const first = await api('profile');
   box.textContent = '';
-  if (!j.ok) { box.append(msg('err', 'Could not load.')); return; }
-  const out = h('div');
-  if (S.flash) { box.append(msg('good', S.flash)); S.flash = ''; }
-  const mk = (id, label, on, note) => h('label', { class: 'opt' }, h('input', { type: 'checkbox', id: id, checked: on }), h('span', null, h('b', null, label), note ? h('div', { class: 'mute' }, note) : null));
-  const email = h('input', { id: 'email', type: 'email', value: j.email || '', autocomplete: 'email' }), vCode = h('input', { inputmode: 'numeric', maxlength: '6', placeholder: '6-digit code', autocomplete: 'one-time-code' }), vOut = h('div');
-  const un = h('input', { id: 'uname', value: j.username || '', maxlength: '20', autocomplete: 'off', autocapitalize: 'none', placeholder: 'e.g. skater22' }), unOut = h('div');
-  const unWait = !j.adminActing && !!j.usernameNextAt;
-  un.disabled = unWait;
-  box.append(h('div', { class: 'card' }, h('h2', null, j.name), h('div', { class: 'mute' }, 'Finder ID: ' + j.finderId),
-    pictureEditor(j),
-    h('div', { class: 'msg good' }, 'To sign in, use your Finder ID (' + j.finderId + ')' + (j.username ? ' or your username (' + j.username + ')' : '') + ' and your password.'),
-    h('label', { for: 'uname' }, 'Username (you can sign in with it)'), un, h('div', { class: 'mute' }, j.usernameNextAt ? 'You can change it again on ' + fmt(j.usernameNextAt).split(',').slice(0, 2).join(',') + '.' : 'You can change it once a week.'),
-    h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn', type: 'button', disabled: unWait, onclick: async () => { const r = await api('set_username', { username: un.value.trim() }); unOut.textContent = ''; if (r.ok) { if (!S.asFinder) { S.name = r.name; store('fp.name', S.name); lsSet(HINT_KEY, { id: S.finderId, un: r.username || '' }); } if (S.welcome) S.welcome.un = r.username || ''; S.flash = r.username ? 'Username saved: ' + r.username + '. Sign in with it or your Finder ID.' : 'Username removed. Sign in with your Finder ID.'; clearCache(); render(); } else unOut.append(msg('err', r.message || 'Could not save.')); } }, 'Save username')), unOut,
-    h('h3', null, 'Alerts'), mk('mail', 'Email notifications', j.emailOn, 'A short email when a lead is accepted, rejected or paid. Add and verify your email below.'),
-    h('label', { for: 'email' }, 'Email'), email,
-    j.email ? (j.emailVerified ? h('div', { class: 'mute' }, 'Email verified.') : h('div', { class: 'msg warn' }, 'Not verified yet. Press Save, then Send code, and type the 6-digit code we email you. Emails are only sent to verified addresses.',
+  if (!first.ok) { box.append(msg('err', 'Could not load.')); return; }
+  let j = first;
+  const title_ = h('h2'), signIn = h('div', { class: 'msg good' }), picSlot = h('div'), unSlot = h('div'), mailSlot = h('div');
+  const head = () => { title_.textContent = j.name; signIn.textContent = 'To sign in, use your Finder ID (' + j.finderId + ')' + (j.username ? ' or your username (' + j.username + ')' : '') + ' and your password.'; };
+  // Each part of the screen redraws itself only, so nothing you are typing elsewhere is lost.
+  const drawPic = note => { picSlot.textContent = ''; picSlot.append(pictureEditor(j, (r, done) => { j = r; head(); showWho(j); drawPic(done); }, note)); };
+
+  function drawUsername(note) {
+    const locked = !j.adminActing && !!j.usernameNextAt;
+    const un = h('input', { id: 'uname', value: j.username || '', maxlength: '20', autocomplete: 'off', autocapitalize: 'none', spellcheck: 'false', placeholder: 'e.g. skater22', disabled: locked });
+    const out = h('div', { 'aria-live': 'polite' });
+    let pending = null, busy = false;
+    const drop = () => { if (pending) pending.stop(); pending = null; };
+    const save = async () => {
+      drop(); if (busy) return;
+      const want = un.value.trim().replace(/^@/, '');
+      if (want === (j.username || '')) return;
+      busy = true; un.disabled = true; out.textContent = ''; out.append(h('div', { class: 'mute' }, 'Saving...'));
+      const r = await saveProfile('set_username', { username: want });
+      busy = false; un.disabled = false; out.textContent = '';
+      if (!r.ok) { out.append(msg('err', r.message || 'Could not save.')); return; }
+      j = r; if (S.welcome) S.welcome.un = r.username || '';
+      const wc = ROOT.querySelector('.welcome'), nw = wc && welcomeCard(); if (nw) wc.replaceWith(nw);
+      head(); showWho(j); drawUsername(r.username ? 'Username saved: ' + r.username + '. Sign in with it or your Finder ID.' : 'Username removed. Sign in with your Finder ID.');
+    };
+    un.addEventListener('input', () => { drop(); out.textContent = ''; });
+    // Saves by itself once you leave the box. Emptying the box never removes a name by itself; that takes the button.
+    un.addEventListener('change', () => {
+      const want = un.value.trim().replace(/^@/, '');
+      drop(); out.textContent = '';
+      if (!want || want === (j.username || '')) return;
+      if (!/^(?=.*[A-Za-z])[A-Za-z0-9._-]{3,20}$/.test(want)) { out.append(msg('err', 'Use 3 to 20 letters, numbers, dots, dashes or underscores, with at least one letter.')); return; }
+      pending = countdown(out, 'Saving the username ' + want, 'Save now', save, () => { pending = null; un.value = j.username || ''; });
+    });
+    un.addEventListener('keydown', e => { if (e.key === 'Enter') un.blur(); });
+    unSlot.textContent = '';
+    unSlot.append(h('label', { for: 'uname' }, 'Username (you can sign in with it)'), un,
+      h('div', { class: 'mute' }, locked ? 'You can change it again on ' + fmt(j.usernameNextAt).split(',').slice(0, 2).join(',') + '.' : 'Saves by itself when you leave the box. You can change it once a week.'),
+      h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn', type: 'button', disabled: locked, onclick: save }, 'Save username')), out);
+    if (note) out.append(msg('good', note));
+  }
+
+  const mail = h('input', { type: 'checkbox', id: 'mail', checked: j.emailOn });
+  const email = h('input', { id: 'email', type: 'email', value: j.email || '', autocomplete: 'email' });
+  const mailOut = h('div', { 'aria-live': 'polite' });
+  let chain = Promise.resolve();
+  function drawVerify() {
+    mailSlot.textContent = '';
+    if (!j.email) return;
+    if (j.emailVerified) { mailSlot.append(h('div', { class: 'mute' }, 'Email verified.')); return; }
+    const vCode = h('input', { inputmode: 'numeric', maxlength: '6', placeholder: '6-digit code', autocomplete: 'one-time-code', 'aria-label': '6-digit code' }), vOut = h('div');
+    mailSlot.append(h('div', { class: 'msg warn' }, 'Not verified yet. Press Send code and type the 6-digit code we email you. Emails are only sent to verified addresses.',
       h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn', type: 'button', onclick: async () => { const r = await api('email_send_code'); vOut.textContent = ''; vOut.append(r.ok ? msg('good', 'Code sent. Check your email.') : msg('err', r.message || 'Could not send.')); } }, 'Send code'), vCode,
-        h('button', { class: 'btn pri', type: 'button', onclick: async () => { const r = await api('email_verify', { code: vCode.value }); vOut.textContent = ''; if (r.ok) { clearCache(); render(); } else vOut.append(msg('err', r.message || 'Wrong code.')); } }, 'Verify')), vOut)) : null,
-    h('div', { style: 'margin-top:12px' }, h('button', { class: 'btn pri', onclick: async () => {
-      out.textContent = '';
-      const r = await api('set_prefs', { emailOn: $('#mail', box).checked, email: email.value.trim() });
-      if (r.ok) { render(); return; }
-      out.append(msg('err', r.message || 'Could not save.'));
-    } }, 'Save')), out, h('h3', null, 'Pay'), h('p', { class: 'mute' }, 'You are paid by e-transfer when a purchase goes through. Pay window: ' + (j.payByDays === 'TBD' ? 'to be confirmed' : j.payByDays + ' days') + '.')));
-  // Never pass a maybe-null value straight to Element.append: the browser writes the word "null" on screen.
+        h('button', { class: 'btn pri', type: 'button', onclick: async () => { const r = await saveProfile('email_verify', { code: vCode.value }); vOut.textContent = ''; if (r.ok) { j = r; drawVerify(); } else vOut.append(msg('err', r.message || 'Wrong code.')); } }, 'Verify')), vOut));
+  }
+  // Email and the alerts tick box save by themselves, one after the other so an older save can never overwrite a newer one.
+  const savePrefs = () => {
+    const want = { emailOn: mail.checked, email: email.value.trim() };
+    if (want.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(want.email)) { mailOut.textContent = ''; mailOut.append(msg('err', 'That email address does not look right. It is not saved yet.')); return; }
+    mailOut.textContent = ''; mailOut.append(h('div', { class: 'mute' }, 'Saving...'));
+    chain = chain.then(async () => {
+      const r = await saveProfile('set_prefs', want);
+      mailOut.textContent = '';
+      if (!r.ok) { mailOut.append(msg('err', r.message || 'Could not save.')); return; }
+      const changed = r.email !== j.email || r.emailVerified !== j.emailVerified;
+      j = r; if (changed) drawVerify();
+      mailOut.append(h('div', { class: 'mute' }, 'Saved.'));
+    }).catch(() => { });
+  };
+  mail.addEventListener('change', savePrefs); email.addEventListener('change', savePrefs);
+  email.addEventListener('keydown', e => { if (e.key === 'Enter') email.blur(); });
+
+  head(); drawPic(); drawUsername(); drawVerify();
+  box.append(h('div', { class: 'card' }, title_, h('div', { class: 'mute' }, 'Finder ID: ' + j.finderId), picSlot, signIn, unSlot,
+    h('h3', null, 'Alerts'), h('label', { class: 'opt' }, mail, h('span', null, h('b', null, 'Email notifications'), h('div', { class: 'mute' }, 'A short email when a lead is accepted, rejected or paid. Add and verify your email below.'))),
+    h('label', { for: 'email' }, 'Email (saves by itself)'), email, mailOut, mailSlot,
+    h('h3', null, 'Pay'), h('p', { class: 'mute' }, 'You are paid by e-transfer when a purchase goes through. Pay window: ' + (j.payByDays === 'TBD' ? 'to be confirmed' : j.payByDays + ' days') + '.')));
 }
 
 /* ---------- admin screens ---------- */
@@ -2194,7 +2289,7 @@ function render(notice) {
   const acting = S.role === 'admin' && S.asFinder;
   $('#who').textContent = '';
   if (S.role === 'finder' || acting) $('#who').append(headerAvatar());
-  $('#who').append(acting ? 'Admin, acting as ' + S.asFinder + ' ' : (S.role === 'admin' ? 'Admin ' : S.name + ' '), h('button', { class: 'btn', onclick: () => signOut(false) }, 'Sign out'));
+  $('#who').append(acting ? 'Admin, acting as ' + S.asFinder + ' ' : (S.role === 'admin' ? 'Admin ' : h('span', { class: 'whoname' }, S.name + ' ')), h('button', { class: 'btn', onclick: () => signOut(false) }, 'Sign out'));
   const content = h('div');
   const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['board', 'Scoreboard'], ['guide', 'Price guide'], ['finders', 'Finders'], ['look', 'Appearance']] : [['send', 'Send a lead'], ['drafts', 'Drafts' + (loadDrafts().length ? ' (' + loadDrafts().length + ')' : '')], ['mine', 'My leads'], ['earn', 'Earnings'], ['profile', 'Profile']];
   const bar = h('div', { class: 'tabs', role: 'tablist', onkeydown: e => { if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; const t = $$('.tab', bar), i = t.indexOf(e.target); if (i < 0) return; e.preventDefault(); t[(i + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : t.length - 1)) % t.length].focus(); } }, tabsFor.map(([k, t]) => h('button', { class: 'tab', role: 'tab', 'aria-selected': String(S.tab === k && !S.openFind), onclick: () => { S.tab = k; S.openFind = null; render(); } }, t)));
