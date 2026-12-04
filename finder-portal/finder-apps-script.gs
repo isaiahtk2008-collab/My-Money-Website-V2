@@ -21,7 +21,7 @@ const TAB = { finders: 'Finders', finds: 'Finds', notes: 'Finder Notes', history
 const TAB_HEADERS = {
   'Finder Avatars': ['Finder ID', 'Image', 'Changed At'],
   'Finder Price Guide': ['Model Name', 'Low ($)', 'High ($)', 'Item Type', 'Match Words', 'Note', 'Low Priority'],
-  'Finders': ['Finder ID', 'Name', 'Password Hash', 'Salt', 'Active', 'Created At', 'Consent Given', 'Consent At', 'Consent Note', 'Email', 'Push On', 'Email On', 'Last Login', 'Failed Attempts', 'Locked Until', 'Row ID', 'Push Topic', 'Username', 'Username Changed At', 'Email Verified', 'Email Code', 'Invite Code'],
+  'Finders': ['Finder ID', 'Name', 'Password Hash', 'Salt', 'Active', 'Created At', 'Consent Given', 'Consent At', 'Consent Note', 'Email', 'Push On', 'Email On', 'Last Login', 'Failed Attempts', 'Locked Until', 'Row ID', 'Push Topic', 'Username', 'Username Changed At', 'Email Verified', 'Email Code', 'Invite Code', 'Password Changed At'],
   'Finds': ['Find ID', 'Submitted At', 'Finder ID', 'Finder Name', 'Listing URL', 'Dup Key', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Model', 'Asking Price', 'Purchase Price', 'Meetup At', 'Bought From', 'Phone Number / Email', 'Meetup Location / Address', 'Color', 'Condition', 'Storage (GB)', 'Original Box', 'Case', 'Charger', 'Screen Condition', 'RAM', 'CPU (and specs)', 'GPU 1 (and specs)', 'GPU 2 (and specs)', 'Storage (SSD, HDD or NVME)', 'Screen Size, Hertz', 'Specs', 'Connection Type', 'Included Accessories', 'Quick Note', 'Dealbreakers Confirmed', 'Travel Minutes', 'Over 45 Min Flag', 'Rejection Reason', 'Reopened Count', 'Purchased', 'Purchase Date', 'Final Buy Price', 'Pay Tier', 'Pay Amount', 'Pay Override CAD', 'Paid At', 'Row ID', 'Meetup Checklist', 'Meetup Outcome', 'Calendar Event ID', 'Pay Ref'],
   'Finder Notes': ['Note ID', 'Find ID', 'Created At', 'Author Role', 'Author ID', 'Visibility', 'Text', 'Supersedes Note ID', 'Hidden'],
   'Finder History': ['Event ID', 'Timestamp', 'Find ID', 'Finder ID', 'Actor Role', 'Actor ID', 'Acting As', 'Action', 'Old Value', 'New Value', 'Reason'],
@@ -220,9 +220,10 @@ function sessionLookup_(token) {
 }
 function endSession_(token) { props_().deleteProperty(SESSION_PREFIX + sha256_(token)); }
 // Ends every session of one finder (used when you reset their password or deactivate them).
-function endSessionsOf_(finderId) {
+function endSessionsOf_(finderId, keepToken) {
+  const keep = keepToken ? SESSION_PREFIX + sha256_(keepToken) : '';
   const P = props_(), all = P.getProperties ? P.getProperties() : {};
-  Object.keys(all).forEach(k => { if (k.indexOf(SESSION_PREFIX) !== 0) return; const o = readSession_(all[k]); if (o && o.r === 'finder' && o.i === finderId) P.deleteProperty(k); });
+  Object.keys(all).forEach(k => { if (k.indexOf(SESSION_PREFIX) !== 0 || k === keep) return; const o = readSession_(all[k]); if (o && o.r === 'finder' && o.i === finderId) P.deleteProperty(k); });
 }
 function revokeAllSessions() {
   const P = props_(), all = P.getProperties ? P.getProperties() : {};
@@ -459,6 +460,42 @@ function adminClearAvatar_(c, body) {
   return { ok: true };
 }
 
+/* ---------- passwords ---------- */
+function pwProblem_(pw, f) {
+  if (pw.length < MIN_PW) return 'Choose a password of at least ' + MIN_PW + ' characters.';
+  if (COMMON_PW.test(pw) || /^(.)\1+$/.test(pw)) return 'That password is too easy to guess. Try three random words.';
+  const low = pw.toLowerCase();
+  if ([f['Name'], f['Finder ID'], f['Username']].some(v => v && low === String(v).toLowerCase())) return 'Your password cannot be your name, username or Finder ID.';
+  return '';
+}
+function passwordWait_(f) { const t = Date.parse(f['Password Changed At']), ms = opt_('password_wait_days') * 86400000; return t && Date.now() - t < ms ? ms - (Date.now() - t) : 0; }
+// The finder proves the current password, then types the new one twice. Nothing typed here is ever logged.
+function changePassword_(c, body) {
+  if (c.actor === 'admin') return { ok: false, error: 'admin', message: 'You are acting as this finder. Use Reset password on the Finders tab instead.' };
+  const f = findFinder_(c.id);
+  if (!f) return { ok: false, error: 'not-found' };
+  const wait = passwordWait_(f);
+  if (wait > 0) return { ok: false, error: 'cooldown', message: 'You can change your password again on ' + new Date(Date.now() + wait).toISOString().slice(0, 10) + '.' };
+  const lockedUntil = Date.parse(f['Locked Until']);
+  if (lockedUntil > Date.now()) return { ok: false, error: 'locked', message: 'Too many wrong passwords. Try again in ' + Math.ceil((lockedUntil - Date.now()) / 60000) + ' minutes.' };
+  const current = String(body.current || ''), pw = String(body.password || '');
+  if (!safeEq_(hashPw_(current, f['Salt']), f['Password Hash'])) {
+    const n = (parseInt(f['Failed Attempts'], 10) || 0) + 1;
+    if (n >= LOCK_AFTER) setCells_(TAB.finders, f._row, { 'Failed Attempts': '0', 'Locked Until': new Date(Date.now() + LOCK_MINUTES * 60000).toISOString() });
+    else setCells_(TAB.finders, f._row, { 'Failed Attempts': String(n) });
+    return { ok: false, error: 'invalid', message: 'Your current password is not right.' };
+  }
+  if (pw !== String(body.confirm || '')) return { ok: false, error: 'invalid', message: 'The two new passwords do not match.' };
+  if (pw === current) return { ok: false, error: 'invalid', message: 'The new password must be different from the current one.' };
+  const weak = pwProblem_(pw, f);
+  if (weak) return { ok: false, error: 'weak', message: weak };
+  const salt = randCode_(16);
+  setCells_(TAB.finders, f._row, { 'Salt': salt, 'Password Hash': hashPw_(pw, salt), 'Password Changed At': nowIso_(), 'Failed Attempts': '0', 'Locked Until': '' });
+  endSessionsOf_(f['Finder ID'], body.token);            // every other device is signed out; this one stays in
+  log_(c, '', f['Finder ID'], 'password_changed', '', '', '');
+  return profile_(c);
+}
+
 /* ---------- sign-in ---------- */
 function activate_(body) {
   if (loginPaused_()) return { ok: false, error: 'busy', message: 'Too many attempts. Try again in a few minutes.' };
@@ -467,9 +504,8 @@ function activate_(body) {
   if (!f || String(f['Active']).toLowerCase() !== 'yes' || String(f['Password Hash']).indexOf('INVITE:') !== 0) { noteFail_(); return bad; }
   if (!safeEq_(hashPw_(String(body.inviteCode || '').trim().toUpperCase(), f['Salt']), f['Password Hash'].slice(7))) { noteFail_(); return bad; }
   const pw = String(body.password || '');
-  if (pw.length < MIN_PW) return { ok: false, error: 'weak', message: 'Choose a password of at least ' + MIN_PW + ' characters.' };
-  if (COMMON_PW.test(pw) || /^(.)\1+$/.test(pw)) return { ok: false, error: 'weak', message: 'That password is too easy to guess. Try three random words.' };
-  if (pw.toLowerCase() === String(f['Name']).toLowerCase() || pw.toLowerCase() === String(f['Finder ID']).toLowerCase()) return { ok: false, error: 'weak', message: 'Your password cannot be your name or Finder ID.' };
+  const weak = pwProblem_(pw, f);
+  if (weak) return { ok: false, error: 'weak', message: weak };
   if (String(getSetting_('consent_required', 'yes')).toLowerCase() === 'yes' && body.consent !== true) return { ok: false, error: 'consent', message: 'You need to confirm the consent box (a parent or guardian must okay this if you are under 18).' };
   const wantName = clean_(body.username, 40).replace(/^@/, '');
   if (wantName && !opt_('allow_username')) return { ok: false, error: 'off', message: 'Usernames are switched off right now. Leave that box empty.' };
@@ -678,7 +714,7 @@ function editNote_(c, body, adminRoute) {
 }
 function profile_(c) {
   const f = findFinder_(c.id);
-  return Object.assign(avatarInfo_(f['Finder ID']), { ok: true, finderId: c.id, name: f['Username'] || f['Name'], realName: f['Name'], username: f['Username'] || '', usernameNextAt: usernameWait_(f) > 0 ? new Date(Date.now() + usernameWait_(f)).toISOString() : '', emailOn: f['Email On'] === 'yes', email: f['Email'], emailVerified: f['Email Verified'] === 'yes' && !!f['Email'], payByDays: getSetting_('pay_by_days', 'TBD'), opts: finderOpts_(), adminActing: c.actor === 'admin' });
+  return Object.assign(avatarInfo_(f['Finder ID']), { ok: true, finderId: c.id, name: f['Username'] || f['Name'], realName: f['Name'], username: f['Username'] || '', usernameNextAt: usernameWait_(f) > 0 ? new Date(Date.now() + usernameWait_(f)).toISOString() : '', emailOn: f['Email On'] === 'yes', email: f['Email'], emailVerified: f['Email Verified'] === 'yes' && !!f['Email'], payByDays: getSetting_('pay_by_days', 'TBD'), opts: finderOpts_(), passwordNextAt: passwordWait_(f) > 0 ? new Date(Date.now() + passwordWait_(f)).toISOString() : '', adminActing: c.actor === 'admin' });
 }
 // Email is only used after the person proves it is theirs with a 6-digit code (stops anyone typing someone else's address).
 function emailSendCode_(c) {
@@ -775,7 +811,7 @@ function adminResetFinder_(c, body) {
   const f = findFinder_(body.finderId);
   if (!f) return { ok: false, error: 'not-found' };
   const invite = randCode_(10), salt = randCode_(16);
-  setCells_(TAB.finders, f._row, { 'Salt': salt, 'Password Hash': 'INVITE:' + hashPw_(invite, salt), 'Failed Attempts': '0', 'Locked Until': '', 'Invite Code': invite });
+  setCells_(TAB.finders, f._row, { 'Salt': salt, 'Password Hash': 'INVITE:' + hashPw_(invite, salt), 'Failed Attempts': '0', 'Locked Until': '', 'Invite Code': invite, 'Password Changed At': '' });
   endSessionsOf_(f['Finder ID']);
   log_(c, '', f['Finder ID'], 'finder_reset', '', 'new invite issued', '');
   return { ok: true, finderId: f['Finder ID'], inviteCode: invite };
@@ -1410,6 +1446,7 @@ const ADMIN_SETTINGS = {
   undo_seconds: { type: 'int', min: 0, max: 120, dflt: '20' },
   username_wait_days: { type: 'int', min: 0, max: 365, dflt: '7' },
   picture_wait_minutes: { type: 'int', min: 0, max: 10080, dflt: '30' },
+  password_wait_days: { type: 'int', min: 0, max: 365, dflt: '7' },
   allow_username: { type: 'yesno', dflt: 'yes' },
   allow_pictures: { type: 'yesno', dflt: 'yes' },
   leads_paused: { type: 'yesno', dflt: 'no' },
@@ -1445,7 +1482,7 @@ function adminSetSettings_(c, body) {
 }
 // What a finder's screen needs to know. Never anything about other finders.
 function finderOpts_() {
-  return { undoSeconds: opt_('undo_seconds'), usernameWaitDays: opt_('username_wait_days'), pictureWaitMinutes: opt_('picture_wait_minutes'), allowUsername: opt_('allow_username'), allowPictures: opt_('allow_pictures'),
+  return { undoSeconds: opt_('undo_seconds'), usernameWaitDays: opt_('username_wait_days'), pictureWaitMinutes: opt_('picture_wait_minutes'), passwordWaitDays: opt_('password_wait_days'), allowUsername: opt_('allow_username'), allowPictures: opt_('allow_pictures'),
     leadsPaused: opt_('leads_paused'), pauseMessage: opt_('pause_message'), announcement: opt_('announcement') };
 }
 
@@ -1775,6 +1812,7 @@ function doPost(e) {
       case 'submit': return json(submit_(c, body));
       case 'my_finds': return json(myFinds_(c));
       case 'set_username': return json(setUsername_(c, body));
+      case 'change_password': return json(changePassword_(c, body));
       case 'set_avatar': return json(setAvatar_(c, body));
       case 'my_payouts': return json(myPayouts_(c));
       case 'meet_slots': return json(meetSlots_(c, body));
