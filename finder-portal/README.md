@@ -230,4 +230,4 @@ Site only: no new script, tab or column.
 
 **Script: paste the new `finder-apps-script.gs`, put `SHEET_ID` back on the top line, Save, deploy a New version.** No new tabs or columns (values live in Finder Settings).
 
-Admin > Settings (gear): auto-save countdown, username and picture waits, switch username or picture changes off, pause new leads with a message, daily lead and open meetup limits, announcement, pay window, leaderboard on/off. Every change is logged in History. The script enforces the limits, not just the page. You acting as a finder are not blocked.
+Admin > Settings: auto-save countdown, username and picture waits, switch username or picture changes off, pause new leads with a message, daily lead and open meetup limits, announcement, pay window, leaderboard on/off. Every change is logged in History. The script enforces the limits, not just the page. You acting as a finder are not blocked.
