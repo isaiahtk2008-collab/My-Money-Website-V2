@@ -22,6 +22,8 @@ with sync_playwright() as p:
         page.goto(base + '/index.html?demo=1')
         page.wait_for_function("typeof store!=='undefined' && store.D")
         page.evaluate("go('planner')"); page.wait_for_selector('.pl-add input')
+        sw = page.locator('[data-p=gsync]')
+        check(f'{w}: Google sync switch is visible and starts off', sw.is_visible() and sw.get_attribute('aria-checked') == 'false')
         page.fill('.pl-add input', 'Get winter tires <img src=x>'); page.press('.pl-add input', 'Enter')
         check(f'{w}: task added and HTML escaped', page.locator('.pl-task').count() == 1 and page.locator('#plroot img').count() == 0)
         page.click('.pl-body'); page.fill('.pl-edit [name=due]', '2027-01-05'); page.fill('.pl-edit [name=time]', '16:30'); page.select_option('.pl-edit [name=unit]', 'week'); page.fill('.pl-edit [name=subtitle]', 'Call shop'); page.click('[data-p=addsub]'); page.click('.pl-edit .pl-primary')
