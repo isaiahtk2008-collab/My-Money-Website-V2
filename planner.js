@@ -70,6 +70,7 @@ if (typeof module !== 'undefined' && module.exports) { module.exports = pure; re
 let db = { recs: {}, dirty: {} };
 try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.recs) db = s; } catch (_) {}
 const ui = Object.assign({ view: 'tasks', side: 'all', hidden: {}, closed: {}, jf: 'all' }, (() => { try { return JSON.parse(localStorage.getItem(KEY + '.ui')) || {}; } catch (_) { return {}; } })());
+let google = null, gLast = 0, gForce = false;
 let el = null, status = '', busy = false, again = false, timer = 0, edit = null, undo = null;
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); localStorage.setItem(KEY + '.ui', JSON.stringify(ui)); } catch (_) { status = 'This device is out of storage space.'; } };
 const uid = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -103,13 +104,16 @@ async function sync() {
   if (busy) { again = true; return; }
   busy = true;
   try {
-    merge((await call(c, { action: 'planner_get' })).records);
-    let calErr = '';
+    const first = await call(c, { action: 'planner_get' });
+    merge(first.records);
+    google = first.google || null;
+    let calErr = '', sent = 0;
     for (let n = 0; n < 200; n++) {
       const items = Object.keys(db.dirty).slice(0, 50).map(i => db.recs[i]).filter(Boolean);
       if (!items.length) break;
       status = 'Saving ' + Object.keys(db.dirty).length + ' changes...'; paint();
       const j = await call(c, { action: 'planner_set', items });
+      sent += items.length;
       if (j.calendar && j.calendar.error) calErr = j.calendar.error;
       const bad = (j.skipped || []).filter(s => s.reason !== 'older');
       items.forEach(it => { if (db.recs[it.id].t === it.t && !bad.some(s => s.id === it.id)) delete db.dirty[it.id]; });
@@ -117,10 +121,36 @@ async function sync() {
       if (bad.length) throw new Error(bad.length + ' items were refused (' + bad[0].reason + ')');
     }
     status = calErr ? 'Saved, but Calendar reminders failed: ' + calErr : 'Synced with your sheet';
+    // Google Tasks: after your own changes, when you press sync, or once a minute at most.
+    if (google && google.on && (sent || gForce || Date.now() - gLast > 60000)) {
+      status = 'Syncing with Google Tasks...'; paint();
+      try {
+        const g = await call(c, { action: 'planner_google', mode: 'sync' });
+        merge(g.records); gLast = Date.now();
+        const s = g.google || {};
+        status = s.error ? 'Google Tasks: ' + s.error : s.more ? 'Google Tasks: more to copy, press ⟳ again' : 'Synced with your sheet and Google Tasks';
+      } catch (e) { status = 'Saved to your sheet. Google Tasks failed: ' + (e.message || ''); }
+    }
+    gForce = false;
   } catch (e) {
     status = e.message === 'old' ? 'Saved on this device. Update and redeploy your Apps Script to sync.'
       : e.message === 'auth' ? 'Saved on this device. Sign in again to sync.' : 'Saved on this device, will retry. ' + (e.message || '');
   }
+  busy = false; save(); paint();
+  if (again) { again = false; sync(); }
+}
+
+async function switchGoogle(on) {
+  const c = creds();
+  if (demo() || !c.url || !c.secret) { status = 'Sign in and connect your sheet first.'; return paint(); }
+  if (busy) { status = 'Still syncing, try again in a moment.'; return paint(); }
+  if (on && !confirm('Turn on two-way sync with Google Tasks? Your website tasks will be copied to Google, and your Google tasks to the website.')) return;
+  busy = true; status = on ? 'Turning on Google Tasks sync...' : 'Turning off...'; paint();
+  try {
+    const g = await call(c, { action: 'planner_google', mode: on ? 'on' : 'off' });
+    google = g.google; merge(g.records); gLast = Date.now();
+    status = !google.on ? 'Google Tasks sync is off.' : google.error ? 'Google Tasks: ' + google.error : google.more ? 'Google Tasks: more to copy, press ⟳' : 'Google Tasks sync is on.';
+  } catch (e) { status = e.message === 'old' ? 'Update and redeploy your Apps Script first.' : e.message; }
   busy = false; save(); paint();
   if (again) { again = false; sync(); }
 }
@@ -273,7 +303,7 @@ function paint() {
   if (el.querySelector('.pl-edit') && edit && !edit.fresh) { const s = el.querySelector('.pl-status'); if (s) s.textContent = status; return; }
   const keep = a && el.contains(a) && a.closest('.pl-add') ? { list: a.closest('[data-list]').dataset.list, v: a.value } : null;
   const sx = (el.querySelector('.pl-cols') || {}).scrollLeft || 0;
-  el.innerHTML = `<div class="pl-bar"><span></span><small class="pl-status" role="status">${h(status)}</small><button class="pl-icon" data-p="sync" aria-label="Sync now">⟳</button></div>
+  el.innerHTML = `<div class="pl-bar">${ui.view === 'tasks' ? `<button class="pl-sw" data-p="gsync" role="switch" aria-checked="${!!(google && google.on)}"><i aria-hidden="true"></i>Google Tasks sync: <b>${google && google.on ? 'On' : 'Off'}</b></button>` : ''}<span></span><small class="pl-status" role="status">${h(status)}</small><button class="pl-icon" data-p="sync" aria-label="Sync now">⟳</button></div>
     ${ui.view === 'tasks' ? tasksView() : journal()}${editor()}${undo ? `<div class="pl-undo">${h(undo.label)} <button data-p="undo">Undo</button></div>` : ''}`;
   if (edit) edit.fresh = false;
   const c = el.querySelector('.pl-cols'); if (c) c.scrollLeft = sx;
@@ -285,7 +315,8 @@ function click(e) {
   const p = b.dataset.p, v = b.dataset.v;
   if (p === 'close' && b.classList.contains('pl-scrim') && e.target !== b) return;
   const row_ = b.closest('.pl-task'), col = b.closest('[data-list]'), id = row_ && row_.dataset.id, lid = col && col.dataset.list;
-  if (p === 'sync') return void sync();
+  if (p === 'sync') { gForce = true; return void sync(); }
+  if (p === 'gsync') return void switchGoogle(!(google && google.on));
   else if (p === 'side') ui.side = v;
   else if (p === 'done') toggleDone(id);
   else if (p === 'star') change([id], r => { r.data.star = !r.data.star; r.data.starAt = r.data.star ? Date.now() : 0; });
@@ -405,7 +436,7 @@ const css = `.pl-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;marg
 .pl-menu{position:absolute;right:8px;top:44px;z-index:5;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px;display:flex;flex-direction:column;min-width:220px;box-shadow:0 8px 30px rgba(0,0,0,.3)}#plroot .pl-menu button{text-align:left}.pl-menu b{padding:4px 10px}
 .pl-scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:80;display:grid;place-items:center;padding:16px}.pl-edit{width:min(480px,100%);max-height:90vh;overflow:auto;display:flex;flex-direction:column;gap:10px;background:var(--surface);padding:16px}.pl-edit label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--muted)}.pl-edit .pl-inline{flex-direction:row;align-items:center;gap:8px}
 .pl-two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.pl-subadd,.pl-actions{display:flex;gap:8px}.pl-actions span{flex:1}
-.pl-journal{padding:16px}.pl-journal h3{margin-bottom:12px}.pl-journal .tl .e{grid-template-columns:96px 14px 1fr}.pl-journal [role=button]{cursor:pointer}.pl-journal small{display:block;white-space:pre-wrap;overflow-wrap:anywhere}.pl-journal .e.pl-big b{font-size:1.1em}#plroot .chip-b{border:1px solid var(--line);border-radius:99px}#plroot .chip-b[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent)}.pl-tag{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:99px;padding:0 7px;margin-left:4px}
+.pl-sw{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:4px 12px;border:1px solid currentColor;border-radius:99px;background:transparent;color:inherit;font:inherit;cursor:pointer}.pl-sw i{position:relative;width:32px;height:18px;border-radius:99px;background:rgba(127,127,127,.5)}.pl-sw i::after{content:'';position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:left .15s}.pl-sw[aria-checked=true] i{background:#1a9c63}.pl-sw[aria-checked=true] i::after{left:16px}.pl-journal{padding:16px}.pl-journal h3{margin-bottom:12px}.pl-journal .tl .e{grid-template-columns:96px 14px 1fr}.pl-journal [role=button]{cursor:pointer}.pl-journal small{display:block;white-space:pre-wrap;overflow-wrap:anywhere}.pl-journal .e.pl-big b{font-size:1.1em}#plroot .chip-b{border:1px solid var(--line);border-radius:99px}#plroot .chip-b[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent)}.pl-tag{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:99px;padding:0 7px;margin-left:4px}
 .pl-undo{position:fixed;left:16px;bottom:90px;z-index:90;background:var(--ink);color:var(--bg);border-radius:8px;padding:8px 14px}#plroot .pl-undo button{color:var(--bg);font-weight:700;text-decoration:underline}
 @media(max-width:700px){.pl-tasks{grid-template-columns:1fr}.pl-tasks aside{flex-direction:row;overflow-x:auto;align-items:center}.pl-tasks aside>*{flex:0 0 auto}.pl-tasks aside h4,.pl-li input,.pl-li small{display:none}.pl-cols{flex-direction:column;align-items:stretch}.pl-col{flex:none}}
 @media print{body.pl-print *{visibility:hidden}body.pl-print .pl-printing,body.pl-print .pl-printing *{visibility:visible;color:#000}body.pl-print .pl-printing{position:absolute;left:0;top:0;width:100%}}`;
