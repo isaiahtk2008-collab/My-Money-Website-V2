@@ -906,6 +906,28 @@ t('settings: only you can change them, bad values change nothing, and the script
   assert.ok(rows(env, 'Finder History').some(h => h['Action'] === 'setting_changed' && h['Reason'] === 'leads_paused'));
 });
 
+t('password: needs the current one and a matching confirmation, once a week, signs out other devices, never logged', () => {
+  const { env, adm, mk } = setup(); const a = mk('Ana');
+  const login = pw => env.post({ action: 'login', finderId: a.id, password: pw });
+  const other = login('my-own-password-1').token;
+  const change = (current, password, confirm = password, token = a.token) => env.post({ action: 'change_password', token, current, password, confirm });
+  assert.equal(change('wrong', 'brand-new-secret-9').error, 'invalid');
+  assert.equal(change('my-own-password-1', 'brand-new-secret-9', 'brand-new-secret-8').error, 'invalid');
+  assert.equal(change('my-own-password-1', 'short').error, 'weak');
+  assert.equal(change('my-own-password-1', 'my-own-password-1').error, 'invalid');
+  assert.equal(change('my-own-password-1', 'brand-new-secret-9', undefined, adm.token).ok, false);
+  const ok = change('my-own-password-1', 'brand-new-secret-9');
+  assert.equal(ok.ok, true, JSON.stringify(ok)); assert.ok(Date.parse(ok.passwordNextAt) > Date.now() + 6 * 86400000);
+  assert.equal(env.post({ action: 'profile', token: a.token }).ok, true);
+  assert.equal(env.post({ action: 'profile', token: other }).error, 'auth');
+  assert.equal(login('my-own-password-1').ok, false); assert.equal(login('brand-new-secret-9').ok, true);
+  assert.equal(change('brand-new-secret-9', 'another-secret-77').error, 'cooldown');
+  assert.ok(!/brand-new-secret|my-own-password/.test(JSON.stringify(env.grids)));
+  cell(env, 'Finders', a.id, 'Password Changed At', ago(8 * 86400000));
+  for (let i = 0; i < 5; i++) change('nope-nope-nope', 'another-secret-77');
+  assert.equal(change('brand-new-secret-9', 'another-secret-77').error, 'locked');
+});
+
 // ---------- usernames ----------
 t('usernames: finders pick one at sign-up or later, it is unique and safe, works for sign-in, and you always see the real name next to it', () => {
   const { env, adm, mk } = setup();

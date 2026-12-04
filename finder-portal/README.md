@@ -231,3 +231,9 @@ Site only: no new script, tab or column.
 **Script: paste the new `finder-apps-script.gs`, put `SHEET_ID` back on the top line, Save, deploy a New version.** No new tabs or columns (values live in Finder Settings).
 
 Admin > Settings: auto-save countdown, username and picture waits, switch username or picture changes off, pause new leads with a message, daily lead and open meetup limits, announcement, pay window, leaderboard on/off. Every change is logged in History. The script enforces the limits, not just the page. You acting as a finder are not blocked.
+
+## Finders can change their password
+
+**Script: paste the new `finder-apps-script.gs`, put `SHEET_ID` back on the top line, Save, run `setupTabs` (adds `Password Changed At` at the end of Finders), deploy a New version.**
+
+Profile > Password: current password, new password, confirm. Once every 7 days (Settings > Days between password changes). Five wrong current passwords locks it for 15 minutes. Other devices are signed out. Passwords are never logged. Your Reset password button still works any time and clears the wait.

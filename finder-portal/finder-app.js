@@ -273,7 +273,7 @@ function money(v) { return v === '' || v == null ? '' : '$' + v; }
 // Speed: screens that only read data are remembered for 2 minutes and quietly refreshed in the background every minute, so tabs open instantly and stay current. A change clears only the screens it affects (a new lead clears the lead lists, not Profile).
 const READS = ['link_preview', 'admin_seller', 'admin_blocked', 'admin_insights', 'suggest_places', 'price_guide', 'my_finds', 'my_payouts', 'profile', 'get_find', 'admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_alerts', 'admin_push', 'admin_rates', 'meet_slots', 'admin_avatars', 'admin_settings'];
 const FRESH_MS = 120000;
-const AFFECTS = { set_username: [], set_avatar: [], set_prefs: [], email_send_code: [], email_verify: [], submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
+const AFFECTS = { change_password: [], set_username: [], set_avatar: [], set_prefs: [], email_send_code: [], email_verify: [], submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
 const CACHE = new Map();
 function cacheKey(action, data) { return [action, JSON.stringify(data || {}), S.token, S.asFinder].join('|'); }
 function clearCache(actions) { if (!actions) { CACHE.clear(); return; } CACHE.forEach((v, k) => { if (actions.indexOf(k.split('|')[0]) >= 0) CACHE.delete(k); }); }
@@ -1796,6 +1796,36 @@ function pushSteps(topic, testAction) {
       h('button', { class: 'btn', type: 'button', onclick: async () => { try { await navigator.clipboard.writeText(topic); out.textContent = ''; out.append(msg('good', 'Copied.')); } catch (e) { out.textContent = ''; out.append(msg('warn', 'Could not copy. Select the code and copy it.')); } } }, 'Copy code'),
       h('button', { class: 'btn pri', type: 'button', onclick: async () => { const r = await api(testAction); out.textContent = ''; out.append(r.ok ? msg('good', 'Test sent. Check your phone.') : msg('err', r.message || 'Could not send.')); } }, 'Send test')), out);
 }
+// Changing a password is never automatic: current password, new one, new one again, then the button.
+function passwordSection(j) {
+  const wrap = h('div'), o = j.opts || {}, days = o.passwordWaitDays;
+  wrap.append(h('h3', null, 'Password'));
+  if (days === undefined) { wrap.append(h('div', { class: 'mute' }, 'Password changes turn on after the finder script is updated.')); return wrap; }
+  if (j.adminActing) { wrap.append(h('div', { class: 'mute' }, 'You are acting as this finder. Use Reset password on the Finders tab instead.')); return wrap; }
+  if (j.passwordNextAt && Date.parse(j.passwordNextAt) > Date.now()) { wrap.append(h('div', { class: 'mute' }, 'You can change your password again on ' + fmt(j.passwordNextAt).split(',').slice(0, 2).join(',') + '.')); return wrap; }
+  const box = (id, label, auto) => { const el = h('input', { id: id, type: 'password', autocomplete: auto, required: true, maxlength: '200' }); return [el, [h('label', { for: id }, label), el]]; };
+  const [cur, a] = box('pw_cur', 'Current password', 'current-password');
+  const [nw, b] = box('pw_new', 'New password (10 or more characters)', 'new-password');
+  const [again, c] = box('pw_again', 'Confirm new password', 'new-password');
+  const out = h('div', { 'aria-live': 'polite' });
+  const show = h('input', { type: 'checkbox', onchange: () => [cur, nw, again].forEach(el => { el.type = show.checked ? 'text' : 'password'; }) });
+  const btn = h('button', { class: 'btn pri', type: 'submit' }, 'Change password');
+  const form = h('form', { onsubmit: async e => {
+    e.preventDefault(); out.textContent = '';
+    const bad = !cur.value ? 'Type your current password.' : nw.value.length < 10 ? 'The new password needs at least 10 characters.' : nw.value !== again.value ? 'The two new passwords do not match.' : '';
+    if (bad) { out.append(msg('err', bad)); return; }
+    btn.disabled = true; out.append(h('div', { class: 'mute' }, 'Saving...'));
+    const r = await saveProfile('change_password', { current: cur.value, password: nw.value, confirm: again.value });
+    btn.disabled = false; out.textContent = '';
+    if (!r.ok) { out.append(msg('err', r.message || 'Could not change the password.')); return; }
+    wrap.replaceWith(h('div', null, h('h3', null, 'Password'), msg('good', 'Password changed. Use the new one next time. Your other devices have been signed out.')));
+  } }, h('input', { type: 'text', autocomplete: 'username', value: j.username || j.finderId, class: 'sr', tabindex: '-1', 'aria-hidden': 'true', readonly: true }),
+    a, b, c, h('label', { class: 'opt', style: 'margin-top:10px' }, show, h('span', null, 'Show passwords')),
+    h('div', { class: 'mute' }, days ? 'You can change it once every ' + days + ' day' + (days === 1 ? '' : 's') + '.' : ''), h('div', { style: 'margin-top:8px' }, btn), out);
+  wrap.append(form);
+  return wrap;
+}
+
 async function profile(box) {
   const first = await api('profile');
   box.textContent = '';
@@ -1877,6 +1907,7 @@ async function profile(box) {
   box.append(h('div', { class: 'card' }, title_, h('div', { class: 'mute' }, 'Finder ID: ' + j.finderId), picSlot, signIn, unSlot,
     h('h3', null, 'Alerts'), h('label', { class: 'opt' }, mail, h('span', null, h('b', null, 'Email notifications'), h('div', { class: 'mute' }, 'A short email when a lead is accepted, rejected or paid. Add and verify your email below.'))),
     h('label', { for: 'email' }, 'Email (saves by itself)'), email, mailOut, mailSlot,
+    passwordSection(j),
     h('h3', null, 'Pay'), h('p', { class: 'mute' }, 'You are paid by e-transfer when a purchase goes through. Pay window: ' + (j.payByDays === 'TBD' ? 'to be confirmed' : j.payByDays + ' days') + '.')));
 }
 
@@ -2277,6 +2308,7 @@ const SETTING_GROUPS = [
     ['undo_seconds', 'int', 'Auto-save countdown (seconds)', 'Time a finder has to cancel before a username or picture saves. 0 saves at once.'],
     ['username_wait_days', 'int', 'Days between username changes', '0 means no wait.'],
     ['picture_wait_minutes', 'int', 'Minutes between picture changes', '0 means no wait.'],
+    ['password_wait_days', 'int', 'Days between password changes', '0 means no wait. Reset password on the Finders tab always works.'],
     ['allow_username', 'yesno', 'Finders can change usernames'],
     ['allow_pictures', 'yesno', 'Finders can upload pictures']]],
   ['Leads', [
@@ -2299,6 +2331,7 @@ async function adminSettings(box) {
   SETTING_GROUPS.forEach(([name, rows]) => {
     const card = h('div', { class: 'card' }, h('h3', null, name));
     rows.forEach(([k, type, label, help]) => {
+      if (shown[k] === undefined) return;
       const id = 'set_' + k, note = help ? h('div', { class: 'mute' }, help) : null;
       if (type === 'yesno') { inputs[k] = h('input', { type: 'checkbox', id: id, checked: shown[k] === true }); card.append(h('label', { class: 'opt', style: 'margin-top:10px' }, inputs[k], h('span', null, h('b', null, label), note))); return; }
       inputs[k] = h('input', Object.assign({ id: id, value: String(shown[k]) }, type === 'int' ? { inputmode: 'numeric', maxlength: '6' } : { maxlength: k === 'announcement' ? '300' : '200' }));
