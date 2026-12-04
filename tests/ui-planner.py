@@ -1,4 +1,4 @@
-# Run with: python3 tests/ui-planner.py   Drives the Journal & Tasks tab in Chromium against local files only.
+# Run with: python3 tests/ui-planner.py   Drives the Tasks and Journal tabs in Chromium against local files only.
 import http.server, threading, functools, json, pathlib
 from playwright.sync_api import sync_playwright
 root = pathlib.Path(__file__).resolve().parent.parent
@@ -31,10 +31,12 @@ with sync_playwright() as p:
         check(f'{w}: repeating task makes the next one', page.locator('.pl-task:not(.done):not(.sub)').count() == 1 and 'Completed (2)' in page.inner_text('.pl-cols'), page.inner_text('.pl-cols'))
         page.click('[data-p=undo]')
         check(f'{w}: undo restores', 'Completed (' not in page.inner_text('.pl-cols'), page.inner_text('.pl-cols'))
-        page.click('[data-p=view][data-v=journal]'); page.click('[data-p=newnote]'); page.fill('.pl-edit [name=title]', 'Opened the business account'); page.select_option('.pl-edit [name=type]', 'milestone'); page.click('.pl-edit .pl-primary')
+        page.locator('#rail .nav[data-v=journal]').click(); page.wait_for_selector('.pl-journal')
+        check(f'{w}: journal is its own tab', page.inner_text('#ttl') == 'Journal' and page.locator('.pl-switch').count() == 0 and page.locator('.pl-tasks').count() == 0)
+        page.click('[data-p=newnote]'); page.fill('.pl-edit [name=title]', 'Opened the business account'); page.select_option('.pl-edit [name=type]', 'milestone'); page.click('.pl-edit .pl-primary')
         check(f'{w}: journal entry shows with auto items', 'Opened the business account' in page.inner_text('.pl-journal') and page.locator('.pl-journal .e').count() > 1)
         page.screenshot(path=f'/tmp/pl-journal-{w}.png')
-        page.evaluate("go('home')"); page.evaluate("go('planner')"); page.wait_for_selector('.pl-journal')
+        page.evaluate("go('home')"); page.evaluate("go('planner')"); page.wait_for_selector('.pl-add input'); page.evaluate("go('journal')"); page.wait_for_selector('.pl-journal')
         check(f'{w}: survives tab switching, no errors, no sideways scroll', not errors and page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"), str(errors))
         page.close()
     b.close()

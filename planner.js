@@ -273,7 +273,7 @@ function paint() {
   if (el.querySelector('.pl-edit') && edit && !edit.fresh) { const s = el.querySelector('.pl-status'); if (s) s.textContent = status; return; }
   const keep = a && el.contains(a) && a.closest('.pl-add') ? { list: a.closest('[data-list]').dataset.list, v: a.value } : null;
   const sx = (el.querySelector('.pl-cols') || {}).scrollLeft || 0;
-  el.innerHTML = `<div class="pl-bar"><div class="pl-switch">${['tasks', 'journal'].map(v => `<button data-p="view" data-v="${v}" aria-pressed="${ui.view === v}">${v === 'tasks' ? 'Tasks' : 'Journal'}</button>`).join('')}</div><span></span><small class="pl-status" role="status">${h(status)}</small><button class="pl-icon" data-p="sync" aria-label="Sync now">⟳</button></div>
+  el.innerHTML = `<div class="pl-bar"><span></span><small class="pl-status" role="status">${h(status)}</small><button class="pl-icon" data-p="sync" aria-label="Sync now">⟳</button></div>
     ${ui.view === 'tasks' ? tasksView() : journal()}${editor()}${undo ? `<div class="pl-undo">${h(undo.label)} <button data-p="undo">Undo</button></div>` : ''}`;
   if (edit) edit.fresh = false;
   const c = el.querySelector('.pl-cols'); if (c) c.scrollLeft = sx;
@@ -285,8 +285,7 @@ function click(e) {
   const p = b.dataset.p, v = b.dataset.v;
   if (p === 'close' && b.classList.contains('pl-scrim') && e.target !== b) return;
   const row_ = b.closest('.pl-task'), col = b.closest('[data-list]'), id = row_ && row_.dataset.id, lid = col && col.dataset.list;
-  if (p === 'view') ui.view = v, edit = null;
-  else if (p === 'sync') return void sync();
+  if (p === 'sync') return void sync();
   else if (p === 'side') ui.side = v;
   else if (p === 'done') toggleDone(id);
   else if (p === 'star') change([id], r => { r.data.star = !r.data.star; r.data.starAt = r.data.star ? Date.now() : 0; });
@@ -357,8 +356,11 @@ function changed(e) {
   }
 }
 let drag = '';
-function mount(node) {
+function mount(node, view) {
   el = node;
+  const next = view === 'journal' ? 'journal' : 'tasks';
+  if (ui.view !== next) edit = null;
+  ui.view = next;
   if (!el.dataset.bound) {
     el.dataset.bound = '1';
     el.addEventListener('click', click); el.addEventListener('submit', submit); el.addEventListener('change', changed);
