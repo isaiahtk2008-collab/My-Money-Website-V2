@@ -58,7 +58,7 @@ try:
         post({'action': 'admin_add_finder', 'token': info['admin'], 'name': 'Omar'})
         ad.reload(); time.sleep(1.5); ad.get_by_role('tab', name='Finders').click(); time.sleep(1.5)
         txt = ad.evaluate(SH + ".querySelector('main').innerText")
-        check('card keeps the real name and shows username and invite code', 'Nadia (' in txt and '@NadiaY' in txt and 'Invite code: used' in txt.replace('\n', ' ') and ad.evaluate(SH + ".querySelectorAll('main .inv').length") >= 1, txt[:600])
+        check('card keeps the real name and shows username and invite code', 'Nadia (' in txt and '@nadia.two' in txt and 'Invite code: used' in txt.replace('\n', ' ') and ad.evaluate(SH + ".querySelectorAll('main .inv').length") >= 1, txt[:600])
         ad.screenshot(path='/tmp/admin.png', full_page=True)
         ad.get_by_role('tab', name='Queue').click(); time.sleep(1.5); ad.screenshot(path='/tmp/queue.png')
         check('no page errors', errs == [], errs); b.close()
