@@ -237,7 +237,7 @@ h2{font-size:22px;font-weight:600}h3{font-size:17px;font-weight:600}
 /* ---- finder home: one column on phones, two on wide screens ---- */
 .home h2{overflow-wrap:anywhere}
 .h-grid{display:flex;flex-direction:column}.h-col{display:contents}
-.h-send{order:1}.h-tally{order:2}.h-money{order:3}.h-leads{order:4}.h-news{order:5}.h-prices{order:6}
+.h-send{order:1}.h-tally{order:2}.h-money{order:3}.h-leads{order:4}.h-prices{order:5}
 .h-go{display:flex;flex-wrap:wrap;gap:10px}.h-go>input{flex:1 1 220px;width:auto;min-width:0}.h-go>.btn{flex:1 0 auto}
 .h-send{border-color:var(--p-acc)}.h-drafts{margin-top:10px}
 .h-tiles{grid-template-columns:repeat(4,minmax(0,1fr))}.h-tiles .tile{padding:12px 10px}.h-tiles .tile span{white-space:nowrap}
@@ -392,15 +392,6 @@ function signOut(expired) {
 }
 const HINT_KEY = 'fp.hint';
 function signInHint() { const x = lsGet(HINT_KEY, null); return x && typeof x === 'object' && (x.id || x.un) ? x : null; }
-function welcomeCard() {
-  const w = S.welcome; if (!w || S.role !== 'finder') return null;
-  return h('div', { class: 'msg good welcome' }, h('b', null, 'You are signed up. Keep this for next time:'),
-    h('div', null, 'Finder ID: ', h('span', { class: 'code', style: 'font-size:16px' }, w.id)),
-    w.un ? h('div', null, 'Username: ', h('span', { class: 'code', style: 'font-size:16px' }, w.un), ' (you can sign in with this instead of the ID)') : h('div', { class: 'mute' }, 'You did not pick a username. Sign in with your Finder ID, or pick a username under Profile.'),
-    h('div', { class: 'mute' }, 'Use the password you just chose. It is not saved here.'),
-    h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn', type: 'button', onclick: () => { S.welcome = null; render(); } }, 'Got it'),
-      w.un ? null : h('button', { class: 'btn', type: 'button', onclick: () => { S.welcome = null; S.tab = 'profile'; S.openFind = null; render(); } }, 'Pick a username')));
-}
 function signedIn(role, j) {
   S.role = role; S.token = j.token; S.name = j.name || 'Admin'; S.finderId = j.finderId || '';
   store('fp.role', role); store('fp.token', j.token); store('fp.name', S.name); store('fp.fid', S.finderId);
@@ -665,7 +656,7 @@ function commentBlock(n, admin, ready, open, update) {
 }
 function newsCard(n, extra) {
   return h('div', { class: 'card' }, h('div', { class: 'row between' }, h('h3', { class: 'grow' }, n.title), n.important ? h('span', { class: 'st Pending' }, 'Important') : null),
-    n.welcome ? h('div', null, h('p', null, 'Glad to have you. Here is your role in short:'), h('ul', null, WELCOME_LINES.map(t => h('li', null, t))), h('p', null, h('b', null, 'Good luck!'))) : h('p', { style: 'white-space:pre-wrap;overflow-wrap:anywhere' }, n.message), h('div', { class: 'mute' }, fmt(n.at)), extra || null);
+    n.welcome ? h('div', null, welcomeBody()) : h('p', { style: 'white-space:pre-wrap;overflow-wrap:anywhere' }, n.message), h('div', { class: 'mute' }, fmt(n.at)), extra || null);
 }
 // Puts the number of unread announcements on the finder's tab.
 function countNews() {
@@ -706,7 +697,7 @@ function feedbackCard(j, admin) {
 async function news(box, admin) {
   loading(box);
   let j = await api('announcements');
-  const me = !admin && j.ok ? await api('profile') : null, mine = me && me.adminActing ? lsGet(previewKey(), null) : null;
+  const mine = !admin && j.ok && !S.asFinder ? lsGet(welcomeKey(), null) : null;
   if (mine && !j.items.some(x => x.welcome)) j.items.push({ id: 'welcome', at: mine, title: 'Welcome to the team', welcome: true });
   box.textContent = '';
   box.append(h('h2', null, 'Announcements'));
@@ -988,7 +979,10 @@ function csvCell(v) {
 }
 function downloadCsv(name, header, rows) {
   const text = [header].concat(rows).map(r => r.map(csvCell).join(',')).join('\r\n');
-  const url = URL.createObjectURL(new Blob(['﻿' + text], { type: 'text/csv' }));
+  download(name, '﻿' + text, 'text/csv');
+}
+function download(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
   const a = h('a', { href: url, download: name }); document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
@@ -1012,8 +1006,7 @@ function statement(j) {
   const L = ['PAYOUT STATEMENT', 'Date: ' + today(), '', 'Earned: ' + cad(j.totals.earned), 'Paid: ' + cad(j.totals.paid), 'Still owed: ' + cad(j.totals.owing), '', 'PAID'];
   j.items.filter(x => x.paidAt).forEach(x => L.push(x.paidAt.slice(0, 10) + '  ' + cad(x.amount) + '  ' + x.title + (x.ref ? '  ref ' + x.ref : '')));
   L.push('', 'NOT PAID YET'); j.items.filter(x => !x.paidAt).forEach(x => L.push(x.date + '  ' + cad(x.amount) + '  ' + x.title));
-  const url = URL.createObjectURL(new Blob([L.join('\r\n')], { type: 'text/plain' }));
-  const a = h('a', { href: url, download: 'payout-statement-' + today() + '.txt' }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+  download('payout-statement-' + today() + '.txt', L.join('\r\n'), 'text/plain');
 }
 async function earnings(box) {
   loading(box);
@@ -2067,8 +2060,7 @@ function proofPack(j) {
   Object.keys(f).forEach(k => { if (f[k] !== '' && f[k] != null && k !== 'Dup Key') L.push(k + ': ' + f[k]); });
   L.push('', 'NOTES'); (j.notes || []).forEach(n => L.push((n.at || n.time || '') + ' ' + (n.by || n.author || '') + ': ' + (n.text || n.body || '')));
   L.push('', 'HISTORY'); (j.history || []).forEach(x => L.push((x.at || '') + ' ' + (x.who || x.actor || '') + ' ' + x.action + (x.from || x.to ? ' ' + (x.from || '') + ' > ' + (x.to || '') : '') + (x.reason ? ' (' + x.reason + ')' : '')));
-  const url = URL.createObjectURL(new Blob([L.join('\r\n')], { type: 'text/plain' }));
-  const a = h('a', { href: url, download: 'proof-' + f['Find ID'] + '.txt' }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 2000);
+  download('proof-' + f['Find ID'] + '.txt', L.join('\r\n'), 'text/plain');
 }
 async function findDetail(box, admin) {
   if (!box.childElementCount) loading(box);
@@ -2182,8 +2174,7 @@ async function profile(box) {
       const r = await saveProfile('set_username', { username: want });
       busy = false; un.disabled = false; out.textContent = '';
       if (!r.ok) { out.append(msg('err', r.message || 'Could not save.')); return; }
-      j = r; if (S.welcome) S.welcome.un = r.username || '';
-      const wc = ROOT.querySelector('.welcome'), nw = wc && welcomeCard(); if (nw) wc.replaceWith(nw);
+      j = r;
       head(); showWho(j); drawUsername(r.username ? 'Username saved: ' + r.username + '. Sign in with it or your Finder ID.' : 'Username removed. Sign in with your Finder ID.');
     };
     un.addEventListener('input', () => { drop(); out.textContent = ''; });
@@ -2407,16 +2398,17 @@ async function queue(box) {
   list.textContent = '';
   if (!raw.ok) { list.append(msg('err', 'Could not load.')); return; }
   let j = overlay(raw, filter);
+  const allLeads = x => x.allCount !== undefined ? x.allCount : Object.values(x.counts).reduce((a, b) => a + b, 0);
   function paintCounts() {
   tiles.textContent = '';
   if (j.counts) {
     // An older deployed script sends no allCount or bought: the total is then added up from the statuses and the Bought tile waits for the new script.
-    const total = j.allCount !== undefined ? j.allCount : Object.values(j.counts).reduce((a, b) => a + b, 0);
+    const total = allLeads(j);
     [['All', 'All leads', total], ['Bought', 'Bought', j.bought]].concat(['Pending', 'In negotiation', 'Accepted', 'Rejected'].map(st => [st, st, j.counts[st] || 0])).filter(x => x[2] !== undefined)
       .forEach(([key, label, n]) => tiles.append(h('button', { type: 'button', class: 'tile', 'aria-pressed': String(S.filter === key), onclick: () => { S.filter = key; render(); } }, h('b', null, String(n)), h('span', null, h('i', { class: label.replace(/ /g, '-'), 'aria-hidden': 'true' }), label))));
   }
   if (compact && j.counts) {
-    const total = j.allCount !== undefined ? j.allCount : Object.values(j.counts).reduce((a, b) => a + b, 0);
+    const total = allLeads(j);
     const chip = (key, label, n) => h('button', { type: 'button', class: 'tab', 'aria-selected': String(S.filter === key), onclick: () => { S.filter = key; render(); } }, label, h('small', null, String(n)));
     bar.textContent = '';
     bar.append(...['Pending', 'In negotiation', 'Accepted', 'Rejected'].map(st => chip(st, st === 'In negotiation' ? 'Negotiating' : st, j.counts[st] || 0)),
@@ -2683,35 +2675,35 @@ async function adminSettings(box) {
   } }, 'Save settings');
   box.append(h('div', { class: 'card' }, save, out));
 }
-// Your announcement and pause notice, at the top of every finder screen.
 // The one-time welcome message every finder gets.
 const WELCOME_LINES = ['Find phones, laptops and PCs.',
   'Send each listing under "Send a lead". If you negotiated with the seller, pick that option.',
   'Follow your leads under "My leads". You are paid only when the device is actually bought; the pay scheme is under "Earnings".',
   'Check "Price targets" for what to pay, and "Announcements" for news.'];
-// Signed in to a finder's account with your admin password: "Got it" is remembered on this device only, so the real finder still gets their welcome.
-const previewKey = () => 'fp.welcomeSeen.' + S.finderId;
+const welcomeBody = () => [h('p', null, 'Glad to have you. Here is your role in short:'), h('ul', null, WELCOME_LINES.map(t => h('li', null, t))), h('p', null, h('b', null, 'Good luck!'))];
+// "Got it" is remembered on this device the moment you tap it, so the welcome never comes back as new, even after a reload
+// or if the server did not save it (or on purpose: signed in with your admin password, the real finder still gets theirs).
+const welcomeKey = () => 'fp.welcomeSeen.' + S.finderId;
 function welcomeMessage(p) {
-  const out = h('div', { 'aria-live': 'polite' });
-  const card = h('div', { class: 'card hello', role: 'region', 'aria-label': 'Welcome message' }, h('h3', null, 'Welcome to the team, ' + p.name + '!'),
-    h('p', null, 'Glad to have you. Here is your role in short:'),
-    h('ul', null, WELCOME_LINES.map(t => h('li', null, t))),
-    h('p', null, h('b', null, 'Good luck!')));
-  const btn = h('button', { type: 'button', class: 'btn pri', onclick: async () => {
-    btn.disabled = true; out.textContent = ''; card.hidden = true;            // gone the moment you tap; it comes back only if saving fails
-    if (p.adminActing) lsSet(previewKey(), new Date().toISOString());
-    const r = await api('welcome_seen');
-    if (r && r.ok) { card.remove(); if (S.tab === 'home') goTab('news'); } else { card.hidden = false; btn.disabled = false; out.append(msg('err', 'Could not save that. Try again.')); }
-  } }, 'Got it');
-  card.append(btn, out);
-  return card;
+  return h('div', { class: 'card hello', role: 'region', 'aria-label': 'Welcome message' }, h('h3', null, 'Welcome to the team, ' + p.name + '!'),
+    ...welcomeBody(),
+    h('button', { type: 'button', class: 'btn pri', onclick: async e => {
+      e.currentTarget.disabled = true;
+      lsSet(welcomeKey(), new Date().toISOString());
+      try { await api('welcome_seen'); } catch (x) { }              // if this does not get through, it is sent again next time Home opens
+      goTab('news');
+    } }, 'Got it'));
 }
+// The pause notice shows on every finder screen; announcements and the welcome message only on Home.
 function finderNotices() {
   const slot = h('div'), tok = S.token, as = S.asFinder, home = S.tab === 'home' && !S.openFind;
   api('profile').then(p => {
     if (!p || !p.ok || !p.opts || S.token !== tok || S.asFinder !== as) return;
     S.opts = p.opts;
-    if (home && p.welcome && !as && !(p.adminActing && lsGet(previewKey(), null))) slot.append(welcomeMessage(p));
+    if (p.welcome && !as) {
+      if (!lsGet(welcomeKey(), null)) { if (home) slot.append(welcomeMessage(p)); }
+      else if (home && !p.adminActing) api('welcome_seen').catch(() => { });
+    }
     if (home && p.opts.announcement) slot.append(h('div', { class: 'msg good notice' }, p.opts.announcement));
     if (p.opts.leadsPaused) slot.append(h('div', { class: 'msg warn notice' }, p.opts.pauseMessage || 'New leads are paused right now.'));
   }).catch(() => { });
@@ -2780,8 +2772,6 @@ function draw(notice) {
   const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['board', 'Scoreboard'], ['guide', 'Price guide'], ['news', 'Announcements'], ['finders', 'Finders'], ['settings', 'Settings'], ['look', 'Appearance']] : [['home', 'Home'], ['send', 'Send a lead'], ['drafts', 'Drafts' + (loadDrafts().length ? ' (' + loadDrafts().length + ')' : '')], ['mine', 'My leads'], ['prices', 'Price targets'], ['earn', 'Earnings'], ['news', 'Announcements'], ['profile', 'Profile']];
   const bar = h('div', { class: 'tabs', role: 'tablist', onkeydown: e => { if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; const t = $$('.tab', bar), i = t.indexOf(e.target); if (i < 0) return; e.preventDefault(); t[(i + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : t.length - 1)) % t.length].focus(); } }, tabsFor.map(([k, t]) => h('button', { class: 'tab', role: 'tab', 'aria-selected': String(S.tab === k && !S.openFind), onclick: () => { S.tab = k; S.openFind = null; render(); } }, t)));
   if (acting) app.append(msg('warn', 'You are acting as a finder. Everything you do is recorded as "admin acting as ' + S.asFinder + '".'), h('button', { class: 'btn', onclick: () => { S.asFinder = ''; S.tab = 'queue'; S.openFind = null; render(); } }, 'Back to admin'));
-  const wc = acting || S.tab !== 'home' || S.openFind ? null : welcomeCard();
-  if (wc) app.append(wc);
   if (S.role === 'finder' || acting) app.append(finderNotices());
   if (HOST.classList.contains('fp-embed')) app.append(h('div', { class: 'fpbar' }, bar, h('div', { class: 'fpwho' }, ...$('#who').childNodes)), content);
   else app.append(bar, content);
