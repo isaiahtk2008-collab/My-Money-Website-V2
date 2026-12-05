@@ -1235,6 +1235,71 @@ function adminSetPriceGuide_(c, body) {
   const changed = clean ? recordPriceChanges_(c, before, clean, body) : 0;
   return { ok: true, backedUp: w.ok, changed: changed };
 }
+/* ---------- price change suggestions: a finder proposes a new target, you accept or reject it. Kept in one Finder Settings row, so no new tab or column. ---------- */
+const PRICE_REQ_KEY = 'price_requests', PRICE_REQ_OPEN = 10, PRICE_REQ_DONE = 30;   // open ones allowed per finder; answered ones kept
+function priceReqs_() {
+  try { const a = JSON.parse(getSetting_(PRICE_REQ_KEY, '[]')); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+}
+// Saved oldest first. Open suggestions are never dropped to make room; only old answered ones are.
+function savePriceReqs_(list) {
+  let done = list.filter(r => r.status !== 'pending').length;
+  const keep = list.filter(r => r.status === 'pending' || done-- <= PRICE_REQ_DONE);
+  while (JSON.stringify(keep).length > 45000) { const i = keep.findIndex(r => r.status !== 'pending'); if (i < 0) return false; keep.splice(i, 1); }
+  setSettingRow_(PRICE_REQ_KEY, JSON.stringify(keep));
+  return true;
+}
+// You see everyone's with real names. A finder only ever sees their own.
+function priceGuideFor_(c) {
+  const admin = c.role === 'admin', out = priceGuide_(admin);
+  const finders = admin ? readTab_(TAB.finders).rows : [];
+  out.requests = priceReqs_().filter(r => admin || r.finderId === c.id).map(r => {
+    const x = Object.assign({}, r), f = finders.find(y => y['Finder ID'] === r.finderId);
+    if (admin) x.who = f ? f['Name'] : r.finderId; else delete x.finderId;
+    return x;
+  }).reverse();
+  return out;
+}
+function suggestPrice_(c, body) {
+  const model = clean_(body.model, 80), reason = clean_(body.reason, 200);
+  const lo = guideNum_(body.lo, 20000), hi = String(body.hi || '').trim() ? guideNum_(body.hi, 20000) : lo;
+  if (!model) return { ok: false, error: 'invalid', message: 'Pick a model first.' };
+  if (lo === null || hi === null || lo <= 0 || hi < lo) return { ok: false, error: 'invalid', message: 'Enter the prices as numbers (high at least the low).' };
+  const guide = priceGuide_(true).guide;               // null until the guide is saved once: the site then shows its built-in list
+  const item = guide ? guide.items.find(x => x.n === model) : null;
+  if (guide && !item) return { ok: false, error: 'not-found', message: 'That model is no longer in the price targets.' };
+  if (item && item.lo === lo && item.hi === hi) return { ok: false, error: 'invalid', message: 'That is already the target.' };
+  if (!rateOk_(c.id, 'price_suggest', 10, 600)) return TOO_FAST;
+  const list = priceReqs_();
+  const mine = list.filter(r => r.finderId === c.id && r.status === 'pending');
+  const old = mine.find(r => r.model === model);        // a second suggestion for the same model replaces the first
+  if (!old && mine.length >= PRICE_REQ_OPEN) return { ok: false, error: 'limit', message: 'You have ' + PRICE_REQ_OPEN + ' suggestions waiting. Wait for an answer before sending more.' };
+  const num = v => { const n = guideNum_(v, 20000); return n === null ? null : n; };
+  const next = list.filter(r => r !== old).concat([{ id: newId_('Q'), at: nowIso_(), finderId: c.id, model: model, fromLo: item ? item.lo : num(body.fromLo), fromHi: item ? item.hi : num(body.fromHi), lo: lo, hi: hi, reason: reason, status: 'pending' }]);
+  if (!savePriceReqs_(next)) return { ok: false, error: 'limit', message: 'Too many suggestions are waiting right now. Try again later.' };
+  log_(c, '', c.id, 'price_suggested', item ? item.lo + '-' + item.hi : '', model + ' ' + lo + '-' + hi, reason);
+  const f = findFinder_(c.id);
+  sendAlert_('Price target suggestion: ' + model, (f ? f['Name'] : c.id) + ' suggests ' + lo + ' to ' + hi + ' CAD for ' + model + '. Open the Price guide tab to accept or reject it.');
+  return priceGuideFor_(c);
+}
+function adminPriceDecide_(c, body) {
+  const list = priceReqs_(), r = list.find(x => x.id === clean_(body.requestId, 40) && x.status === 'pending');
+  if (!r) return { ok: false, error: 'not-found', message: 'That suggestion was already answered or replaced.' };
+  const accept = body.accept === true, reply = clean_(body.reply, 200);
+  if (accept) {
+    const now = priceGuide_(true);
+    if (!now.guide) return { ok: false, error: 'setup', message: 'Press Save price guide once, then accept this.' };
+    const guide = JSON.parse(JSON.stringify(now.guide)), item = guide.items.find(x => x.n === r.model);
+    if (!item) return { ok: false, error: 'not-found', message: '"' + r.model + '" is no longer in the guide. Reject this one.' };
+    item.lo = r.lo; item.hi = r.hi;
+    // Same path as pressing Save price guide: sheet backup, history, and the 7 day "Updated" label.
+    const saved = adminSetPriceGuide_(c, { guide: guide, sheetSig: now.sheet.sig, changeNote: reply, announce: body.announce === true });
+    if (!saved.ok) return saved;
+  }
+  r.status = accept ? 'accepted' : 'rejected'; r.reply = reply; r.doneAt = nowIso_();
+  savePriceReqs_(list.filter(x => x !== r).concat([r]));
+  log_(c, '', r.finderId, accept ? 'price_suggestion_accepted' : 'price_suggestion_rejected', r.model, r.lo + '-' + r.hi, reply);
+  return priceGuideFor_(c);
+}
 function setSettingRow_(key, val) {
   const r = readTab_(TAB.settings).rows.find(x => x['Key'] === key);
   if (r) { setCell_(TAB.settings, r._row, 'Value', val); setCell_(TAB.settings, r._row, 'Updated At', nowIso_()); }
@@ -1745,7 +1810,7 @@ function needsLock_(a, body) {
 let DEFER_ = null;
 // "Has anything changed?" counters. Every request that changes the sheet bumps them, so the site can ask one tiny question every 30 seconds instead of re-reading whole screens.
 // fp.v.all moves on every change (for you); fp.v.g moves on changes everyone depends on (rates, price guide, schedule, new leads); fp.v.f.<id> moves when one finder's own data changes.
-const GLOBAL_WRITES = ['add_feedback', 'admin_feedback_done', 'add_comment', 'admin_remove_comment', 'admin_post_announcement', 'admin_remove_announcement', 'admin_set_settings', 'submit', 'admin_bulk_status', 'admin_block_seller', 'admin_unblock_seller', 'admin_set_rate', 'admin_set_price_guide', 'admin_set_avail', 'admin_add_rule', 'admin_remove_rule', 'admin_set_status', 'admin_mark_purchased', 'admin_unpurchase'];
+const GLOBAL_WRITES = ['add_feedback', 'admin_feedback_done', 'add_comment', 'admin_remove_comment', 'admin_post_announcement', 'admin_remove_announcement', 'admin_set_settings', 'submit', 'admin_bulk_status', 'admin_block_seller', 'admin_unblock_seller', 'admin_set_rate', 'admin_set_price_guide', 'admin_price_decide', 'admin_set_avail', 'admin_add_rule', 'admin_remove_rule', 'admin_set_status', 'admin_mark_purchased', 'admin_unpurchase'];
 const NO_BUMP = ['login', 'admin_login', 'logout', 'ping', 'version'];
 let VER_ = null;
 function verStamp_() { return Date.now().toString(36) + randCode_(2); }
@@ -1880,7 +1945,7 @@ function adminRemoveNews_(c, body) {
   log_(c, '', '', 'announcement_removed', r['Title'], '', r['Announcement ID']);
   return announcements_(c);
 }
-function finderBoot_(c) { return { ok: true, announcements: announcements_(c), my_finds: myFinds_(c), my_payouts: myPayouts_(c), profile: profile_(c), price_guide: priceGuide_() }; }
+function finderBoot_(c) { return { ok: true, announcements: announcements_(c), my_finds: myFinds_(c), my_payouts: myPayouts_(c), profile: profile_(c), price_guide: priceGuideFor_(c) }; }
 function adminBoot_() { const pay = adminPayouts_(); return { ok: true, admin_finds: adminFinds_({ status: 'Pending' }), admin_avail: adminAvail_(), admin_payouts: pay, admin_scoreboard: adminScoreboard_(pay), admin_finders: adminFinders_() }; }
 function flushDeferred_() { const q = DEFER_ || []; DEFER_ = null; q.forEach(fn => { try { fn(); } catch (e) { } }); }
 // Crashes used to vanish with only a vague message. Now the reason is written to Finder History (action "server_error", admin only, never shown to finders) and to the Apps Script log. It never records passwords, tokens or what was typed, only the action name and the error text.
@@ -1959,7 +2024,8 @@ function doPost(e) {
         case 'admin_set_price_guide': return json(adminSetPriceGuide_(c, body));
         case 'suggest_places': return json(suggestPlaces_(c, body));
         case 'link_preview': return json(linkPreview_(c, body));
-        case 'price_guide': return json(priceGuide_(true));
+        case 'price_guide': return json(priceGuideFor_(c));
+        case 'admin_price_decide': return json(adminPriceDecide_(c, body));
       }
       return json({ ok: false, error: 'unknown' });
     }
@@ -1968,7 +2034,8 @@ function doPost(e) {
       case 'profile': return json(profile_(c));
       case 'suggest_places': return json(suggestPlaces_(c, body));
       case 'link_preview': return json(linkPreview_(c, body));
-      case 'price_guide': return json(priceGuide_());
+      case 'price_guide': return json(priceGuideFor_(c));
+      case 'price_suggest': return json(suggestPrice_(c, body));
       case 'set_prefs': return json(setPrefs_(c, body));
       case 'email_send_code': return json(emailSendCode_(c));
       case 'email_verify': return json(emailVerify_(c, body));

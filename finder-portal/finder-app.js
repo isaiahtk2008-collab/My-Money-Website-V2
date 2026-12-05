@@ -220,7 +220,7 @@ h2{font-size:22px;font-weight:600}h3{font-size:17px;font-weight:600}
 .pgedit{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:4px 12px 12px;align-items:end}.pgedit .wide{grid-column:1/-1}
 .pgedit .pgf{margin:0;font-size:12px}.pgedit .pgf :is(input,select){display:block;margin-top:3px}
 .pgedit .pglow{grid-column:1/3;display:flex;align-items:center;margin:0}.pgedit .btn{min-height:34px;padding:5px 12px}
-.pgaddons>summary{cursor:pointer;font-weight:700}.pgaddons{padding:10px 14px}
+.pgreq{border-top:1px solid var(--p-line);padding:10px 0}.suggest{margin-top:6px}.suggest>summary{cursor:pointer;font-weight:600}.pgaddons>summary{cursor:pointer;font-weight:700}.pgaddons{padding:10px 14px}
 @media (max-width:500px){.pgmeta{display:none}}
 .pgbar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin:0 0 10px}.pgbar .slots{margin:0}.pgbar .btn{min-height:38px}
 .pgranks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:12px;margin:0 0 10px}.pgrankrow{display:flex;align-items:center;gap:4px;min-height:32px;border-bottom:1px solid var(--p-line);font-size:14px}.pgrankrow span{flex:1;min-width:0}.pgmove:disabled{opacity:.3;cursor:default}
@@ -569,6 +569,7 @@ function homeScreen() {
 /* ---------- price targets ---------- */
 const seenPriceKey = () => 'fp.prices.' + (S.finderId || 'me');
 function countPrices() {
+  if (S.role === 'admin' && !S.asFinder) { api('price_guide').then(j => { if (j && j.ok) labelGuideTab(j); }).catch(() => { }); return; }
   if (S.role !== 'finder') return;
   api('price_guide').then(j => {
     const t = $$('.tab').find(x => /^Price targets/.test(x.textContent)); if (!t || !j || !j.ok) return;
@@ -588,6 +589,31 @@ async function priceTargets(box) {
   const now = x => [x.oldLo === null ? null : h('s', { class: 'mute' }, range(x.oldLo, x.oldHi)), ' ', h('b', null, (x.oldLo === null ? 'New: ' : '') + range(x.lo, x.hi))];
   const recent = changes.length ? h('div', { class: 'card recent' }, h('h3', null, 'Changed in the last 7 days'), changes.map(x => h('div', { style: 'margin-top:8px' }, h('div', { class: 'row between' }, h('span', { class: 'grow' }, x.model), h('span', null, now(x))), x.note ? h('div', { class: 'mute' }, x.note) : null))) : null;
   let kind = '';
+  const canSuggest = Array.isArray(j.requests);       // missing until the new finder script is deployed
+  const mine = h('div'), openFor = new Map();
+  const drawMine = () => {
+    openFor.clear(); (j.requests || []).forEach(r => { if (r.status === 'pending') openFor.set(r.model, r); });
+    mine.textContent = '';
+    if (!(j.requests || []).length) return;
+    mine.append(h('details', { class: 'card' }, h('summary', null, 'Your suggestions' + (openFor.size ? ' (' + openFor.size + ' waiting)' : '')), j.requests.slice(0, 15).map(r => h('div', { style: 'margin-top:8px' },
+      h('div', { class: 'row between' }, h('span', { class: 'grow' }, r.model + ': ' + range(r.lo, r.hi)), h('span', { class: 'st ' + REQ_STATE[r.status][0] }, REQ_STATE[r.status][1])),
+      r.reply ? h('div', { class: 'mute' }, 'Isaiah: ' + r.reply) : null))));
+  };
+  const suggestBox = it => {
+    const waiting = openFor.get(it.n), out = h('div');
+    const field = (label, value) => { const el = h('input', { inputmode: 'decimal', maxlength: '7', value: String(value) }); return [h('label', { class: 'grow' }, label, el), el]; };
+    const [loBox, lo] = field('Low ($)', waiting ? waiting.lo : it.lo), [hiBox, hi] = field('High ($)', waiting ? waiting.hi : it.hi);
+    const why = h('input', { maxlength: '200', value: waiting ? waiting.reason : '' });
+    const sendIt = h('button', { type: 'button', class: 'btn pri', onclick: async () => {
+      sendIt.disabled = true; out.textContent = '';
+      const r = await api('price_suggest', { model: it.n, lo: lo.value, hi: hi.value, reason: why.value, fromLo: it.lo, fromHi: it.hi });
+      sendIt.disabled = false;
+      if (!r.ok) { out.append(msg('err', r.message || 'Could not send.')); return; }
+      j.requests = r.requests; drawMine(); draw(); toast('Suggestion sent.');
+    } }, waiting ? 'Update suggestion' : 'Send suggestion');
+    return h('details', { class: 'suggest' }, h('summary', null, waiting ? 'Suggestion waiting: ' + range(waiting.lo, waiting.hi) : 'Suggest a change'),
+      h('div', { class: 'row' }, loBox, hiBox), h('label', null, 'Why (optional)', why), h('div', { class: 'row', style: 'margin-top:8px' }, sendIt), out);
+  };
   const list = h('div'), chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Category' });
   const find = h('input', { type: 'search', placeholder: 'Search a model', 'aria-label': 'Search a model', oninput: () => draw() });
   const draw = () => {
@@ -600,14 +626,16 @@ async function priceTargets(box) {
     if (!items.length) list.append(h('div', { class: 'card mute' }, 'No models match.'));
     items.forEach(it => { const x = by.get(it.n); list.append(h('div', { class: 'card target' }, h('div', { class: 'row between' }, h('b', { class: 'grow' }, it.n), x ? h('span', { class: 'st In-negotiation' }, x.oldLo === null ? 'New' : 'Updated') : null, h('b', null, range(it.lo, it.hi))),
       x && x.oldLo !== null ? h('div', { class: 'mute' }, 'Was ', h('s', null, range(x.oldLo, x.oldHi))) : null,
-      it.note ? h('div', { class: 'mute' }, it.note) : null, it.low ? h('div', { class: 'mute' }, 'Low priority') : null)); });
+      it.note ? h('div', { class: 'mute' }, it.note) : null, it.low ? h('div', { class: 'mute' }, 'Low priority') : null,
+      canSuggest ? suggestBox(it) : null)); });
   };
   const c = G.cfg || {}, extra = [];
   if (c.colorHi) extra.push('Non-standard colour: add ' + cadR(c.colorLo, c.colorHi));
   if (c.storStep) extra.push('Storage: add $' + c.storStep + ' per step above 128GB');
   if (c.tbHi) extra.push('1TB or more: extra ' + cadR(c.tbLo, c.tbHi));
   const bullets = a => h('ul', null, a.filter(Boolean).map(x => h('li', null, x)));
-  box.append(...[h('p', { class: 'mute' }, 'All prices CAD.'), find, chips, recent, list,
+  drawMine();
+  box.append(...[h('p', { class: 'mute' }, 'All prices CAD.' + (canSuggest ? ' Think a target is off? Suggest a change.' : '')), mine, find, chips, recent, list,
     h('details', { class: 'card' }, h('summary', null, 'Add-ons and deductions'), h('b', null, 'Add-ons'), bullets(extra.concat(G.addNotes || [])), h('b', null, 'Deductions to look for'), bullets(G.deductNotes || []))].filter(Boolean));
   draw();
   lsSet(seenPriceKey(), changes.map(x => x.id));
@@ -1153,6 +1181,44 @@ async function scoreboard(box) {
   j.board.forEach((x, i) => box.append(h('div', { class: 'card' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('span', { class: 'who' }, finderAvatar(x.finderId, x.name), h('b', null, (i + 1) + '. ' + nm(x.name, x.username))), h('span', null, x.bought + ' bought')),
     h('div', { class: 'mute' }, x.sent + ' sent - ' + x.accepted + ' accepted - ' + x.rejected + ' rejected - accept rate ' + x.acceptRate + '% - earned ' + cad(x.earned) + ' - owed ' + cad(x.owing)))));
 }
+const REQ_STATE = { pending: ['Pending', 'Waiting'], accepted: ['Accepted', 'Accepted'], rejected: ['Rejected', 'Rejected'] };
+function labelGuideTab(j) {
+  const t = $$('.tab').find(x => /^Price guide/.test(x.textContent)); if (!t) return;
+  const n = (j.requests || []).filter(r => r.status === 'pending').length;
+  t.textContent = 'Price guide' + (n ? ' (' + n + ')' : '');
+}
+// The finders' suggested price changes, with Accept and Reject. unsaved() is true while the editor below holds changes a reload would lose.
+function priceRequests(j, reload, unsaved) {
+  if (!Array.isArray(j.requests)) return null;
+  const open = j.requests.filter(r => r.status === 'pending'), done = j.requests.filter(r => r.status !== 'pending');
+  if (!open.length && !done.length) return h('div', { class: 'card mute' }, 'No price suggestions from finders yet.');
+  const card = r => {
+    const it = G.items.find(x => x.n === r.model), out = h('div'), reply = h('input', { maxlength: '200' }), tell = h('input', { type: 'checkbox' });
+    const moved = it && r.fromLo !== null && (it.lo !== r.fromLo || it.hi !== r.fromHi);
+    let busy = false;
+    const decide = async accept => {
+      if (busy) return; out.textContent = '';
+      if (accept && unsaved()) { out.append(msg('err', 'You have unsaved edits below. Press Save price guide first, then accept.')); return; }
+      busy = true;
+      const x = await api('admin_price_decide', { requestId: r.id, accept: accept, reply: reply.value, announce: accept && tell.checked });
+      busy = false;
+      if (!x.ok) { out.append(msg('err', x.message || 'Could not save.')); return; }
+      toast(accept ? 'Accepted. ' + r.model + ' is now ' + cadR(r.lo, r.hi) + '.' : 'Rejected.');
+      if (!unsaved()) reload(); else { box.replaceChild(h('div', { class: 'mute' }, r.model + ': rejected.'), el); labelGuideTab(x); }
+    };
+    const el = h('div', { class: 'pgreq' }, h('div', { class: 'row between' }, h('b', { class: 'grow' }, r.model), h('span', null, it ? h('s', { class: 'mute' }, cadR(it.lo, it.hi)) : null, ' ', h('b', null, cadR(r.lo, r.hi)))),
+      h('div', { class: 'mute' }, r.who + ', ' + fmt(r.at)), r.reason ? h('div', null, r.reason) : null,
+      moved ? h('div', { class: 'mute' }, 'The target changed after this was sent (it was ' + cadR(r.fromLo, r.fromHi) + ').') : null,
+      it ? null : h('div', { class: 'mute' }, 'This model is not in the guide any more.'),
+      h('label', null, 'Reply to the finder (optional)', reply), h('label', { class: 'opt' }, tell, h('span', null, 'Announce to all finders if accepted (optional)')),
+      h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn pri', disabled: !it, onclick: () => decide(true) }, 'Accept'), h('button', { type: 'button', class: 'btn bad', onclick: () => decide(false) }, 'Reject')), out);
+    return el;
+  };
+  const box = h('div', { class: 'card' }, h('h3', { style: 'margin-top:0' }, 'Suggested changes' + (open.length ? ' (' + open.length + ')' : '')), open.length ? open.map(card) : h('div', { class: 'mute' }, 'Nothing waiting.'),
+    done.length ? h('details', null, h('summary', null, 'Answered'), done.slice(0, 15).map(r => h('div', { class: 'row between' }, h('span', { class: 'grow' }, r.who + ': ' + r.model + ' ' + cadR(r.lo, r.hi)), h('span', { class: 'st ' + REQ_STATE[r.status][0] }, REQ_STATE[r.status][1])))) : null);
+  return box;
+}
+
 /* ---------- admin: edit the price guide (targets, add-on amounts, notes). Saved in the sheet; every change is written to Finder History. ---------- */
 async function guideEditor(box) {
   loading(box);
@@ -1322,7 +1388,13 @@ async function guideEditor(box) {
     : sheet.problem ? msg('err', sheet.problem)
     : sheet.fromSheet ? msg('good', 'Showing your changes from the "Finder Price Guide" tab. Finders already see them.')
     : h('p', { class: 'mute' }, sheet.sig ? 'Backed up in your sheet, tab "Finder Price Guide". You can edit models there too.' : 'Press Save price guide once to copy this list into a "Finder Price Guide" tab in your sheet.');
-  box.append(h('h2', null, 'Price guide'), h('p', { class: 'mute' }, 'Targets, add-on amounts and notes finders see on the "Send a lead" form. All prices CAD. Every save is logged in Finder History.'),
+  // Anything changed in the editor below (text, ticks, order, removed rows) counts as unsaved, so accepting a suggestion never throws edits away.
+  const snapshot = () => JSON.stringify([$$('[data-row] [data-f]', list).map(e => (e.type === 'checkbox' ? e.checked : e.value)), $$('.pgaddons input, .pgaddons textarea', box).map(e => e.value)]);
+  let clean = '';
+  const unsaved = () => snapshot() !== clean;
+  const requests = priceRequests(j, () => guideEditor(box), unsaved);
+  labelGuideTab(j);
+  box.append(h('h2', null, 'Price guide'), h('p', { class: 'mute' }, 'Targets, add-on amounts and notes finders see on the "Send a lead" form. All prices CAD. Every save is logged in Finder History.'), ...(requests ? [requests] : []),
     h('details', { class: 'card pgaddons' }, h('summary', null, 'Add-on amounts'),
       h('div', { class: 'row' }, num('c_colorLo', 'Non-standard colour: from (+$)', g.cfg.colorLo), num('c_colorHi', 'to (+$)', g.cfg.colorHi)),
       h('div', { class: 'row' }, num('c_storStep', 'Storage: per step above 128GB (+$)', g.cfg.storStep), num('c_tbLo', '1TB or more, extra from (+$)', g.cfg.tbLo), num('c_tbHi', 'to (+$)', g.cfg.tbHi)),
@@ -1333,6 +1405,7 @@ async function guideEditor(box) {
     h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { type: 'button', class: 'btn', onclick: () => { const r = rowEl({ n: '', a: [], lo: '', hi: '', k: 'Phone', low: false, note: '' }); find.value = ''; list.append(r); arrange(); r.style.order = '-1'; r.open = true; r.querySelector('input').focus(); } }, 'Add a model'),
       h('button', { type: 'button', class: 'btn pri', onclick: async e => { const btn = e.currentTarget; btn.disabled = true; try { await send({}); } finally { btn.disabled = false; } } }, 'Save price guide'),
       sureBtn('Back to built-in guide', 'Really reset?', 'bad', async () => { const r = await send({ reset: true }); if (r.ok) guideEditor(box); })), out);
+  clean = snapshot();
 }
 function checklistPanel(j, reload, items, outcomes) {
   const f = j.find; if (f['Status'] !== 'Accepted' || !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(f['Meetup At'] || '')) return null;
