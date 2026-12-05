@@ -1782,6 +1782,12 @@ function announcements_(c) {
   const items = rows.filter(r => !r['Removed At']).map(r => ({ id: r['Announcement ID'], at: r['Posted At'], title: r['Title'], message: r['Message'], important: r['Important'] === 'yes' }))
     .sort((a, b) => (a.important !== b.important ? (a.important ? -1 : 1) : a.at < b.at ? 1 : -1));                 // every announcement stays until you remove it
   const com = comments_(c);
+  // Once a finder taps "Got it", their welcome joins their own announcement history (the app holds the wording).
+  const me = c.role === 'admin' ? null : findFinder_(c.id);
+  if (me && me['Welcomed At']) {
+    items.push({ id: 'welcome', at: me['Welcomed At'], title: 'Welcome to the team', message: '', important: false, welcome: true });
+    items.sort((a, b) => (a.important !== b.important ? (a.important ? -1 : 1) : a.at < b.at ? 1 : -1));
+  }
   items.forEach(x => { x.comments = com ? com.filter(m => m.news === x.id).map(m => m.out).slice(-50) : []; });
   return { ok: true, items: items, feedback: feedback_(c), commentsReady: !!com, commentsPublic: opt_('comments_public') };
 }

@@ -1299,6 +1299,15 @@ t('old announcements stay visible until removed, however many there are', () => 
   for (let i = 0; i < 35; i++) env.post({ action: 'admin_post_announcement', token: adm.token, title: 'News ' + i, message: 'm' });
   assert.equal(env.post({ action: 'announcements', token: sam.token }).items.length, 35);
 });
+t('the welcome joins that finder\'s announcement history only after Got it', () => {
+  const { env, adm, mk } = setup();
+  const sam = mk('Sam');
+  const items = who => env.post({ action: 'announcements', token: who.token, bust: Math.random() }).items.filter(x => x.id === 'welcome').length;
+  assert.equal(items(sam), 0);
+  env.post({ action: 'welcome_seen', token: sam.token });
+  assert.equal(items(sam), 1);
+  assert.equal(items(adm), 0);
+});
 t('a bought lead cannot be rejected or reset until the purchase is undone', () => {
   const { env, adm, mk } = setup();
   const sam = mk('Sam');

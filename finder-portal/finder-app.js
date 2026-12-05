@@ -275,7 +275,7 @@ function money(v) { return v === '' || v == null ? '' : '$' + v; }
 // Speed: screens that only read data are remembered for 2 minutes and quietly refreshed in the background every minute, so tabs open instantly and stay current. A change clears only the screens it affects (a new lead clears the lead lists, not Profile).
 const READS = ['announcements', 'link_preview', 'admin_seller', 'admin_blocked', 'admin_insights', 'suggest_places', 'price_guide', 'my_finds', 'my_payouts', 'profile', 'get_find', 'admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_alerts', 'admin_push', 'admin_rates', 'meet_slots', 'admin_avatars', 'admin_settings'];
 const FRESH_MS = 120000;
-const AFFECTS = { welcome_seen: ['profile'], change_password: [], set_username: [], set_avatar: [], set_prefs: [], email_send_code: [], email_verify: [], submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
+const AFFECTS = { welcome_seen: ['profile', 'announcements'], change_password: [], set_username: [], set_avatar: [], set_prefs: [], email_send_code: [], email_verify: [], submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
 const CACHE = new Map();
 function cacheKey(action, data) { return [action, JSON.stringify(data || {}), S.token, S.asFinder].join('|'); }
 function clearCache(actions) { if (!actions) { CACHE.clear(); return; } CACHE.forEach((v, k) => { if (actions.indexOf(k.split('|')[0]) >= 0) CACHE.delete(k); }); }
@@ -597,14 +597,14 @@ function commentBlock(n, admin, ready, open, update) {
 }
 function newsCard(n, extra) {
   return h('div', { class: 'card' }, h('div', { class: 'row between' }, h('h3', { class: 'grow' }, n.title), n.important ? h('span', { class: 'st Pending' }, 'Important') : null),
-    h('p', { style: 'white-space:pre-wrap;overflow-wrap:anywhere' }, n.message), h('div', { class: 'mute' }, fmt(n.at)), extra || null);
+    n.welcome ? h('div', null, h('p', null, 'Glad to have you. Here is your role in short:'), h('ul', null, WELCOME_LINES.map(t => h('li', null, t))), h('p', null, h('b', null, 'Good luck!'))) : h('p', { style: 'white-space:pre-wrap;overflow-wrap:anywhere' }, n.message), h('div', { class: 'mute' }, fmt(n.at)), extra || null);
 }
 // Puts the number of unread announcements on the finder's tab.
 function countNews() {
   if (S.role !== 'finder') return;
   api('announcements').then(j => {
     const t = $$('.tab').find(x => /^Announcements/.test(x.textContent)); if (!t || !j || !j.ok) return;
-    const seen = lsGet(seenKey(), []), n = j.items.filter(x => seen.indexOf(x.id) < 0).length;
+    const seen = lsGet(seenKey(), []), n = j.items.filter(x => !x.welcome && seen.indexOf(x.id) < 0).length;
     t.textContent = 'Announcements' + (n && S.tab !== 'news' ? ' (' + n + ' new)' : '');
   }).catch(() => { });
 }
@@ -646,7 +646,7 @@ async function news(box, admin) {
     list.textContent = '';
     if (!j.items.length) list.append(h('div', { class: 'card mute' }, admin ? 'Nothing posted yet.' : 'No announcements yet.'));
     // Anything half typed on another announcement survives a redraw.
-    j.items.forEach(n => list.append(newsCard(n, h('div', null, commentBlock(n, admin, j.commentsReady, j.commentsPublic, (r, sent) => {
+    j.items.forEach(n => list.append(newsCard(n, h('div', null, n.welcome ? null : commentBlock(n, admin, j.commentsReady, j.commentsPublic, (r, sent) => {
       const kept = {}; $$('textarea', list).forEach(t => { const k = t.getAttribute('aria-label'); if (t.value) kept[k] = t.value; });
       if (sent) { const done = j.items.find(x => x.id === sent); if (done) delete kept['Comment on ' + done.title]; }
       j = r; draw(); $$('textarea', list).forEach(t => { t.value = kept[t.getAttribute('aria-label')] || ''; });
@@ -2601,14 +2601,15 @@ async function adminSettings(box) {
 }
 // Your announcement and pause notice, at the top of every finder screen.
 // The one-time welcome message every finder gets.
+const WELCOME_LINES = ['Find phones, laptops and PCs.',
+  'Send each listing under "Send a lead". If you negotiated with the seller, pick that option.',
+  'Follow your leads under "My leads". You are paid only when the device is actually bought; the pay scheme is under "Earnings".',
+  'Check "Price targets" for what to pay, and "Announcements" for news.'];
 function welcomeMessage(p) {
   const out = h('div', { 'aria-live': 'polite' });
   const card = h('div', { class: 'card hello', role: 'region', 'aria-label': 'Welcome message' }, h('h3', null, 'Welcome to the team, ' + p.name + '!'),
     h('p', null, 'Glad to have you. Here is your role in short:'),
-    h('ul', null, h('li', null, 'Find phones, laptops and PCs.'),
-      h('li', null, 'Send each listing under "Send a lead". If you negotiated with the seller, pick that option.'),
-      h('li', null, 'Follow your leads under "My leads". You are paid only when the device is actually bought; the pay scheme is under "Earnings".'),
-      h('li', null, 'Check "Price targets" for what to pay, and "Announcements" for news.')),
+    h('ul', null, WELCOME_LINES.map(t => h('li', null, t))),
     h('p', null, h('b', null, 'Good luck!')));
   const btn = h('button', { type: 'button', class: 'btn pri', onclick: async () => {
     btn.disabled = true; out.textContent = '';
