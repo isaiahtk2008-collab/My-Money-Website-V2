@@ -20,12 +20,17 @@ SH = "document.querySelector('#mount > div').shadowRoot"
 def val(pg, i): return pg.evaluate("(i) => { const e = %s.querySelector('#' + i); return e ? e.value : null; }" % SH, i)
 def has(pg, i, c): return pg.evaluate("(a) => { const e = %s.querySelector('#' + a[0]); return !!e && e.classList.contains(a[1]); }" % SH, [i, c])
 TXT = "iPhone 13 Pro 256GB - Graphite\nCA$480\nListed 3 days ago in Mississauga, ON\nUsed - Good\nScreen is perfect. Call 905-555-0142."
+def to_send(pg):
+    # Finders land on Home; open the lead form from there.
+    pg.wait_for_selector('#hl, #qn')
+    if pg.locator('#qn').count() == 0: pg.get_by_role('tab', name='Send a lead').click()
+    pg.wait_for_selector('#qn')
 try:
     with sync_playwright() as p:
         b = p.chromium.launch(); errs = []
         pg = b.new_page(viewport={'width': 390, 'height': 900}); pg.on('pageerror', lambda e: errs.append(str(e)))
         pg.add_init_script("sessionStorage.setItem('fp.role','finder');sessionStorage.setItem('fp.token','%s');sessionStorage.setItem('fp.name','Sam');sessionStorage.setItem('fp.fid','%s')" % (info['token'], info['fid']))
-        pg.goto(url); pg.wait_for_selector('#qn')
+        pg.goto(url); to_send(pg)
         pg.evaluate("(t) => { const r = %s; r.querySelector('#paste').value = t; [...r.querySelectorAll('button')].find(b => b.textContent === 'Fill from text').click(); }" % SH, TXT)
         poll(lambda: val(pg, 'qn'))
         check('quick lead: the one-line name is filled', 'iPhone 13 Pro' in (val(pg, 'qn') or ''), val(pg, 'qn'))
@@ -56,7 +61,7 @@ try:
         d.text((40, 200), 'Listed 3 days ago in Mississauga, ON', font=sm, fill='gray'); d.text((40, 280), 'Condition: Used - Good', font=sm, fill='black'); im.save(shot)
         pg2 = b.new_page(viewport={'width': 390, 'height': 900}); pg2.on('pageerror', lambda e: errs.append(str(e)))
         pg2.add_init_script("sessionStorage.setItem('fp.role','finder');sessionStorage.setItem('fp.token','%s');sessionStorage.setItem('fp.name','Sam');sessionStorage.setItem('fp.fid','%s')" % (info['token'], info['fid']))
-        pg2.goto(url); pg2.wait_for_selector('#qn')
+        pg2.goto(url); to_send(pg2)
         pg2.set_input_files('#shot', shot)
         ok = poll(lambda: 'iPhone' in (val(pg2, 'qn') or ''), 90)
         check('screenshot is read on the device and fills the form', ok, (val(pg2, 'qn'), val(pg2, 'paste')))

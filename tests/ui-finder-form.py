@@ -16,12 +16,17 @@ def poll(fn, secs=10):
     raise AssertionError('timed out')
 srv = subprocess.Popen(['node', 'tests/helpers/finder-ui-seed.mjs'], cwd=ROOT, stdout=subprocess.PIPE, text=True)
 info = json.loads(srv.stdout.readline()); url = f"http://localhost:{info['port']}/?api=/api"
+def to_send(pg, ready='#qn'):
+    # Finders land on Home; open the lead form from there.
+    pg.wait_for_selector('#hl, input[name=lt]', state='attached')
+    if pg.locator('#qn').count() == 0: pg.get_by_role('tab', name='Send a lead').click()
+    pg.wait_for_selector(ready)
 try:
     with sync_playwright() as p:
         b = p.chromium.launch(); pg = b.new_page(viewport={'width': 390, 'height': 800}); errs = []
         pg.on('pageerror', lambda e: errs.append(str(e)))
         pg.add_init_script("sessionStorage.setItem('fp.role','finder');sessionStorage.setItem('fp.token','%s');sessionStorage.setItem('fp.name','Sam');sessionStorage.setItem('fp.fid','%s')" % (info['token'], info['fid']))
-        pg.goto(url); pg.wait_for_selector('#qn')
+        pg.goto(url); to_send(pg)
         pg.fill('#qn', 'Samsung Galaxy S23 Ultra 256GB green')
         pg.wait_for_selector('#gr')
         txt = pg.inner_text('#gr')
@@ -36,7 +41,7 @@ try:
         # kept after the page is hidden and reloaded
         pg.fill('#url', 'https://www.facebook.com/marketplace/item/123456789/'); pg.fill('#qn', 'Pixel 9 Pro'); pg.dispatch_event('#qn', 'input')
         pg.evaluate("document.dispatchEvent(new Event('visibilitychange'));window.dispatchEvent(new Event('pagehide'))")
-        pg.reload(); pg.wait_for_selector('#qn')
+        pg.reload(); to_send(pg)
         check('typed lead comes back after reload', pg.input_value('#qn') == 'Pixel 9 Pro' and 'facebook.com' in pg.input_value('#url'))
         # the page blocks horizontal pan
         check('host blocks sideways pan', 'pan-y' in pg.evaluate("document.querySelector('#mount > div').style.touchAction"))
@@ -49,7 +54,7 @@ try:
         poll(lambda: '5 leads sent' in pg.inner_text('#outbox'), 30)
         check('all five were sent', True)
         # meetup address: a few letters are enough, tapping a suggestion fills the full address and shows the open times
-        pg.goto(url); pg.wait_for_selector('input[name=lt]'); pg.check('input[name=lt][value=negotiated]'); pg.wait_for_selector('#ml')
+        pg.goto(url); to_send(pg); pg.check('input[name=lt][value=negotiated]'); pg.wait_for_selector('#ml')
         pg.fill('#ml', 'southwick')
         pg.get_by_role('button', name='3351 Southwick Street, Mississauga, ON, Canada').click()
         pg.wait_for_selector('.cal-d.on')
@@ -67,7 +72,7 @@ try:
         row.locator('input[data-f=lo]').fill('400'); row.locator('input[data-f=hi]').fill('480')
         ap.get_by_role('button', name='Save price guide').click(); ap.wait_for_selector('text=Saved.')
         check('admin saved a new target', True)
-        pg.goto(url); pg.wait_for_selector('input[name=lt]'); pg.check('input[name=lt][value=sent]'); pg.wait_for_selector('#qn'); pg.fill('#qn', 'Galaxy S23 Ultra')
+        pg.goto(url); to_send(pg, 'input[name=lt]'); pg.check('input[name=lt][value=sent]'); to_send(pg); pg.fill('#qn', 'Galaxy S23 Ultra')
         poll(lambda: '$400 to $480' in pg.inner_text('#quick'))
         check('finder form uses the edited target', True)
         ap.locator('[data-row] summary >> nth=0').click(); ap.fill('[data-row] input[data-f=hi] >> nth=0', 'abc'); ap.get_by_role('button', name='Save price guide').click(); ap.wait_for_selector('.msg.err')
