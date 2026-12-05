@@ -19,7 +19,7 @@ const ADMIN_PASSWORD_TO_SET = 'TYPE-YOUR-ADMIN-PASSWORD-HERE';       // 10+ char
 const TAB = { finders: 'Finders', finds: 'Finds', notes: 'Finder Notes', history: 'Finder History', rates: 'Finder Rates', settings: 'Finder Settings', avail: 'Finder Availability', sellers: 'Finder Sellers', guide: 'Finder Price Guide', avatars: 'Finder Avatars', news: 'Finder Announcements', comments: 'Finder Comments' };
 // Every column the script uses. setupTabs() creates missing tabs and APPENDS missing columns to the end of the header row. It never changes or deletes anything else.
 const TAB_HEADERS = {
-  'Finder Comments': ['Comment ID', 'Announcement ID', 'Posted At', 'Finder ID', 'From Admin', 'Message', 'Removed At'],
+  'Finder Comments': ['Comment ID', 'Announcement ID', 'Posted At', 'Finder ID', 'From Admin', 'Message', 'Removed At', 'Kind', 'Done At'],
   'Finder Announcements': ['Announcement ID', 'Posted At', 'Title', 'Message', 'Important', 'Removed At'],
   'Finder Avatars': ['Finder ID', 'Image', 'Changed At'],
   'Finder Price Guide': ['Model Name', 'Low ($)', 'High ($)', 'Item Type', 'Match Words', 'Note', 'Low Priority'],
@@ -1745,7 +1745,7 @@ function needsLock_(a, body) {
 let DEFER_ = null;
 // "Has anything changed?" counters. Every request that changes the sheet bumps them, so the site can ask one tiny question every 30 seconds instead of re-reading whole screens.
 // fp.v.all moves on every change (for you); fp.v.g moves on changes everyone depends on (rates, price guide, schedule, new leads); fp.v.f.<id> moves when one finder's own data changes.
-const GLOBAL_WRITES = ['add_comment', 'admin_remove_comment', 'admin_post_announcement', 'admin_remove_announcement', 'admin_set_settings', 'submit', 'admin_bulk_status', 'admin_block_seller', 'admin_unblock_seller', 'admin_set_rate', 'admin_set_price_guide', 'admin_set_avail', 'admin_add_rule', 'admin_remove_rule', 'admin_set_status', 'admin_mark_purchased', 'admin_unpurchase'];
+const GLOBAL_WRITES = ['add_feedback', 'admin_feedback_done', 'add_comment', 'admin_remove_comment', 'admin_post_announcement', 'admin_remove_announcement', 'admin_set_settings', 'submit', 'admin_bulk_status', 'admin_block_seller', 'admin_unblock_seller', 'admin_set_rate', 'admin_set_price_guide', 'admin_set_avail', 'admin_add_rule', 'admin_remove_rule', 'admin_set_status', 'admin_mark_purchased', 'admin_unpurchase'];
 const NO_BUMP = ['login', 'admin_login', 'logout', 'ping', 'version'];
 let VER_ = null;
 function verStamp_() { return Date.now().toString(36) + randCode_(2); }
@@ -1783,7 +1783,35 @@ function announcements_(c) {
     .sort((a, b) => (a.important !== b.important ? (a.important ? -1 : 1) : a.at < b.at ? 1 : -1)).slice(0, 30);
   const com = comments_(c);
   items.forEach(x => { x.comments = com ? com.filter(m => m.news === x.id).map(m => m.out).slice(-50) : []; });
-  return { ok: true, items: items, commentsReady: !!com, commentsPublic: opt_('comments_public') };
+  return { ok: true, items: items, feedback: feedback_(c), commentsReady: !!com, commentsPublic: opt_('comments_public') };
+}
+// Suggestions and bug reports share the Finder Comments tab: a row with a Kind and no announcement. Only you and the sender see it.
+const FEEDBACK_KINDS = ['Suggestion', 'Bug', 'Improvement'];
+function feedback_(c) {
+  if (comments_(c) === null) return [];
+  const admin = c.role === 'admin', finders = readTab_(TAB.finders).rows;
+  return readTab_(TAB.comments).rows.filter(r => r['Kind'] && !r['Removed At'] && (admin || r['Finder ID'] === c.id)).map(r => {
+    const f = finders.find(x => x['Finder ID'] === r['Finder ID']);
+    return { id: r['Comment ID'], at: r['Posted At'], kind: r['Kind'], message: r['Message'], done: !!r['Done At'], who: admin ? (f ? f['Name'] : r['Finder ID']) : 'You' };
+  }).sort((a, b) => (a.done !== b.done ? (a.done ? 1 : -1) : a.at < b.at ? 1 : -1)).slice(0, 50);
+}
+function addFeedback_(c, body) {
+  if (comments_(c) === null) return { ok: false, error: 'setup', message: 'Reports are not switched on yet. Run setupTabs in the finder script.' };
+  const kind = FEEDBACK_KINDS.indexOf(body.kind) >= 0 ? body.kind : '', message = clean_(body.message, 500);
+  if (!kind || !message) return { ok: false, error: 'invalid', message: 'Pick a type and describe it first.' };
+  if (!rateOk_(c.id, 'feedback', 5, 600)) return TOO_FAST;
+  const id = newId_('C');
+  appendObj_(TAB.comments, { 'Comment ID': id, 'Announcement ID': '', 'Posted At': nowIso_(), 'Finder ID': c.id, 'From Admin': '', 'Message': message, 'Removed At': '', 'Kind': kind, 'Done At': '' });
+  log_(c, '', c.id, 'feedback_added', '', kind, id);
+  return announcements_(c);
+}
+function adminFeedbackDone_(c, body) {
+  if (comments_(c) === null) return { ok: false, error: 'setup', message: 'Run setupTabs in the finder script.' };
+  const r = readTab_(TAB.comments).rows.find(x => x['Kind'] && x['Comment ID'] === clean_(body.feedbackId, 40) && !x['Removed At']);
+  if (!r) return { ok: false, error: 'not-found', message: 'That report is gone.' };
+  setCell_(TAB.comments, r._row, 'Done At', body.done === true ? nowIso_() : '');
+  log_(c, '', r['Finder ID'], 'feedback_status', '', body.done === true ? 'done' : 'open', r['Comment ID']);
+  return announcements_(c);
 }
 // Who sees what: you see every comment with real names. A finder sees their own, your replies to them and your notes to everyone.
 // Other finders' comments show only when you switch that on, and then only with their username, never their real name or ID.
@@ -1793,7 +1821,7 @@ function comments_(c) {
   catch (e) { if (/missing tab/.test(String(e.message || e))) return null; throw e; }
   const admin = !!c && c.role === 'admin', open = opt_('comments_public'), finders = readTab_(TAB.finders).rows;
   return rows.filter(r => {
-    if (r['Removed At']) return false;
+    if (r['Removed At'] || r['Kind']) return false;
     if (admin) return true;
     if (r['From Admin'] === 'yes') return !r['Finder ID'] || r['Finder ID'] === c.id;
     return r['Finder ID'] === c.id || open;
@@ -1880,6 +1908,7 @@ function doPost(e) {
       switch (a) {
         case 'admin_boot': return json(adminBoot_());
         case 'announcements': return json(announcements_(c));
+        case 'admin_feedback_done': return json(adminFeedbackDone_(c, body));
         case 'add_comment': return json(addComment_(c, body));
         case 'admin_remove_comment': return json(adminRemoveComment_(c, body));
         case 'admin_post_announcement': return json(adminPostNews_(c, body));
@@ -1944,6 +1973,7 @@ function doPost(e) {
       case 'change_password': return json(changePassword_(c, body));
       case 'set_avatar': return json(setAvatar_(c, body));
       case 'announcements': return json(announcements_(c));
+      case 'add_feedback': return json(addFeedback_(c, body));
       case 'add_comment': return json(addComment_(c, body));
       case 'welcome_seen': return json(welcomeSeen_(c));
       case 'my_payouts': return json(myPayouts_(c));
