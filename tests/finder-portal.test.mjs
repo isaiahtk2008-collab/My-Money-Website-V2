@@ -1293,6 +1293,12 @@ t('suggestions and bugs: only the sender and you see them, not in comments; you 
   assert.equal(env.post({ action: 'admin_feedback_done', token: sam.token, feedbackId: r.feedback[0].id, done: true }).ok, false);
   assert.equal(env.post({ action: 'admin_feedback_done', token: adm.token, feedbackId: r.feedback[0].id, done: true }).feedback[0].done, true);
 });
+t('old announcements stay visible until removed, however many there are', () => {
+  const { env, adm, mk } = setup();
+  const sam = mk('Sam');
+  for (let i = 0; i < 35; i++) env.post({ action: 'admin_post_announcement', token: adm.token, title: 'News ' + i, message: 'm' });
+  assert.equal(env.post({ action: 'announcements', token: sam.token }).items.length, 35);
+});
 t('a bought lead cannot be rejected or reset until the purchase is undone', () => {
   const { env, adm, mk } = setup();
   const sam = mk('Sam');
