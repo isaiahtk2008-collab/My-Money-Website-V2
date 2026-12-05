@@ -608,6 +608,33 @@ function countNews() {
     t.textContent = 'Announcements' + (n && S.tab !== 'news' ? ' (' + n + ' new)' : '');
   }).catch(() => { });
 }
+function feedbackCard(j, admin) {
+  const list = h('div'), out = h('div', { 'aria-live': 'polite' });
+  const draw = items => {
+    list.textContent = '';
+    if (!items.length) list.append(h('p', { class: 'mute' }, admin ? 'No reports yet.' : 'You have not sent any yet.'));
+    items.forEach(x => list.append(h('div', { style: 'margin-top:10px' }, h('div', { class: 'row between' }, h('b', { class: 'grow' }, x.kind + (admin ? ' from ' + x.who : '')), h('span', { class: 'mute' }, x.done ? 'Done' : 'Open')),
+      h('div', { style: 'white-space:pre-wrap;overflow-wrap:anywhere' }, x.message),
+      admin ? h('button', { type: 'button', class: 'btn', onclick: async () => { const r = await api('admin_feedback_done', { feedbackId: x.id, done: !x.done }); if (r.ok) draw(r.feedback); else toast(r.message || 'Could not save.'); } }, x.done ? 'Reopen' : 'Mark done') : null)));
+  };
+  let form = null;
+  if (!admin) {
+    const kind = h('select', { id: 'fbk' }, ['Suggestion', 'Bug', 'Improvement'].map(k => h('option', { value: k }, k))), text = h('textarea', { id: 'fbm', maxlength: '500' });
+    const btn = h('button', { type: 'submit', class: 'btn pri' }, 'Send');
+    form = h('form', { onsubmit: async e => {
+      e.preventDefault(); out.textContent = '';
+      if (!text.value.trim()) { out.append(msg('err', 'Describe it first.')); return; }
+      btn.disabled = true;
+      const r = await api('add_feedback', { kind: kind.value, message: text.value });
+      btn.disabled = false;
+      if (!r.ok) { out.append(msg('err', r.message || 'Could not send.')); return; }
+      text.value = ''; draw(r.feedback); out.append(msg('good', 'Sent. Thank you!'));
+    } }, h('label', { for: 'fbk' }, 'Type'), kind, h('label', { for: 'fbm' }, 'What happened, or what would help?'), text, h('div', { style: 'margin-top:10px' }, btn), out);
+  }
+  const open = (j.feedback || []).filter(x => !x.done).length;
+  draw(j.feedback || []);
+  return h('details', { class: 'card' }, h('summary', null, admin ? 'Suggestions and bugs (' + open + ' open)' : 'Report a bug or suggest an improvement'), form, list);
+}
 async function news(box, admin) {
   loading(box);
   let j = await api('announcements');
@@ -642,7 +669,7 @@ async function news(box, admin) {
     } }, h('label', { for: 'nt' }, 'Title'), title, h('label', { for: 'nm' }, 'Message'), text,
       h('label', { class: 'opt' }, imp, h('span', null, 'Mark as important (stays at the top) (optional)')), h('div', { style: 'margin-top:10px' }, btn), out));
   }
-  draw(); box.append(list);
+  draw(); box.append(feedbackCard(j, admin), list);
 }
 
 /* ---------- signed-out screens ---------- */
@@ -2578,7 +2605,7 @@ function welcomeMessage(p) {
   const out = h('div', { 'aria-live': 'polite' });
   const card = h('div', { class: 'card hello', role: 'region', 'aria-label': 'Welcome message' }, h('h3', null, 'Welcome to the team, ' + p.name + '!'),
     h('p', null, 'Glad to have you. Here is your role in short:'),
-    h('ul', null, h('li', null, 'Find phones, laptops and PCs that can be resold for a profit.'),
+    h('ul', null, h('li', null, 'Find phones, laptops and PCs.'),
       h('li', null, 'Send each listing under "Send a lead". If you negotiated with the seller, pick that option.'),
       h('li', null, 'Follow your leads under "My leads". You are paid only when the device is actually bought; the pay scheme is under "Earnings".'),
       h('li', null, 'Check "Price targets" for what to pay, and "Announcements" for news.')),

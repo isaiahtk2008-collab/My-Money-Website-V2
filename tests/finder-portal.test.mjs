@@ -1283,6 +1283,16 @@ t('price targets: changes keep the first old price for 7 days; announced only wh
   row[1] = JSON.stringify(JSON.parse(row[1]).map(x => Object.assign(x, { at: new Date(Date.now() - 8 * 86400000).toISOString() })));
   assert.equal(env.post({ action: 'price_guide', token: sam.token, bust: 1 }).changes.length, 0);
 });
+t('suggestions and bugs: only the sender and you see them, not in comments; you mark them done', () => {
+  const { env, adm, mk } = setup();
+  const sam = mk('Sam'), lee = mk('Lee');
+  const r = env.post({ action: 'add_feedback', token: sam.token, kind: 'Bug', message: 'Button stuck' });
+  assert.deepEqual([r.ok, r.feedback.length], [true, 1]);
+  assert.equal(env.post({ action: 'announcements', token: lee.token }).feedback.length, 0);
+  assert.equal(env.post({ action: 'add_feedback', token: sam.token, kind: 'Other', message: 'x' }).ok, false);
+  assert.equal(env.post({ action: 'admin_feedback_done', token: sam.token, feedbackId: r.feedback[0].id, done: true }).ok, false);
+  assert.equal(env.post({ action: 'admin_feedback_done', token: adm.token, feedbackId: r.feedback[0].id, done: true }).feedback[0].done, true);
+});
 t('a bought lead cannot be rejected or reset until the purchase is undone', () => {
   const { env, adm, mk } = setup();
   const sam = mk('Sam');
