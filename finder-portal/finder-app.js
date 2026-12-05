@@ -307,6 +307,8 @@ async function prefetch(force) {
 // Checks pause while the page is hidden, come back the moment it is shown again, slow down when nothing is happening and back off after a network problem.
 let WARM = null, WARM_MS = 30000, QUIET = 0;
 function scheduleCheck() { clearTimeout(WARM); WARM = setTimeout(checkChanged, WARM_MS); }
+// What the open list was built from, so a background check only redraws it when something in it really changed.
+function seen() { const hit = CACHE.get(S.role === 'admin' && !S.asFinder ? cacheKey('admin_finds', { status: 'Pending' }) : cacheKey('my_finds')); return hit && (S.role === 'finder' || S.filter === 'Pending') ? hit.j : ''; }
 async function checkChanged() {
   if (!S.token) { WARM = null; return; }
   if (document.hidden || OUT.run || SAVE.run || SAVE.ops.length) { scheduleCheck(); return; }
@@ -315,7 +317,7 @@ async function checkChanged() {
     const r = await apiRaw('version');
     if (S.token !== tok) return;
     if (r && r.ok) {
-      if (S.ver && r.v !== S.ver) { S.ver = r.v; CACHE.clear(); QUIET = 0; WARM_MS = 30000; await prefetch(true); const typing = ROOT.activeElement && /^(TEXTAREA|INPUT)$/.test(ROOT.activeElement.tagName) && ROOT.activeElement.type !== 'checkbox'; if (!typing && !S.openFind && ((S.role === 'admin' && !S.asFinder && S.tab === 'queue') || (S.role === 'finder' && S.tab === 'mine'))) { if (S.role === 'admin' && SAVE.view && SAVE.view.alive()) await quietRefresh(); else render(); } }
+      if (S.ver && r.v !== S.ver) { S.ver = r.v; const before = seen(); CACHE.clear(); QUIET = 0; WARM_MS = 30000; await prefetch(true); const same = before !== '' && before === seen(); const typing = ROOT.activeElement && /^(TEXTAREA|INPUT)$/.test(ROOT.activeElement.tagName) && ROOT.activeElement.type !== 'checkbox'; if (!same && !typing && !S.openFind && ((S.role === 'admin' && !S.asFinder && S.tab === 'queue') || (S.role === 'finder' && S.tab === 'mine'))) { if (S.role === 'admin' && SAVE.view && SAVE.view.alive()) await quietRefresh(); else render(); } }
       else { S.ver = r.v; QUIET++; WARM_MS = QUIET > 6 ? 90000 : QUIET > 2 ? 60000 : 30000; }
     } else if (r && r.error !== 'auth') WARM_MS = Math.min(WARM_MS * 2, 300000);
   } catch (e) { WARM_MS = Math.min(WARM_MS * 2, 300000); }
@@ -1679,7 +1681,7 @@ function sendForm() {
     clearTimeout(saveT);
     if (curId) saveDrafts(loadDrafts().filter(x => x.id !== curId));
     lsSet(curKey(), null);
-    S.draft = null; S.tab = 'send'; render();
+    S.draft = null; S.tab = 'send'; SHOWN = ''; render(); scrollTo(scrollX, 0);
     const nb = $('#app'); if (nb) nb.prepend(msg('good', 'Added to the send queue. Start the next one.'));
   });
   box.append(form);
@@ -2466,7 +2468,36 @@ function showCrash(where, e) {
 function guard(where, fn) {
   try { const r = fn(); if (r && typeof r.then === 'function') r.catch(e => showCrash(where, e)); } catch (e) { showCrash(where, e); }
 }
+// Redrawing the screen you are already on (after a save, a send or a background update) must not look like a reload:
+// a still copy of what you were looking at stays up until the new screen has its data, and you keep your place.
+let SHOWN = '', HOLD = null;
+function endHold() { if (!HOLD) return; const x = HOLD; HOLD = null; x.stop(); }
+function holdScreen() {
+  const app = $('#app'); if (!app || !app.firstChild || $('.skel', app)) return null;
+  const copy = app.cloneNode(true), from = $$('input,textarea,select', app);
+  $$('input,textarea,select', copy).forEach((e, i) => { try { if (e.type !== 'file') { e.value = from[i].value; e.checked = from[i].checked; } } catch (x) { } e.removeAttribute('name'); });
+  copy.removeAttribute('id'); $$('[id]', copy).forEach(e => e.removeAttribute('id'));
+  copy.setAttribute('inert', ''); copy.setAttribute('aria-hidden', 'true'); copy.classList.add('held');
+  return copy;
+}
+function showHeld(copy, y) {
+  const app = $('#app'); if (!$('.skel', app)) { scrollTo(scrollX, y); return; }
+  // The copy borrows the app's look while the real screen loads out of sight.
+  copy.id = 'app'; app.style.display = 'none'; app.after(copy); scrollTo(scrollX, y);
+  const done = () => { if (!$('.skel', app)) endHold(); };
+  const mo = new MutationObserver(done), timer = setTimeout(endHold, 45000);
+  mo.observe(app, { childList: true, subtree: true });
+  HOLD = { stop: () => { mo.disconnect(); clearTimeout(timer); const at = scrollY; copy.remove(); app.style.display = ''; scrollTo(scrollX, at); } };
+}
 function render(notice) {
+  endHold();
+  const key = [S.role, S.asFinder, S.tab, S.openFind || '', S.brief ? 'b' : ''].join('|');
+  const copy = S.role && key === SHOWN ? holdScreen() : null, y = scrollY;
+  SHOWN = S.role ? key : '';
+  draw(notice);
+  if (copy) showHeld(copy, y);
+}
+function draw(notice) {
   selecting(false); DOCK_KEYS = null; document.documentElement.classList.remove('fp-panel');
   try { const cr = ROOT && $('#crash'); if (cr) cr.textContent = ''; } catch (x) { }
   if (!S.role) { $('#who').textContent = ''; renderAuth(notice); return; }
