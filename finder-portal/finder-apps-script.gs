@@ -35,7 +35,7 @@ const FINDER_SESSION_HOURS = 24 * 14;
 const ADMIN_SESSION_HOURS = 12;
 const ADMIN_KEPT_SESSION_HOURS = 24 * 30;   // admin sign-in with "Keep me signed in on this device" ticked
 const PW_ROUNDS = 1000;
-const MIN_PW = 10;
+const MIN_PW = 6;
 const COMMON_PW = /^(password|passw0rd|12345|qwerty|letmein|iloveyou|welcome|admin|football|hockey|snapchat|abc123|123456)/i;
 const LOCK_AFTER = 5;                   // wrong passwords before one account is locked
 const LOCK_MINUTES = 15;
@@ -1004,7 +1004,9 @@ function myPayouts_(c) {
   const mine = readTab_(TAB.finds).rows.filter(r => r['Finder ID'] === c.id);
   const list = mine.filter(r => r['Purchased'] === 'yes').map(payRow_).sort((a, b) => (a.date < b.date ? 1 : -1));
   const all = readTab_(TAB.finds).rows, st = statsFor_(mine);
-  return { ok: true, items: list, totals: sumPay_(list), stats: st, level: levelFor_(st.bought), board: myBoard_(c, all) };
+  const now = nowIso_(), rates = {};
+  Object.keys(DEFAULT_RATES).forEach(k => { rates[k] = rateFor_(k, now); });             // today's pay, for the briefing screen
+  return { ok: true, rates: rates, items: list, totals: sumPay_(list), stats: st, level: levelFor_(st.bought), board: myBoard_(c, all) };
 }
 function adminPayouts_() {
   const rows = readTab_(TAB.finds).rows;

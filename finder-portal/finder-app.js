@@ -369,7 +369,7 @@ function signOut(expired) {
   if (!expired && S.role === 'admin') { SAVE.ops = []; lsSet(SAVE_KEY, null); }
   if (S.role === 'admin') setPending(null);
   if (S.token && !expired) api('logout');
-  S.role = null; S.token = ''; S.name = ''; S.finderId = ''; S.asFinder = ''; S.openFind = null; S.welcome = null;
+  S.role = null; S.token = ''; S.name = ''; S.finderId = ''; S.asFinder = ''; S.openFind = null; S.welcome = null; S.brief = false;
   store('fp.role', null); store('fp.token', null); store('fp.name', null); store('fp.fid', null);
   render(expired ? 'Your session ended. Please sign in again.' : '');
 }
@@ -422,6 +422,100 @@ function toast(text, undoLabel, onUndo) {
 }
 function msg(kind, text) { return h('div', { class: 'msg ' + kind, role: kind === 'err' ? 'alert' : 'status' }, text); }
 
+/* ---------- new finder sign-up (four steps), then the briefing ---------- */
+// Everything typed stays in memory only until "Create account"; the password is never saved on the device.
+const SIGN = { step: 1, fid: '', inv: '', un: '', unOff: false, photo: '', pw: '', pw2: '', em: '', cons: false };
+function signReset() { Object.assign(SIGN, { step: 1, fid: '', inv: '', un: '', unOff: false, photo: '', pw: '', pw2: '', em: '', cons: false }); }
+function signProblem(n) {
+  if (n === 1) return !SIGN.fid.trim() || !SIGN.inv.trim() ? 'Enter both your Finder ID and your invite code.' : '';
+  if (n === 2) return SIGN.unOff ? '' : !/^[A-Za-z0-9._-]{3,20}$/.test(SIGN.un.trim().replace(/^@/, '')) ? 'Pick a username of 3 to 20 letters, numbers, dots, dashes or underscores.' : '';
+  if (n === 4) return SIGN.pw.length < 6 ? 'Your password needs at least 6 characters.' : SIGN.pw !== SIGN.pw2 ? 'The two passwords do not match.' : !SIGN.cons ? 'Tick the consent box to continue.' : '';
+  return '';
+}
+function signUp() {
+  const wrap = h('div');
+  function draw(error) {
+    wrap.textContent = '';
+    const n = SIGN.step, out = h('div', { 'aria-live': 'polite' }), f = h('form', { novalidate: true });
+    const field = (key, id, label, props) => [h('label', { for: id }, label), h('input', Object.assign({ id: id, value: SIGN[key], oninput: e => { SIGN[key] = e.target.value; } }, props))];
+    const add = (...k) => f.append(...k.flat().filter(Boolean));
+    const next = h('button', { class: 'btn pri', type: 'submit' }, n === 4 ? 'Create account' : n === 3 && !SIGN.photo ? 'Skip for now' : 'Continue');
+    if (n === 1) add(h('h3', null, 'Join the finder team'), h('p', { class: 'mute' }, 'Enter the Finder ID and invite code you were given.'),
+      field('fid', 'fid', 'Finder ID', { autocapitalize: 'characters', autocomplete: 'off' }), field('inv', 'inv', 'Invite code', { autocapitalize: 'characters', autocomplete: 'off' }));
+    if (n === 2) add(h('h3', null, 'Create your username'), h('p', { class: 'mute' }, SIGN.unOff ? 'Usernames are switched off right now. Press Continue.' : 'You can sign in with it. Isaiah still sees your real name.'),
+      SIGN.unOff ? null : field('un', 'un', 'Username (3 to 20 letters or numbers)', { autocomplete: 'username', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', maxlength: '20' }));
+    if (n === 3) {
+      const file = h('input', { type: 'file', accept: 'image/*', class: 'sr', tabindex: '-1', 'aria-hidden': 'true' });
+      file.addEventListener('change', async () => {
+        const x = file.files && file.files[0]; if (!x) return;
+        try { SIGN.photo = await shrinkPhoto(x); if (SIGN.step === 3) draw(); } catch (e) { out.textContent = ''; out.append(msg('err', 'That picture could not be used. Pick a normal photo.')); }
+      });
+      add(h('h3', null, 'Add a profile photo (optional)'), h('p', { class: 'mute' }, 'You can change it later in Profile.'),
+        h('div', { class: 'pic' }, avatar(SIGN.photo, SIGN.un || 'F', 96), h('div', { class: 'row picacts' },
+          h('button', { type: 'button', class: 'btn', onclick: () => file.click() }, SIGN.photo ? 'Change photo' : 'Choose photo'),
+          SIGN.photo ? h('button', { type: 'button', class: 'btn', onclick: () => { SIGN.photo = ''; draw(); } }, 'Remove') : null)), file);
+    }
+    if (n === 4) add(h('h3', null, 'Create your password'),
+      field('pw', 'pw', 'Password (6 or more characters)', { type: 'password', autocomplete: 'new-password' }), field('pw2', 'pw2', 'Type it again', { type: 'password', autocomplete: 'new-password' }),
+      field('em', 'em', 'Email for alerts (optional)', { type: 'email', autocomplete: 'email' }),
+      h('label', { class: 'opt' }, h('input', { type: 'checkbox', id: 'cons', checked: SIGN.cons, onchange: e => { SIGN.cons = e.target.checked; } }), h('span', null, CONSENT_TEXT)));
+    add(h('div', { class: 'row', style: 'margin-top:14px' }, n > 1 ? h('button', { type: 'button', class: 'btn', onclick: () => { SIGN.step--; draw(); } }, 'Back') : null, next));
+    if (error) out.append(msg('err', error));
+    f.addEventListener('submit', async e => {
+      e.preventDefault();
+      const bad = signProblem(n);
+      if (bad) { out.textContent = ''; out.append(msg('err', bad)); return; }
+      if (n < 4) { SIGN.step++; draw(); return; }
+      next.disabled = true; out.textContent = '';
+      let j;
+      try { j = await api('activate', { finderId: SIGN.fid.trim(), inviteCode: SIGN.inv.trim(), password: SIGN.pw, email: SIGN.em.trim(), username: SIGN.unOff ? '' : SIGN.un.trim(), consent: SIGN.cons, consentText: CONSENT_TEXT }); }
+      catch (x) { j = { ok: false, message: 'Could not sign up. Check your connection and try again.' }; }
+      next.disabled = false;
+      if (!j || !j.ok) {
+        const m = (j && j.message) || 'Could not sign up.';
+        // Send them back to the step that holds the problem.
+        if (j && j.error === 'off' && /username/i.test(m)) { SIGN.unOff = true; SIGN.step = 2; }
+        else if (/invite code/i.test(m)) SIGN.step = 1;
+        else if (j && j.error === 'invalid' && /username/i.test(m)) SIGN.step = 2;
+        draw(m); return;
+      }
+      const photo = SIGN.photo;
+      signReset();
+      S.welcome = { id: j.finderId || '', un: j.username || '' };
+      S.brief = true;
+      signedIn('finder', j);
+      if (photo) {
+        let r; try { r = await saveProfile('set_avatar', { image: photo }); } catch (x) { r = null; }
+        if (r && r.ok) { const el = ROOT.querySelector('.whoava'); if (el) paintAvatar(el, r.avatar, r.name); }
+        else toast('Your photo did not save. You can add it under Profile.');
+      }
+    });
+    wrap.append(h('div', { class: 'mute' }, 'Step ' + n + ' of 4'), h('div', { class: 'step', 'aria-hidden': 'true' }, ['Invite', 'Username', 'Photo', 'Password'].map((t, i) => h('div', { class: i < n ? 'on' + (i === n - 1 ? ' now' : '') : '' }, t))), f, out);
+  }
+  draw();
+  return wrap;
+}
+// Shown once, right after sign-up.
+function briefing(box) {
+  const w = S.welcome || {};
+  const pay = h('div', { class: 'card' }, h('h3', null, 'What you earn'), h('div', { class: 'mute' }, 'CAD. You are paid only when the device is actually bought.'));
+  const rows = h('div'); pay.append(rows);
+  api('my_payouts').then(j => {
+    if (!j || !j.ok || !j.rates) return;
+    rows.append(...[['sent', 'You send a listing'], ['negotiated', 'You also negotiate'], ['delivered', 'You negotiate and the seller delivers']].map(([k, t]) => h('div', { class: 'row', style: 'justify-content:space-between;flex-wrap:nowrap;margin-top:6px' }, h('span', null, t), h('b', { style: 'flex:0 0 auto' }, cad(j.rates[k])))));
+  }).catch(() => { });
+  box.append(h('h2', null, 'Welcome, ' + S.name), h('p', { class: 'mute' }, 'Here is your quick briefing before your first lead.'),
+    h('div', { class: 'card' }, h('h3', null, 'What you do'), h('p', null, 'Find phones, laptops and PCs that can be resold for a profit, mostly on Facebook Marketplace and Kijiji.')),
+    h('div', { class: 'card' }, h('h3', null, 'How to submit'), h('ol', null,
+      h('li', null, 'Copy the listing link and check the price guide.'),
+      h('li', null, 'Open "Send a lead", paste the link and pick how far you got with the seller.'),
+      h('li', null, 'Press Send, then follow its status under your leads: Pending, In negotiation, Accepted or Rejected.'))),
+    pay,
+    h('div', { class: 'card' }, h('h3', null, 'Keep this for next time'), h('div', null, 'Finder ID: ', h('b', null, w.id || S.finderId)), w.un ? h('div', null, 'Username: ', h('b', null, w.un)) : null, h('div', { class: 'mute' }, 'Sign in with either one and the password you just chose.')),
+    h('p', { style: 'text-align:center' }, h('b', null, 'Good luck, and happy hunting!')),
+    h('button', { type: 'button', class: 'btn pri', style: 'width:100%', onclick: () => { S.brief = false; S.welcome = null; S.tab = 'send'; render(); } }, 'Send my first lead'));
+}
+
 /* ---------- signed-out screens ---------- */
 function renderAuth(notice) {
   const app = $('#app'); app.textContent = '';
@@ -439,18 +533,13 @@ function renderAuth(notice) {
         h('label', { for: 'fid' }, 'Finder ID or username'), h('input', { id: 'fid', autocomplete: 'username', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', required: true, value: hint ? (hint.un || hint.id) : '' }),
         h('label', { for: 'pw' }, 'Password'), h('input', { id: 'pw', type: 'password', autocomplete: 'current-password', required: true })].filter(Boolean));
     } else if (mode === 'invite') {
-      f.append(h('p', { class: 'mute' }, 'Enter the Finder ID and invite code you were given, pick a username and a password. Your username is the name you can use to sign in.'),
-        h('label', { for: 'fid' }, 'Finder ID'), h('input', { id: 'fid', autocapitalize: 'characters', required: true }),
-        h('label', { for: 'inv' }, 'Invite code'), h('input', { id: 'inv', autocapitalize: 'characters', autocomplete: 'off', required: true }),
-        h('label', { for: 'un' }, 'Pick a username (optional, 3 to 20 letters or numbers)'), h('input', { id: 'un', autocomplete: 'off', autocapitalize: 'none', maxlength: '20' }),
-        h('label', { for: 'pw' }, 'Choose a password (10+ characters)'), h('input', { id: 'pw', type: 'password', autocomplete: 'new-password', required: true }),
-        h('label', { for: 'em' }, 'Email for alerts (optional)'), h('input', { id: 'em', type: 'email', autocomplete: 'email' }),
-        h('label', { class: 'opt' }, h('input', { type: 'checkbox', id: 'cons' }), h('span', null, CONSENT_TEXT)));
+      box.append(tabs, signUp());
+      return;
     } else {
       f.append(h('label', { for: 'pw' }, 'Admin password'), h('input', { id: 'pw', type: 'password', autocomplete: 'current-password', required: true }),
         h('label', { class: 'opt' }, h('input', { type: 'checkbox', id: 'keep' }), h('span', null, 'Keep me signed in on this device (only on your own, locked phone or computer)')));
     }
-    const btn = h('button', { class: 'btn pri', type: 'submit' }, mode === 'invite' ? 'Sign up' : 'Sign in');
+    const btn = h('button', { class: 'btn pri', type: 'submit' }, 'Sign in');
     f.append(h('div', { style: 'margin-top:14px' }, btn));
     f.addEventListener('submit', async () => {
       btn.disabled = true; out.textContent = '';
@@ -458,11 +547,10 @@ function renderAuth(notice) {
       try {
         const v = id => ($('#' + id, f) || { value: '' }).value;
         if (mode === 'login') j = await api('login', { finderId: v('fid').trim(), password: v('pw') });
-        else if (mode === 'invite') j = await api('activate', { finderId: v('fid').trim(), inviteCode: v('inv').trim(), password: v('pw'), email: v('em').trim(), username: v('un').trim(), consent: $('#cons', f).checked, consentText: CONSENT_TEXT });
         else { const keep = $('#keep', f).checked; j = await api('admin_login', { password: v('pw'), keep: keep }); if (j && j.ok) j.keep = keep; }
       } catch (e) { j = { ok: false, message: 'Could not sign in. Check your connection and try again.' }; }
       btn.disabled = false;
-      if (j && j.ok) { if (mode === 'invite') S.welcome = { id: j.finderId || '', un: j.username || '' }; return signedIn(mode === 'admin' ? 'admin' : 'finder', j); }
+      if (j && j.ok) return signedIn(mode === 'admin' ? 'admin' : 'finder', j);
       out.append(msg('err', (j && j.message) || 'Could not sign in.'));
       if (mode === 'login' && j && j.error === 'invalid') out.append(h('div', { class: 'mute' }, 'Tip: use your Finder ID or your username. Capital letters and a leading @ do not matter.'));
     });
@@ -1805,14 +1893,14 @@ function passwordSection(j) {
   if (j.passwordNextAt && Date.parse(j.passwordNextAt) > Date.now()) { wrap.append(h('div', { class: 'mute' }, 'You can change your password again on ' + fmt(j.passwordNextAt).split(',').slice(0, 2).join(',') + '.')); return wrap; }
   const box = (id, label, auto) => { const el = h('input', { id: id, type: 'password', autocomplete: auto, required: true, maxlength: '200' }); return [el, [h('label', { for: id }, label), el]]; };
   const [cur, a] = box('pw_cur', 'Current password', 'current-password');
-  const [nw, b] = box('pw_new', 'New password (10 or more characters)', 'new-password');
+  const [nw, b] = box('pw_new', 'New password (6 or more characters)', 'new-password');
   const [again, c] = box('pw_again', 'Confirm new password', 'new-password');
   const out = h('div', { 'aria-live': 'polite' });
   const show = h('input', { type: 'checkbox', onchange: () => [cur, nw, again].forEach(el => { el.type = show.checked ? 'text' : 'password'; }) });
   const btn = h('button', { class: 'btn pri', type: 'submit' }, 'Change password');
   const form = h('form', { onsubmit: async e => {
     e.preventDefault(); out.textContent = '';
-    const bad = !cur.value ? 'Type your current password.' : nw.value.length < 10 ? 'The new password needs at least 10 characters.' : nw.value !== again.value ? 'The two new passwords do not match.' : '';
+    const bad = !cur.value ? 'Type your current password.' : nw.value.length < 6 ? 'The new password needs at least 6 characters.' : nw.value !== again.value ? 'The two new passwords do not match.' : '';
     if (bad) { out.append(msg('err', bad)); return; }
     btn.disabled = true; out.append(h('div', { class: 'mute' }, 'Saving...'));
     const r = await saveProfile('change_password', { current: cur.value, password: nw.value, confirm: again.value });
@@ -2387,6 +2475,7 @@ function render(notice) {
   $('#who').textContent = '';
   if (S.role === 'finder' || acting) $('#who').append(headerAvatar());
   $('#who').append(acting ? 'Admin, acting as ' + S.asFinder + ' ' : (S.role === 'admin' ? 'Admin ' : h('span', { class: 'whoname' }, S.name + ' ')), h('button', { class: 'btn', onclick: () => signOut(false) }, 'Sign out'));
+  if (S.brief && S.role === 'finder') { briefing(app); return; }
   const content = h('div');
   const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['board', 'Scoreboard'], ['guide', 'Price guide'], ['finders', 'Finders'], ['settings', 'Settings'], ['look', 'Appearance']] : [['send', 'Send a lead'], ['drafts', 'Drafts' + (loadDrafts().length ? ' (' + loadDrafts().length + ')' : '')], ['mine', 'My leads'], ['earn', 'Earnings'], ['profile', 'Profile']];
   const bar = h('div', { class: 'tabs', role: 'tablist', onkeydown: e => { if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; const t = $$('.tab', bar), i = t.indexOf(e.target); if (i < 0) return; e.preventDefault(); t[(i + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : t.length - 1)) % t.length].focus(); } }, tabsFor.map(([k, t]) => h('button', { class: 'tab', role: 'tab', 'aria-selected': String(S.tab === k && !S.openFind), onclick: () => { S.tab = k; S.openFind = null; render(); } }, t)));

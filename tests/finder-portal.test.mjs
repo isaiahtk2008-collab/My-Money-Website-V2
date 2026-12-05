@@ -1203,12 +1203,19 @@ t('wrong finder logins can no longer lock YOU out of admin sign-in; admin has it
   for (let i = 0; i < 10; i++) env.post({ action: 'admin_login', password: 'wrong-' + i });
   assert.equal(env.post({ action: 'admin_login', password: 'correct-horse-battery' }).error, 'busy');
 });
-t('passwords: 10+ characters, no easy ones', () => {
+t('passwords: 6+ characters, no easy ones', () => {
   const { env, adm } = setup();
-  for (const pw of ['ninechars', 'password1234', 'aaaaaaaaaaaa', 'qwertyuiop12']) {
+  for (const pw of ['five5', 'password1234', 'aaaaaaaaaaaa', 'qwertyuiop12']) {
     const a = env.post({ action: 'admin_add_finder', token: adm.token, name: 'T' });
     assert.equal(env.post({ action: 'activate', finderId: a.finderId, inviteCode: a.inviteCode, password: pw, consent: true }).error, 'weak', pw);
   }
+});
+t('a 6 character password is accepted, and the finder gets current pay rates', () => {
+  const { env, adm } = setup();
+  const a = env.post({ action: 'admin_add_finder', token: adm.token, name: 'T' });
+  const act = env.post({ action: 'activate', finderId: a.finderId, inviteCode: a.inviteCode, password: 'k7#mQz', consent: true });
+  assert.equal(act.ok, true);
+  assert.deepEqual({ ...env.post({ action: 'my_payouts', token: act.token }).rates }, { sent: 10, negotiated: 15, delivered: 25 });
 });
 t('a bought lead cannot be rejected or reset until the purchase is undone', () => {
   const { env, adm, mk } = setup();
