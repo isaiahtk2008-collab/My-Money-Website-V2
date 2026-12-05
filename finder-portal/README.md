@@ -62,7 +62,7 @@ Paste the new script, run `setupTabs` (adds a Push Topic column at the far right
 
 ## Usernames and sign-up
 
-- The "First time" tab is now "Sign up". Finders enter the Finder ID and invite code you gave them, may pick a username (3 to 20 letters, numbers, dots, dashes or underscores), and set a password.
+- "Sign up" is four steps: Finder ID and invite code, username (3 to 20 letters, numbers, dots, dashes or underscores), optional profile photo, then password (typed twice) with consent. A one-time briefing screen follows. Redeploy the script for the 6-character minimum and the briefing pay amounts.
 - A username is unique (any capitalisation), can never be someone's Finder ID, and can be used to sign in instead of the Finder ID. Finders can change it in Profile.
 - You always see the real name you typed, with the username next to it: `Sam (@skater22)`, in the queue, lead details, Finders list, payouts and scoreboard. Finders never see other finders' names or usernames.
 - You can clear any username from the Finders tab ("Clear username"). Every change is logged in Finder History (not visible to finders).
@@ -138,7 +138,7 @@ Paste the new script, run `setupTabs` (adds a Push Topic column at the far right
 - Expired leads (you never looked at them) no longer block the link. A lead you rejected still does.
 - Sessions: one stored entry per session, at most 8 per person, so many finder sign-ins can never sign YOU out. Resetting or deactivating a finder ends their sessions.
 - Admin sign-in has its own wrong-password limit (10 per 15 min); wrong finder logins can't lock you out. Unknown accounts take the same time as real ones.
-- Passwords: 10+ characters, easy ones refused. Consent: the exact wording and its fingerprint are saved at sign-up.
+- Finder passwords: 6+ characters (admin password: 10+), easy ones refused. Consent: the exact wording and its fingerprint are saved at sign-up.
 - Email alerts only go to an address the finder proved with a 6-digit code (Profile > Send code). Changing the address resets this.
 - Privacy: alerts and finder-visible history no longer carry prices, model names or your override reasons (only rejection reasons are shown).
 - Limits: address suggestions 60/min, meetup times 20/min, notes 20 per 10 min, at most 3 open meetups per finder (Finder Settings `max_open_meetups`).
