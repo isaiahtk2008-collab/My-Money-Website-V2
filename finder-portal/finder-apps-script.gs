@@ -23,7 +23,7 @@ const TAB_HEADERS = {
   'Finder Announcements': ['Announcement ID', 'Posted At', 'Title', 'Message', 'Important', 'Removed At'],
   'Finder Avatars': ['Finder ID', 'Image', 'Changed At'],
   'Finder Price Guide': ['Model Name', 'Low ($)', 'High ($)', 'Item Type', 'Match Words', 'Note', 'Low Priority'],
-  'Finders': ['Finder ID', 'Name', 'Password Hash', 'Salt', 'Active', 'Created At', 'Consent Given', 'Consent At', 'Consent Note', 'Email', 'Push On', 'Email On', 'Last Login', 'Failed Attempts', 'Locked Until', 'Row ID', 'Push Topic', 'Username', 'Username Changed At', 'Email Verified', 'Email Code', 'Invite Code', 'Password Changed At'],
+  'Finders': ['Finder ID', 'Name', 'Password Hash', 'Salt', 'Active', 'Created At', 'Consent Given', 'Consent At', 'Consent Note', 'Email', 'Push On', 'Email On', 'Last Login', 'Failed Attempts', 'Locked Until', 'Row ID', 'Push Topic', 'Username', 'Username Changed At', 'Email Verified', 'Email Code', 'Invite Code', 'Password Changed At', 'Welcomed At'],
   'Finds': ['Find ID', 'Submitted At', 'Finder ID', 'Finder Name', 'Listing URL', 'Dup Key', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Model', 'Asking Price', 'Purchase Price', 'Meetup At', 'Bought From', 'Phone Number / Email', 'Meetup Location / Address', 'Color', 'Condition', 'Storage (GB)', 'Original Box', 'Case', 'Charger', 'Screen Condition', 'RAM', 'CPU (and specs)', 'GPU 1 (and specs)', 'GPU 2 (and specs)', 'Storage (SSD, HDD or NVME)', 'Screen Size, Hertz', 'Specs', 'Connection Type', 'Included Accessories', 'Quick Note', 'Dealbreakers Confirmed', 'Travel Minutes', 'Over 45 Min Flag', 'Rejection Reason', 'Reopened Count', 'Purchased', 'Purchase Date', 'Final Buy Price', 'Pay Tier', 'Pay Amount', 'Pay Override CAD', 'Paid At', 'Row ID', 'Meetup Checklist', 'Meetup Outcome', 'Calendar Event ID', 'Pay Ref'],
   'Finder Notes': ['Note ID', 'Find ID', 'Created At', 'Author Role', 'Author ID', 'Visibility', 'Text', 'Supersedes Note ID', 'Hidden'],
   'Finder History': ['Event ID', 'Timestamp', 'Find ID', 'Finder ID', 'Actor Role', 'Actor ID', 'Acting As', 'Action', 'Old Value', 'New Value', 'Reason'],
@@ -714,9 +714,17 @@ function editNote_(c, body, adminRoute) {
   log_(c, n['Find ID'], r['Finder ID'], n['Visibility'] === 'private' ? 'private_note_edited' : 'note_edited', n['Text'].slice(0, 120), text.slice(0, 120), '');
   return { ok: true, noteId: id };
 }
+function welcomeSeen_(c) {
+  if (c.actor === 'admin') return { ok: true };                        // you looking as a finder never uses up their welcome
+  const f = findFinder_(c.id);
+  if (!f) return { ok: false, error: 'not-found' };
+  if (!f['Welcomed At']) { setCell_(TAB.finders, f._row, 'Welcomed At', nowIso_()); log_(c, '', c.id, 'welcome_seen', '', '', ''); }
+  return { ok: true };
+}
 function profile_(c) {
   const f = findFinder_(c.id);
-  return Object.assign(avatarInfo_(f['Finder ID']), { ok: true, finderId: c.id, name: f['Username'] || f['Name'], realName: f['Name'], username: f['Username'] || '', usernameNextAt: usernameWait_(f) > 0 ? new Date(Date.now() + usernameWait_(f)).toISOString() : '', emailOn: f['Email On'] === 'yes', email: f['Email'], emailVerified: f['Email Verified'] === 'yes' && !!f['Email'], payByDays: getSetting_('pay_by_days', 'TBD'), opts: finderOpts_(), passwordNextAt: passwordWait_(f) > 0 ? new Date(Date.now() + passwordWait_(f)).toISOString() : '', adminActing: c.actor === 'admin' });
+  // The welcome message shows until the finder closes it, then never again (on any device). No column yet (setupTabs not run): nothing shows, so it can't repeat.
+  return Object.assign(avatarInfo_(f['Finder ID']), { ok: true, welcome: f['Welcomed At'] === '', finderId: c.id, name: f['Username'] || f['Name'], realName: f['Name'], username: f['Username'] || '', usernameNextAt: usernameWait_(f) > 0 ? new Date(Date.now() + usernameWait_(f)).toISOString() : '', emailOn: f['Email On'] === 'yes', email: f['Email'], emailVerified: f['Email Verified'] === 'yes' && !!f['Email'], payByDays: getSetting_('pay_by_days', 'TBD'), opts: finderOpts_(), passwordNextAt: passwordWait_(f) > 0 ? new Date(Date.now() + passwordWait_(f)).toISOString() : '', adminActing: c.actor === 'admin' });
 }
 // Email is only used after the person proves it is theirs with a 6-digit code (stops anyone typing someone else's address).
 function emailSendCode_(c) {
@@ -1902,6 +1910,7 @@ function doPost(e) {
       case 'set_avatar': return json(setAvatar_(c, body));
       case 'announcements': return json(announcements_(c));
       case 'add_comment': return json(addComment_(c, body));
+      case 'welcome_seen': return json(welcomeSeen_(c));
       case 'my_payouts': return json(myPayouts_(c));
       case 'meet_slots': return json(meetSlots_(c, body));
       case 'get_find': return json(getFind_(c, body));

@@ -275,7 +275,7 @@ function money(v) { return v === '' || v == null ? '' : '$' + v; }
 // Speed: screens that only read data are remembered for 2 minutes and quietly refreshed in the background every minute, so tabs open instantly and stay current. A change clears only the screens it affects (a new lead clears the lead lists, not Profile).
 const READS = ['announcements', 'link_preview', 'admin_seller', 'admin_blocked', 'admin_insights', 'suggest_places', 'price_guide', 'my_finds', 'my_payouts', 'profile', 'get_find', 'admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_alerts', 'admin_push', 'admin_rates', 'meet_slots', 'admin_avatars', 'admin_settings'];
 const FRESH_MS = 120000;
-const AFFECTS = { change_password: [], set_username: [], set_avatar: [], set_prefs: [], email_send_code: [], email_verify: [], submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
+const AFFECTS = { welcome_seen: ['profile'], change_password: [], set_username: [], set_avatar: [], set_prefs: [], email_send_code: [], email_verify: [], submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
 const CACHE = new Map();
 function cacheKey(action, data) { return [action, JSON.stringify(data || {}), S.token, S.asFinder].join('|'); }
 function clearCache(actions) { if (!actions) { CACHE.clear(); return; } CACHE.forEach((v, k) => { if (actions.indexOf(k.split('|')[0]) >= 0) CACHE.delete(k); }); }
@@ -2524,11 +2524,30 @@ async function adminSettings(box) {
   box.append(h('div', { class: 'card' }, save, out));
 }
 // Your announcement and pause notice, at the top of every finder screen.
+// The one-time welcome message every finder gets.
+function welcomeMessage(p) {
+  const out = h('div', { 'aria-live': 'polite' });
+  const card = h('div', { class: 'card hello', role: 'region', 'aria-label': 'Welcome message' }, h('h3', null, 'Welcome to the team, ' + p.name + '!'),
+    h('p', null, 'Glad to have you. Here is your role in short:'),
+    h('ul', null, h('li', null, 'Find phones, laptops and PCs that can be resold for a profit.'),
+      h('li', null, 'Send each listing under "Send a lead". If you negotiated with the seller, pick that option.'),
+      h('li', null, 'Follow your leads under "My leads". You are paid only when the device is actually bought; the pay scheme is under "Earnings".'),
+      h('li', null, 'Check "Announcements" for news.')),
+    h('p', null, h('b', null, 'Good luck!')));
+  const btn = h('button', { type: 'button', class: 'btn pri', onclick: async () => {
+    btn.disabled = true; out.textContent = '';
+    const r = await api('welcome_seen');
+    if (r && r.ok) card.remove(); else { btn.disabled = false; out.append(msg('err', 'Could not save that. Try again.')); }
+  } }, 'Got it');
+  card.append(btn, out);
+  return card;
+}
 function finderNotices() {
   const slot = h('div'), tok = S.token, as = S.asFinder;
   api('profile').then(p => {
     if (!p || !p.ok || !p.opts || S.token !== tok || S.asFinder !== as) return;
     S.opts = p.opts;
+    if (p.welcome && !as) slot.append(welcomeMessage(p));
     if (p.opts.announcement) slot.append(h('div', { class: 'msg good notice' }, p.opts.announcement));
     if (p.opts.leadsPaused) slot.append(h('div', { class: 'msg warn notice' }, p.opts.pauseMessage || 'New leads are paused right now.'));
   }).catch(() => { });
