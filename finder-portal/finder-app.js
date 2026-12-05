@@ -2614,7 +2614,7 @@ function welcomeMessage(p) {
   const btn = h('button', { type: 'button', class: 'btn pri', onclick: async () => {
     btn.disabled = true; out.textContent = '';
     const r = await api('welcome_seen');
-    if (r && r.ok) card.remove(); else { btn.disabled = false; out.append(msg('err', 'Could not save that. Try again.')); }
+    if (r && r.ok) { card.remove(); if (S.tab === 'news') render(); } else { btn.disabled = false; out.append(msg('err', 'Could not save that. Try again.')); }
   } }, 'Got it');
   card.append(btn, out);
   return card;
