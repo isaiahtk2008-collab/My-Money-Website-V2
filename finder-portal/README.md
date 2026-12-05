@@ -69,6 +69,10 @@ Paste the new script, run `setupTabs` (adds a Push Topic column at the far right
 ## Welcome message
 - Every finder (existing and new) sees a welcome message with a short role summary until they press Got it. That is saved in the `Welcomed At` column, so it never shows again. Run `setupTabs` and redeploy to switch it on.
 
+## Price targets tab
+- Finders get a Price targets tab built from your Price guide. Targets you change and save on the site show as Updated or New, with the old price, for 7 days. You can add a note and tick "Announce this change".
+- Edits typed into the sheet tab are marked once you next press Save price guide. Run `setupTabs` (adds `Finder Price Changes`) and redeploy.
+
 ## Usernames and sign-up
 
 - "Sign up" is four steps: Finder ID and invite code, username (3 to 20 letters, numbers, dots, dashes or underscores), optional profile photo, then password (typed twice) with consent. A one-time briefing screen follows. Redeploy the script for the 6-character minimum and the briefing pay amounts.

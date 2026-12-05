@@ -16,9 +16,10 @@ const ADMIN_PASSWORD_TO_SET = 'TYPE-YOUR-ADMIN-PASSWORD-HERE';       // 10+ char
 // Your admin password also works on ANY finder account (every use is recorded in Finder History as "admin acting as").
 // Passwords are stored as salted hashes. Nothing is ever deleted from Finder History or Finder Notes (edits add a new row; old text stays).
 
-const TAB = { finders: 'Finders', finds: 'Finds', notes: 'Finder Notes', history: 'Finder History', rates: 'Finder Rates', settings: 'Finder Settings', avail: 'Finder Availability', sellers: 'Finder Sellers', guide: 'Finder Price Guide', avatars: 'Finder Avatars', news: 'Finder Announcements', comments: 'Finder Comments' };
+const TAB = { finders: 'Finders', finds: 'Finds', notes: 'Finder Notes', history: 'Finder History', rates: 'Finder Rates', settings: 'Finder Settings', avail: 'Finder Availability', sellers: 'Finder Sellers', guide: 'Finder Price Guide', avatars: 'Finder Avatars', news: 'Finder Announcements', comments: 'Finder Comments', prices: 'Finder Price Changes' };
 // Every column the script uses. setupTabs() creates missing tabs and APPENDS missing columns to the end of the header row. It never changes or deletes anything else.
 const TAB_HEADERS = {
+  'Finder Price Changes': ['Change ID', 'Changed At', 'Model', 'Old Low', 'Old High', 'New Low', 'New High', 'Note'],
   'Finder Comments': ['Comment ID', 'Announcement ID', 'Posted At', 'Finder ID', 'From Admin', 'Message', 'Removed At'],
   'Finder Announcements': ['Announcement ID', 'Posted At', 'Title', 'Message', 'Important', 'Removed At'],
   'Finder Avatars': ['Finder ID', 'Image', 'Changed At'],
@@ -1134,6 +1135,37 @@ function savedGuide_() {
   if (!raw || !String(raw).trim()) return null;
   try { const g = guideClean_(JSON.parse(raw)); return g.ok ? g.guide : null; } catch (e) { return null; }
 }
+// Targets that changed in the last PRICE_NEW_DAYS days, one line per model: the price before the first of those changes and the price now.
+const PRICE_NEW_DAYS = 7;
+function priceChanges_() {
+  let rows;
+  try { rows = readTab_(TAB.prices).rows; }
+  catch (e) { if (/missing tab/.test(String(e.message || e))) return []; throw e; }
+  const since = new Date(Date.now() - PRICE_NEW_DAYS * 86400000).toISOString(), by = new Map();
+  const num = v => (v === '' ? null : Number(v));
+  rows.filter(r => r['Changed At'] >= since).sort((a, b) => (a['Changed At'] < b['Changed At'] ? -1 : 1)).forEach(r => {
+    const m = r['Model'], was = by.get(m);
+    by.set(m, { id: r['Change ID'], at: r['Changed At'], model: m, oldLo: was ? was.oldLo : num(r['Old Low']), oldHi: was ? was.oldHi : num(r['Old High']), lo: num(r['New Low']), hi: num(r['New High']), note: r['Note'] });
+  });
+  return Array.from(by.values()).filter(x => x.oldLo !== x.lo || x.oldHi !== x.hi).sort((a, b) => (a.at < b.at ? 1 : -1));
+}
+// Compares what you are saving with what you saved last (so edits typed into the sheet tab are noticed too, once saved from the site).
+function recordPriceChanges_(c, before, after, body) {
+  if (!before) return 0;                                              // first ever save: nothing to compare with
+  const was = {}; before.items.forEach(x => { was[x.n] = x; });
+  const changed = after.items.filter(x => !was[x.n] || was[x.n].lo !== x.lo || was[x.n].hi !== x.hi);
+  if (!changed.length) return 0;
+  try { readTab_(TAB.prices); } catch (e) { return 0; }              // setupTabs not run yet: the guide still saves
+  const now = nowIso_(), note = clean_(body.changeNote, 200);
+  changed.slice(0, 50).forEach(x => { const o = was[x.n]; appendObj_(TAB.prices, { 'Change ID': newId_('P'), 'Changed At': now, 'Model': x.n, 'Old Low': o ? String(o.lo) : '', 'Old High': o ? String(o.hi) : '', 'New Low': String(x.lo), 'New High': String(x.hi), 'Note': note }); });
+  if (body.announce === true) {
+    const money = (lo, hi) => (lo === hi ? '$' + lo : '$' + lo + ' to $' + hi);
+    const lines = changed.slice(0, 20).map(x => x.n + ': ' + (was[x.n] ? money(was[x.n].lo, was[x.n].hi) + ' is now ' : 'new target ') + money(x.lo, x.hi));
+    if (changed.length > 20) lines.push('...and ' + (changed.length - 20) + ' more under Price targets.');
+    adminPostNews_(c, { title: 'Price targets updated', message: (note ? note + '\n' : '') + lines.join('\n') });
+  }
+  return changed.length;
+}
 function priceGuide_(admin) {
   let guide = savedGuide_();
   const info = { ready: false, fromSheet: false, sig: '', problem: '' };
@@ -1149,7 +1181,8 @@ function priceGuide_(admin) {
       }
     }
   } catch (e) { info.problem = 'The "' + TAB.guide + '" tab could not be read.'; }
-  return admin ? { ok: true, guide: guide, sheet: info } : { ok: true, guide: guide };
+  const changes = priceChanges_();
+  return admin ? { ok: true, guide: guide, sheet: info, changes: changes } : { ok: true, guide: guide, changes: changes };
 }
 // Writes the models to the tab in one go (creates the tab the first time). Never overwrites a tab whose first row is not ours.
 function writeGuideSheet_(items) {
@@ -1185,6 +1218,7 @@ function adminSetPriceGuide_(c, body) {
   const unseen = now.sheet.ready && (now.sheet.fromSheet || now.sheet.problem) && body.sheetSig !== now.sheet.sig;
   if (unseen && body.overwriteSheet !== true) return { ok: false, error: 'sheet_changed', message: (now.sheet.problem || 'The "' + TAB.guide + '" tab was changed since you opened this screen.') + ' Reload the Price guide to bring in your sheet rows, or choose to overwrite the tab.' };
   if (now.sheet.ready && now.sheet.problem && body.overwriteSheet !== true) return { ok: false, error: 'sheet_changed', message: now.sheet.problem + ' Fix the tab, or choose to overwrite it.' };
+  const before = savedGuide_();
   const w = writeGuideSheet_(clean ? clean.items : []);
   if (!clean) summary = 'back to the built-in guide';
   else {
@@ -1198,7 +1232,8 @@ function adminSetPriceGuide_(c, body) {
   setSettingRow_(GUIDE_KEY, val);
   if (w.ok) setSettingRow_(GUIDE_SIG_KEY, w.sig);
   log_(c, '', '', 'price_guide_changed', old ? old.items.length + ' models' : 'built-in guide', summary, '');
-  return { ok: true, backedUp: w.ok };
+  const changed = clean ? recordPriceChanges_(c, before, clean, body) : 0;
+  return { ok: true, backedUp: w.ok, changed: changed };
 }
 function setSettingRow_(key, val) {
   const r = readTab_(TAB.settings).rows.find(x => x['Key'] === key);
