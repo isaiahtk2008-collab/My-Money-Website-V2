@@ -565,12 +565,6 @@ function homeScreen() {
     return h('button', { type: 'button', class: 'h-row', onclick: () => { S.openFind = f['Find ID']; render(); scrollTo(scrollX, 0); } },
       h('span', null, h('b', null, title(f)), h('span', { class: 'mute' }, fmt(f['Submitted At']))), h('span', { class: 'st ' + (state === 'Bought' ? 'Accepted' : String(state).replace(/\s+/g, '-')) }, state));
   }) : h('div', { class: 'mute' }, 'No leads yet. Send your first one.'));
-  const notices = homeCard('h-news', 'Announcements', 'Open', 'news', 'announcements', j => {
-    const items = (j.items || []).filter(x => !x.welcome), seen = lsGet(seenKey(), []), fresh = items.filter(x => seen.indexOf(x.id) < 0);
-    const top = fresh[0] || items[0];
-    if (!top) return h('div', { class: 'mute' }, 'No announcements yet.');
-    return [h('b', null, top.title), h('div', { class: 'h-clip' }, top.message), h('div', { class: 'mute' }, (fresh.length ? fresh.length + ' new - ' : '') + fmt(top.at))];
-  });
   const targets = homeCard('h-prices', 'Price target changes', 'All targets', 'prices', 'price_guide', j => {
     const list = j.changes || [];
     if (!list.length) return h('div', { class: 'mute' }, 'No changes in the last 7 days.');
@@ -578,7 +572,7 @@ function homeScreen() {
       h('span', { class: 'st In-negotiation' }, x.oldLo === null ? 'New' : 'Updated'))).concat(list.length > 3 ? h('div', { class: 'mute' }, 'and ' + (list.length - 3) + ' more') : []);
   });
   return h('div', { class: 'home' }, h('h2', null, 'Welcome back, ' + (S.asFinder || S.name)), h('p', { class: 'mute' }, 'Here is where your leads stand.'),
-    h('div', { class: 'h-grid' }, h('div', { class: 'h-col' }, send, tallies, recent), h('div', { class: 'h-col' }, earned, notices, targets)));
+    h('div', { class: 'h-grid' }, h('div', { class: 'h-col' }, send, tallies, recent), h('div', { class: 'h-col' }, earned, targets)));
 }
 
 /* ---------- price targets ---------- */
@@ -640,6 +634,14 @@ function payScheme() {
   return h('div', { class: 'card pay' }, h('h3', null, 'Pay scheme'), h('div', { class: 'mute' }, 'CAD per lead. You are paid only when the device is actually bought.'), rows);
 }
 const seenKey = () => 'fp.news.' + (S.finderId || 'me');
+// Announcements you pressed "Got it" on. New ones show on Home; these show under Past announcements.
+// The first time, anything already read on the Announcements tab counts as past.
+const ackKey = () => 'fp.ack.' + (S.finderId || 'me');
+const acked = () => lsGet(ackKey(), null) || lsGet(seenKey(), []);
+const isPast = n => n.welcome || acked().indexOf(n.id) >= 0;
+function newAnnouncement(n) {
+  return newsCard(n, h('div', { style: 'margin-top:10px' }, h('button', { type: 'button', class: 'btn pri', onclick: () => { lsSet(ackKey(), acked().filter(x => x !== n.id).concat(n.id)); goTab('news'); } }, 'Got it')));
+}
 function commentBlock(n, admin, ready, open, update) {
   const wrap = h('div', { style: 'margin-top:10px' });
   if (!ready) return wrap;
@@ -670,8 +672,8 @@ function countNews() {
   if (S.role !== 'finder') return;
   api('announcements').then(j => {
     const t = $$('.tab').find(x => /^Announcements/.test(x.textContent)); if (!t || !j || !j.ok) return;
-    const seen = lsGet(seenKey(), []), n = j.items.filter(x => !x.welcome && seen.indexOf(x.id) < 0).length;
-    t.textContent = 'Announcements' + (n && S.tab !== 'news' ? ' (' + n + ' new)' : '');
+    const n = j.items.filter(x => !isPast(x)).length;
+    t.textContent = 'Announcements' + (n ? ' (' + n + ' new)' : '');
   }).catch(() => { });
 }
 function feedbackCard(j, admin) {
@@ -708,20 +710,23 @@ async function news(box, admin) {
   if (mine && !j.items.some(x => x.welcome)) j.items.push({ id: 'welcome', at: mine, title: 'Welcome to the team', welcome: true });
   box.textContent = '';
   box.append(h('h2', null, 'Announcements'));
+  const waiting = h('div');
+  if (!admin) box.append(waiting, h('h3', null, 'Past announcements'));
   if (!j.ok) { box.append(msg('err', j.message || 'Could not load.')); return; }
   const list = h('div');
   const draw = () => {
     list.textContent = '';
-    if (!j.items.length) list.append(h('div', { class: 'card mute' }, admin ? 'Nothing posted yet.' : 'No announcements yet.'));
+    const shown = admin ? j.items : j.items.filter(isPast), fresh = j.items.length - shown.length;
+    waiting.replaceChildren(...(fresh ? [h('div', { class: 'card row between' }, h('span', { class: 'grow' }, fresh + ' new announcement' + (fresh === 1 ? ' is' : 's are') + ' waiting on Home.'), h('button', { type: 'button', class: 'btn', onclick: () => goTab('home') }, 'Go to Home'))] : []));
+    if (!shown.length) list.append(h('div', { class: 'card mute' }, admin ? 'Nothing posted yet.' : 'No past announcements yet.'));
     // Anything half typed on another announcement survives a redraw.
-    j.items.forEach(n => list.append(newsCard(n, h('div', null, n.welcome ? null : commentBlock(n, admin, j.commentsReady, j.commentsPublic, (r, sent) => {
+    shown.forEach(n => list.append(newsCard(n, h('div', null, n.welcome ? null : commentBlock(n, admin, j.commentsReady, j.commentsPublic, (r, sent) => {
       const kept = {}; $$('textarea', list).forEach(t => { const k = t.getAttribute('aria-label'); if (t.value) kept[k] = t.value; });
       if (sent) { const done = j.items.find(x => x.id === sent); if (done) delete kept['Comment on ' + done.title]; }
       j = r; draw(); $$('textarea', list).forEach(t => { t.value = kept[t.getAttribute('aria-label')] || ''; });
     }), admin ? h('div', { style: 'margin-top:8px' }, sureBtn('Remove announcement', 'Tap again to remove it for everyone', 'bad', async () => {
       const r = await api('admin_remove_announcement', { id: n.id }); if (r.ok) { j = r; draw(); } else toast(r.message || 'Could not remove.');
     })) : null))));
-    if (!admin) lsSet(seenKey(), j.items.map(x => x.id));
   };
   if (admin) {
     const title = h('input', { id: 'nt', maxlength: '80' }), text = h('textarea', { id: 'nm', maxlength: '1500' }), imp = h('input', { type: 'checkbox', id: 'ni' }), out = h('div', { 'aria-live': 'polite' });
@@ -2696,20 +2701,25 @@ function welcomeMessage(p) {
     btn.disabled = true; out.textContent = ''; card.hidden = true;            // gone the moment you tap; it comes back only if saving fails
     if (p.adminActing) lsSet(previewKey(), new Date().toISOString());
     const r = await api('welcome_seen');
-    if (r && r.ok) { card.remove(); if (S.tab === 'news') render(); } else { card.hidden = false; btn.disabled = false; out.append(msg('err', 'Could not save that. Try again.')); }
+    if (r && r.ok) { card.remove(); if (S.tab === 'home') goTab('news'); } else { card.hidden = false; btn.disabled = false; out.append(msg('err', 'Could not save that. Try again.')); }
   } }, 'Got it');
   card.append(btn, out);
   return card;
 }
 function finderNotices() {
-  const slot = h('div'), tok = S.token, as = S.asFinder;
+  const slot = h('div'), tok = S.token, as = S.asFinder, home = S.tab === 'home' && !S.openFind;
   api('profile').then(p => {
     if (!p || !p.ok || !p.opts || S.token !== tok || S.asFinder !== as) return;
     S.opts = p.opts;
-    if (p.welcome && !as && !(p.adminActing && lsGet(previewKey(), null))) slot.append(welcomeMessage(p));
-    if (p.opts.announcement) slot.append(h('div', { class: 'msg good notice' }, p.opts.announcement));
+    if (home && p.welcome && !as && !(p.adminActing && lsGet(previewKey(), null))) slot.append(welcomeMessage(p));
+    if (home && p.opts.announcement) slot.append(h('div', { class: 'msg good notice' }, p.opts.announcement));
     if (p.opts.leadsPaused) slot.append(h('div', { class: 'msg warn notice' }, p.opts.pauseMessage || 'New leads are paused right now.'));
   }).catch(() => { });
+  if (home) {
+    const posted = h('div');
+    slot.append(posted);
+    api('announcements').then(j => { if (j && j.ok && S.token === tok && S.asFinder === as) posted.replaceChildren(...j.items.filter(n => !isPast(n)).map(newAnnouncement)); }).catch(() => { });
+  }
   return slot;
 }
 
@@ -2770,7 +2780,7 @@ function draw(notice) {
   const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['board', 'Scoreboard'], ['guide', 'Price guide'], ['news', 'Announcements'], ['finders', 'Finders'], ['settings', 'Settings'], ['look', 'Appearance']] : [['home', 'Home'], ['send', 'Send a lead'], ['drafts', 'Drafts' + (loadDrafts().length ? ' (' + loadDrafts().length + ')' : '')], ['mine', 'My leads'], ['prices', 'Price targets'], ['earn', 'Earnings'], ['news', 'Announcements'], ['profile', 'Profile']];
   const bar = h('div', { class: 'tabs', role: 'tablist', onkeydown: e => { if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; const t = $$('.tab', bar), i = t.indexOf(e.target); if (i < 0) return; e.preventDefault(); t[(i + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : t.length - 1)) % t.length].focus(); } }, tabsFor.map(([k, t]) => h('button', { class: 'tab', role: 'tab', 'aria-selected': String(S.tab === k && !S.openFind), onclick: () => { S.tab = k; S.openFind = null; render(); } }, t)));
   if (acting) app.append(msg('warn', 'You are acting as a finder. Everything you do is recorded as "admin acting as ' + S.asFinder + '".'), h('button', { class: 'btn', onclick: () => { S.asFinder = ''; S.tab = 'queue'; S.openFind = null; render(); } }, 'Back to admin'));
-  const wc = acting ? null : welcomeCard();
+  const wc = acting || S.tab !== 'home' || S.openFind ? null : welcomeCard();
   if (wc) app.append(wc);
   if (S.role === 'finder' || acting) app.append(finderNotices());
   if (HOST.classList.contains('fp-embed')) app.append(h('div', { class: 'fpbar' }, bar, h('div', { class: 'fpwho' }, ...$('#who').childNodes)), content);
