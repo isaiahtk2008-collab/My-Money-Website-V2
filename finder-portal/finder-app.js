@@ -506,13 +506,60 @@ function briefing(box) {
   box.append(h('h2', null, 'Welcome, ' + S.name), h('p', { class: 'mute' }, 'Here is your quick briefing before your first lead.'),
     h('div', { class: 'card' }, h('h3', null, 'What you do'), h('p', null, 'Find phones, laptops and PCs that can be resold for a profit, mostly on Facebook Marketplace and Kijiji.')),
     h('div', { class: 'card' }, h('h3', null, 'How to submit'), h('ol', null,
-      h('li', null, 'Copy the listing link and check the price guide.'),
+      h('li', null, 'Copy the listing link and check "Price targets".'),
       h('li', null, 'Open "Send a lead", paste the link and pick how far you got with the seller.'),
       h('li', null, 'Press Send, then follow its status under your leads: Pending, In negotiation, Accepted or Rejected.'))),
     pay,
     h('div', { class: 'card' }, h('h3', null, 'Keep this for next time'), h('div', null, 'Finder ID: ', h('b', null, w.id || S.finderId)), w.un ? h('div', null, 'Username: ', h('b', null, w.un)) : null, h('div', { class: 'mute' }, 'Sign in with either one and the password you just chose.')),
     h('p', { style: 'text-align:center' }, h('b', null, 'Good luck, and happy hunting!')),
     h('button', { type: 'button', class: 'btn pri', style: 'width:100%', onclick: () => { S.brief = false; S.welcome = null; S.tab = 'send'; render(); } }, 'Send my first lead'));
+}
+
+/* ---------- price targets ---------- */
+const seenPriceKey = () => 'fp.prices.' + (S.finderId || 'me');
+function countPrices() {
+  if (S.role !== 'finder') return;
+  api('price_guide').then(j => {
+    const t = $$('.tab').find(x => /^Price targets/.test(x.textContent)); if (!t || !j || !j.ok) return;
+    const seen = lsGet(seenPriceKey(), []), n = (j.changes || []).filter(x => seen.indexOf(x.id) < 0).length;
+    t.textContent = 'Price targets' + (n && S.tab !== 'prices' ? ' (' + n + ' new)' : '');
+  }).catch(() => { });
+}
+async function priceTargets(box) {
+  loading(box);
+  const j = await api('price_guide');
+  box.textContent = '';
+  box.append(h('h2', null, 'Price targets'));
+  if (!j.ok) { box.append(msg('err', j.message || 'Could not load.')); return; }
+  applyGuide(j);
+  const changes = j.changes || [], by = new Map(changes.map(x => [x.model, x]));
+  const range = (lo, hi) => cadR(lo, hi);
+  const now = x => [x.oldLo === null ? null : h('s', { class: 'mute' }, range(x.oldLo, x.oldHi)), ' ', h('b', null, (x.oldLo === null ? 'New: ' : '') + range(x.lo, x.hi))];
+  const recent = changes.length ? h('div', { class: 'card recent' }, h('h3', null, 'Changed in the last 7 days'), changes.map(x => h('div', { style: 'margin-top:8px' }, h('div', { class: 'row between' }, h('span', { class: 'grow' }, x.model), h('span', null, now(x))), x.note ? h('div', { class: 'mute' }, x.note) : null))) : null;
+  let kind = '';
+  const list = h('div'), chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Category' });
+  const find = h('input', { type: 'search', placeholder: 'Search a model', 'aria-label': 'Search a model', oninput: () => draw() });
+  const draw = () => {
+    chips.textContent = '';
+    [['', 'All'], ['Phone', 'Phones'], ['PC / Laptop', 'PCs and laptops'], ['Accessory', 'Accessories']].forEach(([k, t]) => chips.append(h('button', { type: 'button', class: 'chip', 'aria-pressed': String(kind === k), onclick: () => { kind = k; draw(); } }, t)));
+    const t = find.value.trim().toLowerCase();
+    if (recent) recent.hidden = !!(t || kind);
+    const items = G.items.filter(it => (!kind || it.k === kind) && (!t || (it.n + ' ' + (it.a || []).join(' ')).toLowerCase().indexOf(t) >= 0));
+    list.textContent = '';
+    if (!items.length) list.append(h('div', { class: 'card mute' }, 'No models match.'));
+    items.forEach(it => { const x = by.get(it.n); list.append(h('div', { class: 'card target' }, h('div', { class: 'row between' }, h('b', { class: 'grow' }, it.n), x ? h('span', { class: 'st In-negotiation' }, x.oldLo === null ? 'New' : 'Updated') : null, h('b', null, range(it.lo, it.hi))),
+      x && x.oldLo !== null ? h('div', { class: 'mute' }, 'Was ', h('s', null, range(x.oldLo, x.oldHi))) : null,
+      it.note ? h('div', { class: 'mute' }, it.note) : null, it.low ? h('div', { class: 'mute' }, 'Low priority') : null)); });
+  };
+  const c = G.cfg || {}, extra = [];
+  if (c.colorHi) extra.push('Non-standard colour: add ' + cadR(c.colorLo, c.colorHi));
+  if (c.storStep) extra.push('Storage: add $' + c.storStep + ' per step above 128GB');
+  if (c.tbHi) extra.push('1TB or more: extra ' + cadR(c.tbLo, c.tbHi));
+  const bullets = a => h('ul', null, a.filter(Boolean).map(x => h('li', null, x)));
+  box.append(...[h('p', { class: 'mute' }, 'All prices CAD.'), find, chips, recent, list,
+    h('details', { class: 'card' }, h('summary', null, 'Add-ons and deductions'), h('b', null, 'Add-ons'), bullets(extra.concat(G.addNotes || [])), h('b', null, 'Deductions to look for'), bullets(G.deductNotes || []))].filter(Boolean));
+  draw();
+  lsSet(seenPriceKey(), changes.map(x => x.id));
 }
 
 /* ---------- pay scheme and announcements ---------- */
@@ -1176,7 +1223,8 @@ async function guideEditor(box) {
       if (r.error === 'sheet_changed' && retry) out.append(h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: () => guideEditor(box) }, 'Reload from sheet'), sureBtn('Overwrite the sheet tab', 'Really overwrite?', 'bad', () => retry({ overwriteSheet: true }))));
     }
   };
-  const send = async extra => { const r = await api('admin_set_price_guide', Object.assign({ sheetSig: sheet ? sheet.sig : '' }, extra.reset ? {} : { guide: collect() }, extra)); await done(r, more => send(Object.assign({}, extra, more))); return r; };
+  const why = h('input', { id: 'pgwhy', maxlength: '200' }), tell = h('input', { type: 'checkbox', id: 'pgtell' });
+  const send = async extra => { const r = await api('admin_set_price_guide', Object.assign({ sheetSig: sheet ? sheet.sig : '' }, extra.reset ? {} : { guide: collect(), changeNote: why.value, announce: tell.checked }, extra)); if (r.ok) { why.value = ''; tell.checked = false; } await done(r, more => send(Object.assign({}, extra, more))); return r; };
   const sheetNote = !sheet ? msg('err', 'Sheet backup is off until you paste the new finder script and deploy a new version.')
     : sheet.problem ? msg('err', sheet.problem)
     : sheet.fromSheet ? msg('good', 'Showing your changes from the "Finder Price Guide" tab. Finders already see them.')
@@ -1188,6 +1236,7 @@ async function guideEditor(box) {
       h('div', { class: 'row' }, num('c_maxOff', 'Most a finder may ask off the asking price ($)', g.cfg.maxOff)),
       lines('addNotes', 'Other add-ons (reminders, one per line)', g.addNotes), lines('deductNotes', 'Deductions to look for (one per line)', g.deductNotes)),
     sheetNote, h('h3', null, 'Models and targets'), h('div', { class: 'qtools' }, find, sorter), h('div', { class: 'pgbar' }, views, h('button', { type: 'button', class: 'btn', onclick: autoSort }, 'Auto sort + match words')), teach, hint, list,
+    h('div', { class: 'card' }, h('label', { for: 'pgwhy' }, 'Note to finders about changed prices (optional)'), why, h('label', { class: 'opt' }, tell, h('span', null, 'Announce this change (optional)')), h('div', { class: 'mute' }, 'Changed prices show as "Updated" to finders for 7 days.')),
     h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { type: 'button', class: 'btn', onclick: () => { const r = rowEl({ n: '', a: [], lo: '', hi: '', k: 'Phone', low: false, note: '' }); find.value = ''; list.append(r); arrange(); r.style.order = '-1'; r.open = true; r.querySelector('input').focus(); } }, 'Add a model'),
       h('button', { type: 'button', class: 'btn pri', onclick: async e => { const btn = e.currentTarget; btn.disabled = true; try { await send({}); } finally { btn.disabled = false; } } }, 'Save price guide'),
       sureBtn('Back to built-in guide', 'Really reset?', 'bad', async () => { const r = await send({ reset: true }); if (r.ok) guideEditor(box); })), out);
@@ -2532,7 +2581,7 @@ function welcomeMessage(p) {
     h('ul', null, h('li', null, 'Find phones, laptops and PCs that can be resold for a profit.'),
       h('li', null, 'Send each listing under "Send a lead". If you negotiated with the seller, pick that option.'),
       h('li', null, 'Follow your leads under "My leads". You are paid only when the device is actually bought; the pay scheme is under "Earnings".'),
-      h('li', null, 'Check "Announcements" for news.')),
+      h('li', null, 'Check "Price targets" for what to pay, and "Announcements" for news.')),
     h('p', null, h('b', null, 'Good luck!')));
   const btn = h('button', { type: 'button', class: 'btn pri', onclick: async () => {
     btn.disabled = true; out.textContent = '';
@@ -2608,7 +2657,7 @@ function draw(notice) {
   $('#who').append(acting ? 'Admin, acting as ' + S.asFinder + ' ' : (S.role === 'admin' ? 'Admin ' : h('span', { class: 'whoname' }, S.name + ' ')), h('button', { class: 'btn', onclick: () => signOut(false) }, 'Sign out'));
   if (S.brief && S.role === 'finder') { briefing(app); return; }
   const content = h('div');
-  const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['board', 'Scoreboard'], ['guide', 'Price guide'], ['news', 'Announcements'], ['finders', 'Finders'], ['settings', 'Settings'], ['look', 'Appearance']] : [['send', 'Send a lead'], ['drafts', 'Drafts' + (loadDrafts().length ? ' (' + loadDrafts().length + ')' : '')], ['mine', 'My leads'], ['earn', 'Earnings'], ['news', 'Announcements'], ['profile', 'Profile']];
+  const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['board', 'Scoreboard'], ['guide', 'Price guide'], ['news', 'Announcements'], ['finders', 'Finders'], ['settings', 'Settings'], ['look', 'Appearance']] : [['send', 'Send a lead'], ['drafts', 'Drafts' + (loadDrafts().length ? ' (' + loadDrafts().length + ')' : '')], ['mine', 'My leads'], ['prices', 'Price targets'], ['earn', 'Earnings'], ['news', 'Announcements'], ['profile', 'Profile']];
   const bar = h('div', { class: 'tabs', role: 'tablist', onkeydown: e => { if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; const t = $$('.tab', bar), i = t.indexOf(e.target); if (i < 0) return; e.preventDefault(); t[(i + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : t.length - 1)) % t.length].focus(); } }, tabsFor.map(([k, t]) => h('button', { class: 'tab', role: 'tab', 'aria-selected': String(S.tab === k && !S.openFind), onclick: () => { S.tab = k; S.openFind = null; render(); } }, t)));
   if (acting) app.append(msg('warn', 'You are acting as a finder. Everything you do is recorded as "admin acting as ' + S.asFinder + '".'), h('button', { class: 'btn', onclick: () => { S.asFinder = ''; S.tab = 'queue'; S.openFind = null; render(); } }, 'Back to admin'));
   const wc = acting ? null : welcomeCard();
@@ -2618,6 +2667,7 @@ function draw(notice) {
   else app.append(bar, content);
   const adminView = S.role === 'admin' && !acting;
   countNews();
+  countPrices();
   guard(S.openFind ? 'lead' : S.tab, () => {
     if (S.openFind) return findDetail(content, adminView);
     else if (S.tab === 'send') content.append(sendForm());
@@ -2633,6 +2683,7 @@ function draw(notice) {
     else if (S.tab === 'guide') return guideEditor(content);
     else if (S.tab === 'earn') return earnings(content);
     else if (S.tab === 'news') return news(content, adminView);
+    else if (S.tab === 'prices') return priceTargets(content);
   });
   if (!S.openFind && (S.tab === 'profile' || S.tab === 'look') && !HOST.classList.contains('fp-embed')) app.append(appearance());
 }

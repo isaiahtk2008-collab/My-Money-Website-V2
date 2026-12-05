@@ -1263,6 +1263,26 @@ t('welcome message: every finder gets it until they close it, then never again; 
   assert.equal(w(sam), false);
   assert.equal(w(lee), true);
 });
+t('price targets: changes keep the first old price for 7 days; announced only when ticked', () => {
+  const { env, adm, mk } = setup();
+  const sam = mk('Sam');
+  const item = (lo, hi) => ({ n: 'Phone X', a: ['phone x'], lo: lo, hi: hi, k: 'Phone', low: false, note: '' });
+  const cfg = { colorLo: 5, colorHi: 10, storStep: 10, tbLo: 20, tbHi: 30, maxOff: 50 };
+  const save = (lo, hi, extra) => env.post(Object.assign({ action: 'admin_set_price_guide', token: adm.token, overwriteSheet: true, guide: { items: [item(lo, hi)], cfg: cfg, addNotes: [], deductNotes: [] } }, extra));
+  const see = () => env.post({ action: 'price_guide', token: sam.token }).changes;
+  assert.equal(save(300, 320).ok, true);
+  assert.equal(see().length, 0);
+  save(280, 300);
+  assert.equal(env.post({ action: 'announcements', token: sam.token }).items.length, 0);
+  save(270, 290, { announce: true, changeNote: 'Market dropped' });
+  const c = see();
+  assert.deepEqual([c.length, c[0].oldLo, c[0].lo], [1, 300, 270]);
+  assert.equal(env.post({ action: 'announcements', token: sam.token }).items[0].title, 'Price targets updated');
+  assert.equal(env.grids['Finder Price Changes'], undefined);
+  const row = env.grids['Finder Settings'].find(r => r[0] === 'price_changes');
+  row[1] = JSON.stringify(JSON.parse(row[1]).map(x => Object.assign(x, { at: new Date(Date.now() - 8 * 86400000).toISOString() })));
+  assert.equal(env.post({ action: 'price_guide', token: sam.token, bust: 1 }).changes.length, 0);
+});
 t('a bought lead cannot be rejected or reset until the purchase is undone', () => {
   const { env, adm, mk } = setup();
   const sam = mk('Sam');

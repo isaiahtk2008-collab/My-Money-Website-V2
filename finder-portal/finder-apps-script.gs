@@ -1134,6 +1134,38 @@ function savedGuide_() {
   if (!raw || !String(raw).trim()) return null;
   try { const g = guideClean_(JSON.parse(raw)); return g.ok ? g.guide : null; } catch (e) { return null; }
 }
+// Targets that changed in the last PRICE_NEW_DAYS days, one line per model: the price before the first of those changes and the price now.
+const PRICE_NEW_DAYS = 7, PRICE_LOG_KEY = 'price_changes';       // one row in Finder Settings, so no extra sheet tab
+function priceLog_() {
+  const since = new Date(Date.now() - PRICE_NEW_DAYS * 86400000).toISOString();
+  try { return JSON.parse(getSetting_(PRICE_LOG_KEY, '[]')).filter(r => r.at >= since); } catch (e) { return []; }
+}
+function priceChanges_() {
+  const by = new Map();
+  priceLog_().forEach(r => {                                          // saved oldest first
+    const was = by.get(r.model);
+    by.set(r.model, Object.assign({}, r, was ? { oldLo: was.oldLo, oldHi: was.oldHi } : {}));
+  });
+  return Array.from(by.values()).filter(x => x.oldLo !== x.lo || x.oldHi !== x.hi).sort((a, b) => (a.at < b.at ? 1 : -1));
+}
+// Compares what you are saving with what you saved last (so edits typed into the sheet tab are noticed too, once saved from the site).
+function recordPriceChanges_(c, before, after, body) {
+  if (!before) return 0;                                              // first ever save: nothing to compare with
+  const was = {}; before.items.forEach(x => { was[x.n] = x; });
+  const changed = after.items.filter(x => !was[x.n] || was[x.n].lo !== x.lo || was[x.n].hi !== x.hi);
+  if (!changed.length) return 0;
+  const now = nowIso_(), note = clean_(body.changeNote, 200);
+  let log = priceLog_().concat(changed.map(x => { const o = was[x.n]; return { id: newId_('P'), at: now, model: x.n, oldLo: o ? o.lo : null, oldHi: o ? o.hi : null, lo: x.lo, hi: x.hi, note: note }; }));
+  while (JSON.stringify(log).length > 45000) log.shift();             // a sheet cell holds 50,000 characters
+  setSettingRow_(PRICE_LOG_KEY, JSON.stringify(log));
+  if (body.announce === true) {
+    const money = (lo, hi) => (lo === hi ? '$' + lo : '$' + lo + ' to $' + hi);
+    const lines = changed.slice(0, 20).map(x => x.n + ': ' + (was[x.n] ? money(was[x.n].lo, was[x.n].hi) + ' is now ' : 'new target ') + money(x.lo, x.hi));
+    if (changed.length > 20) lines.push('...and ' + (changed.length - 20) + ' more under Price targets.');
+    adminPostNews_(c, { title: 'Price targets updated', message: (note ? note + '\n' : '') + lines.join('\n') });
+  }
+  return changed.length;
+}
 function priceGuide_(admin) {
   let guide = savedGuide_();
   const info = { ready: false, fromSheet: false, sig: '', problem: '' };
@@ -1149,7 +1181,8 @@ function priceGuide_(admin) {
       }
     }
   } catch (e) { info.problem = 'The "' + TAB.guide + '" tab could not be read.'; }
-  return admin ? { ok: true, guide: guide, sheet: info } : { ok: true, guide: guide };
+  const changes = priceChanges_();
+  return admin ? { ok: true, guide: guide, sheet: info, changes: changes } : { ok: true, guide: guide, changes: changes };
 }
 // Writes the models to the tab in one go (creates the tab the first time). Never overwrites a tab whose first row is not ours.
 function writeGuideSheet_(items) {
@@ -1185,6 +1218,7 @@ function adminSetPriceGuide_(c, body) {
   const unseen = now.sheet.ready && (now.sheet.fromSheet || now.sheet.problem) && body.sheetSig !== now.sheet.sig;
   if (unseen && body.overwriteSheet !== true) return { ok: false, error: 'sheet_changed', message: (now.sheet.problem || 'The "' + TAB.guide + '" tab was changed since you opened this screen.') + ' Reload the Price guide to bring in your sheet rows, or choose to overwrite the tab.' };
   if (now.sheet.ready && now.sheet.problem && body.overwriteSheet !== true) return { ok: false, error: 'sheet_changed', message: now.sheet.problem + ' Fix the tab, or choose to overwrite it.' };
+  const before = savedGuide_();
   const w = writeGuideSheet_(clean ? clean.items : []);
   if (!clean) summary = 'back to the built-in guide';
   else {
@@ -1198,7 +1232,8 @@ function adminSetPriceGuide_(c, body) {
   setSettingRow_(GUIDE_KEY, val);
   if (w.ok) setSettingRow_(GUIDE_SIG_KEY, w.sig);
   log_(c, '', '', 'price_guide_changed', old ? old.items.length + ' models' : 'built-in guide', summary, '');
-  return { ok: true, backedUp: w.ok };
+  const changed = clean ? recordPriceChanges_(c, before, clean, body) : 0;
+  return { ok: true, backedUp: w.ok, changed: changed };
 }
 function setSettingRow_(key, val) {
   const r = readTab_(TAB.settings).rows.find(x => x['Key'] === key);
