@@ -20,6 +20,8 @@ input,select,textarea{width:100%;background:var(--p-bg);color:var(--p-text);bord
 input[type=checkbox],input[type=radio]{width:auto;margin-right:8px}
 textarea{min-height:72px;resize:vertical}
 .row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1 1 150px}
+.card>h3:first-child{margin-top:0}
+.row.between{align-items:center}.row.between>*{flex:0 0 auto}.row.between>.grow{flex:1 1 150px;margin:0}
 .st{display:inline-block;border-radius:999px;padding:2px 10px;font-size:13px;border:1px solid currentColor}
 .st.Pending{color:var(--p-warn)}.st.In-negotiation{color:var(--p-acc)}.st.Accepted{color:var(--p-ok)}.st.Rejected{color:var(--p-bad)}
 .mute{color:var(--p-mute);font-size:14px}.msg{padding:10px 12px;border-radius:10px;margin:10px 0;border:1px solid var(--p-line)}
@@ -271,7 +273,7 @@ function fmt(iso) { const d = new Date(iso); return isNaN(d) ? (iso || '') : d.t
 function money(v) { return v === '' || v == null ? '' : '$' + v; }
 
 // Speed: screens that only read data are remembered for 2 minutes and quietly refreshed in the background every minute, so tabs open instantly and stay current. A change clears only the screens it affects (a new lead clears the lead lists, not Profile).
-const READS = ['link_preview', 'admin_seller', 'admin_blocked', 'admin_insights', 'suggest_places', 'price_guide', 'my_finds', 'my_payouts', 'profile', 'get_find', 'admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_alerts', 'admin_push', 'admin_rates', 'meet_slots', 'admin_avatars', 'admin_settings'];
+const READS = ['announcements', 'link_preview', 'admin_seller', 'admin_blocked', 'admin_insights', 'suggest_places', 'price_guide', 'my_finds', 'my_payouts', 'profile', 'get_find', 'admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_alerts', 'admin_push', 'admin_rates', 'meet_slots', 'admin_avatars', 'admin_settings'];
 const FRESH_MS = 120000;
 const AFFECTS = { change_password: [], set_username: [], set_avatar: [], set_prefs: [], email_send_code: [], email_verify: [], submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
 const CACHE = new Map();
@@ -285,7 +287,7 @@ async function api(action, data, force) {
   else if (!reading && action !== 'check_dup') clearCache(AFFECTS[action]);
   return j;
 }
-function screenList() { return S.role === 'admin' && !S.asFinder ? [['admin_finds', { status: 'Pending' }], ['admin_avail'], ['admin_payouts'], ['admin_scoreboard'], ['admin_finders']] : [['my_finds'], ['my_payouts'], ['profile'], ['price_guide']]; }
+function screenList() { return S.role === 'admin' && !S.asFinder ? [['admin_finds', { status: 'Pending' }], ['admin_avail'], ['admin_payouts'], ['admin_scoreboard'], ['admin_finders']] : [['my_finds'], ['my_payouts'], ['profile'], ['price_guide'], ['announcements']]; }
 // One request fetches the usual first screens together and fills the screen cache (one server start-up instead of four or five).
 function seedCache(boot) {
   const adminSide = S.role === 'admin' && !S.asFinder, now = Date.now();
@@ -500,12 +502,7 @@ function signUp() {
 // Shown once, right after sign-up.
 function briefing(box) {
   const w = S.welcome || {};
-  const pay = h('div', { class: 'card' }, h('h3', null, 'What you earn'), h('div', { class: 'mute' }, 'CAD. You are paid only when the device is actually bought.'));
-  const rows = h('div'); pay.append(rows);
-  api('my_payouts').then(j => {
-    if (!j || !j.ok || !j.rates) return;
-    rows.append(...[['sent', 'You send a listing'], ['negotiated', 'You also negotiate'], ['delivered', 'You negotiate and the seller delivers']].map(([k, t]) => h('div', { class: 'row', style: 'justify-content:space-between;flex-wrap:nowrap;margin-top:6px' }, h('span', null, t), h('b', { style: 'flex:0 0 auto' }, cad(j.rates[k])))));
-  }).catch(() => { });
+  const pay = payScheme();
   box.append(h('h2', null, 'Welcome, ' + S.name), h('p', { class: 'mute' }, 'Here is your quick briefing before your first lead.'),
     h('div', { class: 'card' }, h('h3', null, 'What you do'), h('p', null, 'Find phones, laptops and PCs that can be resold for a profit, mostly on Facebook Marketplace and Kijiji.')),
     h('div', { class: 'card' }, h('h3', null, 'How to submit'), h('ol', null,
@@ -516,6 +513,63 @@ function briefing(box) {
     h('div', { class: 'card' }, h('h3', null, 'Keep this for next time'), h('div', null, 'Finder ID: ', h('b', null, w.id || S.finderId)), w.un ? h('div', null, 'Username: ', h('b', null, w.un)) : null, h('div', { class: 'mute' }, 'Sign in with either one and the password you just chose.')),
     h('p', { style: 'text-align:center' }, h('b', null, 'Good luck, and happy hunting!')),
     h('button', { type: 'button', class: 'btn pri', style: 'width:100%', onclick: () => { S.brief = false; S.welcome = null; S.tab = 'send'; render(); } }, 'Send my first lead'));
+}
+
+/* ---------- pay scheme and announcements ---------- */
+// Your current pay rates, as finders see them (read from the script, so a rate change shows up by itself).
+function payScheme() {
+  const rows = h('div', null, h('div', { class: 'mute' }, 'Loading...'));
+  api('my_payouts').then(j => {
+    rows.textContent = '';
+    if (!j || !j.ok || !j.rates) { rows.append(h('div', { class: 'mute' }, 'Pay rates are not available right now.')); return; }
+    rows.append(...[['sent', 'You send a listing'], ['negotiated', 'You also negotiate a lower price'], ['delivered', 'You negotiate and the seller delivers']].map(([k, t]) => h('div', { class: 'row between', style: 'margin-top:8px' }, h('span', { class: 'grow' }, t), h('b', null, cad(j.rates[k])))));
+  }).catch(() => { rows.textContent = ''; rows.append(h('div', { class: 'mute' }, 'Pay rates are not available right now.')); });
+  return h('div', { class: 'card pay' }, h('h3', null, 'Pay scheme'), h('div', { class: 'mute' }, 'CAD per lead. You are paid only when the device is actually bought.'), rows);
+}
+const seenKey = () => 'fp.news.' + (S.finderId || 'me');
+function newsCard(n, extra) {
+  return h('div', { class: 'card' }, h('div', { class: 'row between' }, h('h3', { class: 'grow' }, n.title), n.important ? h('span', { class: 'st Pending' }, 'Important') : null),
+    h('p', { style: 'white-space:pre-wrap;overflow-wrap:anywhere' }, n.message), h('div', { class: 'mute' }, fmt(n.at)), extra || null);
+}
+// Puts the number of unread announcements on the finder's tab.
+function countNews() {
+  if (S.role !== 'finder') return;
+  api('announcements').then(j => {
+    const t = $$('.tab').find(x => /^Announcements/.test(x.textContent)); if (!t || !j || !j.ok) return;
+    const seen = lsGet(seenKey(), []), n = j.items.filter(x => seen.indexOf(x.id) < 0).length;
+    t.textContent = 'Announcements' + (n && S.tab !== 'news' ? ' (' + n + ' new)' : '');
+  }).catch(() => { });
+}
+async function news(box, admin) {
+  loading(box);
+  let j = await api('announcements');
+  box.textContent = '';
+  box.append(h('h2', null, 'Announcements'));
+  if (!j.ok) { box.append(msg('err', j.message || 'Could not load.')); return; }
+  const list = h('div');
+  const draw = () => {
+    list.textContent = '';
+    if (!j.items.length) list.append(h('div', { class: 'card mute' }, admin ? 'Nothing posted yet.' : 'No announcements yet.'));
+    j.items.forEach(n => list.append(newsCard(n, admin ? h('div', { style: 'margin-top:8px' }, sureBtn('Remove', 'Tap again to remove it for everyone', 'bad', async () => {
+      const r = await api('admin_remove_announcement', { id: n.id }); if (r.ok) { j = r; draw(); } else toast(r.message || 'Could not remove.');
+    })) : null)));
+    if (!admin) lsSet(seenKey(), j.items.map(x => x.id));
+  };
+  if (admin) {
+    const title = h('input', { id: 'nt', maxlength: '80' }), text = h('textarea', { id: 'nm', maxlength: '1500' }), imp = h('input', { type: 'checkbox', id: 'ni' }), out = h('div', { 'aria-live': 'polite' });
+    const btn = h('button', { class: 'btn pri', type: 'submit' }, 'Post to all finders');
+    box.append(h('form', { class: 'card', onsubmit: async e => {
+      e.preventDefault(); out.textContent = '';
+      if (!title.value.trim() || !text.value.trim()) { out.append(msg('err', 'Give the announcement a title and a message.')); return; }
+      btn.disabled = true;
+      const r = await api('admin_post_announcement', { title: title.value, message: text.value, important: imp.checked });
+      btn.disabled = false;
+      if (!r.ok) { out.append(msg('err', r.message || 'Could not post.')); return; }
+      j = r; title.value = ''; text.value = ''; imp.checked = false; draw(); out.append(msg('good', 'Posted. Every finder can see it now.'));
+    } }, h('label', { for: 'nt' }, 'Title'), title, h('label', { for: 'nm' }, 'Message'), text,
+      h('label', { class: 'opt' }, imp, h('span', null, 'Mark as important (stays at the top) (optional)')), h('div', { style: 'margin-top:10px' }, btn), out));
+  }
+  draw(); box.append(list);
 }
 
 /* ---------- signed-out screens ---------- */
@@ -794,14 +848,14 @@ async function earnings(box) {
   box.textContent = '';
   if (!j.ok) { box.append(msg('err', 'Could not load.')); return; }
   const s = j.stats, lv = j.level, bd = j.board;
-  const lvCard = h('div', { class: 'card' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('h3', null, 'Level: ' + lv.name), h('span', { class: 'mute' }, lv.bought + ' bought')),
+  const lvCard = h('div', { class: 'card' }, h('div', { class: 'row between' }, h('h3', { class: 'grow' }, 'Level: ' + lv.name), h('span', { class: 'mute' }, lv.bought + ' bought')),
     h('div', { class: 'bars' }, h('div', { class: 'br', style: 'grid-template-columns:1fr' }, h('span', { class: 'tr', role: 'progressbar', 'aria-valuenow': String(lv.bought) }, h('i', { style: 'width:' + (lv.next ? Math.round(100 * lv.bought / (lv.bought + lv.toNext)) : 100) + '%' })))),
     h('div', { class: 'mute' }, lv.next ? lv.toNext + ' more bought deal' + (lv.toNext === 1 ? '' : 's') + ' to reach ' + lv.next + '.' : 'Top level reached.'),
     bd.total ? h('div', { style: 'margin-top:10px' }, h('b', null, 'Leaderboard'), h('div', { class: 'mute' }, 'Other finders are anonymous. Ranked by deals bought.'),
       bd.top.map(x => h('div', { class: 'tl', style: x.you ? 'font-weight:700' : '' }, '#' + x.rank + ' ' + (x.you ? 'You' : 'Finder') + ' - ' + x.bought + ' bought')),
       bd.you && bd.you.rank > 5 ? h('div', { class: 'tl', style: 'font-weight:700' }, '#' + bd.you.rank + ' You - ' + bd.you.bought + ' bought') : null) : null);
-  box.append(totalsBar(j.totals), lvCard, h('div', { class: 'card' }, h('h3', null, 'Your numbers'), h('div', { class: 'mute' }, s.sent + ' sent - ' + s.accepted + ' accepted - ' + s.rejected + ' rejected - ' + s.pending + ' waiting - ' + s.bought + ' bought')),
-    h('div', { class: 'row', style: 'justify-content:space-between;align-items:center' }, h('h3', null, 'Payout history'), h('button', { class: 'btn', onclick: () => exportPay('my-payouts.csv', j.items, false) }, 'Export CSV'), h('button', { class: 'btn', onclick: () => statement(j) }, 'Statement')),
+  box.append(totalsBar(j.totals), payScheme(), lvCard, h('div', { class: 'card' }, h('h3', null, 'Your numbers'), h('div', { class: 'mute' }, s.sent + ' sent - ' + s.accepted + ' accepted - ' + s.rejected + ' rejected - ' + s.pending + ' waiting - ' + s.bought + ' bought')),
+    h('div', { class: 'row between' }, h('h3', { class: 'grow' }, 'Payout history'), h('button', { class: 'btn', onclick: () => exportPay('my-payouts.csv', j.items, false) }, 'Export CSV'), h('button', { class: 'btn', onclick: () => statement(j) }, 'Statement')),
     payList(j.items, x => { S.openFind = x.findId; render(); }));
 }
 async function payouts(box) {
@@ -2508,7 +2562,7 @@ function draw(notice) {
   $('#who').append(acting ? 'Admin, acting as ' + S.asFinder + ' ' : (S.role === 'admin' ? 'Admin ' : h('span', { class: 'whoname' }, S.name + ' ')), h('button', { class: 'btn', onclick: () => signOut(false) }, 'Sign out'));
   if (S.brief && S.role === 'finder') { briefing(app); return; }
   const content = h('div');
-  const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['board', 'Scoreboard'], ['guide', 'Price guide'], ['finders', 'Finders'], ['settings', 'Settings'], ['look', 'Appearance']] : [['send', 'Send a lead'], ['drafts', 'Drafts' + (loadDrafts().length ? ' (' + loadDrafts().length + ')' : '')], ['mine', 'My leads'], ['earn', 'Earnings'], ['profile', 'Profile']];
+  const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['board', 'Scoreboard'], ['guide', 'Price guide'], ['news', 'Announcements'], ['finders', 'Finders'], ['settings', 'Settings'], ['look', 'Appearance']] : [['send', 'Send a lead'], ['drafts', 'Drafts' + (loadDrafts().length ? ' (' + loadDrafts().length + ')' : '')], ['mine', 'My leads'], ['earn', 'Earnings'], ['news', 'Announcements'], ['profile', 'Profile']];
   const bar = h('div', { class: 'tabs', role: 'tablist', onkeydown: e => { if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; const t = $$('.tab', bar), i = t.indexOf(e.target); if (i < 0) return; e.preventDefault(); t[(i + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : t.length - 1)) % t.length].focus(); } }, tabsFor.map(([k, t]) => h('button', { class: 'tab', role: 'tab', 'aria-selected': String(S.tab === k && !S.openFind), onclick: () => { S.tab = k; S.openFind = null; render(); } }, t)));
   if (acting) app.append(msg('warn', 'You are acting as a finder. Everything you do is recorded as "admin acting as ' + S.asFinder + '".'), h('button', { class: 'btn', onclick: () => { S.asFinder = ''; S.tab = 'queue'; S.openFind = null; render(); } }, 'Back to admin'));
   const wc = acting ? null : welcomeCard();
@@ -2517,6 +2571,7 @@ function draw(notice) {
   if (HOST.classList.contains('fp-embed')) app.append(h('div', { class: 'fpbar' }, bar, h('div', { class: 'fpwho' }, ...$('#who').childNodes)), content);
   else app.append(bar, content);
   const adminView = S.role === 'admin' && !acting;
+  countNews();
   guard(S.openFind ? 'lead' : S.tab, () => {
     if (S.openFind) return findDetail(content, adminView);
     else if (S.tab === 'send') content.append(sendForm());
@@ -2531,6 +2586,7 @@ function draw(notice) {
     else if (S.tab === 'board') return scoreboard(content);
     else if (S.tab === 'guide') return guideEditor(content);
     else if (S.tab === 'earn') return earnings(content);
+    else if (S.tab === 'news') return news(content, adminView);
   });
   if (!S.openFind && (S.tab === 'profile' || S.tab === 'look') && !HOST.classList.contains('fp-embed')) app.append(appearance());
 }
