@@ -71,7 +71,7 @@ Paste the new script, run `setupTabs` (adds a Push Topic column at the far right
 
 ## Price targets tab
 - Finders get a Price targets tab built from your Price guide. Targets you change and save on the site show as Updated or New, with the old price, for 7 days. You can add a note and tick "Announce this change".
-- Edits typed into the sheet tab are marked once you next press Save price guide. Run `setupTabs` (adds `Finder Price Changes`) and redeploy.
+- Edits typed into the sheet tab are marked once you next press Save price guide. Recent changes are kept in one `Finder Settings` row, so there is no new sheet tab; just redeploy.
 
 ## Usernames and sign-up
 

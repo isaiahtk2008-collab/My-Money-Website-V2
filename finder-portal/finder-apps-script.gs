@@ -16,10 +16,9 @@ const ADMIN_PASSWORD_TO_SET = 'TYPE-YOUR-ADMIN-PASSWORD-HERE';       // 10+ char
 // Your admin password also works on ANY finder account (every use is recorded in Finder History as "admin acting as").
 // Passwords are stored as salted hashes. Nothing is ever deleted from Finder History or Finder Notes (edits add a new row; old text stays).
 
-const TAB = { finders: 'Finders', finds: 'Finds', notes: 'Finder Notes', history: 'Finder History', rates: 'Finder Rates', settings: 'Finder Settings', avail: 'Finder Availability', sellers: 'Finder Sellers', guide: 'Finder Price Guide', avatars: 'Finder Avatars', news: 'Finder Announcements', comments: 'Finder Comments', prices: 'Finder Price Changes' };
+const TAB = { finders: 'Finders', finds: 'Finds', notes: 'Finder Notes', history: 'Finder History', rates: 'Finder Rates', settings: 'Finder Settings', avail: 'Finder Availability', sellers: 'Finder Sellers', guide: 'Finder Price Guide', avatars: 'Finder Avatars', news: 'Finder Announcements', comments: 'Finder Comments' };
 // Every column the script uses. setupTabs() creates missing tabs and APPENDS missing columns to the end of the header row. It never changes or deletes anything else.
 const TAB_HEADERS = {
-  'Finder Price Changes': ['Change ID', 'Changed At', 'Model', 'Old Low', 'Old High', 'New Low', 'New High', 'Note'],
   'Finder Comments': ['Comment ID', 'Announcement ID', 'Posted At', 'Finder ID', 'From Admin', 'Message', 'Removed At'],
   'Finder Announcements': ['Announcement ID', 'Posted At', 'Title', 'Message', 'Important', 'Removed At'],
   'Finder Avatars': ['Finder ID', 'Image', 'Changed At'],
@@ -1136,16 +1135,16 @@ function savedGuide_() {
   try { const g = guideClean_(JSON.parse(raw)); return g.ok ? g.guide : null; } catch (e) { return null; }
 }
 // Targets that changed in the last PRICE_NEW_DAYS days, one line per model: the price before the first of those changes and the price now.
-const PRICE_NEW_DAYS = 7;
+const PRICE_NEW_DAYS = 7, PRICE_LOG_KEY = 'price_changes';       // one row in Finder Settings, so no extra sheet tab
+function priceLog_() {
+  const since = new Date(Date.now() - PRICE_NEW_DAYS * 86400000).toISOString();
+  try { return JSON.parse(getSetting_(PRICE_LOG_KEY, '[]')).filter(r => r.at >= since); } catch (e) { return []; }
+}
 function priceChanges_() {
-  let rows;
-  try { rows = readTab_(TAB.prices).rows; }
-  catch (e) { if (/missing tab/.test(String(e.message || e))) return []; throw e; }
-  const since = new Date(Date.now() - PRICE_NEW_DAYS * 86400000).toISOString(), by = new Map();
-  const num = v => (v === '' ? null : Number(v));
-  rows.filter(r => r['Changed At'] >= since).sort((a, b) => (a['Changed At'] < b['Changed At'] ? -1 : 1)).forEach(r => {
-    const m = r['Model'], was = by.get(m);
-    by.set(m, { id: r['Change ID'], at: r['Changed At'], model: m, oldLo: was ? was.oldLo : num(r['Old Low']), oldHi: was ? was.oldHi : num(r['Old High']), lo: num(r['New Low']), hi: num(r['New High']), note: r['Note'] });
+  const by = new Map();
+  priceLog_().forEach(r => {                                          // saved oldest first
+    const was = by.get(r.model);
+    by.set(r.model, Object.assign({}, r, was ? { oldLo: was.oldLo, oldHi: was.oldHi } : {}));
   });
   return Array.from(by.values()).filter(x => x.oldLo !== x.lo || x.oldHi !== x.hi).sort((a, b) => (a.at < b.at ? 1 : -1));
 }
@@ -1155,9 +1154,10 @@ function recordPriceChanges_(c, before, after, body) {
   const was = {}; before.items.forEach(x => { was[x.n] = x; });
   const changed = after.items.filter(x => !was[x.n] || was[x.n].lo !== x.lo || was[x.n].hi !== x.hi);
   if (!changed.length) return 0;
-  try { readTab_(TAB.prices); } catch (e) { return 0; }              // setupTabs not run yet: the guide still saves
   const now = nowIso_(), note = clean_(body.changeNote, 200);
-  changed.slice(0, 50).forEach(x => { const o = was[x.n]; appendObj_(TAB.prices, { 'Change ID': newId_('P'), 'Changed At': now, 'Model': x.n, 'Old Low': o ? String(o.lo) : '', 'Old High': o ? String(o.hi) : '', 'New Low': String(x.lo), 'New High': String(x.hi), 'Note': note }); });
+  let log = priceLog_().concat(changed.map(x => { const o = was[x.n]; return { id: newId_('P'), at: now, model: x.n, oldLo: o ? o.lo : null, oldHi: o ? o.hi : null, lo: x.lo, hi: x.hi, note: note }; }));
+  while (JSON.stringify(log).length > 45000) log.shift();             // a sheet cell holds 50,000 characters
+  setSettingRow_(PRICE_LOG_KEY, JSON.stringify(log));
   if (body.announce === true) {
     const money = (lo, hi) => (lo === hi ? '$' + lo : '$' + lo + ' to $' + hi);
     const lines = changed.slice(0, 20).map(x => x.n + ': ' + (was[x.n] ? money(was[x.n].lo, was[x.n].hi) + ' is now ' : 'new target ') + money(x.lo, x.hi));

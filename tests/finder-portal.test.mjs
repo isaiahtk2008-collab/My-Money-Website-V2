@@ -1278,7 +1278,9 @@ t('price targets: changes keep the first old price for 7 days; announced only wh
   const c = see();
   assert.deepEqual([c.length, c[0].oldLo, c[0].lo], [1, 300, 270]);
   assert.equal(env.post({ action: 'announcements', token: sam.token }).items[0].title, 'Price targets updated');
-  env.grids['Finder Price Changes'].slice(1).forEach(r => { r[1] = new Date(Date.now() - 8 * 86400000).toISOString(); });
+  assert.equal(env.grids['Finder Price Changes'], undefined);
+  const row = env.grids['Finder Settings'].find(r => r[0] === 'price_changes');
+  row[1] = JSON.stringify(JSON.parse(row[1]).map(x => Object.assign(x, { at: new Date(Date.now() - 8 * 86400000).toISOString() })));
   assert.equal(env.post({ action: 'price_guide', token: sam.token, bust: 1 }).changes.length, 0);
 });
 t('a bought lead cannot be rejected or reset until the purchase is undone', () => {
