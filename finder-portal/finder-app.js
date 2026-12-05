@@ -527,6 +527,27 @@ function payScheme() {
   return h('div', { class: 'card pay' }, h('h3', null, 'Pay scheme'), h('div', { class: 'mute' }, 'CAD per lead. You are paid only when the device is actually bought.'), rows);
 }
 const seenKey = () => 'fp.news.' + (S.finderId || 'me');
+function commentBlock(n, admin, ready, open, update) {
+  const wrap = h('div', { style: 'margin-top:10px' });
+  if (!ready) return wrap;
+  let to = null;
+  const box = h('textarea', { maxlength: '500', 'aria-label': 'Comment on ' + n.title, placeholder: 'Write a comment' }), out = h('div', { 'aria-live': 'polite' }), target = h('div', { class: 'mute' });
+  const aim = c => { to = c; target.textContent = ''; if (!admin) return; target.append(to ? 'Replying privately to ' + to.who + '. ' : 'Your comment goes to everyone.'); if (to) target.append(h('button', { type: 'button', class: 'btn', onclick: () => aim(null) }, 'Cancel reply')); };
+  (n.comments || []).forEach(c => wrap.append(h('div', { class: 'note' }, h('b', null, c.who), h('div', { style: 'white-space:pre-wrap;overflow-wrap:anywhere' }, c.message), h('div', { class: 'mute' }, fmt(c.at)),
+    admin ? h('div', { class: 'row between', style: 'margin-top:6px' }, c.finderId ? h('button', { type: 'button', class: 'btn', onclick: () => { aim(c); box.focus(); } }, 'Reply') : null,
+      sureBtn('Remove', 'Tap again to remove', 'bad', async () => { const r = await api('admin_remove_comment', { commentId: c.id }); if (r.ok) update(r); else toast(r.message || 'Could not remove.'); })) : null)));
+  const btn = h('button', { type: 'button', class: 'btn', onclick: async () => {
+    out.textContent = '';
+    if (!box.value.trim()) { out.append(msg('err', 'Type a comment first.')); return; }
+    btn.disabled = true;
+    const r = await api('add_comment', Object.assign({ id: n.id, message: box.value }, admin && to ? { finderId: to.finderId } : {}));
+    btn.disabled = false;
+    if (r.ok) update(r, n.id); else out.append(msg('err', r.message || 'Could not post.'));
+  } }, 'Comment');
+  aim(null);
+  wrap.append(box, admin ? target : h('div', { class: 'mute' }, open ? 'Other finders can see your comment, with your username.' : 'Only you and Isaiah can see your comment.'), h('div', { style: 'margin-top:8px' }, btn), out);
+  return wrap;
+}
 function newsCard(n, extra) {
   return h('div', { class: 'card' }, h('div', { class: 'row between' }, h('h3', { class: 'grow' }, n.title), n.important ? h('span', { class: 'st Pending' }, 'Important') : null),
     h('p', { style: 'white-space:pre-wrap;overflow-wrap:anywhere' }, n.message), h('div', { class: 'mute' }, fmt(n.at)), extra || null);
@@ -550,9 +571,14 @@ async function news(box, admin) {
   const draw = () => {
     list.textContent = '';
     if (!j.items.length) list.append(h('div', { class: 'card mute' }, admin ? 'Nothing posted yet.' : 'No announcements yet.'));
-    j.items.forEach(n => list.append(newsCard(n, admin ? h('div', { style: 'margin-top:8px' }, sureBtn('Remove', 'Tap again to remove it for everyone', 'bad', async () => {
+    // Anything half typed on another announcement survives a redraw.
+    j.items.forEach(n => list.append(newsCard(n, h('div', null, commentBlock(n, admin, j.commentsReady, j.commentsPublic, (r, sent) => {
+      const kept = {}; $$('textarea', list).forEach(t => { const k = t.getAttribute('aria-label'); if (t.value) kept[k] = t.value; });
+      if (sent) { const done = j.items.find(x => x.id === sent); if (done) delete kept['Comment on ' + done.title]; }
+      j = r; draw(); $$('textarea', list).forEach(t => { t.value = kept[t.getAttribute('aria-label')] || ''; });
+    }), admin ? h('div', { style: 'margin-top:8px' }, sureBtn('Remove announcement', 'Tap again to remove it for everyone', 'bad', async () => {
       const r = await api('admin_remove_announcement', { id: n.id }); if (r.ok) { j = r; draw(); } else toast(r.message || 'Could not remove.');
-    })) : null)));
+    })) : null))));
     if (!admin) lsSet(seenKey(), j.items.map(x => x.id));
   };
   if (admin) {
@@ -2453,6 +2479,7 @@ const SETTING_GROUPS = [
     ['username_wait_days', 'int', 'Days between username changes', '0 means no wait.'],
     ['picture_wait_minutes', 'int', 'Minutes between picture changes', '0 means no wait.'],
     ['password_wait_days', 'int', 'Days between password changes', '0 means no wait. Reset password on the Finders tab always works.'],
+    ['comments_public', 'yesno', 'Finders can see each other\'s announcement comments (usernames only)'],
     ['allow_username', 'yesno', 'Finders can change usernames'],
     ['allow_pictures', 'yesno', 'Finders can upload pictures']]],
   ['Leads', [
