@@ -254,3 +254,6 @@ Admin > Settings: auto-save countdown, username and picture waits, switch userna
 **Script: paste the new `finder-apps-script.gs`, put `SHEET_ID` back on the top line, Save, run `setupTabs` (adds `Password Changed At` at the end of Finders), deploy a New version.**
 
 Profile > Password: current password, new password, confirm. Once every 7 days (Settings > Days between password changes). Five wrong current passwords locks it for 15 minutes. Other devices are signed out. Passwords are never logged. Your Reset password button still works any time and clears the wait.
+
+## Home screen
+- Finders land on Home after signing in: paste a link to start a lead, tallies, earnings, recent leads, the latest announcement and price target changes. A link shared into the app still opens Send a lead. No script change or new sheet tab is needed.

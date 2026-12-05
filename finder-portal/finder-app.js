@@ -234,6 +234,19 @@ h2{font-size:22px;font-weight:600}h3{font-size:17px;font-weight:600}
 .sum{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 12px}.sum>div{border:1px solid var(--p-line);border-radius:14px;padding:10px}.sum b{display:block;font-size:19px}.sum small{color:var(--p-mute)}
 .mini{display:flex;align-items:center;gap:8px;border:1px solid var(--p-line);border-radius:12px;padding:6px 6px 6px 12px;margin:0 0 7px}.mini .selx{order:0}.mini span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (max-width:700px){.card.lead{flex-wrap:wrap}.leadtext{flex:1 1 calc(100% - 40px)}.leadprice{flex:1;text-align:left;padding-left:30px}}
+/* ---- finder home: one column on phones, two on wide screens ---- */
+.home h2{overflow-wrap:anywhere}
+.h-grid{display:flex;flex-direction:column}.h-col{display:contents}
+.h-send{order:1}.h-tally{order:2}.h-money{order:3}.h-leads{order:4}.h-news{order:5}.h-prices{order:6}
+.h-go{display:flex;flex-wrap:wrap;gap:10px}.h-go>input{flex:1 1 220px;width:auto;min-width:0}.h-go>.btn{flex:1 0 auto}
+.h-send{border-color:var(--p-acc)}.h-drafts{margin-top:10px}
+.h-tiles{grid-template-columns:repeat(4,minmax(0,1fr))}.h-tiles .tile{padding:12px 10px}.h-tiles .tile span{white-space:nowrap}
+.h-sums{display:flex;flex-wrap:wrap;gap:28px}.h-sums b{font-size:30px;line-height:1.2}.h-owed{color:var(--p-ok)}
+.h-row{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;min-height:var(--p-tap);padding:9px 0;border:0;border-top:1px solid var(--p-line);background:transparent;color:inherit;font:inherit;text-align:left}
+button.h-row{cursor:pointer}.h-row>span:first-child{min-width:0;overflow-wrap:anywhere}.h-row b,.h-row .mute{display:block}.h-row>.st{white-space:nowrap}
+.h-clip{white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+@media (max-width:500px){.h-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (min-width:900px){.h-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:0 14px;align-items:start}.h-col{display:block;min-width:0}}
 `;
 // Paste your finder script's /exec link here (finder-apps-script.gs > Deploy > Web app).
 const API_URL_SETTING = 'https://script.google.com/macros/s/AKfycbxRYMLUgZ41Cdhm7ZVJ_B2jZW_D7HZNg1yxa9KU1xMM44J1P7PbKRff0m6tUtdpu5M/exec';
@@ -250,7 +263,7 @@ const LISTING = [
 ];
 const CONSENT_TEXT = 'I agree to the finder terms. If I am under 18, a parent or guardian has okayed this.';
 const DEALBREAKERS = 'This listing is NOT from a shop or store, NOT heavily damaged or partial, NOT repaired, the seller is NOT asking for money up front, it is NOT a Surface Laptop with 8GB RAM, and I checked the seller\'s account history.';
-const S = { welcome: null, draft: null, role: null, token: '', name: '', finderId: '', asFinder: '', tab: 'send', filter: 'Pending', mineRange: 'all', mineKind: 'all', openFind: null };
+const S = { welcome: null, draft: null, role: null, token: '', name: '', finderId: '', asFinder: '', tab: 'send', homeLink: '', link: '', filter: 'Pending', mineRange: 'all', mineKind: 'all', openFind: null };
 
 function h(tag, props, ...kids) {
   const e = document.createElement(tag);
@@ -319,7 +332,7 @@ async function checkChanged() {
     const r = await apiRaw('version');
     if (S.token !== tok) return;
     if (r && r.ok) {
-      if (S.ver && r.v !== S.ver) { S.ver = r.v; const before = seen(); CACHE.clear(); QUIET = 0; WARM_MS = 30000; await prefetch(true); const same = before !== '' && before === seen(); const typing = ROOT.activeElement && /^(TEXTAREA|INPUT)$/.test(ROOT.activeElement.tagName) && ROOT.activeElement.type !== 'checkbox'; if (!same && !typing && !S.openFind && ((S.role === 'admin' && !S.asFinder && S.tab === 'queue') || (S.role === 'finder' && S.tab === 'mine'))) { if (S.role === 'admin' && SAVE.view && SAVE.view.alive()) await quietRefresh(); else render(); } }
+      if (S.ver && r.v !== S.ver) { S.ver = r.v; const before = seen(); CACHE.clear(); QUIET = 0; WARM_MS = 30000; await prefetch(true); const same = before !== '' && before === seen(); const typing = ROOT.activeElement && /^(TEXTAREA|INPUT)$/.test(ROOT.activeElement.tagName) && ROOT.activeElement.type !== 'checkbox'; if (!same && !typing && !S.openFind && ((S.role === 'admin' && !S.asFinder && S.tab === 'queue') || (S.role === 'finder' && (S.tab === 'mine' || S.tab === 'home')))) { if (S.role === 'admin' && SAVE.view && SAVE.view.alive()) await quietRefresh(); else render(); } }
       else { S.ver = r.v; QUIET++; WARM_MS = QUIET > 6 ? 90000 : QUIET > 2 ? 60000 : 30000; }
     } else if (r && r.error !== 'auth') WARM_MS = Math.min(WARM_MS * 2, 300000);
   } catch (e) { WARM_MS = Math.min(WARM_MS * 2, 300000); }
@@ -391,7 +404,7 @@ function welcomeCard() {
 function signedIn(role, j) {
   S.role = role; S.token = j.token; S.name = j.name || 'Admin'; S.finderId = j.finderId || '';
   store('fp.role', role); store('fp.token', j.token); store('fp.name', S.name); store('fp.fid', S.finderId);
-  S.tab = role === 'admin' ? 'queue' : 'send'; S.openFind = null;
+  S.tab = role === 'admin' ? 'queue' : 'home'; S.homeLink = S.link = ''; S.openFind = null;
   if (role === 'admin') lsSet(KEEP_KEY, j.keep ? { token: j.token, name: S.name, expires: j.expires } : null);
   // Remember who signed in on this device (ID and username only, never the password) so the sign-in box can remind them.
   if (role === 'finder' && !j.adminActing && j.finderId) lsSet(HINT_KEY, { id: j.finderId, un: j.username || '' });
@@ -513,6 +526,59 @@ function briefing(box) {
     h('div', { class: 'card' }, h('h3', null, 'Keep this for next time'), h('div', null, 'Finder ID: ', h('b', null, w.id || S.finderId)), w.un ? h('div', null, 'Username: ', h('b', null, w.un)) : null, h('div', { class: 'mute' }, 'Sign in with either one and the password you just chose.')),
     h('p', { style: 'text-align:center' }, h('b', null, 'Good luck, and happy hunting!')),
     h('button', { type: 'button', class: 'btn pri', style: 'width:100%', onclick: () => { S.brief = false; S.welcome = null; S.tab = 'send'; render(); } }, 'Send my first lead'));
+}
+
+/* ---------- home: the first screen a finder sees ---------- */
+function shared() { try { return !!sessionStorage.getItem('fp.share'); } catch (e) { return false; } }
+function goTab(tab) { S.tab = tab; S.openFind = null; render(); scrollTo(scrollX, 0); }
+// One card on Home. It fills itself when its data arrives, so a slow or failed read never blocks the others.
+function homeCard(cls, heading, linkText, tab, action, fill) {
+  const body = h('div', null, h('div', { class: 'skel', 'aria-hidden': 'true' }));
+  const card = h('section', { class: 'card ' + cls }, h('div', { class: 'row between' }, h('h3', { class: 'grow' }, heading), linkText ? h('button', { type: 'button', class: 'btn', onclick: () => goTab(tab) }, linkText) : null), body);
+  const fail = () => body.replaceChildren(h('div', { class: 'mute' }, 'Could not load this right now.'));
+  api(action).then(j => { if (!j || !j.ok) return fail(); body.replaceChildren(...[].concat(fill(j)).filter(Boolean)); }).catch(fail);
+  return card;
+}
+function homeScreen() {
+  const link = h('input', { id: 'hl', type: 'url', inputmode: 'url', placeholder: 'Paste the listing link', autocomplete: 'off', value: S.homeLink, oninput: () => { S.homeLink = link.value; } });
+  const drafts = loadDrafts().length;
+  const send = h('form', { class: 'card h-send', novalidate: true, onsubmit: e => { e.preventDefault(); S.link = link.value.trim(); S.homeLink = ''; goTab('send'); } },
+    h('h3', null, 'Found a deal? Send it in.'), h('label', { for: 'hl' }, 'Listing link'),
+    h('div', { class: 'h-go' }, link, h('button', { type: 'submit', class: 'btn pri' }, 'Send a lead')),
+    drafts ? h('button', { type: 'button', class: 'btn h-drafts', onclick: () => goTab('drafts') }, 'You have ' + drafts + ' unsent draft' + (drafts === 1 ? '' : 's')) : null);
+  const tallies = homeCard('h-tally', 'Your tallies', '', '', 'my_finds', j => {
+    const ranges = h('div', { class: 'ranges', role: 'group', 'aria-label': 'Time period' }), tiles = h('div', { class: 'tiles h-tiles' });
+    const since = r => { const d = new Date(); d.setHours(0, 0, 0, 0); if (r === 'week') d.setDate(d.getDate() - 6); return d; };
+    const count = (r, k) => j.tally ? j.tally[r][k] : j.finds.filter(f => (r === 'all' || new Date(f['Submitted At']) >= since(r)) && (k === 'all' || (k === 'bought' ? f['Purchased'] === 'yes' : f['Status'] === k))).length;
+    const draw = () => {
+      ranges.replaceChildren(...[['today', 'Today'], ['week', '7 days'], ['all', 'All time']].map(([r, t]) => h('button', { type: 'button', class: 'slot', 'aria-pressed': String(S.mineRange === r), onclick: e => { const i = [...ranges.children].indexOf(e.currentTarget); S.mineRange = r; draw(); ranges.children[i].focus(); } }, t)));
+      tiles.replaceChildren(...[['all', 'Sent'], ['Pending', 'Pending'], ['Accepted', 'Accepted'], ['bought', 'Bought']].map(([k, t]) => h('button', { type: 'button', class: 'tile', onclick: () => { S.mineKind = k; goTab('mine'); } },
+        h('b', null, String(count(S.mineRange, k))), h('span', null, h('i', { class: t, 'aria-hidden': 'true' }), t))));
+    };
+    draw();
+    return [ranges, tiles];
+  });
+  const earned = homeCard('h-money', 'Earnings', 'Details', 'earn', 'my_payouts', j => h('div', { class: 'h-sums' },
+    h('div', null, h('b', { class: 'h-owed' }, cad(j.totals.owing)), h('div', { class: 'mute' }, 'Owed to you')), h('div', null, h('b', null, cad(j.totals.paid)), h('div', { class: 'mute' }, 'Paid so far'))));
+  const recent = homeCard('h-leads', 'Recent leads', 'See all', 'mine', 'my_finds', j => j.finds.length ? j.finds.slice().sort((a, b) => new Date(b['Submitted At']) - new Date(a['Submitted At'])).slice(0, 3).map(f => {
+    const state = f['Purchased'] === 'yes' ? 'Bought' : f['Status'];
+    return h('button', { type: 'button', class: 'h-row', onclick: () => { S.openFind = f['Find ID']; render(); scrollTo(scrollX, 0); } },
+      h('span', null, h('b', null, title(f)), h('span', { class: 'mute' }, fmt(f['Submitted At']))), h('span', { class: 'st ' + (state === 'Bought' ? 'Accepted' : String(state).replace(/\s+/g, '-')) }, state));
+  }) : h('div', { class: 'mute' }, 'No leads yet. Send your first one.'));
+  const notices = homeCard('h-news', 'Announcements', 'Open', 'news', 'announcements', j => {
+    const items = (j.items || []).filter(x => !x.welcome), seen = lsGet(seenKey(), []), fresh = items.filter(x => seen.indexOf(x.id) < 0);
+    const top = fresh[0] || items[0];
+    if (!top) return h('div', { class: 'mute' }, 'No announcements yet.');
+    return [h('b', null, top.title), h('div', { class: 'h-clip' }, top.message), h('div', { class: 'mute' }, (fresh.length ? fresh.length + ' new - ' : '') + fmt(top.at))];
+  });
+  const targets = homeCard('h-prices', 'Price target changes', 'All targets', 'prices', 'price_guide', j => {
+    const list = j.changes || [];
+    if (!list.length) return h('div', { class: 'mute' }, 'No changes in the last 7 days.');
+    return list.slice(0, 3).map(x => h('div', { class: 'h-row' }, h('span', null, h('b', null, x.model), h('span', { class: 'mute' }, x.oldLo === null ? 'Target ' + cadR(x.lo, x.hi) : 'Was ' + cadR(x.oldLo, x.oldHi) + ', now ' + cadR(x.lo, x.hi))),
+      h('span', { class: 'st In-negotiation' }, x.oldLo === null ? 'New' : 'Updated'))).concat(list.length > 3 ? h('div', { class: 'mute' }, 'and ' + (list.length - 3) + ' more') : []);
+  });
+  return h('div', { class: 'home' }, h('h2', null, 'Welcome back, ' + (S.asFinder || S.name)), h('p', { class: 'mute' }, 'Here is where your leads stand.'),
+    h('div', { class: 'h-grid' }, h('div', { class: 'h-col' }, send, tallies, recent), h('div', { class: 'h-col' }, earned, notices, targets)));
 }
 
 /* ---------- price targets ---------- */
@@ -1911,7 +1977,17 @@ function sendForm() {
     const last = recents[0];
     box.prepend(h('div', { style: 'margin-bottom:8px' }, h('button', { class: 'btn', type: 'button', onclick: () => { const c = Object.assign({}, last, { vals: Object.assign({}, last.vals, { url: '' }), pick: { d: '', t: '' } }); restore(c, 'Copied your last lead. Paste the new link and change what is different.'); } }, 'Start from my last lead')));
   }
+  // A link pasted on Home. Typing that is already saved under Drafts stays there; typing that could not be saved there is never replaced.
+  function startFromLink(link) {
+    const cur = lsGet(curKey(), null), old = cur && hasContent(cur) ? cur : null, other = old && old.vals.url && old.vals.url.trim() !== link;
+    if (old && (!other || !loadDrafts().some(x => x.id === old.id))) {
+      curId = old.id || null; autoMade = !!old.auto; restore(old, 'Brought back what you were typing.');
+      if (other) { out.append(msg('err', 'Your drafts are full, so the new link was not added. Send or clear this lead first: ' + link)); return; }
+    } else if (other) out.append(msg('good', 'Your unfinished lead is under Drafts.'));
+    url.value = link; onUrl(); keep();
+  }
   if (draft) restore(draft, 'Draft opened. Tick the box at the bottom again before sending.');
+  const homeLink = S.link; S.link = '';
   // Shared into the portal from another app (Share > Finder Portal): the link, and any text that came with it, are filled in.
   let shared = ''; try { shared = sessionStorage.getItem('fp.share') || ''; if (shared) sessionStorage.removeItem('fp.share'); } catch (e) { }
   if (shared && !draft) setTimeout(() => {
@@ -1919,6 +1995,7 @@ function sendForm() {
     if (m) { url.value = m[0]; onUrl(); }
     if (rest.length > 12) { paste.value = rest; absorb(parseListingText(rest), 'Read the text you shared.'); }
   }, 50);
+  else if (homeLink && !draft) setTimeout(() => startFromLink(homeLink), 0);
   else { const cur = lsGet(curKey(), null); if (cur && hasContent(cur)) { curId = cur.id || null; autoMade = !!cur.auto; restore(cur, 'Brought back what you were typing.'); out.append(h('button', { class: 'btn', type: 'button', onclick: () => { clearTimeout(saveT); if (autoMade && curId) saveDrafts(loadDrafts().filter(x => x.id !== curId)); lsSet(curKey(), null); S.draft = null; render(); } }, 'Clear form')); } }
   return box;
 }
@@ -2545,7 +2622,7 @@ async function finders(box) {
     h('div', { class: 'row', style: 'margin-top:8px' },
       f.username ? sureBtn('Clear username', 'Tap again: remove @' + f.username, 'bad', async () => { const r = await api('admin_set_username', { finderId: f.finderId, username: '' }); if (r.ok) render(); else codeBox.append(msg('err', r.message || 'Failed.')); }) : null,
       removeSlot(f.finderId, () => sureBtn('Remove picture', 'Tap again: remove their picture', 'bad', async () => { const r = await api('admin_clear_avatar', { finderId: f.finderId }); if (r.ok) { clearCache(); render(); } else codeBox.append(msg('err', r.message || 'Failed.')); })),
-      h('button', { class: 'btn', onclick: () => { S.asFinder = f.finderId; S.role = 'admin'; S.tab = 'send'; render(); } }, 'Open as this finder'),
+      h('button', { class: 'btn', onclick: () => { S.asFinder = f.finderId; S.role = 'admin'; S.tab = 'home'; S.homeLink = S.link = ''; render(); } }, 'Open as this finder'),
       sureBtn(f.activated ? 'Reset password' : 'New invite code', f.activated ? 'Tap again: their password stops working' : 'Tap again: the old code stops working', '', async () => { const r = await api('admin_reset_finder', { finderId: f.finderId }); codeBox.textContent = ''; codeBox.append(r.ok ? h('div', { class: 'msg good' }, 'New invite code for ' + r.finderId + ': ', h('span', { class: 'code', style: 'font-size:18px' }, r.inviteCode), h('div', { class: 'mute' }, 'Give it to them; they use it under Sign up.')) : msg('err', r.message || 'Could not reset.')); if (r.ok) { S.flash = 'New invite code ready for ' + r.finderId + '.'; render(); } }),
       h('button', { class: 'btn ' + (f.active === 'yes' ? 'bad' : 'ok'), onclick: async () => { await api('admin_set_active', { finderId: f.finderId, active: f.active !== 'yes' }); render(); } }, f.active === 'yes' ? 'Deactivate' : 'Reactivate')), codeBox)); });
 }
@@ -2690,7 +2767,7 @@ function draw(notice) {
   $('#who').append(acting ? 'Admin, acting as ' + S.asFinder + ' ' : (S.role === 'admin' ? 'Admin ' : h('span', { class: 'whoname' }, S.name + ' ')), h('button', { class: 'btn', onclick: () => signOut(false) }, 'Sign out'));
   if (S.brief && S.role === 'finder') { briefing(app); return; }
   const content = h('div');
-  const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['board', 'Scoreboard'], ['guide', 'Price guide'], ['news', 'Announcements'], ['finders', 'Finders'], ['settings', 'Settings'], ['look', 'Appearance']] : [['send', 'Send a lead'], ['drafts', 'Drafts' + (loadDrafts().length ? ' (' + loadDrafts().length + ')' : '')], ['mine', 'My leads'], ['prices', 'Price targets'], ['earn', 'Earnings'], ['news', 'Announcements'], ['profile', 'Profile']];
+  const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['board', 'Scoreboard'], ['guide', 'Price guide'], ['news', 'Announcements'], ['finders', 'Finders'], ['settings', 'Settings'], ['look', 'Appearance']] : [['home', 'Home'], ['send', 'Send a lead'], ['drafts', 'Drafts' + (loadDrafts().length ? ' (' + loadDrafts().length + ')' : '')], ['mine', 'My leads'], ['prices', 'Price targets'], ['earn', 'Earnings'], ['news', 'Announcements'], ['profile', 'Profile']];
   const bar = h('div', { class: 'tabs', role: 'tablist', onkeydown: e => { if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; const t = $$('.tab', bar), i = t.indexOf(e.target); if (i < 0) return; e.preventDefault(); t[(i + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : t.length - 1)) % t.length].focus(); } }, tabsFor.map(([k, t]) => h('button', { class: 'tab', role: 'tab', 'aria-selected': String(S.tab === k && !S.openFind), onclick: () => { S.tab = k; S.openFind = null; render(); } }, t)));
   if (acting) app.append(msg('warn', 'You are acting as a finder. Everything you do is recorded as "admin acting as ' + S.asFinder + '".'), h('button', { class: 'btn', onclick: () => { S.asFinder = ''; S.tab = 'queue'; S.openFind = null; render(); } }, 'Back to admin'));
   const wc = acting ? null : welcomeCard();
@@ -2703,6 +2780,7 @@ function draw(notice) {
   countPrices();
   guard(S.openFind ? 'lead' : S.tab, () => {
     if (S.openFind) return findDetail(content, adminView);
+    else if (S.tab === 'home') content.append(homeScreen());
     else if (S.tab === 'send') content.append(sendForm());
     else if (S.tab === 'drafts') return draftsScreen(content);
     else if (S.tab === 'mine') return myLeads(content);
@@ -2749,7 +2827,7 @@ function host(embed) {
   const kept = store('fp.token') ? null : keptAdmin();
   if (kept) { store('fp.role', 'admin'); store('fp.token', kept.token); store('fp.name', kept.name); store('fp.fid', ''); }
   const role = store('fp.role'), tok = store('fp.token');
-  if (role && tok) { S.role = role; S.token = tok; S.name = store('fp.name') || ''; S.finderId = store('fp.fid') || ''; S.tab = role === 'admin' ? 'queue' : 'send'; }
+  if (role && tok) { S.role = role; S.token = tok; S.name = store('fp.name') || ''; S.finderId = store('fp.fid') || ''; S.tab = role === 'admin' ? 'queue' : shared() ? 'send' : 'home'; }
   render();
   if (S.token) setTimeout(() => { prefetch(); pump(); drawOutbox(); startWarm(); }, 400);
   return HOST;

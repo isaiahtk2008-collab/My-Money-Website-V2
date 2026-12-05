@@ -17,12 +17,17 @@ def poll(fn, secs=10):
 srv = subprocess.Popen(['node', 'tests/helpers/finder-ui-seed.mjs'], cwd=ROOT, stdout=subprocess.PIPE, text=True, env=dict(os.environ, FINDER_SEED_SCHOOL='1'))
 info = json.loads(srv.stdout.readline()); url = f"http://localhost:{info['port']}/?api=/api"
 SH = "document.querySelector('#mount > div').shadowRoot"
+def to_send(pg):
+    # Finders land on Home; open the lead form from there.
+    pg.wait_for_selector('#hl, #qn')
+    if pg.locator('#qn').count() == 0: pg.get_by_role('tab', name='Send a lead').click()
+    pg.wait_for_selector('#qn')
 try:
     with sync_playwright() as p:
         b = p.chromium.launch(); errs = []
         pg = b.new_page(viewport={'width': 390, 'height': 900}); pg.on('pageerror', lambda e: errs.append(str(e)))
         pg.add_init_script("sessionStorage.setItem('fp.role','finder');sessionStorage.setItem('fp.token','%s');sessionStorage.setItem('fp.name','Sam');sessionStorage.setItem('fp.fid','%s')" % (info['token'], info['fid']))
-        pg.goto(url); pg.wait_for_selector('#qn')
+        pg.goto(url); to_send(pg)
         pg.evaluate("[...%s.querySelectorAll('input[name=lt]')].find(r => r.value === 'negotiated').click()" % SH); time.sleep(0.4)
         pg.fill('#ml', 'Square One, Mississauga'); pg.click('#chk')
         check('calendar appears', poll(lambda: pg.evaluate("%s.querySelectorAll('.cal-d.on').length" % SH) > 0, 20))

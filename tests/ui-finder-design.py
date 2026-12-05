@@ -20,12 +20,17 @@ SH = "document.querySelector('#mount > div').shadowRoot"
 def box(pg, sel): return pg.evaluate("(s) => { const e = %s.querySelector(s); if (!e) return null; const r = e.getBoundingClientRect(); return {x:r.x,y:r.y,w:r.width,h:r.height}; }" % SH, sel)
 def login(pg, role, token):
     pg.add_init_script("sessionStorage.setItem('fp.role','%s');sessionStorage.setItem('fp.token','%s');sessionStorage.setItem('fp.name','Sam');sessionStorage.setItem('fp.fid','%s')" % (role, token, info['fid']))
+def to_send(pg):
+    # Finders land on Home; open the lead form from there.
+    pg.wait_for_selector('#hl, #qn')
+    if pg.locator('#qn').count() == 0: pg.get_by_role('tab', name='Send a lead').click()
+    pg.wait_for_selector('#qn')
 try:
     with sync_playwright() as p:
         b = p.chromium.launch(); errs = []
         # phone, finder
         pg = b.new_page(viewport={'width': 390, 'height': 800}); pg.on('pageerror', lambda e: errs.append(str(e)))
-        login(pg, 'finder', info['token']); pg.goto(url); pg.wait_for_selector('#qn')
+        login(pg, 'finder', info['token']); pg.goto(url); to_send(pg)
         t = box(pg, '.tabs'); check('phone: tabs are a bar at the bottom', t and t['y'] + t['h'] > 780 and t['w'] > 380, t)
         pg.get_by_role('tab', name=re.compile('Profile')).click(); poll(lambda: pg.evaluate("!!%s.querySelector('.sw')" % SH))
         check('profile has appearance settings', pg.evaluate("!!%s.querySelector('.sw')" % SH))
@@ -33,7 +38,7 @@ try:
         check('accent choice is applied', pg.evaluate("%s.host.getAttribute('data-acc')" % SH) == 'purple')
         pg.evaluate("[...%s.querySelectorAll('.chip')].find(c => c.textContent === 'Dark').click()" % SH); time.sleep(0.3)
         check('dark theme is applied', pg.evaluate("%s.host.getAttribute('data-theme')" % SH) == 'dark')
-        pg.reload(); pg.wait_for_selector('#qn')
+        pg.reload(); to_send(pg)
         check('look is remembered after reload', pg.evaluate("%s.host.getAttribute('data-acc')" % SH) == 'purple')
         hh = pg.evaluate("%s.host.getBoundingClientRect().height" % SH)
         check('portal fills the whole screen (no dark strip under a light theme)', hh >= 799, hh)
