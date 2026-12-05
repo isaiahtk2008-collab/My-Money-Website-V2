@@ -1217,6 +1217,41 @@ t('a 6 character password is accepted, and the finder gets current pay rates', (
   assert.equal(act.ok, true);
   assert.deepEqual({ ...env.post({ action: 'my_payouts', token: act.token }).rates }, { sent: 10, negotiated: 15, delivered: 25 });
 });
+t('announcements: only you post or remove; every finder reads; rows are kept', () => {
+  const { env, adm, mk } = setup();
+  const sam = mk('Sam');
+  assert.equal(env.post({ action: 'admin_post_announcement', token: sam.token, title: 'x', message: 'y' }).ok, false);
+  assert.equal(env.post({ action: 'admin_post_announcement', token: adm.token, title: '', message: 'y' }).ok, false);
+  env.post({ action: 'admin_post_announcement', token: adm.token, title: 'Pinned', message: 'first', important: true });
+  env.post({ action: 'admin_post_announcement', token: adm.token, title: 'Second', message: 'second' });
+  const seen = env.post({ action: 'announcements', token: sam.token }).items;
+  assert.deepEqual(Array.from(seen, x => x.title), ['Pinned', 'Second']);
+  assert.equal(env.post({ action: 'admin_remove_announcement', token: sam.token, id: seen[0].id }).ok, false);
+  assert.equal(env.post({ action: 'admin_remove_announcement', token: adm.token, id: seen[0].id }).items.length, 1);
+  assert.equal(rows(env, 'Finder Announcements').length, 2);
+  assert.equal(env.post({ action: 'announcements' }).ok, false);
+});
+t('comments: private by default, never show real names to other finders, only you remove', () => {
+  const { env, adm, mk } = setup();
+  const sam = mk('Sam'), lee = mk('Lee');
+  const id = env.post({ action: 'admin_post_announcement', token: adm.token, title: 'T', message: 'm' }).items[0].id;
+  assert.equal(env.post({ action: 'add_comment', token: sam.token, id: id, message: 'mine', finderId: lee.id }).ok, true);
+  const see = who => env.post({ action: 'announcements', token: who.token }).items[0].comments;
+  assert.equal(see(sam).length, 1);
+  assert.equal(see(lee).length, 0);
+  const a = see(adm)[0];
+  env.post({ action: 'add_comment', token: adm.token, id: id, message: 'private reply', finderId: a.finderId });
+  assert.equal(see(sam).length, 2);
+  assert.equal(see(lee).length, 0);
+  env.post({ action: 'admin_set_settings', token: adm.token, settings: { comments_public: true } });
+  const open = see(lee);
+  assert.equal(open.length, 1);
+  assert.ok(!JSON.stringify(open).includes('Sam') && !JSON.stringify(open).includes(a.finderId));
+  assert.equal(env.post({ action: 'admin_remove_comment', token: sam.token, commentId: a.id }).ok, false);
+  assert.equal(env.post({ action: 'admin_remove_comment', token: adm.token, commentId: a.id }).ok, true);
+  assert.equal(see(lee).length, 0);
+  assert.equal(rows(env, 'Finder Comments').length, 2);
+});
 t('a bought lead cannot be rejected or reset until the purchase is undone', () => {
   const { env, adm, mk } = setup();
   const sam = mk('Sam');

@@ -60,6 +60,12 @@ Paste the new script, run `setupTabs` (adds a Push Topic column at the far right
 - Alerts are short and generic on purpose (no links, prices or seller details), because ntfy.sh is a public service and anyone who learns a code could read that one topic. A finder or you can turn it off, which makes the old code stop receiving anything.
 - A failed push or email never blocks a lead or a status change.
 
+## Announcements and pay scheme
+- You post under Announcements; every finder gets an Announcements tab with a count of unread ones. Removing one only hides it (the row stays in the sheet).
+- Finders can comment on announcements. By default only you and the writer see a comment; Settings can let finders see each other's (usernames only). Needs the `Finder Comments` tab (`setupTabs`).
+- Finders see your current pay rates at the top of Earnings.
+- To switch on: paste the new script, run `setupTabs` (adds the `Finder Announcements` tab), run `selfCheck`, redeploy a New version.
+
 ## Usernames and sign-up
 
 - "Sign up" is four steps: Finder ID and invite code, username (3 to 20 letters, numbers, dots, dashes or underscores), optional profile photo, then password (typed twice) with consent. A one-time briefing screen follows. Redeploy the script for the 6-character minimum and the briefing pay amounts.

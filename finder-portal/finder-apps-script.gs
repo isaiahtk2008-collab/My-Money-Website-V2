@@ -16,9 +16,11 @@ const ADMIN_PASSWORD_TO_SET = 'TYPE-YOUR-ADMIN-PASSWORD-HERE';       // 10+ char
 // Your admin password also works on ANY finder account (every use is recorded in Finder History as "admin acting as").
 // Passwords are stored as salted hashes. Nothing is ever deleted from Finder History or Finder Notes (edits add a new row; old text stays).
 
-const TAB = { finders: 'Finders', finds: 'Finds', notes: 'Finder Notes', history: 'Finder History', rates: 'Finder Rates', settings: 'Finder Settings', avail: 'Finder Availability', sellers: 'Finder Sellers', guide: 'Finder Price Guide', avatars: 'Finder Avatars' };
+const TAB = { finders: 'Finders', finds: 'Finds', notes: 'Finder Notes', history: 'Finder History', rates: 'Finder Rates', settings: 'Finder Settings', avail: 'Finder Availability', sellers: 'Finder Sellers', guide: 'Finder Price Guide', avatars: 'Finder Avatars', news: 'Finder Announcements', comments: 'Finder Comments' };
 // Every column the script uses. setupTabs() creates missing tabs and APPENDS missing columns to the end of the header row. It never changes or deletes anything else.
 const TAB_HEADERS = {
+  'Finder Comments': ['Comment ID', 'Announcement ID', 'Posted At', 'Finder ID', 'From Admin', 'Message', 'Removed At'],
+  'Finder Announcements': ['Announcement ID', 'Posted At', 'Title', 'Message', 'Important', 'Removed At'],
   'Finder Avatars': ['Finder ID', 'Image', 'Changed At'],
   'Finder Price Guide': ['Model Name', 'Low ($)', 'High ($)', 'Item Type', 'Match Words', 'Note', 'Low Priority'],
   'Finders': ['Finder ID', 'Name', 'Password Hash', 'Salt', 'Active', 'Created At', 'Consent Given', 'Consent At', 'Consent Note', 'Email', 'Push On', 'Email On', 'Last Login', 'Failed Attempts', 'Locked Until', 'Row ID', 'Push Topic', 'Username', 'Username Changed At', 'Email Verified', 'Email Code', 'Invite Code', 'Password Changed At'],
@@ -1451,6 +1453,7 @@ const ADMIN_SETTINGS = {
   password_wait_days: { type: 'int', min: 0, max: 365, dflt: '7' },
   allow_username: { type: 'yesno', dflt: 'yes' },
   allow_pictures: { type: 'yesno', dflt: 'yes' },
+  comments_public: { type: 'yesno', dflt: 'no' },
   leads_paused: { type: 'yesno', dflt: 'no' },
   pause_message: { type: 'text', max: 200, dflt: '' },
   announcement: { type: 'text', max: 300, dflt: '' },
@@ -1689,7 +1692,7 @@ function adminPushTest_() {
 }
 
 // Speed: only requests that CHANGE the sheet wait in the single-file line (the script lock). Plain reads (tab screens, duplicate check, meetup times) run straight away, so one lead being saved never stalls everyone else's screens.
-const READ_ONLY_ACTIONS = ['admin_seller', 'admin_blocked', 'admin_insights', 'version', 'finder_boot', 'admin_boot', 'suggest_places', 'link_preview', 'check_dup', 'meet_slots', 'my_finds', 'my_payouts', 'profile', 'get_find', 'price_guide', 'admin_finds', 'admin_get_find', 'admin_finders', 'admin_payouts', 'admin_scoreboard', 'admin_rates', 'admin_alerts', 'admin_avail', 'admin_price_guide', 'admin_avatars', 'admin_settings'];
+const READ_ONLY_ACTIONS = ['announcements', 'admin_seller', 'admin_blocked', 'admin_insights', 'version', 'finder_boot', 'admin_boot', 'suggest_places', 'link_preview', 'check_dup', 'meet_slots', 'my_finds', 'my_payouts', 'profile', 'get_find', 'price_guide', 'admin_finds', 'admin_get_find', 'admin_finders', 'admin_payouts', 'admin_scoreboard', 'admin_rates', 'admin_alerts', 'admin_avail', 'admin_price_guide', 'admin_avatars', 'admin_settings'];
 function needsLock_(a, body) {
   if (READ_ONLY_ACTIONS.indexOf(a) >= 0) return false;
   if (a === 'admin_push' && body && body.enable === undefined) return false;   // just reading the phone-alert status
@@ -1699,7 +1702,7 @@ function needsLock_(a, body) {
 let DEFER_ = null;
 // "Has anything changed?" counters. Every request that changes the sheet bumps them, so the site can ask one tiny question every 30 seconds instead of re-reading whole screens.
 // fp.v.all moves on every change (for you); fp.v.g moves on changes everyone depends on (rates, price guide, schedule, new leads); fp.v.f.<id> moves when one finder's own data changes.
-const GLOBAL_WRITES = ['admin_set_settings', 'submit', 'admin_bulk_status', 'admin_block_seller', 'admin_unblock_seller', 'admin_set_rate', 'admin_set_price_guide', 'admin_set_avail', 'admin_add_rule', 'admin_remove_rule', 'admin_set_status', 'admin_mark_purchased', 'admin_unpurchase'];
+const GLOBAL_WRITES = ['add_comment', 'admin_remove_comment', 'admin_post_announcement', 'admin_remove_announcement', 'admin_set_settings', 'submit', 'admin_bulk_status', 'admin_block_seller', 'admin_unblock_seller', 'admin_set_rate', 'admin_set_price_guide', 'admin_set_avail', 'admin_add_rule', 'admin_remove_rule', 'admin_set_status', 'admin_mark_purchased', 'admin_unpurchase'];
 const NO_BUMP = ['login', 'admin_login', 'logout', 'ping', 'version'];
 let VER_ = null;
 function verStamp_() { return Date.now().toString(36) + randCode_(2); }
@@ -1724,7 +1727,83 @@ function versionFor_(body) {
   return { ok: true, v: g('g') + '.' + g('f.' + fid) };
 }
 // One request that returns the usual first screens together (one script start-up instead of four or five).
-function finderBoot_(c) { return { ok: true, my_finds: myFinds_(c), my_payouts: myPayouts_(c), profile: profile_(c), price_guide: priceGuide_() }; }
+/* ---------- announcements: you post, every finder reads. Nothing is deleted; removing one only stamps Removed At. ---------- */
+const NEWS_SETUP = { ok: false, error: 'setup', message: 'Announcements are not switched on yet. Run setupTabs in the finder script.' };
+function newsRows_() {
+  try { return readTab_(TAB.news).rows; }
+  catch (e) { if (/missing tab/.test(String(e.message || e))) return null; throw e; }
+}
+function announcements_(c) {
+  const rows = newsRows_();
+  if (!rows) return NEWS_SETUP;
+  const items = rows.filter(r => !r['Removed At']).map(r => ({ id: r['Announcement ID'], at: r['Posted At'], title: r['Title'], message: r['Message'], important: r['Important'] === 'yes' }))
+    .sort((a, b) => (a.important !== b.important ? (a.important ? -1 : 1) : a.at < b.at ? 1 : -1)).slice(0, 30);
+  const com = comments_(c);
+  items.forEach(x => { x.comments = com ? com.filter(m => m.news === x.id).map(m => m.out).slice(-50) : []; });
+  return { ok: true, items: items, commentsReady: !!com, commentsPublic: opt_('comments_public') };
+}
+// Who sees what: you see every comment with real names. A finder sees their own, your replies to them and your notes to everyone.
+// Other finders' comments show only when you switch that on, and then only with their username, never their real name or ID.
+function comments_(c) {
+  let rows;
+  try { rows = readTab_(TAB.comments).rows; }
+  catch (e) { if (/missing tab/.test(String(e.message || e))) return null; throw e; }
+  const admin = !!c && c.role === 'admin', open = opt_('comments_public'), finders = readTab_(TAB.finders).rows;
+  return rows.filter(r => {
+    if (r['Removed At']) return false;
+    if (admin) return true;
+    if (r['From Admin'] === 'yes') return !r['Finder ID'] || r['Finder ID'] === c.id;
+    return r['Finder ID'] === c.id || open;
+  }).map(r => {
+    const f = finders.find(x => x['Finder ID'] === r['Finder ID']), fromAdmin = r['From Admin'] === 'yes', mine = !admin && !fromAdmin && r['Finder ID'] === c.id;
+    const who = fromAdmin ? (admin && f ? 'You, to ' + f['Name'] : admin ? 'You, to everyone' : r['Finder ID'] ? 'Isaiah, to you' : 'Isaiah')
+      : admin ? (f ? f['Name'] + (f['Username'] ? ' (@' + f['Username'] + ')' : '') : r['Finder ID']) : mine ? 'You' : (f && f['Username'] ? '@' + f['Username'] : 'Another finder');
+    const out = { id: r['Comment ID'], at: r['Posted At'], who: who, message: r['Message'], fromAdmin: fromAdmin };
+    if (admin && !fromAdmin) out.finderId = r['Finder ID'];
+    return { news: r['Announcement ID'], out: out };
+  });
+}
+function addComment_(c, body) {
+  if (comments_(c) === null) return { ok: false, error: 'setup', message: 'Comments are not switched on yet. Run setupTabs in the finder script.' };
+  const admin = c.role === 'admin', news = clean_(body.id, 40), message = clean_(body.message, 500);
+  if (!(newsRows_() || []).some(r => r['Announcement ID'] === news && !r['Removed At'])) return { ok: false, error: 'not-found', message: 'That announcement is gone.' };
+  if (!message) return { ok: false, error: 'invalid', message: 'Type a comment first.' };
+  if (!admin && !rateOk_(c.id, 'comment', 10, 600)) return TOO_FAST;
+  let to = admin ? clean_(body.finderId, 40) : c.id;
+  if (admin && to) { const f = findFinder_(to); if (!f) return { ok: false, error: 'not-found', message: 'That finder was not found.' }; to = f['Finder ID']; }
+  const cid = newId_('C');
+  appendObj_(TAB.comments, { 'Comment ID': cid, 'Announcement ID': news, 'Posted At': nowIso_(), 'Finder ID': to, 'From Admin': admin ? 'yes' : '', 'Message': message, 'Removed At': '' });
+  log_(c, '', to, 'comment_added', '', '', cid);
+  return announcements_(c);
+}
+function adminRemoveComment_(c, body) {
+  let rows;
+  try { rows = readTab_(TAB.comments).rows; } catch (e) { return { ok: false, error: 'setup', message: 'Run setupTabs in the finder script.' }; }
+  const r = rows.find(x => x['Comment ID'] === clean_(body.commentId, 40) && !x['Removed At']);
+  if (!r) return { ok: false, error: 'not-found', message: 'That comment is already gone.' };
+  setCell_(TAB.comments, r._row, 'Removed At', nowIso_());
+  log_(c, '', r['Finder ID'], 'comment_removed', '', '', r['Comment ID']);
+  return announcements_(c);
+}
+function adminPostNews_(c, body) {
+  if (!newsRows_()) return NEWS_SETUP;
+  const title = clean_(body.title, 80), message = clean_(body.message, 1500);
+  if (!title || !message) return { ok: false, error: 'invalid', message: 'Give the announcement a title and a message.' };
+  const id = newId_('N');
+  appendObj_(TAB.news, { 'Announcement ID': id, 'Posted At': nowIso_(), 'Title': title, 'Message': message, 'Important': body.important === true ? 'yes' : '', 'Removed At': '' });
+  log_(c, '', '', 'announcement_posted', '', title, id);
+  return announcements_(c);
+}
+function adminRemoveNews_(c, body) {
+  const rows = newsRows_();
+  if (!rows) return NEWS_SETUP;
+  const r = rows.find(x => x['Announcement ID'] === clean_(body.id, 40) && !x['Removed At']);
+  if (!r) return { ok: false, error: 'not-found', message: 'That announcement is already gone.' };
+  setCell_(TAB.news, r._row, 'Removed At', nowIso_());
+  log_(c, '', '', 'announcement_removed', r['Title'], '', r['Announcement ID']);
+  return announcements_(c);
+}
+function finderBoot_(c) { return { ok: true, announcements: announcements_(c), my_finds: myFinds_(c), my_payouts: myPayouts_(c), profile: profile_(c), price_guide: priceGuide_() }; }
 function adminBoot_() { const pay = adminPayouts_(); return { ok: true, admin_finds: adminFinds_({ status: 'Pending' }), admin_avail: adminAvail_(), admin_payouts: pay, admin_scoreboard: adminScoreboard_(pay), admin_finders: adminFinders_() }; }
 function flushDeferred_() { const q = DEFER_ || []; DEFER_ = null; q.forEach(fn => { try { fn(); } catch (e) { } }); }
 // Crashes used to vanish with only a vague message. Now the reason is written to Finder History (action "server_error", admin only, never shown to finders) and to the Apps Script log. It never records passwords, tokens or what was typed, only the action name and the error text.
@@ -1757,6 +1836,11 @@ function doPost(e) {
     if (c.role === 'admin') {
       switch (a) {
         case 'admin_boot': return json(adminBoot_());
+        case 'announcements': return json(announcements_(c));
+        case 'add_comment': return json(addComment_(c, body));
+        case 'admin_remove_comment': return json(adminRemoveComment_(c, body));
+        case 'admin_post_announcement': return json(adminPostNews_(c, body));
+        case 'admin_remove_announcement': return json(adminRemoveNews_(c, body));
         case 'admin_finds': return json(adminFinds_(body));
         case 'admin_get_find': return json(adminGetFind_(c, body));
         case 'admin_set_status': return json(adminSetStatus_(c, body));
@@ -1816,6 +1900,8 @@ function doPost(e) {
       case 'set_username': return json(setUsername_(c, body));
       case 'change_password': return json(changePassword_(c, body));
       case 'set_avatar': return json(setAvatar_(c, body));
+      case 'announcements': return json(announcements_(c));
+      case 'add_comment': return json(addComment_(c, body));
       case 'my_payouts': return json(myPayouts_(c));
       case 'meet_slots': return json(meetSlots_(c, body));
       case 'get_find': return json(getFind_(c, body));
