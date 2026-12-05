@@ -1252,6 +1252,17 @@ t('comments: private by default, never show real names to other finders, only yo
   assert.equal(see(lee).length, 0);
   assert.equal(rows(env, 'Finder Comments').length, 2);
 });
+t('welcome message: every finder gets it until they close it, then never again; your preview does not use it up', () => {
+  const { env, adm, mk } = setup();
+  const sam = mk('Sam'), lee = mk('Lee');
+  const w = who => env.post({ action: 'profile', token: who.token }).welcome;
+  assert.equal(w(sam), true);
+  env.post({ action: 'welcome_seen', token: adm.token, asFinder: sam.id });
+  assert.equal(w(sam), true);
+  assert.equal(env.post({ action: 'welcome_seen', token: sam.token }).ok, true);
+  assert.equal(w(sam), false);
+  assert.equal(w(lee), true);
+});
 t('a bought lead cannot be rejected or reset until the purchase is undone', () => {
   const { env, adm, mk } = setup();
   const sam = mk('Sam');

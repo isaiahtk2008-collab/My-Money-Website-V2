@@ -66,6 +66,9 @@ Paste the new script, run `setupTabs` (adds a Push Topic column at the far right
 - Finders see your current pay rates at the top of Earnings.
 - To switch on: paste the new script, run `setupTabs` (adds the `Finder Announcements` tab), run `selfCheck`, redeploy a New version.
 
+## Welcome message
+- Every finder (existing and new) sees a welcome message with a short role summary until they press Got it. That is saved in the `Welcomed At` column, so it never shows again. Run `setupTabs` and redeploy to switch it on.
+
 ## Usernames and sign-up
 
 - "Sign up" is four steps: Finder ID and invite code, username (3 to 20 letters, numbers, dots, dashes or underscores), optional profile photo, then password (typed twice) with consent. A one-time briefing screen follows. Redeploy the script for the 6-character minimum and the briefing pay amounts.
