@@ -638,6 +638,8 @@ function feedbackCard(j, admin) {
 async function news(box, admin) {
   loading(box);
   let j = await api('announcements');
+  const me = !admin && j.ok ? await api('profile') : null, mine = me && me.adminActing ? lsGet(previewKey(), null) : null;
+  if (mine && !j.items.some(x => x.welcome)) j.items.push({ id: 'welcome', at: mine, title: 'Welcome to the team', welcome: true });
   box.textContent = '';
   box.append(h('h2', null, 'Announcements'));
   if (!j.ok) { box.append(msg('err', j.message || 'Could not load.')); return; }
@@ -2605,6 +2607,8 @@ const WELCOME_LINES = ['Find phones, laptops and PCs.',
   'Send each listing under "Send a lead". If you negotiated with the seller, pick that option.',
   'Follow your leads under "My leads". You are paid only when the device is actually bought; the pay scheme is under "Earnings".',
   'Check "Price targets" for what to pay, and "Announcements" for news.'];
+// Signed in to a finder's account with your admin password: "Got it" is remembered on this device only, so the real finder still gets their welcome.
+const previewKey = () => 'fp.welcomeSeen.' + S.finderId;
 function welcomeMessage(p) {
   const out = h('div', { 'aria-live': 'polite' });
   const card = h('div', { class: 'card hello', role: 'region', 'aria-label': 'Welcome message' }, h('h3', null, 'Welcome to the team, ' + p.name + '!'),
@@ -2612,9 +2616,10 @@ function welcomeMessage(p) {
     h('ul', null, WELCOME_LINES.map(t => h('li', null, t))),
     h('p', null, h('b', null, 'Good luck!')));
   const btn = h('button', { type: 'button', class: 'btn pri', onclick: async () => {
-    btn.disabled = true; out.textContent = '';
+    btn.disabled = true; out.textContent = ''; card.hidden = true;            // gone the moment you tap; it comes back only if saving fails
+    if (p.adminActing) lsSet(previewKey(), new Date().toISOString());
     const r = await api('welcome_seen');
-    if (r && r.ok) { card.remove(); if (S.tab === 'news') render(); } else { btn.disabled = false; out.append(msg('err', 'Could not save that. Try again.')); }
+    if (r && r.ok) { card.remove(); if (S.tab === 'news') render(); } else { card.hidden = false; btn.disabled = false; out.append(msg('err', 'Could not save that. Try again.')); }
   } }, 'Got it');
   card.append(btn, out);
   return card;
@@ -2624,7 +2629,7 @@ function finderNotices() {
   api('profile').then(p => {
     if (!p || !p.ok || !p.opts || S.token !== tok || S.asFinder !== as) return;
     S.opts = p.opts;
-    if (p.welcome && !as) slot.append(welcomeMessage(p));
+    if (p.welcome && !as && !(p.adminActing && lsGet(previewKey(), null))) slot.append(welcomeMessage(p));
     if (p.opts.announcement) slot.append(h('div', { class: 'msg good notice' }, p.opts.announcement));
     if (p.opts.leadsPaused) slot.append(h('div', { class: 'msg warn notice' }, p.opts.pauseMessage || 'New leads are paused right now.'));
   }).catch(() => { });
