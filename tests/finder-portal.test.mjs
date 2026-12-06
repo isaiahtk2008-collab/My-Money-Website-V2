@@ -1588,4 +1588,22 @@ t('price suggestions: a finder proposes, only you decide; accepting updates the 
   assert.equal(env.post({ action: 'admin_price_decide', token: adm.token, requestId: q.id, accept: true }).ok, false, 'a bad sheet row is never overwritten');
   assert.equal(get(sam).requests[0].status, 'pending');
 });
+t('admin sees each finder\'s profile details (email, phone, username); finders add phone and email themselves, both optional', () => {
+  const { env, adm, mk } = setup();
+  const sam = mk('Sam');
+  const row = () => env.post({ action: 'admin_finders', token: adm.token }).finders.find(x => x.name === 'Sam');
+  assert.deepEqual([row().email, row().phone, row().emailVerified], ['', '', false], 'nothing is required');
+  assert.equal(env.post({ action: 'set_prefs', token: sam.token, email: 'sam@example.com', phone: '(905) 555-0142' }).ok, true);
+  assert.deepEqual([row().email, row().phone, row().emailVerified, row().emailOn], ['sam@example.com', '(905) 555-0142', false, false]);
+  assert.ok(row().createdAt, 'joined date is shown');
+  assert.equal(env.post({ action: 'set_prefs', token: sam.token, phone: 'call me maybe' }).ok, false, 'letters are refused');
+  assert.equal(env.post({ action: 'set_prefs', token: sam.token, phone: '12' }).ok, false, 'too short is refused');
+  assert.equal(env.post({ action: 'profile', token: sam.token }).phone, '(905) 555-0142', 'a refused save changes nothing');
+  assert.equal(env.post({ action: 'set_prefs', token: sam.token, phone: '' }).ok, true);
+  assert.equal(row().phone, '', 'it can be cleared');
+  const all = JSON.stringify(env.post({ action: 'admin_finders', token: adm.token }));
+  for (const bad of ['Hash', 'Salt', 'Email Code', 'INVITE:']) assert.equal(all.includes(bad), false, bad + ' is never sent to the admin list');
+  assert.equal(env.post({ action: 'admin_finders', token: sam.token }).ok, false, 'a finder cannot read the admin list');
+});
+
 console.log('\n' + passed + ' tests passed');
