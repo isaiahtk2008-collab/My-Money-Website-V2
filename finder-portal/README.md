@@ -208,10 +208,16 @@ On the Send a lead screen, under the link box, a scout can get the details fille
 
 1. **The link itself.** When the link is pasted, the script reads the page's preview tags (title, description, price) the way a browser would. Works on Kijiji, eBay and Craigslist. Facebook often shows scripts a login page, so it may not work there: the app then says so and offers the other ways. A `facebook.com/share/...` link is followed to the real Marketplace link when Facebook allows it.
 2. **Paste the listing text.** Copy the text in the Facebook app, paste it into the box, tap Fill from text.
-3. **Add a screenshot.** The text is read on the scout's own phone (tesseract.js, files in `finder-portal/ocr/`, loaded only when used; nothing is uploaded). The first use downloads about 6 MB, then it is remembered.
+3. **Add a screenshot (one or several).** The text is read on the scout's own phone (tesseract.js, files in `finder-portal/ocr/`, loaded only when used; nothing is uploaded). The first use downloads about 6 MB, then it is remembered. Up to 6 screenshots can be added at once and are read with one reader: a screenshot of the top of a Marketplace listing (name and price) works best, and a second one can cover a long description and the seller box. Everything above the listing's name (status bar, photo) is dropped before the rules run.
 4. **Share to the portal.** When the portal is installed on an Android phone, Share > Finder Portal sends the link (and any text) straight in. iPhone does not support this.
 
-Only empty boxes are filled, filled boxes get a green outline so the scout checks them, and "Price reduced to" is never guessed. The rules live in `parseListingText` in `finder-app.js` and are tested by `node tests/finder-autofill.test.mjs`.
+Only empty boxes are filled, filled boxes get a green outline so the scout checks them, and "Price reduced to" is never guessed. The rules live in `parseListingText` in `finder-app.js`.
+
+**What the reader fills in now (Facebook Marketplace screenshots, Dec 2026):** the name from above the price (a name cut short with "..." is finished from the description), the price (the old struck-through price and a Best Buy comparison price are ignored), kind, RAM, storage and drive type (two drives are kept as "256GB SSD + 1TB HDD"), CPU, GPU, screen size and refresh rate, colour (game names like "Red Dead Redemption" are ignored), condition (Facebook's own Condition field first), charger, the seller's name, a phone number even when it is written "647x555x0100", and a street address in the Meetup box (a general pickup area is only shown as a note).
+
+**"Check before you send" and notes:** after reading, the card lists warnings taken from the finder checklist: seller account joined this year, shop or store wording (store warranty, limited time offer), refurbished or repaired, parts-only or locked, money up front, a Surface Laptop with 8GB RAM. They never block sending. Notes show battery health, the pickup area and the seller's rating.
+
+**Tests:** `node tests/finder-autofill.test.mjs`, `node tests/finder-screenshot-reader.test.mjs` (11 real Marketplace screenshots as text fixtures, with made-up seller names, number and address), `python3 tests/ui-finder-autofill.py` and `python3 tests/ui-finder-screenshots.py` (real browser, real reader).
 
 **Test what Facebook returns for your account:** in the Apps Script editor open `testLinkPreview`, put a real Marketplace link in `TEST_URL`, run it, then View > Logs. If it shows a title and price, method 1 works for Facebook too.
 

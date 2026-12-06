@@ -1473,41 +1473,75 @@ const CONDS = ['', 'New', 'Used - Like New', 'Used - Good', 'Used - Fair', 'Used
 const YN = ['', 'Yes', 'No'];
 /* ---------- read listing text (pasted, from a screenshot, or from a link preview). Plain rules, no AI. Returns only what it is fairly sure of. ---------- */
 const COLORS = ['black', 'white', 'silver', 'gray', 'grey', 'gold', 'blue', 'red', 'green', 'purple', 'pink', 'yellow', 'orange', 'graphite', 'midnight', 'starlight', 'space gray', 'titanium', 'natural', 'rose gold', 'teal', 'cream'];
-function parseListingText(raw) {
-  const text = String(raw || '').replace(/\r/g, '').replace(/[ \t]+/g, ' ').trim();
+// A price on a line of its own: "$550", "CA$550", or "$599 $630" (the second one is the old, struck-through price).
+const PRICE_LINE = /^[^\w$]{0,3}(?:CA|C)?\$\s?(\d{1,3}(?:,\d{3})+|\d{1,6})(?:\.\d{2})?(?:\s+(?:CA|C)?\$\s?\d[\d,]*(?:\.\d{2})?)?[^\w]{0,6}$/i;
+// Game names that contain a colour or a spec-looking word ("Red Dead Redemption 2"): taken out before colours are read.
+const GAME_NAMES = /\b(?:red dead redemption(?: ?2)?|call of duty[^.\n]{0,25}|black ops[^.\n]{0,15}|black myth[^.\n]{0,15}|blue prince|green hell|cyberpunk(?: 2077)?|fortnite|valorant|minecraft|apex legends|gta ?v?)\b/gi;
+const LINE_WORDS = l => String(l).split(/\s+/).map(w => w.replace(/^[^\w]+|[^\w]+$/g, '')).filter(Boolean);
+// Does this line read like words (a name or a sentence) and not like the leftovers of a photo or the phone's status bar?
+function wordyLine(l) {
+  const w = LINE_WORDS(l), long = w.filter(x => (/^[A-Za-z][A-Za-z'’]{2,}$/.test(x) && !/[A-Z]{2}[a-z][A-Z]{2}/.test(x)) || /^(?:[A-Za-z]{1,6}\d{1,5}[A-Za-z]{0,4}|[A-Za-z]\d-\d{3,5}[A-Za-z]{0,2}|\d{1,4}(?:gb|tb|hz|mm))$/i.test(x));
+  return (long.length >= 2 && long.length * 2 >= w.length) || (long.length >= 1 && w.length <= 3 && long.some(x => /[a-z]{5,}/i.test(x)));
+}
+// Page chrome and links wrapped over several lines never carry details.
+const LINK_LINE = /^(?:https?:\/\/|www\.)\S*$|^\S*\.(?:ca|com|net|org)\b\S*$|^-?[\w.%\/]+(?:-[\w.%\/]+){2,}$|^\S+\/\S+\/\S+$|^\S*-\S*\/\d{6,}$/i;
+function parseListingText(raw, opts) {
+  const text = String(raw || '').replace(/\r/g, '').replace(/[™®©\uFE0F]|\p{Extended_Pictographic}/gu, '').replace(/\b(MacBook)[ \t]+[A-Za-z]{1,2}[ \t]+(?=Air\b|Pro\b)/g, '$1 ').replace(/[ \t]+/g, ' ').replace(/\b(\d{2,5})\s?\$(?![\d\w])/g, '$$$1').replace(/(\d)\.0+ ?(gb|tb)\b/gi, '$1$2').trim();
   const out = {};
   if (!text) return out;
-  let lines = text.split('\n').map(x => x.trim()).filter(Boolean);
+  const year = (opts && opts.year) || new Date().getFullYear();
+  let lines = text.split('\n').map(x => x.trim()).filter(x => x && !LINK_LINE.test(x));
+  // The seller box ("Seller > name, Joined Facebook in 2021, 4.6 (88)") is read before it is cut away below.
+  const sAt = lines.findIndex(l => /^\W{0,3}seller\b[\s>›»:]*(?:see reviews)?\W*$/i.test(l));
+  if (sAt >= 0) {
+    const tail = lines.slice(sAt + 1, sAt + 6);
+    let nm = '';
+    tail.some(l => { const c = l.replace(/\s+(?:follow|see reviews)\b.*$/i, '').trim(), m = /^([A-Z][a-z'’-]+(?: [A-Z][a-z'’-]+){1,3})$/.exec(c) || /([A-Z][a-z'’-]{2,}(?: [A-Z][a-z'’-]+){1,3})\W*$/.exec(c); if (m && !/^(?:Joined|Active|Follow|See|Details|Message|Send|Seller|Condition|Description|Include|Add|Pickup)\b/.test(m[1])) { const w = m[1].split(' '); while (w.length > 2 && w[0].length < 3) w.shift(); nm = w.join(' '); return true; } return false; });
+    if (nm) out.seller = nm;
+  }
+  const sellerBox = lines.slice(sAt >= 0 ? sAt : lines.length).join('\n');
+  const joined = /joined facebook in (\d{4})/i.exec(sellerBox), rating = /\b([1-5]\.\d) ?\((\d{1,5})\)/.exec(sellerBox);
   // Everything from the seller's box down (name, ratings, ads, other listings) is not about this item.
   const end = lines.findIndex((l, i) => i > 1 && /^\W{0,4}(seller information|send seller ?a message|today'?s picks)/i.test(l));
   if (end > 0) lines = lines.slice(0, end);
+  if (sAt > 1 && (end < 0 || sAt < end)) lines = lines.slice(0, sAt);
   const body = lines.join('\n');
   // $0 and $1 are placeholder prices on Marketplace, so look further: another price, or "asking 450".
-  const prices = [...text.matchAll(/(?:CA\$|C\$|\$)\s?(\d{1,3}(?:,\d{3})+|\d{1,6})(?:\.\d{2})?/g)].map(m => m[1].replace(/,/g, '')).filter(v => +v > 1);
+  const priceAt = lines.findIndex((l, i) => i < 60 && PRICE_LINE.test(l) && +PRICE_LINE.exec(l)[1].replace(/,/g, '') > 1);
+  const prices = [...body.matchAll(/(?:CA\$|C\$|\$)\s?(\d{1,3}(?:,\d{3})+|\d{1,6})(?:\.\d{2})?(?!\s?(?:ultra|pro|plus|max|fe|mini|gb|tb)\b)/gi)].map(m => m[1].replace(/,/g, '')).filter(v => +v > 1);
   const asked = /\b(?:asking|price(?:d at)?)\s*:?\s*\$?\s?(\d{2,5})\b(?!\s?(?:gb|tb|hz))/i.exec(text);
-  if (prices.length) out.price = prices[0]; else if (asked) out.price = asked[1];
+  if (priceAt >= 0) out.price = PRICE_LINE.exec(lines[priceAt])[1].replace(/,/g, ''); else if (prices.length) out.price = prices[0]; else if (asked) out.price = asked[1];
   const skip = /^(\$?\s?[\d,.]+|free|listed .*|marketplace|message|send|share|save|details|condition|description|seller.*|log in.*|sign up.*|facebook|ca\$[\d,.]+)$/i;
   const chrome = /^(\d{1,2}:\d{2}\b.*|.{0,3}marketplace|is this( item)? still available.*|send seller.*|(5g|lte|wi-?fi)\b.*|\d{1,3}\s?%)$/i;
   let title = lines.find(l => !skip.test(l) && !chrome.test(l) && /[a-z]{2}/i.test(l) && l.length > 2 && !/^(listed|ago|in )/i.test(l)) || '';
-  // On Marketplace the name sits right above the price, sometimes on two or three lines.
-  const at = lines.findIndex((l, i) => /^(CA|C)\$ ?\d/.test(l) && /^\W{0,3}(\w{0,3}\W{0,3}li)?sted\b.*\bago\b/i.test((lines[i + 1] || '').replace(/^\W*listed/i, 'listed')));
+  // On Marketplace the name sits right above the price, sometimes on two or three lines. Everything above it (status bar, photo text) is ignored.
+  const nextLine = (lines[priceAt + 1] || '').replace(/^\W*listed/i, 'listed');
+  const at = priceAt >= 0 ? priceAt : lines.findIndex((l, i) => /^(CA|C)\$ ?\d/.test(l) && /^\W{0,3}(\w{0,3}\W{0,3}li)?sted\b.*\bago\b/i.test((lines[i + 1] || '').replace(/^\W*listed/i, 'listed')));
   if (at > 0) {
     const above = [];
-    for (let i = at - 1; i >= 0 && above.length < 3; i--) { const l = lines[i]; if (chrome.test(l) || skip.test(l) || /find ?friends|search marketplace|^\W*marketplace\b/i.test(l) || !/[a-z]{2}|\d{2}/i.test(l)) break; above.unshift(l); }
+    for (let i = at - 1; i >= 0 && above.length < 3; i--) { const l = lines[i]; if (chrome.test(l) || skip.test(l) || /find ?friends|search marketplace|^\W*marketplace\b/i.test(l) || !/[a-z]{2}|\d{2}/i.test(l) || !wordyLine(l)) break; above.unshift(l); }
     if (above.length) title = above.join(' ');
   }
-  title = title.replace(/\s*[-|·•]\s*(CA\$|C\$|\$)\s?[\d,.]+.*$/, '').replace(/(CA\$|C\$|\$)\s?[\d,.]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 90);
+  title = title.replace(/\s*[-|·•]\s*(CA\$|C\$|\$)\s?[\d,.]+.*$/, '').replace(/(CA\$|C\$|\$)\s?[\d,.]+/g, '').replace(/\s+/g, ' ').trim();
+  // Marketplace cuts long names short with "...". The full name is usually repeated at the top of the description.
+  if (/(?:\.{2,}|…)$/.test(title)) {
+    const stem = title.replace(/\s*(?:\.{2,}|…)$/, ''), tail = stem.split(' ').slice(-2).join(' ');
+    const full = lines.slice(Math.max(at, 0) + 1).join(' ').replace(/\s+/g, ' '), k = tail.length > 2 ? full.toLowerCase().indexOf(tail.toLowerCase()) : -1;
+    const rest = k >= 0 ? /^\S*/.exec(full.slice(k + tail.length))[0] : '';
+    title = k >= 0 && rest ? stem.slice(0, stem.length - tail.length) + full.slice(k, k + tail.length) + rest : stem;
+  }
+  title = title.slice(0, 90).trim();
   if (title) out.model = title;
-  const head = (title + ' ' + lines.slice(0, 3).join(' ')).toLowerCase(), lc = body.toLowerCase();
+  const head = (title + ' ' + lines.slice(0, 3).join(' ')).toLowerCase(), lc = body.toLowerCase(), lcf = lc.replace(/\s+/g, ' ');
   const accessory = /\b(case|cover|charger|cable|airpods?|earbuds|headphones|keyboard|mouse|controller|stand|screen protector|adapter|dock)\b/.test(title.toLowerCase()) && !/\b(with|incl|includes|including|and|plus|laptop|macbook)\b/.test(title.toLowerCase());
   if (accessory) out.dev = 'Accessory';
   else if (/\b(iphone|galaxy [sazfn]\d|samsung (?:galaxy )?(?:ultra )?[sa]?\d\d|s2\d(?: ultra| plus|\+)?|pixel \d|oneplus|xiaomi|motorola|moto [gef]|samsung galaxy|smartphone|cell ?phone|ipad)\b/.test(head) || /\b(iphone|galaxy s\d|pixel \d)\b/.test(lc)) out.dev = 'Phone';
   else if (/\b(laptop|macbook|thinkpad|notebook|chromebook|xps|zenbook|ideapad|inspiron|latitude|pavilion|gaming pc|desktop|workstation|all-in-one|imac|mac mini)\b/.test(head) || /\b(ryzen|i[3579]-\d{4,5}|rtx ?\d{4}|gtx ?\d{3,4})\b/.test(lc)) out.dev = 'PC / Laptop';
   // Graphics memory ("RTX 2060 6GB") is taken out first so it is never read as storage or RAM.
-  const GPU = /\b(?:(rtx|gtx|rx) ?(\d{3,4})|(?<![$\d,.])([234]0[5-9]0)(?= ?(?:ti|super)\b))(?: ?(ti|super|xt)\b)?/i;
+  const GPU = /\b(?:(rtx|gtx|rx)\s?(\d{3,4})|(?<![$\d,.])([234]0[5-9]0)(?=\s?(?:ti|super)\b))(?:\s?(ti|super|xt)\b)?/i;
   const gp = GPU.exec(body) || /\bgpu\s?:?\s?()()([234]0[5-9]0)()\b/i.exec(body);
   if (gp) out.gpu1 = [(gp[1] || (gp[3] ? 'RTX' : '')).toUpperCase(), gp[2] || gp[3], (gp[4] || '').toUpperCase().replace('TI', 'Ti')].filter(Boolean).join(' ');
-  const mem = body.replace(/\b((?:rtx|gtx|rx) ?\d{3,4}(?: ?(?:ti|super|xt))?|[234]0[5-9]0 ?(?:ti|super))\s*\(?\d{1,2} ?gb(?! ?(?:ram|ddr|memory))\)?/gi, '$1').replace(/\b\d{1,2} ?gb (?:vram|gddr\d\w*|graphics)\b/gi, ' ');
+  const mem = body.replace(/\b((?:rtx|gtx|rx) ?\d{3,4}(?: ?(?:ti|super|xt))?|[234]0[5-9]0 ?(?:ti|super))\s*\(?\d{1,2} ?gb(?! ?(?:ram|ddr|memory))\)?/gi, '$1').replace(/\b\d{1,2} ?gb (?:vram|gddr\d\w*|graphics|dedicated)\b/gi, ' ');
   const RAMS = [4, 6, 8, 12, 16, 18, 24, 32, 36, 48, 64, 96, 128];
   const rm = /\b(\d{1,3}) ?(?:gb|gigs?)(?: of)? ?(?:ram|ddr\d\w*|(?:unified )?memory)\b/i.exec(mem) || /\b(?:ram|memory) ?:? ?(\d{1,3}) ?(?:gb|gigs?)\b/i.exec(mem);
   let ram = rm ? +rm[1] : 0, store = 0;
@@ -1523,23 +1557,66 @@ function parseListingText(raw) {
   if (store) out.storageGb = String(store);
   if (ram) out.ram = ram + 'GB';
   const st = /\b(nvme|ssd|hdd)\b/i.exec(body); if (st) out.storageType = st[1].toUpperCase().replace('NVME', 'NVMe');
+  // Computers can have two drives ("256GB SSD" and "1TB hard drive"). Each size is kept with its own drive type.
+  if (out.dev === 'PC / Laptop') {
+    const kinds = [], seen = {}, kind = k => /nvme|m\.?2/i.test(k) ? 'NVMe' : /ssd/i.test(k) ? 'SSD' : 'HDD';
+    const add = (n, u, k) => { const gb = gbOf(+n, u); if (gb < 64 || gb > 16384) return; const lbl = (gb % 1024 ? gb + 'GB' : gb / 1024 + 'TB') + ' ' + kind(k); if (!seen[lbl]) { seen[lbl] = 1; kinds.push(lbl); } };
+    for (const m of mem.matchAll(/\b(\d{1,4}) ?(gb|tb)\s*(?:pc[il1]e\s*)?(?:gen ?\d\s*)?(?:m\.?2\s*)?(nvme|ssd|hdd|hard (?:disk )?drive|hard disk|m\.?2)\b/gi)) add(m[1], m[2], m[3]);
+    for (const m of mem.matchAll(/\b(nvme|ssd|hdd|hard (?:disk )?drive)[ \t]*:?[ \t]*(\d{2,4}) ?(gb|tb)\b/gi)) add(m[2], m[3], m[1]);
+    for (const m of mem.matchAll(/(?<![\w.])tb[ \t]+(hard (?:disk )?drive|hdd|ssd|nvme)\b/gi)) add(1, 'tb', m[1]);
+    if (kinds.length > 1) out.drives = kinds.slice(0, 3).join(' + ');
+  }
   const cp = /\b(i[3579][- ]?\d{4,5}(?:g\d|[a-z]{0,2})|i[3579][- ]\(?\d{1,2}(?:th|st|nd|rd) gen\)?|ryzen [3579] ?\d{4}[a-z]{0,2}|core ultra [579](?: \d{3}[a-z]?)?|(?:apple )?m[1-4](?: pro| max| ultra)?(?=\b)|i[3579]\b|ryzen [3579]\b)/i.exec(body);
   if (cp && (!/^m\d/i.test(cp[0]) || /\b(macbook|imac|mac mini|ipad|apple)\b/i.test(body))) out.cpu = /^m\d/i.test(cp[0]) ? 'Apple ' + cp[0].replace(/^m/, 'M') : cp[0].replace(/[()]/g, '');
+  // Screen: the size in inches and the refresh rate ("15.6", 165Hz"). Computers only.
+  if (out.dev === 'PC / Laptop') {
+    const sz = /\b(1[0-9](?:\.\d)?|2[0-9](?:\.\d)?)\s?(?:"|”|″|''|-?inch(?:es)?\b)/i.exec(body), hz = /\b(\d{2,3}) ?hz\b/i.exec(body);
+    const scr = [sz ? sz[1] + '"' : '', hz && +hz[1] >= 50 ? hz[1] + 'Hz' : ''].filter(Boolean).join(', ');
+    if (scr) out.screenSize = scr;
+  }
   const shade = /\b(titanium\s+(?:black|gr[ae]y|violet|yellow|blue|silver)|onyx\s+black|phantom\s+black|space\s+gr[ae]y)\b/i.exec(head + ' ' + lc.slice(0, 600));
-  const cm = shade || new RegExp('\\b(' + COLORS.join('|') + ')\\b', 'i').exec(head + ' ' + lc.slice(0, 600)); if (cm) out.color = cm[1].replace(/\s+/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+  const cLow = (head + ' ' + lc.slice(0, 600)).replace(GAME_NAMES, ' ');
+  const cm = shade || new RegExp('\\b(' + COLORS.join('|') + ')\\b', 'i').exec(cLow); if (cm) out.color = cm[1].replace(/\s+/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
   // "not cracked", "no scratches or dents", "never used for gaming" must not set the condition.
-  const cl = lc.replace(/\bnever used (?:for|to|with)\b[^.,\n]*/g, ' ').replace(/\b(?:no|not|never|without|zero|free of)\s+(?:(?:any|a|single|been|major|visible)\s+)*(?:crack(?:s|ed)?|scratch(?:es|ed)?|scuff(?:s|ed)?|dent(?:s|ed)?|damaged?|broken|shattered|water damage)(?:\s*(?:,|or|and|nor|\/)\s*(?:crack(?:s|ed)?|scratch(?:es|ed)?|scuff(?:s|ed)?|dent(?:s|ed)?|damaged?|broken))*/g, ' ');
+  const cl = lc.replace(/\bnever used (?:for|to|with)\b[^.,\n]*/g, ' ').replace(/\b(?:bought|purchased|got|ordered|received)\b[^.\n]{0,40}\b(?:brand )?new\b/g, ' ').replace(/\b(?:no|not|never|without|zero|free of)\s+(?:(?:any|a|single|been|major|visible)\s+)*(?:crack(?:s|ed)?|scratch(?:es|ed)?|scuff(?:s|ed)?|dent(?:s|ed)?|damaged?|broken|shattered|water damage)(?:\s*(?:,|or|and|nor|\/)\s*(?:crack(?:s|ed)?|scratch(?:es|ed)?|scuff(?:s|ed)?|dent(?:s|ed)?|damaged?|broken))*/g, ' ');
+  const clf = cl.replace(/\s+/g, ' ');
   // Facebook's own "Condition" field beats guessing from the description. The words can wrap onto a second line.
   const fb = /\bcondition\b[\s:~.-]{0,6}(used\s*[-–—]\s*(?:like|good|fair)\b|new\b)/i.exec(body);
   const field = !fb ? '' : /like/i.test(fb[1]) ? 'Used - Like New' : /good/i.test(fb[1]) ? 'Used - Good' : /fair/i.test(fb[1]) ? 'Used - Fair' : 'New';
-  const cond = /\b(brand new|sealed|new in box|nib|never used)\b/.test(cl) ? 'New' : /\b(parts only|for parts|not working|doesn'?t (turn|power) on|water damage)\b/.test(cl) ? 'Unusable-Parts' : /\b(cracked|broken|damaged|shattered)\b/.test(cl) ? 'Used - Bad' : /\b(like new|mint|excellent condition|perfect condition|barely used)\b/.test(cl) ? 'Used - Like New' : /\b(scratch|scuff|dent|worn|fair condition)/.test(cl) ? 'Used - Fair' : /\b(good condition|works great|works perfectly|great condition|used)\b/.test(cl) ? 'Used - Good' : '';
+  const cond = /\b(brand new|sealed|new in box|nib|never used)\b/.test(clf) ? 'New' : /\b(parts only|for parts|not working|doesn'?t (turn|power) on|water damage)\b/.test(clf) ? 'Unusable-Parts' : /\b(cracked|broken|damaged|shattered)\b/.test(clf.replace(/\b(?:minor|light|slight|small) (?:cosmetic )?damages?\b/g, ' ')) ? 'Used - Bad' : /\b(minor|light|slight|small) (cosmetic )?(damage|wear|marks?|blemish)|cosmetic (damage|wear|marks?|blemish)|signs of (use|wear)/.test(clf) ? 'Used - Good' : /\b(like new|mint|excellent condition|perfect condition|barely used)\b/.test(clf) ? 'Used - Like New' : /\b(scratch|scuff|dent|worn|fair condition)/.test(clf) ? 'Used - Fair' : /\b(good (?:working )?condition|works great|works perfectly|great condition|used)\b/.test(clf) ? 'Used - Good' : '';
   if (cond === 'Unusable-Parts' || cond === 'Used - Bad') out.cond = cond; else if (field || cond) out.cond = field || cond;
   if (out.dev === 'Phone') {
-    if (/\b(no|without) (original )?box\b/.test(cl)) out.originalBox = 'No'; else if (/\b(original (\w+ )?box|box included|with (the |its )?box|includes? (the )?(original )?box|comes with (the )?box)\b/.test(cl)) out.originalBox = 'Yes';
+    if (/\b(no|without) (original )?box\b/.test(clf)) out.originalBox = 'No'; else if (/\b(original (\w+ )?box|box included|with (the |its )?box|includes? (the )?(original )?box|comes with (the )?box)\b/.test(clf)) out.originalBox = 'Yes';
   }
-  if (/\bno charger\b|\bwithout (a )?charger\b|\bcharger (is )?not included\b/.test(cl)) out.charger = 'No'; else if (/\b(with|includes?|comes with) (the |a |original )*charger\b|\bcharger included\b/.test(cl)) out.charger = 'Yes';
-  const ph = /(?:\+?1[\s.-]?)?\(?\b(\d{3})\)?[\s.-](\d{3})[\s.-](\d{4})\b/.exec(text); if (ph) out.phone = ph[1] + '-' + ph[2] + '-' + ph[3];
+  // "also have the charger ... take both for $600" is an extra for sale, not part of this price, so only "with / includes" counts.
+  const CHG = '(?:the |a |an |original |apple |oem |power |usb-c |magsafe |its |new )*(?:charger|adapter|power brick)';
+  if (new RegExp('\\bno charger\\b|\\bwithout (?:a )?' + CHG + '|\\b(?:charger|adapter) (?:is )?(?:not included|sold separately|extra|separate)').test(clf)) out.charger = 'No';
+  else if (new RegExp('\\b(?:with|w/|includes?|including|comes with|incl\\.?)\\s+' + CHG + '|\\b(?:charger|adapter) (?:is )?included').test(clf)) out.charger = 'Yes';
+  // Sellers hide their number from Facebook's filters ("647x327x9001"), so letters between the digit groups are accepted.
+  const ph = /(?<![\d$.])(?:\+?1[\s.-]?)?\(?\b([2-9]\d{2})\)?[\s.x×*-]{0,2}(\d{3})[\s.x×*-]{0,2}(\d{4})\b(?!\d)/i.exec(body); if (ph) out.phone = ph[1] + '-' + ph[2] + '-' + ph[3];
   const em = /[\w.+-]+@[\w-]+\.[\w.]+/.exec(text); if (em && !out.phone) out.phone = em[0];
+  // Where the seller says the pickup is. A street address goes in the meetup box; a general area (Vaughn, the Annex) is only shown as a note.
+  const ad = /\b\d{1,5}\s+[A-Za-z][A-Za-z.' -]{2,28}?\s+(?:st|street|ave|avenue|rd|road|dr|drive|blvd|boulevard|ln|lane|cres|crescent|way|court|ct|pl|place|trail|terrace)\b\.?(?:[ ,]+[A-Za-z .'-]{3,30})?/i.exec(body);
+  if (ad) out.address = ad[0].replace(/\s+/g, ' ').trim().replace(/\b\w/g, c => c.toUpperCase());
+  const pk = /\bpick ?-?up\b(?: only)?\s*(?:is |at |in |near |by |right by |:|-)*\s*([^\n]{3,90})/i.exec(body.replace(/\b(st|ave|rd|dr|blvd|mt)\./gi, '$1'));
+  const notes = [];
+  if (pk && !/^(?:only|available|preferred|please)\b/i.test(pk[1]) && !(ad && pk[1].toLowerCase().includes(ad[0].slice(0, 6).toLowerCase()))) notes.push('The seller says pickup is ' + pk[1].split(/[.!?,;](?:\s|$)/)[0].replace(/\s+/g, ' ').trim() + '.');
+  const bat = /\b(\d{2,3}) ?% ?(?:battery|health)|battery(?: health| capacity)?(?:'s| is| at|:)? ?(?:at )?(\d{2,3}) ?%/i.exec(clf);
+  if (bat) notes.push('Battery health: ' + (bat[1] || bat[2]) + '%.');
+  if (rating) notes.push('Seller rating ' + rating[1] + ' from ' + rating[2] + ' reviews' + (joined ? ', on Facebook since ' + joined[1] : '') + '.'); else if (joined) notes.push('Seller has been on Facebook since ' + joined[1] + '.');
+  if (notes.length) out.notes = notes;
+  // The finder's checklist, as warnings. These never block anything: they only say what to double-check before sending.
+  const flags = [];
+  if (joined && +joined[1] >= year) flags.push('The seller joined Facebook in ' + joined[1] + ', so the account is brand new. Check their history.');
+  const shop = /\b(?:\d+[- ]?(?:month|day|year)s?'? (?:store |shop )?warranty|store warranty|shop warranty|limited time offer|our (?:store|shop)|visit (?:us|our)|walk-?ins? welcome|wholesale|bulk (?:order|price)|financing available)\b/.exec(clf);
+  if (shop) flags.push('This reads like a shop or store listing ("' + shop[0].trim() + '").');
+  const fixed = /\b(?:refurbished|refurbed|repaired|reconditioned|rebuilt|renewed|aftermarket (?:screen|battery)|(?:screen|battery|lcd|display) (?:was |has been |is )?replaced|replaced (?:the )?(?:screen|battery|lcd|display))\b/.exec(clf.replace(/\bnot (?:been )?(?:refurbished|repaired)\b/g, ' '));
+  if (fixed) flags.push('It says "' + fixed[0] + '". Repaired or refurbished items are a dealbreaker.');
+  if (/\b(?:for parts|parts only|not working|water damage|icloud lock(?:ed)?|activation lock(?:ed)?|bios lock(?:ed)?|blacklisted|mdm lock(?:ed)?)\b/.test(clf)) flags.push('It mentions parts-only, a lock or damage.');
+  const upfront = /\b(?:deposit (?:first|required|needed|upfront)|pay (?:first|upfront|up front|in advance)|e-?transfer (?:first|before|upfront)|send (?:me )?(?:money|payment) first)\b/.exec(clf);
+  if (upfront) flags.push('The seller seems to want money up front ("' + upfront[0] + '").');
+  if (/\bsurface laptop\b/.test(head + ' ' + clf.slice(0, 300)) && out.ram === '8GB') flags.push('A Surface Laptop with 8GB RAM is a dealbreaker.');
+  if (flags.length) out.flags = flags;
   return out;
 }
 /* Screenshot reading (OCR) runs on the finder's own device with files that ship with the portal (ocr/ folder). Loaded only when first used. Nothing is uploaded. */
@@ -1550,10 +1627,10 @@ function loadOcr() {
   if (!OCR_LOAD) OCR_LOAD = new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = OCR_BASE + 'tesseract.min.js'; sc.onload = ok; sc.onerror = () => { OCR_LOAD = null; no(new Error('load')); }; document.head.append(sc); });
   return OCR_LOAD;
 }
-// Shrinks big phone screenshots first (faster, and just as readable).
+// Big screenshots are shrunk first (faster). The limit is on the width, so a tall phone screenshot keeps its small print readable.
 async function smallImage(file) {
   try {
-    const bmp = await createImageBitmap(file), k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
+    const bmp = await createImageBitmap(file), k = Math.min(1, 1500 / bmp.width, 3200 / bmp.height), c = document.createElement('canvas');
     c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
     c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
     return await new Promise(r => c.toBlob(b => r(b || file), 'image/png'));
@@ -1570,14 +1647,44 @@ function listingColumn(lines, raw) {
   const left = price.bbox.x0 - Math.max(12, (price.bbox.y1 - price.bbox.y0) * 0.8);
   return words.map(ws => ws.filter(w => w.bbox.x0 >= left).map(w => w.text).join(' ')).filter(Boolean).join('\n');
 }
-async function ocrImage(file) {
-  if (!file || !/^image\//.test(file.type || 'image/png') || file.size > 25 * 1024 * 1024) throw new Error('image');
-  await loadOcr();
-  const img = await smallImage(file);
-  const r = await window.Tesseract.recognize(img, 'eng', { workerPath: OCR_BASE + 'worker.min.js', corePath: OCR_BASE, langPath: OCR_BASE, workerBlobURL: false, gzip: true });
-  return listingColumn(r && r.data && r.data.lines, String(r && r.data && r.data.text || ''));
+// A phone screenshot starts with the status bar, then the photo, and the photo reads as junk too. The listing's name sits right above
+// its price, lined up on the same left edge, so everything above that block is dropped. Without a price line the text is left as it is.
+function startAtTitle(lines, raw) {
+  const L = (lines || []).map(l => ({ t: String(l && l.text || '').trim(), b: l && l.bbox })).filter(l => l.t && l.b);
+  const pi = L.findIndex(l => PRICE_LINE.test(l.t) && +PRICE_LINE.exec(l.t)[1].replace(/,/g, '') > 1);
+  if (pi < 1) return raw;
+  const p = L[pi].b, ph = Math.max(12, p.y1 - p.y0); let first = pi;
+  for (let j = pi - 1; j >= 0 && pi - j <= 3; j--) {
+    const b = L[j].b, below = L[j + 1].b;
+    if (Math.abs(b.x0 - p.x0) > Math.max(14, ph * 0.9) || below.y0 - b.y1 > ph * 2.2 || !wordyLine(L[j].t)) break;
+    first = j;
+  }
+  return first === pi ? raw : L.slice(first).map(l => l.t).join('\n');
 }
-const AUTO_LABELS = { model: 'Name', price: 'Price', dev: 'Kind', storageGb: 'Storage', ram: 'RAM', storageType: 'Drive', cpu: 'CPU', gpu1: 'GPU', color: 'Color', cond: 'Condition', originalBox: 'Original Box', charger: 'Charger', phone: 'Seller contact' };
+function shotText(data) {
+  const raw = String(data && data.text || ''), col = listingColumn(data && data.lines, raw);
+  return col !== raw ? col : startAtTitle(data && data.lines, raw);
+}
+// Reads one or more screenshots with ONE reader (starting it is the slow part). Returns the text of each, the one with the price and name first.
+async function ocrImages(files) {
+  files = [...files || []];
+  if (!files.length || files.length > 6 || files.some(f => !f || !/^image\//.test(f.type || 'image/png') || f.size > 25 * 1024 * 1024)) throw new Error('image');
+  await loadOcr();
+  const opt = { workerPath: OCR_BASE + 'worker.min.js', corePath: OCR_BASE, langPath: OCR_BASE, workerBlobURL: false, gzip: true };
+  let worker = null; try { worker = await window.Tesseract.createWorker('eng', 1, opt); } catch (e) { worker = null; }
+  const texts = [];
+  try {
+    for (const f of files) {
+      const img = await smallImage(f);
+      const r = worker ? await worker.recognize(img, {}, { blocks: true, text: true }) : await window.Tesseract.recognize(img, 'eng', opt);
+      texts.push(shotText(r && r.data));
+    }
+  } finally { if (worker) { try { await worker.terminate(); } catch (e) {} } }
+  const hasPrice = t => t.split('\n').some(l => PRICE_LINE.test(l.trim()));
+  return texts.map((t, i) => ({ t, i })).sort((x, y) => (hasPrice(y.t) ? 1 : 0) - (hasPrice(x.t) ? 1 : 0) || x.i - y.i).map(x => x.t);
+}
+async function ocrImage(file) { return (await ocrImages([file]))[0]; }
+const AUTO_LABELS = { model: 'Name', price: 'Price', dev: 'Kind', storageGb: 'Storage', ram: 'RAM', storageType: 'Drive', drives: 'Drive', cpu: 'CPU', gpu1: 'GPU', screenSize: 'Screen', color: 'Color', cond: 'Condition', originalBox: 'Original Box', charger: 'Charger', phone: 'Seller contact', seller: 'Seller name', address: 'Seller address' };
 const TYPE_FIELDS = {
   'Phone': [['storageGb', 'Storage (GB)'], ['originalBox', 'Original Box', YN], ['caseIncl', 'Case', YN], ['charger', 'Charger', YN], ['screenCondition', 'Screen Condition']],
   'PC / Laptop': [['ram', 'RAM'], ['cpu', 'CPU (and specs)'], ['gpu1', 'GPU 1 (and specs)'], ['gpu2', 'GPU 2 (and specs)'], ['storageType', 'Storage (SSD, HDD or NVME)'], ['screenSize', 'Screen Size, Hertz'], ['charger', 'Original Charger', YN]],
@@ -1743,9 +1850,10 @@ function sendForm() {
     if (st.type === 'sent') { const q = $('#qn', form); if (q && A.model) setVal('qn', (A.model + (A.storageGb && !/\d\s?(gb|tb)/i.test(A.model) ? ' ' + A.storageGb + 'GB' : '')).slice(0, 120), got); return got; }
     if (A.dev && $('#dev', form) && !$('#dev', form).value) { setVal('dev', A.dev, got); st.dev = A.dev; drawDev(); }
     setVal('model', A.model, got); setVal('ask', A.price, got); setVal('color', A.color, got); setVal('cond', A.cond, got); setVal('ph', A.phone, got);
-    // Computers have one storage box, so the size and the drive type go in together ("1TB SSD").
-    if (A.storageGb && $('#x_storageType', form)) setVal('x_storageType', (+A.storageGb % 1024 ? A.storageGb + 'GB' : A.storageGb / 1024 + 'TB') + (A.storageType ? ' ' + A.storageType : ''), got);
-    ['storageGb', 'ram', 'storageType', 'cpu', 'gpu1', 'originalBox', 'charger'].forEach(k => setVal('x_' + k, A[k], got));
+    setVal('bf', A.seller, got); setVal('ml', A.address, got);
+    // Computers have one storage box, so the size and the drive type go in together ("1TB SSD"). Two drives go in as "256GB SSD + 1TB HDD".
+    if ((A.drives || A.storageGb) && $('#x_storageType', form)) setVal('x_storageType', A.drives || (+A.storageGb % 1024 ? A.storageGb + 'GB' : A.storageGb / 1024 + 'TB') + (A.storageType ? ' ' + A.storageType : ''), got);
+    ['storageGb', 'ram', 'storageType', 'cpu', 'gpu1', 'screenSize', 'originalBox', 'charger'].forEach(k => setVal('x_' + k, A[k], got));
     return got;
   }
   // Boxes the reader could not fill get an amber outline until the finder types in them.
@@ -1762,14 +1870,21 @@ function sendForm() {
   }
   const $$need = () => [...form.querySelectorAll('.need')];
   function absorb(parsed, source) {
-    const keys = Object.keys(parsed || {});
-    keys.forEach(k => { if (AUTO[k] == null) AUTO[k] = parsed[k]; });
+    const keys = Object.keys(parsed || {}), fieldKeys = keys.filter(k => AUTO_LABELS[k]);
+    keys.forEach(k => {
+      if (k === 'flags' || k === 'notes') { const have = AUTO[k] || []; AUTO[k] = have.concat((parsed[k] || []).filter(x => !have.includes(x))); }
+      else if (AUTO[k] == null) AUTO[k] = parsed[k];
+    });
     const got = applyAuto();
     autoOut.textContent = '';
     if (!keys.length) { autoOut.append(msg('warn', 'Could not find any details in that. You can fill them in yourself, or try another way.')); return; }
-    autoOut.append(msg('good', source + ' Filled in: ' + keys.map(k => AUTO_LABELS[k]).filter(Boolean).join(', ') + '. Please check the green boxes.' + (st.type === 'sent' ? ' The other details are only needed if you negotiated.' : '')));
+    const names = fieldKeys.map(k => AUTO_LABELS[k]).filter((x, i, a) => x && a.indexOf(x) === i);
+    if (names.length) autoOut.append(msg('good', source + ' Filled in: ' + names.join(', ') + '. Please check the green boxes.' + (st.type === 'sent' ? ' The other details are only needed if you negotiated.' : '')));
     const miss = markMissing();
     if (miss.length) autoOut.append(msg('warn', 'Not found: ' + miss.join(', ') + '. Those boxes are outlined in amber. Fill them in if the listing says.'));
+    // Warnings come from the finder's own checklist (shop, repaired, money up front, brand new account). They never block sending.
+    if (AUTO.flags && AUTO.flags.length) autoOut.append(h('div', { class: 'msg warn', role: 'status' }, h('b', null, 'Check before you send'), h('ul', { style: 'margin:4px 0 0;padding-left:18px' }, ...AUTO.flags.map(x => h('li', null, x)))));
+    if (AUTO.notes && AUTO.notes.length) autoOut.append(h('div', { class: 'mute', style: 'margin-top:6px' }, AUTO.notes.join(' ')));
   }
   async function readLink() {
     autoOut.textContent = ''; autoOut.append(h('p', { class: 'mute' }, 'Reading the link...'));
@@ -1797,18 +1912,19 @@ function sendForm() {
   url.addEventListener('change', onUrl);
   url.addEventListener('paste', () => setTimeout(() => url.dispatchEvent(new Event('change')), 60));
   const paste = h('textarea', { id: 'paste', rows: '3', placeholder: 'Paste the listing text here (title, price, description)', 'aria-label': 'Paste the listing text' });
-  const shotIn = h('input', { type: 'file', accept: 'image/*', id: 'shot', class: 'sr', tabindex: '-1', onchange: e => { const fl = e.target.files && e.target.files[0]; if (fl) readShot(fl); e.target.value = ''; } });
-  const autoCard = h('div', { class: 'card' }, h('b', null, 'Fill it in for me'), h('div', { class: 'mute' }, 'Skip the typing. We read the link by ourselves when we can. If not, paste the listing text or add a screenshot of it.'),
+  const shotIn = h('input', { type: 'file', accept: 'image/*', multiple: true, id: 'shot', class: 'sr', tabindex: '-1', onchange: e => { const fl = [...e.target.files || []]; if (fl.length) readShot(fl); e.target.value = ''; } });
+  const autoCard = h('div', { class: 'card' }, h('b', null, 'Fill it in for me'), h('div', { class: 'mute' }, 'Skip the typing. We read the link by ourselves when we can. If not, paste the listing text or add a screenshot of it. A screenshot of the top of the listing (name and price) works best. If the details run on, add a second one.'),
     paste, h('div', { class: 'row', style: 'margin-top:8px' },
       h('button', { type: 'button', class: 'btn', onclick: () => absorb(parseListingText(paste.value), 'Read your text.') }, 'Fill from text'),
       h('button', { type: 'button', class: 'btn', onclick: () => { if (url.value.trim()) readLink(); else { autoOut.textContent = ''; autoOut.append(msg('err', 'Paste the link first.')); } } }, 'Read my link'),
       h('button', { type: 'button', class: 'btn', onclick: () => shotIn.click() }, 'Add a screenshot'), shotIn), autoOut);
-  async function readShot(file) {
-    autoOut.textContent = ''; autoOut.append(h('p', { class: 'mute' }, 'Reading the screenshot on your phone... (first time can take up to 30 seconds)'));
+  async function readShot(files) {
+    files = [].concat(files);
+    autoOut.textContent = ''; autoOut.append(h('p', { class: 'mute' }, 'Reading ' + (files.length > 1 ? files.length + ' screenshots' : 'the screenshot') + ' on your phone... (first time can take up to 30 seconds)'));
     try {
-      const text = await window.FinderApp.ocr(file);
-      paste.value = text; absorb(parseListingText(text), 'Read from the screenshot.');
-    } catch (e) { autoOut.textContent = ''; autoOut.append(msg('err', 'Could not read that screenshot. Try a clearer one, or paste the text.')); }
+      const text = (await window.FinderApp.ocrMany(files)).join('\n');
+      paste.value = text; absorb(parseListingText(text), files.length > 1 ? 'Read from the screenshots.' : 'Read from the screenshot.');
+    } catch (e) { autoOut.textContent = ''; autoOut.append(msg('err', files.length > 6 ? 'Add up to 6 screenshots at a time.' : 'Could not read that screenshot. Try a clearer one, or paste the text.')); }
   }
   const f = (id, label, props) => h('div', null, h('label', { for: id }, label), h('input', Object.assign({ id: id, maxlength: '300' }, props || {})));
   const sel = (id, label, opts) => h('div', null, h('label', { for: id }, label), h('select', { id: id }, ...opts.map(o => h('option', { value: o }, o || 'Choose...'))));
@@ -2957,5 +3073,5 @@ function host(embed) {
   if (S.token) setTimeout(() => { prefetch(); pump(); drawOutbox(); startWarm(); }, 400);
   return HOST;
 }
-window.FinderApp = { sync: syncDock, host: host, parse: parseListingText, ocr: ocrImage, column: listingColumn };
+window.FinderApp = { sync: syncDock, host: host, parse: parseListingText, ocr: ocrImage, ocrMany: ocrImages, column: listingColumn, top: startAtTitle };
 })();
