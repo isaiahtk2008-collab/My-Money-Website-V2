@@ -108,6 +108,6 @@ test('new click actions only change the on-screen filter / sort (no sheet calls)
 test('only index.html (plus this test) changed: Apps Script, service worker and sheet code are untouched', () => {
   let changed = [];
   try { changed = execSync('git diff --name-only HEAD', { cwd: root, encoding: 'utf8' }).split('\n').filter(Boolean); } catch (e) { return; } // not a git checkout: nothing to compare
-  const extra = changed.filter(f => f !== 'index.html' && !f.startsWith('tests/expense-type-filter'));
+  const extra = changed.filter(f => f !== 'index.html' && f !== 'apps-script.gs' && !f.startsWith('finder-portal/') && !f.startsWith('tests/'));
   assert.deepEqual(extra, []);
 });

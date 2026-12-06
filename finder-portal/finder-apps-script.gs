@@ -24,7 +24,7 @@ const TAB_HEADERS = {
   'Finder Avatars': ['Finder ID', 'Image', 'Changed At'],
   'Finder Price Guide': ['Model Name', 'Low ($)', 'High ($)', 'Item Type', 'Match Words', 'Note', 'Low Priority'],
   'Finders': ['Finder ID', 'Name', 'Password Hash', 'Salt', 'Active', 'Created At', 'Consent Given', 'Consent At', 'Consent Note', 'Email', 'Push On', 'Email On', 'Last Login', 'Failed Attempts', 'Locked Until', 'Row ID', 'Push Topic', 'Username', 'Username Changed At', 'Email Verified', 'Email Code', 'Invite Code', 'Password Changed At', 'Welcomed At', 'Phone'],
-  'Finds': ['Find ID', 'Submitted At', 'Finder ID', 'Finder Name', 'Listing URL', 'Dup Key', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Model', 'Asking Price', 'Purchase Price', 'Meetup At', 'Bought From', 'Phone Number / Email', 'Meetup Location / Address', 'Color', 'Condition', 'Storage (GB)', 'Original Box', 'Case', 'Charger', 'Screen Condition', 'RAM', 'CPU (and specs)', 'GPU 1 (and specs)', 'GPU 2 (and specs)', 'Storage (SSD, HDD or NVME)', 'Screen Size, Hertz', 'Specs', 'Connection Type', 'Included Accessories', 'Quick Note', 'Dealbreakers Confirmed', 'Travel Minutes', 'Over 45 Min Flag', 'Rejection Reason', 'Reopened Count', 'Purchased', 'Purchase Date', 'Final Buy Price', 'Pay Tier', 'Pay Amount', 'Pay Override CAD', 'Paid At', 'Row ID', 'Meetup Checklist', 'Meetup Outcome', 'Calendar Event ID', 'Pay Ref'],
+  'Finds': ['Find ID', 'Submitted At', 'Finder ID', 'Finder Name', 'Listing URL', 'Dup Key', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Model', 'Asking Price', 'Purchase Price', 'Meetup At', 'Bought From', 'Phone Number / Email', 'Meetup Location / Address', 'Color', 'Condition', 'Storage (GB)', 'Original Box', 'Case', 'Charger', 'Screen Condition', 'RAM', 'CPU (and specs)', 'GPU 1 (and specs)', 'GPU 2 (and specs)', 'Storage (SSD, HDD or NVME)', 'Screen Size, Hertz', 'Specs', 'Connection Type', 'Included Accessories', 'Quick Note', 'Dealbreakers Confirmed', 'Travel Minutes', 'Over 45 Min Flag', 'Rejection Reason', 'Reopened Count', 'Purchased', 'Purchase Date', 'Final Buy Price', 'Pay Tier', 'Pay Amount', 'Pay Override CAD', 'Paid At', 'Row ID', 'Meetup Checklist', 'Meetup Outcome', 'Calendar Event ID', 'Pay Ref', 'Match State', 'Match Info'],
   'Finder Notes': ['Note ID', 'Find ID', 'Created At', 'Author Role', 'Author ID', 'Visibility', 'Text', 'Supersedes Note ID', 'Hidden'],
   'Finder History': ['Event ID', 'Timestamp', 'Find ID', 'Finder ID', 'Actor Role', 'Actor ID', 'Acting As', 'Action', 'Old Value', 'New Value', 'Reason'],
   'Finder Rates': ['Tier', 'Label', 'Amount CAD', 'Effective From', 'Set By', 'Row ID'],
@@ -57,7 +57,7 @@ const DETAIL_FIELDS = Object.keys(FIELD_KEY);
 const FIND_PUBLIC = ['Find ID', 'Submitted At', 'Listing URL', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Asking Price', 'Purchase Price', 'Meetup At', 'Over 45 Min Flag', 'Rejection Reason', 'Purchased', 'Purchase Date', 'Pay Amount', 'Paid At', 'Pay Ref'].concat(DETAIL_FIELDS);
 const PUBLIC_ACTIONS = ['submitted', 'status_changed', 'status_undone', 'reopened', 'note_added', 'note_edited', 'consent', 'activated', 'purchased', 'purchase_undone', 'paid', 'unpaid'];
 const DEFAULT_RATES = { sent: 10, negotiated: 15, delivered: 25 };       // CAD; change them in the Rates screen, never here
-const ADMIN_ONLY_FIELDS = ['Final Buy Price', 'Pay Tier', 'Pay Override CAD', 'Travel Minutes', 'Meetup Checklist', 'Meetup Outcome'];
+const ADMIN_ONLY_FIELDS = ['Final Buy Price', 'Pay Tier', 'Pay Override CAD', 'Travel Minutes', 'Meetup Checklist', 'Meetup Outcome', 'Match State', 'Match Info'];
 
 /* ---------- small helpers ---------- */
 function hex_(bytes) { return bytes.map(b => ((b < 0 ? b + 256 : b) + 256).toString(16).slice(1)).join(''); }
@@ -953,7 +953,8 @@ function adminMarkPurchased_(c, body) {
   if (clean_(body.finalPrice, 20)) { finalPrice = money_(body.finalPrice, 100000); if (finalPrice === null) return { ok: false, error: 'invalid', message: 'Enter the price you paid as a number.' }; }
   let override = '';
   if (clean_(body.overrideAmount, 20)) { override = money_(body.overrideAmount, 1000); if (override === null) return { ok: false, error: 'invalid', message: 'Enter the pay override as a number (0 to 1000).' }; }
-  const key = tierKey_(r['Listing Type']);
+  // An optional tier (used when you confirm a matched purchase) wins over the lead's own listing type. Anything unknown is ignored.
+  const key = LISTING_TYPES[clean_(body.tier, 20)] ? clean_(body.tier, 20) : tierKey_(r['Listing Type']);
   const auto = rateFor_(key, nowIso_());
   const pay = override !== '' ? parseFloat(override) : auto;
   const reason = clean_(body.reason, 300);
@@ -961,6 +962,61 @@ function adminMarkPurchased_(c, body) {
   log_(c, r['Find ID'], r['Finder ID'], 'purchased', '', '$' + pay + ' earned (' + (override !== '' ? 'override' : LISTING_TYPES[key]) + ')', override !== '' ? 'standard pay was $' + auto + (reason ? '; ' + reason : '') : reason);
   if (finalPrice !== '') log_(c, r['Find ID'], r['Finder ID'], 'buy_price_recorded', '', '$' + finalPrice, '');
   return { ok: true, pay: pay, tier: key };
+}
+/* ---------- purchase matching: a Bought form with a listing link finds the finder lead for that same listing ---------- */
+// Nothing is paid here. A match only flags the lead "awaiting"; you confirm it (and pick the pay category) on the Finders screen.
+const MATCH_COLS = ['Match State', 'Match Info'];
+function matchReady_() { const head = headOf_(TAB.finds); return MATCH_COLS.every(k => head.indexOf(k) >= 0); }
+function matchInfo_(r) { try { const o = JSON.parse(r['Match Info'] || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
+function adminPurchaseMatch_(c, body) {
+  if (!matchReady_()) return { ok: false, error: 'needs-setup', message: 'Run setupTabs in the finder script once (it adds the two match columns).' };
+  const p = parseListingX_(body.link);
+  if (!p.ok) return { ok: true, matched: false };            // a link we cannot read simply matches nothing
+  const keys = [p.key];
+  if (p.key.indexOf('fbs:') === 0) { const real = resolveShareCached_(p.url); if (real) { const q = parseListingX_(real); if (q.ok) keys.push(q.key); } }
+  // Expired leads count too: you may well buy something a finder sent days ago.
+  const hit = readTab_(TAB.finds).rows.find(r => keys.indexOf(r['Dup Key']) >= 0);
+  if (!hit) return { ok: true, matched: false };
+  if (hit['Purchased'] === 'yes') return { ok: true, matched: false, already: true };
+  const price = clean_(body.price, 20) ? money_(body.price, 100000) : '';
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(clean_(body.date, 10)) ? clean_(body.date, 10) : nowIso_().slice(0, 10);
+  const info = { device: clean_(body.device, 120), price: price === null ? '' : price, date: date, seller: clean_(body.seller, 80), was: hit['Status'], suggest: tierKey_(hit['Listing Type']), at: nowIso_() };
+  if (hit['Match State'] === 'awaiting') return { ok: true, matched: true, findId: hit['Find ID'], again: true };
+  setCells_(TAB.finds, hit._row, { 'Match State': 'awaiting', 'Match Info': JSON.stringify(info) });
+  log_(c, hit['Find ID'], hit['Finder ID'], 'purchase_matched', hit['Status'], info.device + (info.price !== '' ? ' for $' + info.price : ''), 'matched by listing link; waiting for your confirmation');
+  return { ok: true, matched: true, findId: hit['Find ID'], suggest: info.suggest };
+}
+function adminMatches_() {
+  if (!matchReady_()) return { ok: true, matches: [], rates: {} };
+  const now = nowIso_(), rates = {}; Object.keys(LISTING_TYPES).forEach(k => { rates[k] = rateFor_(k, now); });
+  const rows = readTab_(TAB.finds).rows.filter(r => r['Match State'] === 'awaiting');
+  return { ok: true, rates: rates, types: LISTING_TYPES, matches: rows.map(r => { const i = matchInfo_(r); return { findId: r['Find ID'], finderName: r['Finder Name'], model: r['Model'] || '', site: r['Source Site'], status: r['Status'], listingType: r['Listing Type'], submittedAt: r['Submitted At'], device: i.device || '', price: i.price === undefined ? '' : i.price, date: i.date || '', seller: i.seller || '', was: i.was || r['Status'], suggest: i.suggest || tierKey_(r['Listing Type']), at: i.at || '' }; }) };
+}
+// Confirm: the lead is accepted (a rejected one is reopened, and that is logged), marked as bought at your tier, and the match is closed.
+function adminMatchConfirm_(c, body) {
+  if (!matchReady_()) return { ok: false, error: 'needs-setup', message: 'Run setupTabs in the finder script once.' };
+  const r = findRow_(body.findId);
+  if (!r || r['Match State'] !== 'awaiting') return { ok: false, error: 'not-found', message: 'That match is not waiting any more.' };
+  const info = matchInfo_(r), tier = LISTING_TYPES[clean_(body.tier, 20)] ? clean_(body.tier, 20) : (info.suggest || tierKey_(r['Listing Type']));
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(info.date || '') ? info.date : nowIso_().slice(0, 10);
+  const from = r['Status'];
+  if (from !== 'Accepted') {
+    const a = adminSetStatus_(c, { findId: r['Find ID'], status: 'Accepted', force: true, reason: 'Purchase matched' });
+    if (!a.ok) return a;
+  }
+  const m = adminMarkPurchased_(c, { findId: r['Find ID'], finalPrice: info.price === undefined || info.price === '' ? '' : String(info.price), date: date, tier: tier, reason: 'Matched purchase' });
+  if (!m.ok) return m;
+  const fresh = findRow_(r['Find ID']);
+  setCells_(TAB.finds, fresh._row, { 'Match State': 'confirmed' });
+  log_(c, r['Find ID'], r['Finder ID'], 'match_confirmed', from, '$' + m.pay + ' (' + LISTING_TYPES[tier] + ')', from === 'Accepted' ? '' : 'was ' + from + ', moved to payout');
+  return { ok: true, pay: m.pay, tier: tier };
+}
+function adminMatchDismiss_(c, body) {
+  const r = findRow_(body.findId);
+  if (!r || r['Match State'] !== 'awaiting') return { ok: false, error: 'not-found', message: 'That match is not waiting any more.' };
+  setCells_(TAB.finds, r._row, { 'Match State': 'dismissed' });
+  log_(c, r['Find ID'], r['Finder ID'], 'match_dismissed', '', '', 'you said the purchase is not from this finder');
+  return { ok: true };
 }
 function adminUnpurchase_(c, body) {
   const r = findRow_(body.findId);
@@ -2011,6 +2067,10 @@ function doPost(e) {
         case 'admin_reset_finder': return json(adminResetFinder_(c, body));
         case 'admin_set_active': return json(adminSetActive_(c, body));
         case 'admin_mark_purchased': return json(adminMarkPurchased_(c, body));
+        case 'admin_purchase_match': return json(adminPurchaseMatch_(c, body));
+        case 'admin_matches': return json(adminMatches_());
+        case 'admin_match_confirm': return json(adminMatchConfirm_(c, body));
+        case 'admin_match_dismiss': return json(adminMatchDismiss_(c, body));
         case 'admin_unpurchase': return json(adminUnpurchase_(c, body));
         case 'admin_mark_paid': return json(adminMarkPaid_(c, body));
         case 'admin_unpaid': return json(adminUnpaid_(c, body));

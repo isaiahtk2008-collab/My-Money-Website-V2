@@ -735,6 +735,24 @@ const PLANNER_MAX_ITEMS = 100;
 // Run this once from the editor to grant the Calendar permission.
 function authorizeCalendar() { return CalendarApp.getDefaultCalendar().getName(); }
 
+// Run this ONCE from the editor (pick addListingLinkColumns, press Run) before using the "Listing link (optional)" field on the Bought forms.
+// It adds one header, "Listing Link", at the far right of the three Bought tabs, only if it is not there yet. It writes nothing else:
+// no existing cell, row, column or formula is touched. Without the column the website still logs everything; the link is simply not saved.
+function addListingLinkColumns() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet(), out = [];
+  ['Form Responses - Bought', 'Form Responses - PCs', 'Bought Access - Form'].forEach(name => {
+    const sh = findSheet(ss, name.toLowerCase());
+    if (!sh) { out.push(name + ': tab not found, skipped'); return; }
+    const last = Math.max(sh.getLastColumn(), 1);
+    const heads = sh.getRange(1, 1, 1, last).getValues()[0].map(h => String(h).replace(/\s+/g, ' ').trim().toLowerCase());
+    if (heads.indexOf('listing link') >= 0) { out.push(name + ': already has Listing Link'); return; }
+    sh.getRange(1, last + 1).setValue('Listing Link');
+    out.push(name + ': added Listing Link in column ' + (last + 1));
+  });
+  Logger.log(out.join('\n'));
+  return out;
+}
+
 function plannerSheet_(ss, create) {
   let sh = ss.getSheetByName(PLANNER_TAB);
   if (!sh) {
