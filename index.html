@@ -4068,7 +4068,7 @@ function deRevertChanges(form,orig,keys){
 
 /* ================= KEEP THE SALE ROW IN STEP WITH A PURCHASE EDIT =================
    The sold tabs hold no model, colour or specs of their own: they only hold the device's identity text.
-   Phones: "Device Label" is the IMEI. PCs: "Device" is the label "Model (Color) • $price • Seller • [last 6 of serial]" and "IMEI Key" is the last 6 of the serial.
+   Phones: "Device Label" is the IMEI. PCs: "Device" is the label "Model (Color) • $price • Seller • [last 6 of serial]" and "IMEI Key" is a sheet formula that reads the [key] from that text (never written by the site).
    When a purchase edit changes something that text is built from, the sale row is changed to match, so the sale never loses its link to the device.
    Pure: returns what to write, or null when nothing needs writing. Only runs for a sold device whose sale row was already matched safely. */
 const DE_LABEL_KEYS=['PC model','Color','Purchase Price','Bought From','Serial Number'];
@@ -4106,8 +4106,7 @@ function deSaleSync(item,pPlan,changes,raw){
       const label=(model+' ('+color+') • $'+priceTxt+(seller===''?'':' • '+seller)+' • ['+newSer.slice(-6)+']').replace(/\s+/g,' ').trim();
       if(!model) return null;
       if(label!==String(sRow[cKey]==null?'':sRow[cKey])) out[col]=label;
-      const kKey=deRowKey(sRow,'IMEI Key');
-      if(kKey&&String(sRow[kKey]==null?'':sRow[kKey]).toUpperCase()!==newSer.slice(-6).toUpperCase()) out['IMEI Key']=newSer.slice(-6);
+      /* IMEI Key on that tab is a sheet formula that reads the [key] out of this Device text, so it is NEVER written: it follows by itself. */
     }
     const keys=Object.keys(out);
     if(!keys.length) return null;

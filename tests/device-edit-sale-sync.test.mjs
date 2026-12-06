@@ -55,11 +55,11 @@ test('PC: changing the model or colour rewrites the sold row Device text', () =>
   assert.equal(r.plan.tab,'Form Responses - Sold PCs');
   assert.ok(!('IMEI Key' in r.changes));
 });
-test('PC: a serial change also updates IMEI Key; an unrelated change (RAM) does nothing; unsold does nothing', () => {
+test('PC: a serial change rewrites the [key] in Device but never writes IMEI Key; an unrelated change (RAM) does nothing; unsold does nothing', () => {
   const {raw,item}=pcFix(); ctx.raw=raw; ctx.item=item; ctx.pp=run('dePlan(item,raw)');
   ctx.ch={'Serial Number':'11111111-AAAA-BBBB-CCCC-DDDDDDABCDEF'};
   const r=plain(run('deSaleSync(item,pp,ch,raw)'));
-  assert.equal(r.changes['IMEI Key'],'ABCDEF');
+  assert.ok(!('IMEI Key' in r.changes), 'IMEI Key is a sheet formula and is never written');
   assert.ok(r.changes.Device.endsWith('[ABCDEF]'));
   ctx.ch={RAM:'32GB'}; assert.equal(run('deSaleSync(item,pp,ch,raw)'),null);
   ctx.item=Object.assign({},item,{sold:false}); ctx.ch={Color:'Red'}; assert.equal(run('deSaleSync(item,pp,ch,raw)'),null);
