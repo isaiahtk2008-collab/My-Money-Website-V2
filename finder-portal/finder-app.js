@@ -288,7 +288,7 @@ function fmt(iso) { const d = new Date(iso); return isNaN(d) ? (iso || '') : d.t
 function money(v) { return v === '' || v == null ? '' : '$' + v; }
 
 // Speed: screens that only read data are remembered for 2 minutes and quietly refreshed in the background every minute, so tabs open instantly and stay current. A change clears only the screens it affects (a new lead clears the lead lists, not Profile).
-const READS = ['announcements', 'link_preview', 'admin_seller', 'admin_blocked', 'admin_insights', 'suggest_places', 'price_guide', 'my_finds', 'my_payouts', 'profile', 'get_find', 'admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_alerts', 'admin_push', 'admin_rates', 'meet_slots', 'admin_avatars', 'admin_settings'];
+const READS = ['announcements', 'link_preview', 'admin_seller', 'admin_blocked', 'admin_insights', 'suggest_places', 'price_guide', 'my_finds', 'my_payouts', 'profile', 'get_find', 'admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_alerts', 'admin_push', 'admin_rates', 'admin_matches', 'meet_slots', 'admin_avatars', 'admin_settings'];
 const FRESH_MS = 120000;
 const AFFECTS = { welcome_seen: ['profile', 'announcements'], change_password: [], set_username: [], set_avatar: [], set_prefs: [], email_send_code: [], email_verify: [], submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
 const CACHE = new Map();
@@ -359,7 +359,7 @@ function notePending(action, j) {
   const q = action === 'admin_boot' ? j.admin_finds : action === 'admin_finds' ? j : null;
   if (q && q.ok && q.counts) setPending(q.counts.Pending || 0);
 }
-const MOVES_PENDING = ['admin_set_status', 'admin_bulk_status', 'admin_mark_purchased', 'admin_unpurchase', 'admin_block_seller'];
+const MOVES_PENDING = ['admin_set_status', 'admin_bulk_status', 'admin_mark_purchased', 'admin_match_confirm', 'admin_unpurchase', 'admin_block_seller'];
 async function apiRaw(action, data) {
   const body = Object.assign({ action: action }, data || {});
   if (S.token) body.token = S.token;
@@ -2602,6 +2602,36 @@ async function quietRefresh() {
   if (ver && ver.ok) S.ver = ver.v;
   v.raw = raw; v.paint();
 }
+/* ---------- purchases to confirm: a Bought form with a listing link that matches a finder lead (admin only). Nothing is paid until you confirm. ---------- */
+async function matchesCard(slot) {
+  let r = null; try { r = await api('admin_matches'); } catch (e) { r = null; }
+  if (!slot.isConnected) return;
+  slot.textContent = '';
+  if (!r || !r.ok || !Array.isArray(r.matches) || !r.matches.length) return;
+  const types = r.types || {}, rates = r.rates || {}, keys = Object.keys(types);
+  const box = h('div', { class: 'card matchcard' }, h('h3', null, 'Purchases to confirm (' + r.matches.length + ')'), h('div', { class: 'mute' }, 'A purchase you logged has the same listing link as a finder lead. Nothing is paid until you confirm.'));
+  r.matches.forEach(m => {
+    let tier = keys.indexOf(m.suggest) >= 0 ? m.suggest : keys[0];
+    const err = h('div'), chips = h('div', { class: 'slots', role: 'group', 'aria-label': 'Pay category' }), go = h('button', { type: 'button', class: 'btn pri' });
+    const draw = () => {
+      chips.textContent = '';
+      keys.forEach(k => chips.append(h('button', { type: 'button', class: 'slot', 'aria-pressed': String(tier === k), onclick: () => { tier = k; draw(); } }, cad(rates[k]) + ' ' + String(types[k]).replace(/^Sent - /, '').replace(/^Sent$/, 'link only') + (k === m.suggest ? ' (suggested)' : ''))));
+      go.textContent = 'Confirm ' + cad(rates[tier]) + ' payout';
+    };
+    draw();
+    go.onclick = async () => { go.disabled = true; err.textContent = ''; const x = await api('admin_match_confirm', { findId: m.findId, tier: tier }); if (x.ok) render(); else { go.disabled = false; err.append(msg('err', x.message || 'Could not confirm.')); } };
+    const was = m.was === 'Rejected' ? h('div', { class: 'mute' }, 'This lead was rejected. Confirming moves it to the payout list; the history keeps that it was rejected first.') : null;
+    box.append(h('div', { class: 'card' }, h('b', null, m.device || m.model || 'Purchase'), h('div', { class: 'mute' }, [m.price !== '' && m.price != null ? cad(m.price) : null, m.seller ? 'from ' + m.seller : null, m.date || null].filter(Boolean).join(' - ')),
+      h('div', { class: 'mute' }, 'Finder lead: ' + (m.finderName || 'finder') + ', ' + (m.listingType || '') + ', status ' + (m.status || '')), was, h('div', { style: 'margin-top:8px' }, chips),
+      h('div', { class: 'row', style: 'margin-top:8px' }, go, sureBtn('Not from this finder', 'Tap again to dismiss', '', async () => { const x = await api('admin_match_dismiss', { findId: m.findId }); if (x.ok) render(); else { err.textContent = ''; err.append(msg('err', x.message || 'Could not dismiss.')); } })), err));
+  });
+  slot.append(box);
+}
+// Called by the dashboard after a Bought form is logged with a listing link. Only an admin session can do it; anything else returns quietly and the dashboard keeps the link to try again.
+async function matchPurchase(e) {
+  if (S.role !== 'admin' || !S.token || S.asFinder) return { ok: false, error: 'not-admin' };
+  return api('admin_purchase_match', { link: e && e.link, device: e && e.device, price: e && e.price, date: e && e.date, seller: e && e.seller });
+}
 async function queue(box) {
   const bar = h('div', { class: 'tabs' }, ['Pending', 'In negotiation', 'Accepted', 'Rejected', 'All'].map(s => h('button', { class: 'tab', 'aria-selected': String(S.filter === s), onclick: () => { S.filter = s; render(); } }, s)));
   const list = h('div'), tiles = h('div', { class: 'tiles' }), tools = h('div', { class: 'qtools' });
@@ -2609,7 +2639,9 @@ async function queue(box) {
   const compact = !wideMQ.matches;
   if (compact) bar.classList.add('qchips');
   loading(list);
-  box.textContent = ''; box.append(...(compact ? [bar, tools, list] : [tiles, bar, tools, list]));
+  const mslot = h('div');
+  box.textContent = ''; box.append(mslot, ...(compact ? [bar, tools, list] : [tiles, bar, tools, list]));
+  matchesCard(mslot);
   restoreOps();
   const filter = S.filter;
   const [raw, pg] = await Promise.all([api('admin_finds', { status: filter === 'All' ? '' : filter }), api('price_guide').catch(() => null)]);
@@ -3073,5 +3105,5 @@ function host(embed) {
   if (S.token) setTimeout(() => { prefetch(); pump(); drawOutbox(); startWarm(); }, 400);
   return HOST;
 }
-window.FinderApp = { sync: syncDock, host: host, parse: parseListingText, ocr: ocrImage, ocrMany: ocrImages, column: listingColumn, top: startAtTitle };
+window.FinderApp = { sync: syncDock, host: host, parse: parseListingText, ocr: ocrImage, ocrMany: ocrImages, column: listingColumn, top: startAtTitle, match: matchPurchase, isAdmin: () => S.role === 'admin' && !!S.token && !S.asFinder };
 })();
