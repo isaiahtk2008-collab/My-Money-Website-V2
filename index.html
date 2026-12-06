@@ -4066,6 +4066,59 @@ function deRevertChanges(form,orig,keys){
   return res;
 }
 
+/* ================= KEEP THE SALE ROW IN STEP WITH A PURCHASE EDIT =================
+   The sold tabs hold no model, colour or specs of their own: they only hold the device's identity text.
+   Phones: "Device Label" is the IMEI. PCs: "Device" is the label "Model (Color) • $price • Seller • [last 6 of serial]" and "IMEI Key" is a sheet formula that reads the [key] from that text (never written by the site).
+   When a purchase edit changes something that text is built from, the sale row is changed to match, so the sale never loses its link to the device.
+   Pure: returns what to write, or null when nothing needs writing. Only runs for a sold device whose sale row was already matched safely. */
+const DE_LABEL_KEYS=['PC model','Color','Purchase Price','Bought From','Serial Number'];
+function deSaleSync(item,pPlan,changes,raw){
+  try{
+    if(!item||item.sold!==true||!pPlan||pPlan.state!=='ok'||!changes) return null;
+    if(item.kind!=='Phone'&&item.kind!=='PC') return null;
+    const sPlan=deSalePlan(item,raw);
+    if(sPlan.state!=='ok') return null;
+    const isPhone=item.kind==='Phone';
+    const col=isPhone?'Device Label':'Device';
+    const sRow=sPlan.row, cKey=deRowKey(sRow,col);
+    if(!cKey) return null;
+    const hit=DE_LABEL_KEYS.filter(k=>Object.keys(changes).some(c=>deKey(c)===deKey(k)));
+    if(!hit.length) return null;
+    const val=k=>{
+      const ck=Object.keys(changes).find(c=>deKey(c)===deKey(k));
+      let v=ck!==undefined?changes[ck]:pPlan.row[deRowKey(pPlan.row,k)];
+      if(v&&typeof v==='object'&&v.$date!==undefined) v=v.$date;
+      return v==null?'':String(v);
+    };
+    const out={};
+    const newSer=val('Serial Number').replace(/\s+/g,'');
+    if(isPhone){
+      if(!newSer) return null;
+      const cur=String(sRow[cKey]==null?'':sRow[cKey]).replace(/\s+/g,'').toUpperCase();
+      const oldSer=String(pPlan.row[deRowKey(pPlan.row,'Serial Number')]||'').replace(/\s+/g,'').toUpperCase();
+      if(cur!==oldSer||cur===newSer.toUpperCase()) return null;   /* only rewrite a label that really is the old IMEI */
+      out[col]=newSer;
+    }else{
+      if(!newSer) return null;
+      const model=val('PC model'),color=val('Color'),price=val('Purchase Price'),seller=val('Bought From');
+      const n=Number(price);
+      const priceTxt=price!==''&&isFinite(n)?String(n):price;
+      const label=(model+' ('+color+') • $'+priceTxt+(seller===''?'':' • '+seller)+' • ['+newSer.slice(-6)+']').replace(/\s+/g,' ').trim();
+      if(!model) return null;
+      if(label!==String(sRow[cKey]==null?'':sRow[cKey])) out[col]=label;
+      /* IMEI Key on that tab is a sheet formula that reads the [key] out of this Device text, so it is NEVER written: it follows by itself. */
+    }
+    const keys=Object.keys(out);
+    if(!keys.length) return null;
+    const ex=deExpect(sPlan.form,sRow,keys);
+    if(!ex) return null;
+    const orig={};keys.forEach(k=>{const rk=deRowKey(sRow,k);orig[k]=rk&&sRow[rk]!=null&&sRow[rk]!==''?String(sRow[rk]):null;});
+    return {plan:sPlan,changes:out,keys,expect:ex,orig,col};
+  }catch(e){return null;}
+}
+const deSyncOn=()=>{try{return LS.get('de.syncsale')!=='0';}catch(e){return true;}};
+document.addEventListener('change',e=>{const t=e.target;if(t&&t.id==='sync-de-sale'){try{LS.set('de.syncsale',t.checked?'1':'0');}catch(_){}toast(t.checked?'Purchase edits will update the sold row':'Purchase edits will leave the sold row alone');}});
+
 function deUndoErrText(e){
   const m=(e&&e.message)||'';
   if(m.includes('cell changed since the edit')) return 'That cell changed since; nothing was changed.';
@@ -4247,10 +4300,12 @@ async function saveDeviceEdit(id){
   const diffs=deDiff(plan.form,devEd.orig,r.changes);
   const otherSt=devEd.st[devEd.active==='purchase'?'sale':'purchase'];
   const hasOther=!!(otherSt&&otherSt.touched&&otherSt.touched.size>0);
+  const syncPv=devEd.active==='purchase'?deSaleSync(rec.o,plan,r.changes,store.base||store.raw):null;
   deOverlay(`<div class="palbox" style="padding:20px;max-height:90vh;overflow-y:auto" role="dialog" aria-modal="true" aria-label="Confirm changes" data-deconfirm="${esc(id)}">
   <div class="dh"><div><h2>Confirm changes</h2><p class="hint" style="color:var(--muted)">${esc(rec.o.name)} · ${esc(plan.tab)} · ID ${esc(plan.rowId)}</p></div><button type="button" class="ibtn" data-de="cancel" aria-label="Back to editing">${ICON.x}</button></div>
   ${diffs.map(d=>`<div class="lg-f"><span class="lg-l">${esc(d.label)}</span><p><s>${esc(d.from)}</s> → <b>${esc(d.to)}</b></p></div>`).join('')}
   ${hasOther?'<p class="hint" style="color:var(--muted)">You also have edits on the other tab. They are not part of this save.</p>':''}
+  ${syncPv?(deSyncOn()?`<p class="hint" style="color:var(--muted)">The sold row will also be updated: ${esc(syncPv.keys.map(k=>k+': '+(syncPv.orig[k]||'(empty)')+' → '+syncPv.changes[k]).join(' · '))}. Turn this off in $ Settings > Sync toggles.</p>`:`<p class="hint" style="color:var(--muted)">The sold row will NOT be updated (off in $ Settings > Sync toggles).</p>`):''}
   <p class="ed-msg" id="ed-msg" role="alert" hidden></p>
   <div class="ed-actions"><button type="button" class="btn sec" data-de="cancel">Cancel</button><button type="button" class="btn" data-de="confirm">Confirm</button></div></div>`);
 }
@@ -4266,6 +4321,7 @@ async function confirmDeviceEdit(id){
   if(!expect){rowShowErr(new Error('noexpect'));return;}
   rowSetBusy(true);
   try{
+    const sync=(devEd.active==='purchase'&&deSyncOn())?deSaleSync(rec.o,plan,devEd.pending.changes,store.base||store.raw):null;
     const j=await sheetCall({action:'edit',target:plan.tab,rowId:plan.rowId,expect,changes:devEd.pending.changes});
     /* The script can answer ok yet skip a column (a formula or a missing header). Only what it says it wrote counts as saved. */
     const done=Array.isArray(j.updated)?j.updated:devEd.pending.keys;
@@ -4277,9 +4333,16 @@ async function confirmDeviceEdit(id){
     if(appliedKeys.length)store.set(dePatch(store.base||store.raw,plan.tabKey,plan.rowId,applied));
     /* What Undo needs: how many cells were written (one undo call each), in order, and their original values. */
     const info={n:appliedKeys.length,keys:appliedKeys,tabKey:plan.tabKey,rowId:plan.rowId,revert:deRevertChanges(plan.form,devEd.orig,appliedKeys)};
+    /* The matching sale row, written right after the purchase row. If it fails the purchase edit stays saved and you are told. */
+    let syncNote='';
+    if(sync&&appliedKeys.length){
+      const r2=await deSaleSyncWrite(sync);
+      syncNote=r2.note;
+      if(r2.extra){info.extra=r2.extra;info.n+=r2.extra.n;}
+    }
     devEd=null;
     closeOverlay();
-    const msg=skipped.length?'Saved, but your sheet skipped: '+skipped.join(', ')+'. Check Google Sheets.':'Saved to your sheet';
+    const msg=(skipped.length?'Saved, but your sheet skipped: '+skipped.join(', ')+'. Check Google Sheets.':'Saved to your sheet')+syncNote;
     if(appliedKeys.length)toastUndo(msg,info);else toast(msg);
     syncSoon();
   }catch(e){
@@ -4316,9 +4379,9 @@ async function undoEdit(info,el){
     }
     if(k>0){
       /* Undo reverses the newest cell first, so the cells put back are the LAST k written. */
-      const rev={};
-      info.keys.slice(-k).forEach(x=>{rev[x]=info.revert[x];});
-      store.set(dePatch(store.base||store.raw,info.tabKey,info.rowId,rev));
+      const ex=info.extra,exN=ex?Math.min(k,ex.n):0,mainK=k-exN;
+      if(ex&&exN){const rx={};ex.keys.slice(-exN).forEach(x=>{rx[x]=ex.revert[x];});store.set(dePatch(store.base||store.raw,ex.tabKey,ex.rowId,rx));}
+      if(mainK>0){const rev={};info.keys.slice(-mainK).forEach(x=>{rev[x]=info.revert[x];});store.set(dePatch(store.base||store.raw,info.tabKey,info.rowId,rev));}
     }
     if(el)el.remove();
     if(k===info.n)toast('Undone. Your sheet is back to how it was.');
@@ -4338,6 +4401,21 @@ function cmdList(){
     {g:'Actions',t:'Switch theme (auto / light / dark)',a:cycleTheme},{g:'Actions',t:(S.privacy?'Show':'Hide')+' amounts (privacy mode)',a:togglePrivacy},
     {g:'Actions',t:'Show keyboard shortcuts',a:openHelp},{g:'Actions',t:'Open Data & sync',a:()=>go('data')},{g:'Actions',t:'Reset filters',a:()=>{S.F={};S.rstat='All';S.rtrade='All';S.kind='All';render();toast('Filters reset')}}];
 }
+/* ================= WRITE THE SALE-ROW SYNC (its own section: the edit section above is scanned for a fixed number of sheet calls) =================
+   One edit call to the device's own sale row (Sold or Sold PCs tab, found by Row ID). Never throws: a failure only returns a note. */
+async function deSaleSyncWrite(sync){
+  try{
+    const j2=await sheetCall({action:'edit',target:sync.plan.tab,rowId:sync.plan.rowId,expect:sync.expect,changes:sync.changes});
+    const d2=new Set((Array.isArray(j2.updated)?j2.updated:sync.keys).map(deKey));
+    const ap2={},rv2={};
+    sync.keys.forEach(k=>{if(d2.has(deKey(k))){ap2[k]=sync.changes[k];rv2[k]=sync.orig[k];}});
+    const k2=Object.keys(ap2);
+    if(!k2.length) return {extra:null,note:' The sold row needed no change.'};
+    store.set(dePatch(store.base||store.raw,sync.plan.tabKey,sync.plan.rowId,ap2));
+    return {extra:{n:k2.length,keys:k2,tabKey:sync.plan.tabKey,rowId:sync.plan.rowId,revert:rv2},note:' The sold row was updated too.'};
+  }catch(e){return {extra:null,note:' The purchase was saved, but the sold row could not be updated. Edit it on the Edit sale tab.'};}
+}
+
 /* PALSEARCH:START (read-only search across everything loaded from the sheet; never writes to the sheet) */
 const PAL_MONTHS=['january','february','march','april','may','june','july','august','september','october','november','december'];
 const palNorm=s=>String(s==null?'':s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
@@ -10130,6 +10208,10 @@ ${typeof window.__mmStatusSettingsHtml==='function'?window.__mmStatusSettingsHtm
 ${typeof window.__mmHoverFxSettingsHtml==='function'?window.__mmHoverFxSettingsHtml():''}
 ${typeof window.__mmIncomeColorsHtml==='function'?window.__mmIncomeColorsHtml():''}
 ${typeof window.__mmFoldSettingsHtml==='function'?window.__mmFoldSettingsHtml():''}
+<section class="m3-card" id="sync-toggles-card">
+  <div class="m3-card-head"><span class="m3-icon" aria-hidden="true">toggle_on</span><div><div class="m3-card-title">Sync toggles</div><div class="m3-card-sub">Turn each automatic two-way sync on or off. This device only.</div></div></div>
+  <div class="m3-row"><div><b>Purchase edits update the sold row</b><small style="display:block">When you change a sold device's model, color, price, seller or serial in Edit purchase, the matching sold row is updated too so it stays linked</small></div><label><input type="checkbox" id="sync-de-sale" ${deSyncOn()?'checked':''}> On</label></div>
+</section>
 <section class="m3-card">
   <div class="m3-card-head"><span class="m3-icon" aria-hidden="true">sync</span><div><div class="m3-card-title">Sheet Sync Connection</div><div class="m3-card-sub">Google Sheet and waiting entries</div></div></div>
   <div class="m3-row"><div>${sheetChip}<small style="display:block;margin-top:6px">Connection link, test and send queue</small></div><button class="btn sec" data-sec="sheet">Open</button></div>
