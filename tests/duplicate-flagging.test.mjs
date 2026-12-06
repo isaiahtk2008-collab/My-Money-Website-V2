@@ -132,6 +132,6 @@ test('the Data icon gets the same red glow + count badge as Owed, and the Data t
 test('only index.html (plus tests) changed: Apps Script, service worker and sheet code are untouched', () => {
   let changed = [];
   try { changed = execSync('git diff --name-only origin/main', { cwd: root, encoding: 'utf8' }).split('\n').filter(Boolean); } catch (e) { return; }
-  const extra = changed.filter(f => f !== 'index.html' && !f.startsWith('tests/duplicate-flagging') && f !== 'tests/settings-sync.test.mjs' && f !== 'tests/edit-layout.test.mjs' && f !== 'tests/ui-edit-layout.py' && f !== 'tests/motion.test.mjs' && f !== 'tests/ui-motion.py');
+  const extra = changed.filter(f => f !== 'index.html' && !f.startsWith('tests/duplicate-flagging') && f !== 'tests/settings-sync.test.mjs' && f !== 'tests/edit-layout.test.mjs' && f !== 'tests/ui-edit-layout.py' && f !== 'tests/motion.test.mjs' && f !== 'tests/ui-motion.py' && f !== 'tests/device-edit-sale-sync.test.mjs');
   assert.deepEqual(extra, []);
 });

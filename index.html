@@ -4118,7 +4118,7 @@ function deSaleSync(item,pPlan,changes,raw){
   }catch(e){return null;}
 }
 const deSyncOn=()=>{try{return LS.get('de.syncsale')!=='0';}catch(e){return true;}};
-document.addEventListener('change',e=>{const t=e.target;if(t&&t.id==='de-syncsale'){try{LS.set('de.syncsale',t.checked?'1':'0');}catch(_){}}});
+document.addEventListener('change',e=>{const t=e.target;if(t&&t.id==='sync-de-sale'){try{LS.set('de.syncsale',t.checked?'1':'0');}catch(_){}toast(t.checked?'Purchase edits will update the sold row':'Purchase edits will leave the sold row alone');}});
 
 function deUndoErrText(e){
   const m=(e&&e.message)||'';
@@ -4306,7 +4306,7 @@ async function saveDeviceEdit(id){
   <div class="dh"><div><h2>Confirm changes</h2><p class="hint" style="color:var(--muted)">${esc(rec.o.name)} · ${esc(plan.tab)} · ID ${esc(plan.rowId)}</p></div><button type="button" class="ibtn" data-de="cancel" aria-label="Back to editing">${ICON.x}</button></div>
   ${diffs.map(d=>`<div class="lg-f"><span class="lg-l">${esc(d.label)}</span><p><s>${esc(d.from)}</s> → <b>${esc(d.to)}</b></p></div>`).join('')}
   ${hasOther?'<p class="hint" style="color:var(--muted)">You also have edits on the other tab. They are not part of this save.</p>':''}
-  ${syncPv?`<div class="m3-row"><div><b>Also update the sold row</b><small style="display:block">${esc(syncPv.keys.map(k=>k+': '+(syncPv.orig[k]||'(empty)')+' → '+syncPv.changes[k]).join(' · '))}</small></div><label><input type="checkbox" id="de-syncsale" ${deSyncOn()?'checked':''}> On</label></div>`:''}
+  ${syncPv?(deSyncOn()?`<p class="hint" style="color:var(--muted)">The sold row will also be updated: ${esc(syncPv.keys.map(k=>k+': '+(syncPv.orig[k]||'(empty)')+' → '+syncPv.changes[k]).join(' · '))}. Turn this off in $ Settings > Sync toggles.</p>`:`<p class="hint" style="color:var(--muted)">The sold row will NOT be updated (off in $ Settings > Sync toggles).</p>`):''}
   <p class="ed-msg" id="ed-msg" role="alert" hidden></p>
   <div class="ed-actions"><button type="button" class="btn sec" data-de="cancel">Cancel</button><button type="button" class="btn" data-de="confirm">Confirm</button></div></div>`);
 }
@@ -4322,7 +4322,7 @@ async function confirmDeviceEdit(id){
   if(!expect){rowShowErr(new Error('noexpect'));return;}
   rowSetBusy(true);
   try{
-    const sync=(devEd.active==='purchase'&&(!document.getElementById('de-syncsale')||document.getElementById('de-syncsale').checked))?deSaleSync(rec.o,plan,devEd.pending.changes,store.base||store.raw):null;
+    const sync=(devEd.active==='purchase'&&deSyncOn())?deSaleSync(rec.o,plan,devEd.pending.changes,store.base||store.raw):null;
     const j=await sheetCall({action:'edit',target:plan.tab,rowId:plan.rowId,expect,changes:devEd.pending.changes});
     /* The script can answer ok yet skip a column (a formula or a missing header). Only what it says it wrote counts as saved. */
     const done=Array.isArray(j.updated)?j.updated:devEd.pending.keys;
@@ -10209,6 +10209,10 @@ ${typeof window.__mmStatusSettingsHtml==='function'?window.__mmStatusSettingsHtm
 ${typeof window.__mmHoverFxSettingsHtml==='function'?window.__mmHoverFxSettingsHtml():''}
 ${typeof window.__mmIncomeColorsHtml==='function'?window.__mmIncomeColorsHtml():''}
 ${typeof window.__mmFoldSettingsHtml==='function'?window.__mmFoldSettingsHtml():''}
+<section class="m3-card" id="sync-toggles-card">
+  <div class="m3-card-head"><span class="m3-icon" aria-hidden="true">toggle_on</span><div><div class="m3-card-title">Sync toggles</div><div class="m3-card-sub">Turn each automatic two-way sync on or off. This device only.</div></div></div>
+  <div class="m3-row"><div><b>Purchase edits update the sold row</b><small style="display:block">When you change a sold device's model, color, price, seller or serial in Edit purchase, the matching sold row is updated too so it stays linked</small></div><label><input type="checkbox" id="sync-de-sale" ${deSyncOn()?'checked':''}> On</label></div>
+</section>
 <section class="m3-card">
   <div class="m3-card-head"><span class="m3-icon" aria-hidden="true">sync</span><div><div class="m3-card-title">Sheet Sync Connection</div><div class="m3-card-sub">Google Sheet and waiting entries</div></div></div>
   <div class="m3-row"><div>${sheetChip}<small style="display:block;margin-top:6px">Connection link, test and send queue</small></div><button class="btn sec" data-sec="sheet">Open</button></div>
