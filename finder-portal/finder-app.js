@@ -38,6 +38,8 @@ a{color:var(--p-acc)}
 .ava{display:inline-flex;flex:0 0 var(--ava)!important;width:var(--ava);height:var(--ava);border-radius:50%;overflow:hidden;align-items:center;justify-content:center;background:color-mix(in srgb,var(--p-acc) 22%,var(--p-card));color:var(--p-text);font-weight:700;font-size:calc(var(--ava)*.45);line-height:1;vertical-align:middle}
 .ava[data-i]::before{content:attr(data-i)}
 .finfo{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0;font-size:14px}.finfo .inv{font-size:16px;margin:0;padding:6px 10px;user-select:all}.finfo .btn{min-height:32px;padding:4px 12px}
+.fdet{margin:8px 0}.fdet>summary{cursor:pointer;min-height:34px;display:flex;align-items:center;font-size:14px;font-weight:600}
+.fgrid{display:grid;grid-template-columns:minmax(110px,max-content) 1fr;gap:4px 14px;margin:6px 0 2px;font-size:14px}.fgrid dt{color:var(--p-mute)}.fgrid dd{margin:0;overflow-wrap:anywhere}.fgrid a{color:var(--p-acc)}
 .slotbtn{display:none!important}.slotbtn.on{display:flex!important}.slotbtn>.btn{flex:1}
 .row>.sw{flex:0 0 32px}
 .ava img{width:100%;height:100%;object-fit:cover}
@@ -530,6 +532,34 @@ function homeCard(cls, heading, linkText, tab, action, fill) {
   api(action).then(j => { if (!j || !j.ok) return fail(); body.replaceChildren(...[].concat(fill(j)).filter(Boolean)); }).catch(fail);
   return card;
 }
+// A gentle, optional nudge for finders who have not added an email. "Not now" hides it for 14 days on this device. Not shown while the admin previews a finder.
+function emailPrompt() {
+  if (S.asFinder) return null;
+  const key = 'fp.emailprompt.' + (S.finderId || 'me');
+  if (Date.now() < lsGet(key, 0)) return null;
+  const card = h('section', { class: 'card h-email', style: 'display:none' });
+  api('profile').then(j => {
+    if (!j || !j.ok || j.email) return;
+    const em = h('input', { id: 'hem', type: 'email', inputmode: 'email', autocomplete: 'email', placeholder: 'you@gmail.com', 'aria-label': 'Email address (optional)' }), out = h('div', { 'aria-live': 'polite' });
+    const go = h('button', { type: 'button', class: 'btn pri' }, 'Save email');
+    const save = async () => {
+      const v = em.value.trim();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) { out.replaceChildren(msg('err', 'That email address does not look right.')); return; }
+      go.disabled = true;
+      let r; try { r = await saveProfile('set_prefs', { email: v }); } catch (e) { r = null; }
+      go.disabled = false;
+      if (!r || !r.ok) { out.replaceChildren(msg('err', (r && r.message) || 'Could not save. Try again.')); return; }
+      card.replaceChildren(h('h3', null, 'Email saved'), h('div', { class: 'mute' }, 'One more step: open Profile and press Send code to verify it. Alerts only go to verified emails.'),
+        h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { type: 'button', class: 'btn pri', onclick: () => goTab('profile') }, 'Go to Profile')));
+    };
+    go.addEventListener('click', save); em.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); save(); } });
+    card.replaceChildren(h('h3', null, 'Add your email (optional)'), h('div', { class: 'mute' }, 'Get a short email when a lead is accepted, rejected or paid. You can skip this and add it later in Profile.'),
+      h('label', { for: 'hem' }, 'Email (optional)'), em,
+      h('div', { class: 'row', style: 'margin-top:8px' }, go, h('button', { type: 'button', class: 'btn', onclick: () => { lsSet(key, Date.now() + 14 * 86400000); card.remove(); } }, 'Not now')), out);
+    card.style.display = '';
+  }).catch(() => { });
+  return card;
+}
 function homeScreen() {
   const link = h('input', { id: 'hl', type: 'url', inputmode: 'url', placeholder: 'Paste the listing link', autocomplete: 'off', value: S.homeLink, oninput: () => { S.homeLink = link.value; } });
   const drafts = loadDrafts().length;
@@ -563,7 +593,7 @@ function homeScreen() {
       h('span', { class: 'st In-negotiation' }, x.oldLo === null ? 'New' : 'Updated'))).concat(list.length > 3 ? h('div', { class: 'mute' }, 'and ' + (list.length - 3) + ' more') : []);
   });
   return h('div', { class: 'home' }, h('h2', null, 'Welcome back, ' + (S.asFinder || S.name)), h('p', { class: 'mute' }, 'Here is where your leads stand.'),
-    h('div', { class: 'h-grid' }, h('div', { class: 'h-col' }, send, tallies, recent), h('div', { class: 'h-col' }, earned, targets)));
+    h('div', { class: 'h-grid' }, h('div', { class: 'h-col' }, emailPrompt(), send, tallies, recent), h('div', { class: 'h-col' }, earned, targets)));
 }
 
 /* ---------- price targets ---------- */
@@ -2269,6 +2299,7 @@ async function profile(box) {
 
   const mail = h('input', { type: 'checkbox', id: 'mail', checked: j.emailOn });
   const email = h('input', { id: 'email', type: 'email', value: j.email || '', autocomplete: 'email' });
+  const phone = h('input', { id: 'phone', type: 'tel', value: j.phone || '', autocomplete: 'tel', inputmode: 'tel', maxlength: '30', placeholder: '(optional)' });
   const mailOut = h('div', { 'aria-live': 'polite' });
   let chain = Promise.resolve();
   function drawVerify() {
@@ -2282,7 +2313,7 @@ async function profile(box) {
   }
   // Email and the alerts tick box save by themselves, one after the other so an older save can never overwrite a newer one.
   const savePrefs = () => {
-    const want = { emailOn: mail.checked, email: email.value.trim() };
+    const want = { emailOn: mail.checked, email: email.value.trim(), phone: phone.value.trim() };
     if (want.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(want.email)) { mailOut.textContent = ''; mailOut.append(msg('err', 'That email address does not look right. It is not saved yet.')); return; }
     mailOut.textContent = ''; mailOut.append(h('div', { class: 'mute' }, 'Saving...'));
     chain = chain.then(async () => {
@@ -2294,13 +2325,13 @@ async function profile(box) {
       mailOut.append(h('div', { class: 'mute' }, 'Saved.'));
     }).catch(() => { });
   };
-  mail.addEventListener('change', savePrefs); email.addEventListener('change', savePrefs);
-  email.addEventListener('keydown', e => { if (e.key === 'Enter') email.blur(); });
+  mail.addEventListener('change', savePrefs); email.addEventListener('change', savePrefs); phone.addEventListener('change', savePrefs);
+  email.addEventListener('keydown', e => { if (e.key === 'Enter') email.blur(); }); phone.addEventListener('keydown', e => { if (e.key === 'Enter') phone.blur(); });
 
   head(); drawPic(); drawUsername(); drawVerify();
   box.append(h('div', { class: 'card' }, title_, h('div', { class: 'mute' }, 'Finder ID: ' + j.finderId), picSlot, signIn, unSlot,
     h('h3', null, 'Alerts'), h('label', { class: 'opt' }, mail, h('span', null, h('b', null, 'Email notifications'), h('div', { class: 'mute' }, 'A short email when a lead is accepted, rejected or paid. Add and verify your email below.'))),
-    h('label', { for: 'email' }, 'Email (saves by itself)'), email, mailOut, mailSlot,
+    h('label', { for: 'email' }, 'Email (optional, saves by itself)'), email, h('label', { for: 'phone' }, 'Phone number (optional, only you and the admin can see it)'), phone, mailOut, mailSlot,
     passwordSection(j),
     h('h3', null, 'Pay'), h('p', { class: 'mute' }, 'You are paid by e-transfer when a purchase goes through. Pay window: ' + (j.payByDays === 'TBD' ? 'to be confirmed' : j.payByDays + ' days') + '.')));
 }
@@ -2668,6 +2699,26 @@ async function queue(box) {
   draw(); drawSaving();
   if (SAVE.ops.length) kick();
 }
+// The admin's expandable profile for one finder. Remembers which ones are open while the list redraws.
+function finderDetails(f) {
+  const open = S.finOpen || (S.finOpen = new Set());
+  const none = h('span', { class: 'mute' }, 'not given');
+  const mail = f.email && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f.email) ? h('a', { href: 'mailto:' + f.email }, f.email) : f.email || '';
+  const tel = f.phone && /^[+()\d\s.-]+$/.test(f.phone) ? h('a', { href: 'tel:' + f.phone.replace(/[^\d+]/g, '') }, f.phone) : f.phone || '';
+  const rows = [
+    ['Real name', f.name], ['Finder ID', f.finderId], ['Username', f.username ? '@' + f.username : h('span', { class: 'mute' }, 'none yet')],
+    ['Email', mail ? [mail, h('span', { class: 'mute' }, f.emailVerified ? ' (verified)' : ' (not verified yet)')] : none],
+    ['Email alerts', f.emailOn ? 'On' : 'Off'], ['Phone', tel || none],
+    ['Joined', f.createdAt ? fmt(f.createdAt) : ''], ['Account', (f.active === 'yes' ? 'Active' : 'Deactivated') + (f.activated ? '' : ', invite not used yet')],
+    ['Consent', f.consentGiven === 'yes' ? 'Given ' + fmt(f.consentAt) : 'Not yet'], ['Last login', f.lastLogin ? fmt(f.lastLogin) : 'never'],
+    ['Username changed', f.usernameChangedAt ? fmt(f.usernameChangedAt) : ''], ['Password changed', f.passwordChangedAt ? fmt(f.passwordChangedAt) : ''],
+    ['Locked until', f.lockedUntil ? fmt(f.lockedUntil) : ''], ['Leads sent', String(f.leads)]
+  ].filter(r => r[1] !== '' && r[1] != null);
+  const d = h('details', { class: 'fdet', open: open.has(f.finderId) }, h('summary', null, 'Profile details'),
+    h('dl', { class: 'fgrid' }, rows.map(r => [h('dt', null, r[0]), h('dd', null, r[1])])));
+  d.addEventListener('toggle', () => { if (d.open) open.add(f.finderId); else open.delete(f.finderId); });
+  return d;
+}
 async function finders(box) {
   loading(box);
   const j = await api('admin_finders');
@@ -2688,6 +2739,7 @@ async function finders(box) {
     h('div', { class: 'row', style: 'justify-content:space-between' }, h('span', { class: 'who' }, finderAvatar(f.finderId, f.name, 40), h('b', null, f.name + ' (' + f.finderId + ')')), h('span', { class: 'mute' }, (f.active === 'yes' ? 'Active' : 'Deactivated') + (f.activated ? '' : ' - invite not used yet'))),
     h('div', { class: 'finfo' }, h('span', { class: 'mute' }, 'Username: '), f.username ? h('b', null, '@' + f.username) : h('span', { class: 'mute' }, 'none yet')),
     h('div', { class: 'finfo' }, h('span', { class: 'mute' }, 'Invite code: '), f.activated ? h('span', { class: 'mute' }, 'used') : f.inviteCode ? [h('span', { class: 'code inv' }, f.inviteCode), h('button', { type: 'button', class: 'btn', onclick: async () => { try { await navigator.clipboard.writeText(f.inviteCode); toast('Invite code copied.'); } catch (e) { toast('Could not copy. Select the code instead.'); } } }, 'Copy')] : h('span', { class: 'mute' }, f.inviteCode === undefined ? 'shows after the finder script is updated' : 'made before codes were saved. Press New invite code.')),
+    finderDetails(f),
     h('div', { class: 'mute' }, f.leads + ' leads - consent: ' + (f.consentGiven === 'yes' ? 'given ' + fmt(f.consentAt) : 'not yet') + (f.lastLogin ? ' - last login ' + fmt(f.lastLogin) : '')),
     h('div', { class: 'row', style: 'margin-top:8px' },
       f.username ? sureBtn('Clear username', 'Tap again: remove @' + f.username, 'bad', async () => { const r = await api('admin_set_username', { finderId: f.finderId, username: '' }); if (r.ok) render(); else codeBox.append(msg('err', r.message || 'Failed.')); }) : null,

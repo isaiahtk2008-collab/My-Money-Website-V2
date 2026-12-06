@@ -257,3 +257,9 @@ Profile > Password: current password, new password, confirm. Once every 7 days (
 
 ## Home screen
 - Finders land on Home after signing in: paste a link to start a lead, tallies, earnings, recent leads, the latest announcement and price target changes. A link shared into the app still opens Send a lead. No script change or new sheet tab is needed.
+
+## Finder profile details and the optional email prompt
+- **Admin, Finders tab:** every finder has an expandable **Profile details** section: real name, Finder ID, username, email (and whether it is verified), email alerts on/off, phone, joined date, account state, consent, last login, last username/password change, lock time and leads sent. It never includes passwords, salts, invite hashes or the email code.
+- **Finders:** Home shows an optional "Add your email" card until an email is saved. **Not now** hides it for 14 days on that device. Saving only stores the address; it still has to be verified in Profile before any alert is sent. Profile also has an optional **Phone number** box (any format, 7 to 15 digits).
+- **Update steps:** paste the new script, run `setupTabs` once (adds a `Phone` column at the far right of Finders), redeploy a New version. Until `setupTabs` is run, everything else works and only saving a phone number says it is not switched on yet.
+- Test: `node tests/finder-portal.test.mjs` and `python3 tests/ui-finder-details.py`.
