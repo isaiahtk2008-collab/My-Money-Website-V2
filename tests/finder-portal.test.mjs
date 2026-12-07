@@ -1606,4 +1606,49 @@ t('admin sees each finder\'s profile details (email, phone, username); finders a
   assert.equal(env.post({ action: 'admin_finders', token: sam.token }).ok, false, 'a finder cannot read the admin list');
 });
 
+t('delete finder: only deactivated, must be confirmed, keeps leads and history, frees nothing for reuse', () => {
+  const { env, adm, mk } = setup();
+  const a = mk('Ana'), b = mk('Ben');
+  const l = mkLead(env, a, 1, 'sent');
+  assert.equal(env.post({ action: 'set_avatar', token: a.token, image: JPG }).ok, true);
+  const del = (id, extra = {}, token = adm.token) => env.post({ action: 'admin_delete_finder', token, finderId: id, confirm: true, ...extra });
+  assert.equal(del(a.id).ok, false, 'an active finder cannot be deleted');
+  assert.match(del(a.id).message, /Deactivate/);
+  assert.equal(del(b.id, {}, b.token).ok, false, 'a finder token can never delete');
+  assert.equal(env.post({ action: 'admin_set_active', token: adm.token, finderId: a.id, active: false }).ok, true);
+  assert.equal(env.post({ action: 'admin_delete_finder', token: adm.token, finderId: a.id }).ok, false, 'needs confirm');
+  assert.equal(env.post({ action: 'admin_delete_finder', token: adm.token, finderId: '@' + a.id, confirm: true }).ok, false, 'exact finder ID only');
+  assert.equal(rows(env, 'Finders').length, 2, 'nothing deleted yet');
+  const r = del(a.id);
+  assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.leads, 1);
+  assert.deepEqual(rows(env, 'Finders').map(x => x['Finder ID']), [b.id], 'only that finder row is gone');
+  assert.equal(rows(env, 'Finder Avatars').some(x => x['Finder ID'] === a.id), false, 'picture row removed');
+  assert.equal(rows(env, 'Finds').filter(x => x['Finder ID'] === a.id).length, 1, 'their leads stay');
+  const h = rows(env, 'Finder History').filter(x => x['Action'] === 'finder_deleted');
+  assert.equal(h.length, 1); assert.equal(h[0]['Finder ID'], a.id); assert.equal(h[0]['Old Value'], 'Ana');
+  assert.equal(env.post({ action: 'my_finds', token: a.token }).error, 'auth', 'their sign-in is dead');
+  assert.equal(env.post({ action: 'admin_finders', token: adm.token }).finders.length, 1);
+  assert.equal(del(a.id).error, 'not-found', 'second delete is harmless');
+  assert.equal(env.post({ action: 'my_finds', token: b.token }).ok, true, 'other finders are untouched');
+  for (let i = 0; i < 40; i++) assert.notEqual(env.post({ action: 'admin_add_finder', token: adm.token, name: 'New' + i }).finderId, a.id, 'IDs of deleted finders are never reused');
+  assert.ok(l);
+});
+
+t('delete finder: refused while a bought lead is still unpaid, allowed once paid', () => {
+  const { env, adm, mk } = setup();
+  const a = mk('Ana');
+  const id = mkLead(env, a, 1, 'sent');
+  accept(env, adm, id);
+  assert.equal(env.post({ action: 'admin_mark_purchased', token: adm.token, findId: id, finalPrice: '300', date: '2026-12-03' }).ok, true);
+  env.post({ action: 'admin_set_active', token: adm.token, finderId: a.id, active: false });
+  const row = () => env.post({ action: 'admin_finders', token: adm.token }).finders.find(x => x.finderId === a.id);
+  assert.equal(row().unpaid, 1);
+  const r = env.post({ action: 'admin_delete_finder', token: adm.token, finderId: a.id, confirm: true });
+  assert.equal(r.ok, false); assert.match(r.message, /not paid out/);
+  assert.equal(rows(env, 'Finders').length, 1);
+  assert.equal(env.post({ action: 'admin_mark_paid', token: adm.token, findIds: [id] }).ok, true);
+  assert.equal(row().unpaid, 0);
+  assert.equal(env.post({ action: 'admin_delete_finder', token: adm.token, finderId: a.id, confirm: true }).ok, true);
+});
+
 console.log('\n' + passed + ' tests passed');
