@@ -237,6 +237,8 @@ If a school day shows open times that should be blocked, the rule is missing fro
 - You see pictures on the queue, lead details, Finders, Payouts and Scoreboard screens, and can use "Remove picture" on the Finders tab. Finders only ever see their own.
 - Only small JPEG data is accepted. History logs that a picture changed, never the picture.
 - Username limit fix: removing a username and adding another no longer skips the 7-day wait. "Clear username" by you lets them pick a new one right away.
+- Finders tab: filter chips (All, Active, Logged in today, Last 7 days, Never logged in, Invite not used, Deactivated, Has leads, No leads) with counts, and a Sort by menu (oldest or newest added, name, last login, most or fewest leads). Your choice is remembered on that device.
+- Finders tab: a deactivated finder gets a Delete button (tap twice). It removes only their account and picture. Their leads, notes, comments and the whole history stay in the sheet, and a `finder_deleted` line is added to Finder History. Active finders have no Delete button, and the script refuses it too. A finder with a bought lead that is not paid out yet cannot be deleted until it is marked paid. Finder IDs are never reused. Update the finder Apps Script for this.
 - Finders tab: each card shows your name for them, their username, picture and invite code. The code is kept readable (new `Invite Code` column) only until it is used, then erased. Codes made earlier exist only as a hash; press New invite code to get a visible one.
 - Tests: `node tests/finder-portal.test.mjs` and `python3 tests/ui-finder-profile.py`.
 

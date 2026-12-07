@@ -31,6 +31,7 @@ export function makeEnv(opts = {}) {
       getLastColumn: () => Math.max(0, ...grid.map(r => r.length)),
       getMaxRows: () => maxRows,
       insertRowsAfter: (a, n) => { maxRows += n; },
+      deleteRow: r => { calls.n++; written.add(name); grid.splice(r - 1, 1); },
       getRange(r, c, nr = 1, nc = 1) {
         touched.add(name); calls.n++;
         return {

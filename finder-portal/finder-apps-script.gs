@@ -174,6 +174,13 @@ function setCells_(name, rowNum, obj) {
   rg.setNumberFormat('@');
   rg.setValues([row]);
 }
+// Removes one whole row (used only to delete a deactivated finder). Rows below move up, so the cached copy of the tab is thrown away.
+function deleteRow_(name, rowNum) {
+  const s = tab_(name);
+  delete MEMO_.tabs[name];
+  if (rowNum < 2) throw new Error('refusing to delete the header row');
+  s.deleteRow(rowNum);
+}
 function getSetting_(key, dflt) {
   try {
     const r = readTab_(TAB.settings).rows.find(x => x['Key'] === key);
@@ -818,7 +825,13 @@ function adminBulkStatus_(c, body) {
 function adminAddFinder_(c, body) {
   const name = clean_(body.name, 60);
   if (!name) return { ok: false, error: 'invalid', message: 'Enter a name or nickname.' };
-  const id = 'FND-' + randCode_(4);
+  // A finder ID is never reused, even after a delete: their old leads and history stay in the sheet under that ID, and a new finder must not inherit them.
+  const used = {};
+  readTab_(TAB.finders).rows.forEach(r => { used[r['Finder ID']] = 1; });
+  readTab_(TAB.finds).rows.forEach(r => { used[r['Finder ID']] = 1; });
+  let id = 'FND-' + randCode_(4);
+  for (let i = 0; used[id] && i < 50; i++) id = 'FND-' + randCode_(4);
+  if (used[id]) return { ok: false, error: 'server', message: 'Could not make a free finder ID. Try again.' };
   const invite = randCode_(10);
   const salt = randCode_(16);
   appendObj_(TAB.finders, { 'Finder ID': id, 'Name': name, 'Password Hash': 'INVITE:' + hashPw_(invite, salt), 'Salt': salt, 'Active': 'yes', 'Created At': nowIso_(), 'Consent Given': 'no', 'Push On': 'no', 'Email On': 'no', 'Failed Attempts': '0', 'Row ID': id, 'Invite Code': invite });
@@ -843,6 +856,25 @@ function adminSetActive_(c, body) {
   log_(c, '', f['Finder ID'], 'finder_active', f['Active'], to, '');
   return { ok: true, active: to };
 }
+// Leads that were bought but not yet paid out. A finder with any of these cannot be deleted, so no money owed can ever lose its owner.
+function unpaidCount_(finderId, finds) { return finds.filter(r => r['Finder ID'] === finderId && r['Purchased'] === 'yes' && !r['Paid At']).length; }
+// Deletes ONE deactivated finder (their account row and picture). Their leads, notes, comments and the whole history are kept, so everything stays provable.
+function adminDeleteFinder_(c, body) {
+  const id = clean_(body.finderId, 40);
+  const f = readTab_(TAB.finders).rows.find(r => r['Finder ID'] === id);       // exact Finder ID only, never a username
+  if (!f) return { ok: false, error: 'not-found', message: 'That finder was not found. It may already be deleted.' };
+  if (f['Active'] !== 'no') return { ok: false, error: 'invalid', message: 'Deactivate this finder first. Only deactivated finders can be deleted.' };
+  if (body.confirm !== true) return { ok: false, error: 'invalid', message: 'Delete was not confirmed.' };
+  const finds = readTab_(TAB.finds).rows, owed = unpaidCount_(f['Finder ID'], finds);
+  if (owed) return { ok: false, error: 'invalid', message: f['Name'] + ' has ' + owed + ' bought lead' + (owed === 1 ? '' : 's') + ' not paid out yet. Mark them paid first, then delete.' };
+  const leads = finds.filter(r => r['Finder ID'] === f['Finder ID']).length;
+  endSessionsOf_(f['Finder ID']);
+  const av = avatarRow_(f['Finder ID']);
+  if (av) deleteRow_(TAB.avatars, av._row);
+  deleteRow_(TAB.finders, f._row);
+  log_(c, '', f['Finder ID'], 'finder_deleted', f['Name'], '', leads + ' lead' + (leads === 1 ? '' : 's') + ' and all history kept');
+  return { ok: true, finderId: f['Finder ID'], name: f['Name'], leads: leads };
+}
 function adminFinders_() {
   const finds = readTab_(TAB.finds).rows;
   return { ok: true, finders: readTab_(TAB.finders).rows.map(f => ({
@@ -852,7 +884,7 @@ function adminFinders_() {
     // Profile details for the admin's expandable view. Never the password hash, salt, invite hash or the email code.
     email: f['Email'] || '', emailVerified: f['Email Verified'] === 'yes' && !!f['Email'], emailOn: f['Email On'] === 'yes', phone: f['Phone'] || '',
     createdAt: f['Created At'] || '', usernameChangedAt: f['Username Changed At'] || '', passwordChangedAt: f['Password Changed At'] || '',
-    leads: finds.filter(r => r['Finder ID'] === f['Finder ID']).length
+    leads: finds.filter(r => r['Finder ID'] === f['Finder ID']).length, unpaid: unpaidCount_(f['Finder ID'], finds)
   })) };
 }
 
@@ -1877,7 +1909,7 @@ function needsLock_(a, body) {
 let DEFER_ = null;
 // "Has anything changed?" counters. Every request that changes the sheet bumps them, so the site can ask one tiny question every 30 seconds instead of re-reading whole screens.
 // fp.v.all moves on every change (for you); fp.v.g moves on changes everyone depends on (rates, price guide, schedule, new leads); fp.v.f.<id> moves when one finder's own data changes.
-const GLOBAL_WRITES = ['add_feedback', 'admin_feedback_done', 'add_comment', 'admin_remove_comment', 'admin_post_announcement', 'admin_remove_announcement', 'admin_set_settings', 'submit', 'admin_bulk_status', 'admin_block_seller', 'admin_unblock_seller', 'admin_set_rate', 'admin_set_price_guide', 'admin_price_decide', 'admin_set_avail', 'admin_add_rule', 'admin_remove_rule', 'admin_set_status', 'admin_mark_purchased', 'admin_unpurchase'];
+const GLOBAL_WRITES = ['add_feedback', 'admin_feedback_done', 'add_comment', 'admin_remove_comment', 'admin_post_announcement', 'admin_remove_announcement', 'admin_set_settings', 'submit', 'admin_bulk_status', 'admin_block_seller', 'admin_unblock_seller', 'admin_set_rate', 'admin_set_price_guide', 'admin_price_decide', 'admin_set_avail', 'admin_add_rule', 'admin_remove_rule', 'admin_set_status', 'admin_mark_purchased', 'admin_unpurchase', 'admin_delete_finder'];
 const NO_BUMP = ['login', 'admin_login', 'logout', 'ping', 'version'];
 let VER_ = null;
 function verStamp_() { return Date.now().toString(36) + randCode_(2); }
@@ -2066,6 +2098,7 @@ function doPost(e) {
         case 'admin_add_finder': return json(adminAddFinder_(c, body));
         case 'admin_reset_finder': return json(adminResetFinder_(c, body));
         case 'admin_set_active': return json(adminSetActive_(c, body));
+        case 'admin_delete_finder': return json(adminDeleteFinder_(c, body));
         case 'admin_mark_purchased': return json(adminMarkPurchased_(c, body));
         case 'admin_purchase_match': return json(adminPurchaseMatch_(c, body));
         case 'admin_matches': return json(adminMatches_());

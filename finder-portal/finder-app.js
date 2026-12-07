@@ -2894,7 +2894,41 @@ async function finders(box) {
     name.value = '';
     S.flash = 'Added ' + r.name + '. Their invite code is in the list below.'; render();
   } }, 'Create')), out));
-  j.finders.forEach(f => { const codeBox = h('div'); box.append(h('div', { class: 'card' },
+  const FILTERS = [['all', 'All'], ['active', 'Active'], ['today', 'Logged in today'], ['week', 'Last 7 days'], ['never', 'Never logged in'], ['invite', 'Invite not used'], ['off', 'Deactivated'], ['leads', 'Has leads'], ['noleads', 'No leads']];
+  const SORTS = [['added-old', 'Oldest added'], ['added-new', 'Newest added'], ['name', 'Name A to Z'], ['login', 'Last login (newest)'], ['leads', 'Most leads'], ['leads-low', 'Fewest leads']];
+  const saved = lsGet('fp.finderView', {}) || {};
+  let fFilter = FILTERS.some(x => x[0] === saved.filter) ? saved.filter : 'all', fSort = SORTS.some(x => x[0] === saved.sort) ? saved.sort : 'added-old';
+  const list = j.finders.map((f, i) => Object.assign({ _i: i }, f));
+  const ts = v => { const t = Date.parse(v); return isNaN(t) ? 0 : t; };
+  const today = new Date().toDateString();
+  const MATCH = {
+    all: () => true, active: f => f.active === 'yes', off: f => f.active !== 'yes', invite: f => !f.activated,
+    today: f => !!f.lastLogin && ts(f.lastLogin) > 0 && new Date(ts(f.lastLogin)).toDateString() === today,
+    week: f => ts(f.lastLogin) > 0 && Date.now() - ts(f.lastLogin) < 7 * 864e5,
+    never: f => !ts(f.lastLogin), leads: f => f.leads > 0, noleads: f => !f.leads
+  };
+  const ORDER = {
+    'added-old': (a, b) => a._i - b._i, 'added-new': (a, b) => b._i - a._i,
+    name: (a, b) => String(a.name).toLowerCase().localeCompare(String(b.name).toLowerCase()) || a._i - b._i,
+    login: (a, b) => ts(b.lastLogin) - ts(a.lastLogin) || a._i - b._i,
+    leads: (a, b) => b.leads - a.leads || a._i - b._i, 'leads-low': (a, b) => a.leads - b.leads || a._i - b._i
+  };
+  const bar = h('div', { class: 'card' }), listBox = h('div');
+  box.append(bar, listBox);
+  const paint = () => {
+    lsSet('fp.finderView', { filter: fFilter, sort: fSort });
+    const shown = list.filter(MATCH[fFilter]).sort(ORDER[fSort]);
+    bar.textContent = '';
+    bar.append(
+      h('div', { class: 'chips', role: 'group', 'aria-label': 'Show finders' }, FILTERS.map(([k, t]) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(fFilter === k), onclick: () => { fFilter = k; paint(); } }, t + ' ' + list.filter(MATCH[k]).length))),
+      h('div', { class: 'row', style: 'justify-content:space-between;align-items:center' },
+        h('span', { class: 'mute' }, 'Showing ' + shown.length + ' of ' + list.length),
+        h('label', { class: 'mute' }, 'Sort by ', h('select', { class: 'qsort', 'aria-label': 'Sort finders', onchange: e => { fSort = e.target.value; paint(); } }, SORTS.map(([k, t]) => h('option', { value: k, selected: k === fSort }, t))))));
+    listBox.textContent = '';
+    if (!shown.length) listBox.append(h('div', { class: 'mute', style: 'padding:12px' }, 'No finders match this filter.'));
+    shown.forEach(f => listBox.append(finderCard(f)));
+  };
+  const finderCard = f => { const codeBox = h('div'); return (h('div', { class: 'card' },
     h('div', { class: 'row', style: 'justify-content:space-between' }, h('span', { class: 'who' }, finderAvatar(f.finderId, f.name, 40), h('b', null, f.name + ' (' + f.finderId + ')')), h('span', { class: 'mute' }, (f.active === 'yes' ? 'Active' : 'Deactivated') + (f.activated ? '' : ' - invite not used yet'))),
     h('div', { class: 'finfo' }, h('span', { class: 'mute' }, 'Username: '), f.username ? h('b', null, '@' + f.username) : h('span', { class: 'mute' }, 'none yet')),
     h('div', { class: 'finfo' }, h('span', { class: 'mute' }, 'Invite code: '), f.activated ? h('span', { class: 'mute' }, 'used') : f.inviteCode ? [h('span', { class: 'code inv' }, f.inviteCode), h('button', { type: 'button', class: 'btn', onclick: async () => { try { await navigator.clipboard.writeText(f.inviteCode); toast('Invite code copied.'); } catch (e) { toast('Could not copy. Select the code instead.'); } } }, 'Copy')] : h('span', { class: 'mute' }, f.inviteCode === undefined ? 'shows after the finder script is updated' : 'made before codes were saved. Press New invite code.')),
@@ -2905,7 +2939,15 @@ async function finders(box) {
       removeSlot(f.finderId, () => sureBtn('Remove picture', 'Tap again: remove their picture', 'bad', async () => { const r = await api('admin_clear_avatar', { finderId: f.finderId }); if (r.ok) { clearCache(); render(); } else codeBox.append(msg('err', r.message || 'Failed.')); })),
       h('button', { class: 'btn', onclick: () => { S.asFinder = f.finderId; S.role = 'admin'; S.tab = 'home'; S.homeLink = S.link = ''; render(); } }, 'Open as this finder'),
       sureBtn(f.activated ? 'Reset password' : 'New invite code', f.activated ? 'Tap again: their password stops working' : 'Tap again: the old code stops working', '', async () => { const r = await api('admin_reset_finder', { finderId: f.finderId }); codeBox.textContent = ''; codeBox.append(r.ok ? h('div', { class: 'msg good' }, 'New invite code for ' + r.finderId + ': ', h('span', { class: 'code', style: 'font-size:18px' }, r.inviteCode), h('div', { class: 'mute' }, 'Give it to them; they use it under Sign up.')) : msg('err', r.message || 'Could not reset.')); if (r.ok) { S.flash = 'New invite code ready for ' + r.finderId + '.'; render(); } }),
-      h('button', { class: 'btn ' + (f.active === 'yes' ? 'bad' : 'ok'), onclick: async () => { await api('admin_set_active', { finderId: f.finderId, active: f.active !== 'yes' }); render(); } }, f.active === 'yes' ? 'Deactivate' : 'Reactivate')), codeBox)); });
+      h('button', { class: 'btn ' + (f.active === 'yes' ? 'bad' : 'ok'), onclick: async () => { await api('admin_set_active', { finderId: f.finderId, active: f.active !== 'yes' }); render(); } }, f.active === 'yes' ? 'Deactivate' : 'Reactivate'),
+      // Delete exists ONLY for deactivated finders (the script checks this again). Their leads and history stay in the sheet.
+      f.active === 'yes' ? null : f.unpaid > 0 ? h('span', { class: 'mute' }, 'Cannot delete yet: ' + f.unpaid + ' unpaid lead' + (f.unpaid === 1 ? '' : 's')) :
+        sureBtn('Delete', 'Tap again: delete ' + f.name + ' for good', 'bad', async () => {
+          const r = await api('admin_delete_finder', { finderId: f.finderId, confirm: true });
+          if (r.ok) { S.flash = 'Deleted ' + r.name + ' (' + r.finderId + '). Their ' + r.leads + ' lead' + (r.leads === 1 ? '' : 's') + ' and history were kept.'; render(); }
+          else { codeBox.textContent = ''; codeBox.append(msg('err', r.message || 'Could not delete.')); }
+        })), codeBox)); };
+  paint();
 }
 
 /* ---------- admin settings ---------- */
