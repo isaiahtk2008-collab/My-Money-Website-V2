@@ -366,9 +366,20 @@ async function apiRaw(action, data) {
   if (S.role === 'admin' && S.asFinder && action.indexOf('admin_') !== 0) body.asFinder = S.asFinder;
   let j;
   try {
-    const ac = new AbortController(), timer = setTimeout(() => ac.abort(), 40000);
-    let r; try { r = await fetch(apiUrl(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), redirect: 'follow', signal: ac.signal }); } finally { clearTimeout(timer); }
-    const txt = await r.text();
+    // The timer now covers reading the whole answer, not just the first reply bytes (a stalled body used to hang forever).
+    // Plain reads give up after 20 seconds and try once more; anything that changes the sheet is never re-sent automatically.
+    const safe = READS.indexOf(action) >= 0 || ['version', 'admin_boot', 'finder_boot'].indexOf(action) >= 0;
+    let r, txt;
+    for (let attempt = 0; ; attempt++) {
+      const ac = new AbortController(), timer = setTimeout(() => ac.abort(), safe ? 20000 : 40000);
+      try {
+        r = await fetch(apiUrl(), { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), redirect: 'follow', signal: ac.signal });
+        txt = await r.text();
+        break;
+      } catch (e) {
+        if (!(safe && attempt === 0 && e && e.name === 'AbortError')) throw e;
+      } finally { clearTimeout(timer); }
+    }
     try { j = JSON.parse(txt); if (!j || typeof j !== 'object') throw new Error('not an object'); }
     catch (pe) { return { ok: false, error: 'not-json', message: 'The server answered, but not with data (HTTP ' + r.status + '). In Apps Script, open Deploy > Manage deployments and check it is a Web app with "Who has access: Anyone".' }; }
   } catch (e) { return { ok: false, error: 'network', message: '' + (e && e.name === 'AbortError' ? 'The server took too long to answer. Press the button to try again.' : 'Cannot reach the server (' + (e && e.message ? e.message : 'network error') + ').') + ' Check your connection and that the script link at the top of this page is the right one.' }; }
@@ -2648,7 +2659,7 @@ async function queue(box) {
   if (!box.isConnected) return;
   if (pg && pg.ok) applyGuide(pg);
   list.textContent = '';
-  if (!raw.ok) { list.append(msg('err', 'Could not load.')); return; }
+  if (!raw.ok) { list.append(msg('err', raw.message || 'Could not load.'), h('button', { type: 'button', class: 'btn', onclick: () => render() }, 'Try again')); return; }
   let j = overlay(raw, filter);
   const allLeads = x => x.allCount !== undefined ? x.allCount : Object.values(x.counts).reduce((a, b) => a + b, 0);
   function paintCounts() {
