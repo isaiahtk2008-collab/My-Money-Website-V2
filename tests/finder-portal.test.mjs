@@ -1175,7 +1175,10 @@ t('links: other sites keep their ?id= so different listings are not called dupli
   const sam = mk('Sam');
   assert.equal(env.post({ token: sam.token, ...lead({ url: 'https://shop.example.com/item?id=1&utm_source=a' }) }).ok, true);
   assert.equal(env.post({ token: sam.token, ...lead({ url: 'https://shop.example.com/item?id=2' }) }).ok, true);
-  assert.equal(env.post({ token: sam.token, ...lead({ url: 'https://shop.example.com/item?utm_medium=z&id=1' }) }).error, 'duplicate');
+  const again = env.post({ token: sam.token, ...lead({ url: 'https://shop.example.com/item?utm_medium=z&id=1' }) });
+  assert.deepEqual([again.ok, again.already], [true, true]);       // your own earlier send of the same link: already in your leads, not a duplicate
+  assert.equal(rows(env, 'Finds').length, 2);
+  assert.equal(env.post({ action: 'check_dup', token: sam.token, url: 'https://shop.example.com/item?id=1' }).mine, true);
 });
 t('expired leads do not block the link any more, but a lead you rejected still does', () => {
   const { env, adm, mk } = setup();

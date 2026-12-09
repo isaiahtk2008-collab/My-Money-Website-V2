@@ -1872,8 +1872,8 @@ function sendForm() {
     if (!url.value.trim()) return;
     const asked = url.value.trim(), j = await api('check_dup', { url: asked });
     if (!j.ok) { if (j.error === 'bad-url') badLink = { url: asked, why: whyNotSent(j) }; dupBox.append(msg('err', whyNotSent(j))); return; }
-    dupState = j.duplicate;
-    dupBox.append(j.duplicate ? msg('err', whyNotSent({ error: 'duplicate' })) : msg('good', 'Not submitted yet (' + j.site + ').'));
+    dupState = j.duplicate && !j.mine;
+    dupBox.append(j.mine ? msg('good', 'You already sent this link. It is in My leads, so there is nothing more to do.') : j.duplicate ? msg('err', whyNotSent({ error: 'duplicate' })) : msg('good', 'Not submitted yet (' + j.site + ').'));
   }
   /* Fill it in for me: three ways to get the details without typing (the link itself, pasted text, a screenshot). Only empty boxes are filled, and filled boxes are marked so the finder can check them. */
   const AUTO = {}, autoOut = h('div', { 'aria-live': 'polite' });
