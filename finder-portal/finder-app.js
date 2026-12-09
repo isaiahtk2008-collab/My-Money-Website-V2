@@ -1483,7 +1483,7 @@ function boughtPanel(j, reload) {
 const CONDS = ['', 'New', 'Used - Like New', 'Used - Good', 'Used - Fair', 'Used - Bad', 'Unusable-Parts'];
 const YN = ['', 'Yes', 'No'];
 /* ---------- read listing text (pasted, from a screenshot, or from a link preview). Plain rules, no AI. Returns only what it is fairly sure of. ---------- */
-const COLORS = ['black', 'white', 'silver', 'gray', 'grey', 'gold', 'blue', 'red', 'green', 'purple', 'pink', 'yellow', 'orange', 'graphite', 'midnight', 'starlight', 'space gray', 'titanium', 'natural', 'rose gold', 'teal', 'cream'];
+const COLORS = ['black', 'white', 'silver', 'gray', 'grey', 'gold', 'blue', 'red', 'green', 'purple', 'pink', 'yellow', 'orange', 'graphite', 'obsidian', 'midnight', 'starlight', 'space gray', 'titanium', 'natural', 'rose gold', 'teal', 'cream'];
 // A price on a line of its own: "$550", "CA$550", or "$599 $630" (the second one is the old, struck-through price).
 const PRICE_LINE = /^[^\w$]{0,3}(?:CA|C)?\$\s?(\d{1,3}(?:,\d{3})+|\d{1,6})(?:\.\d{2})?(?:\s+(?:CA|C)?\$\s?\d[\d,]*(?:\.\d{2})?)?[^\w]{0,6}$/i;
 // Game names that contain a colour or a spec-looking word ("Red Dead Redemption 2"): taken out before colours are read.
@@ -1524,13 +1524,13 @@ function parseListingText(raw, opts) {
   if (priceAt >= 0) out.price = PRICE_LINE.exec(lines[priceAt])[1].replace(/,/g, ''); else if (prices.length) out.price = prices[0]; else if (asked) out.price = asked[1];
   const skip = /^(\$?\s?[\d,.]+|free|listed .*|marketplace|message|send|share|save|details|condition|description|seller.*|log in.*|sign up.*|facebook|ca\$[\d,.]+)$/i;
   const chrome = /^(\d{1,2}:\d{2}\b.*|.{0,3}marketplace|is this( item)? still available.*|send seller.*|(5g|lte|wi-?fi)\b.*|\d{1,3}\s?%)$/i;
-  let title = lines.find(l => !skip.test(l) && !chrome.test(l) && /[a-z]{2}/i.test(l) && l.length > 2 && !/^(listed|ago|in )/i.test(l)) || '';
+  let title = lines.find(l => !skip.test(l) && !chrome.test(l) && /[a-z]{2}/i.test(l) && (l.match(/[a-z0-9]/gi) || []).length >= 4 && wordyLine(l) && !/^(listed|ago|in )/i.test(l)) || lines.find(l => !skip.test(l) && !chrome.test(l) && /[a-z]{3}/i.test(l) && (l.match(/[a-z0-9]/gi) || []).length >= 4 && !/^(listed|ago|in )/i.test(l)) || '';
   // On Marketplace the name sits right above the price, sometimes on two or three lines. Everything above it (status bar, photo text) is ignored.
   const nextLine = (lines[priceAt + 1] || '').replace(/^\W*listed/i, 'listed');
   const at = priceAt >= 0 ? priceAt : lines.findIndex((l, i) => /^(CA|C)\$ ?\d/.test(l) && /^\W{0,3}(\w{0,3}\W{0,3}li)?sted\b.*\bago\b/i.test((lines[i + 1] || '').replace(/^\W*listed/i, 'listed')));
   if (at > 0) {
     const above = [];
-    for (let i = at - 1; i >= 0 && above.length < 3; i--) { const l = lines[i]; if (chrome.test(l) || skip.test(l) || /find ?friends|search marketplace|^\W*marketplace\b/i.test(l) || !/[a-z]{2}|\d{2}/i.test(l) || !wordyLine(l)) break; above.unshift(l); }
+    for (let i = at - 1; i >= 0 && above.length < 5; i--) { const l = lines[i]; if (chrome.test(l) || skip.test(l) || /find ?friends|search marketplace|^\W*marketplace\b/i.test(l) || !/[a-z]{2}|\d{2}/i.test(l) || !wordyLine(l)) break; above.unshift(l); }
     if (above.length) title = above.join(' ');
   }
   title = title.replace(/\s*[-|·•]\s*(CA\$|C\$|\$)\s?[\d,.]+.*$/, '').replace(/(CA\$|C\$|\$)\s?[\d,.]+/g, '').replace(/\s+/g, ' ').trim();
@@ -1546,7 +1546,7 @@ function parseListingText(raw, opts) {
   const head = (title + ' ' + lines.slice(0, 3).join(' ')).toLowerCase(), lc = body.toLowerCase(), lcf = lc.replace(/\s+/g, ' ');
   const accessory = /\b(case|cover|charger|cable|airpods?|earbuds|headphones|keyboard|mouse|controller|stand|screen protector|adapter|dock)\b/.test(title.toLowerCase()) && !/\b(with|incl|includes|including|and|plus|laptop|macbook)\b/.test(title.toLowerCase());
   if (accessory) out.dev = 'Accessory';
-  else if (/\b(iphone|galaxy [sazfn]\d|samsung (?:galaxy )?(?:ultra )?[sa]?\d\d|s2\d(?: ultra| plus|\+)?|pixel \d|oneplus|xiaomi|motorola|moto [gef]|samsung galaxy|smartphone|cell ?phone|ipad)\b/.test(head) || /\b(iphone|galaxy s\d|pixel \d)\b/.test(lc)) out.dev = 'Phone';
+  else if (/\b(iphone|galaxy [sazfn]\d|samsung (?:galaxy )?(?:ultra )?[sa]?\d\d|s2\d(?: ultra| plus|\+)?|pixel \d+|oneplus|xiaomi|motorola|moto [gef]|samsung galaxy|smartphone|cell ?phone|ipad)\b/.test(head) || /\b(iphone|galaxy s\d|pixel \d+)\b/.test(lc)) out.dev = 'Phone';
   else if (/\b(laptop|macbook|thinkpad|notebook|chromebook|xps|zenbook|ideapad|inspiron|latitude|pavilion|gaming pc|desktop|workstation|all-in-one|imac|mac mini)\b/.test(head) || /\b(ryzen|i[3579]-\d{4,5}|rtx ?\d{4}|gtx ?\d{3,4})\b/.test(lc)) out.dev = 'PC / Laptop';
   // Graphics memory ("RTX 2060 6GB") is taken out first so it is never read as storage or RAM.
   const GPU = /\b(?:(rtx|gtx|rx)\s?(\d{3,4})|(?<![$\d,.])([234]0[5-9]0)(?=\s?(?:ti|super)\b))(?:\s?(ti|super|xt)\b)?/i;
@@ -1665,12 +1665,20 @@ function startAtTitle(lines, raw) {
   const pi = L.findIndex(l => PRICE_LINE.test(l.t) && +PRICE_LINE.exec(l.t)[1].replace(/,/g, '') > 1);
   if (pi < 1) return raw;
   const p = L[pi].b, ph = Math.max(12, p.y1 - p.y0); let first = pi;
-  for (let j = pi - 1; j >= 0 && pi - j <= 3; j--) {
+  for (let j = pi - 1; j >= 0 && pi - j <= 5; j--) {
     const b = L[j].b, below = L[j + 1].b;
     if (Math.abs(b.x0 - p.x0) > Math.max(14, ph * 0.9) || below.y0 - b.y1 > ph * 2.2 || !wordyLine(L[j].t)) break;
     first = j;
   }
   return first === pi ? raw : L.slice(first).map(l => l.t).join('\n');
+}
+// Page buttons, menus and photo leftovers are thrown away: everything after the listing's own buttons, and any line that is only symbols or stray letters.
+const SHOT_END = /^\W{0,4}(mark as (sold|pending|available)|promote now|boost listing|seller information|send seller ?a message|message seller|today'?s picks|similar items)\b/i;
+function cleanShot(text) {
+  let lines = String(text || '').replace(/\r/g, '').split('\n').map(x => x.trim()).filter(Boolean);
+  const end = lines.findIndex((l, i) => i > 1 && SHOT_END.test(l));
+  if (end > 0) lines = lines.slice(0, end);
+  return lines.filter(l => PRICE_LINE.test(l) || (l.match(/[a-z0-9]/gi) || []).length >= 4 && /[a-z]{3}|\d{2}/i.test(l) && !/^\W*(edit|share|save)\W*$/i.test(l)).join('\n');
 }
 function shotText(data) {
   const raw = String(data && data.text || ''), col = listingColumn(data && data.lines, raw);
@@ -1961,7 +1969,7 @@ function sendForm() {
     files = [].concat(files);
     autoOut.textContent = ''; autoOut.append(h('p', { class: 'mute' }, 'Reading ' + (files.length > 1 ? files.length + ' screenshots' : 'the screenshot') + ' on your phone... (first time can take up to 30 seconds)'));
     try {
-      const text = (await window.FinderApp.ocrMany(files)).join('\n');
+      const text = (await window.FinderApp.ocrMany(files)).map(cleanShot).join('\n');
       paste.value = text; absorb(parseListingText(text), files.length > 1 ? 'Read from the screenshots.' : 'Read from the screenshot.');
     } catch (e) { autoOut.textContent = ''; autoOut.append(msg('err', files.length > 6 ? 'Add up to 6 screenshots at a time.' : 'Could not read that screenshot. Try a clearer one, or paste the text.')); }
   }
@@ -3201,5 +3209,5 @@ function host(embed) {
   if (S.token) setTimeout(() => { prefetch(); pump(); drawOutbox(); startWarm(); }, 400);
   return HOST;
 }
-window.FinderApp = { sync: syncDock, host: host, parse: parseListingText, ocr: ocrImage, ocrMany: ocrImages, column: listingColumn, top: startAtTitle, match: matchPurchase, isAdmin: () => S.role === 'admin' && !!S.token && !S.asFinder };
+window.FinderApp = { sync: syncDock, host: host, parse: parseListingText, ocr: ocrImage, ocrMany: ocrImages, clean: cleanShot, column: listingColumn, top: startAtTitle, match: matchPurchase, isAdmin: () => S.role === 'admin' && !!S.token && !S.asFinder };
 })();

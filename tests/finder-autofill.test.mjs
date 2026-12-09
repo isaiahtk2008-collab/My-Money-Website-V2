@@ -55,4 +55,37 @@ t('computer screenshot: words from the photo beside the details are dropped', ()
   assert.equal(out, 'Pixel 8\nCA$300\nListed a day ago');
   assert.equal(win.FinderApp.column([line(['Pixel', 10])], 'raw'), 'raw');
 });
+t('desktop Marketplace screenshot: four-line name kept whole, buttons and photo junk dropped', () => {
+  const raw = `a
+ass
+HOO A (5)
+.
+Google Pixel 10 Pro XL
+256GB Obsidian - 100%
+Battery Health, With Box
+and Case
+CA$995 €A$160
+Listed a day ago in Mississauga, ON
+# Edit »
+Details
+Condition New
+Google Pixel 10 Pro XL in Obsidian with 100%
+battery capacity, original box and a protective
+case. Or best offer. Extremely good condition
+Mark as sold
+=
+Fd
+Mark as pending
+Promote now
+Q Mississauga - a)
+~ B 7
+| mm ©
+# + : fe +
+~ a. 2 B40 wv`;
+  const c = win.FinderApp.clean(raw);
+  assert.ok(!/mark as|promote|B40|mm/i.test(c));
+  const r = P(c);
+  assert.equal(r.model, 'Google Pixel 10 Pro XL 256GB Obsidian - 100% Battery Health, With Box and Case'); assert.equal(r.price, '995'); assert.equal(r.dev, 'Phone');
+});
+
 console.log('\n' + n + ' autofill tests passed');
