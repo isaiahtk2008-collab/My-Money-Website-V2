@@ -2134,6 +2134,46 @@ html.mm-fold-on.mm-fold-c-bl .mm-folded,html.mm-fold-on.mm-fold-c-br .mm-folded{
 }
 /* mm-mobile-v3: fixes END */
 </style>
+<style id="mm-dock-v4">
+/* mm-dock-v4: the phone dock scrolls sideways (every tab keeps a 48px tap target, so any number of tabs fits), an All tabs button opens
+   a sheet with every tab, and the dock slides away while you scroll down and comes back when you scroll up. Desktop is untouched. */
+.navall,#navpeek{display:none}
+@media (max-width:700px){
+  nav.rail#rail{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;padding:6px;gap:2px;justify-content:flex-start;transition:transform .3s cubic-bezier(.3,.8,.3,1),opacity .2s ease,visibility 0s linear 0s}
+  nav.rail#rail::-webkit-scrollbar{display:none}
+  nav.rail#rail button.nav{flex:0 0 48px;width:48px;min-width:48px;height:48px;touch-action:pan-x}
+  nav.rail#rail button.nav[aria-current="page"]{flex:0 0 auto;width:auto;padding:0 14px 0 12px}
+  nav.rail#rail .sp,nav.rail#rail .navreset{display:none}
+  nav.rail#rail .navall{display:flex;position:sticky;right:0;flex:0 0 48px;width:48px;height:48px;margin-left:auto;padding:0;align-items:center;justify-content:center;border:0;border-radius:24px;background:var(--surface2);color:var(--ink);z-index:2;box-shadow:-14px 0 12px 2px var(--surface2)}
+  nav.rail#rail .navall:active{background:var(--accent-soft)}
+  html.mm-navhide nav.rail#rail{transform:translateY(calc(100% + 36px + env(safe-area-inset-bottom,0px)));opacity:0;visibility:hidden;pointer-events:none;transition:transform .3s cubic-bezier(.3,.8,.3,1),opacity .2s ease,visibility 0s linear .3s}
+  .lg-fab{transition:bottom .3s cubic-bezier(.3,.8,.3,1)}
+  html.mm-navhide .lg-fab{bottom:calc(20px + env(safe-area-inset-bottom,0px))}
+  #navpeek{position:fixed;left:50%;bottom:calc(4px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:80px;height:44px;padding:0;border:0;background:transparent;align-items:center;justify-content:center;z-index:70;color:var(--muted)}
+  #navpeek i{display:flex;align-items:center;justify-content:center;width:56px;height:24px;border-radius:12px;background:var(--surface2);border:var(--ap3-w,1px) solid var(--ap3-lc,var(--line))}
+  html.mm-navhide #navpeek{display:flex}
+}
+.navsheet{position:fixed;inset:0;z-index:95;display:flex;align-items:flex-end;justify-content:center}
+.navsheet .ns-scrim{position:absolute;inset:0;border:0;padding:0;background:rgba(0,0,0,.6)}
+.navsheet .ns-panel{position:relative;width:100%;max-width:480px;box-sizing:border-box;max-height:80vh;overflow-y:auto;overscroll-behavior:contain;background:var(--surface2);border-top:var(--ap3-w,1px) solid var(--ap3-lc,var(--line));border-radius:28px 28px 0 0;padding:12px 20px calc(24px + env(safe-area-inset-bottom,0px));animation:ns-up .28s cubic-bezier(.3,.8,.3,1)}
+@keyframes ns-up{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+.ns-grab{display:block;width:40px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 14px}
+.ns-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+.ns-head h2{margin:0;font-size:18px;font-weight:700;color:var(--ink)}
+.ns-done{height:44px;padding:0 18px;border-radius:22px;border:0;background:var(--surface);color:var(--ink);font-weight:600;font-size:14px}
+.ns-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px 8px}
+.ns-tile{border:0;background:transparent;padding:0;min-height:44px;display:flex;flex-direction:column;align-items:center;gap:8px;color:var(--ink);font:inherit}
+.ns-ic{position:relative;width:56px;height:56px;border-radius:28px;background:var(--surface);color:var(--ink);display:flex;align-items:center;justify-content:center}
+.ns-ic svg{width:24px;height:24px}
+.ns-tile[aria-current="page"] .ns-ic{background:var(--accent);color:var(--accent-ink)}
+.ns-ic .nbadge{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 4px;box-sizing:border-box;border-radius:999px;background:var(--bad);color:var(--bg);font-size:11px;font-weight:800;font-style:normal;display:flex;align-items:center;justify-content:center;line-height:1}
+.ns-lb{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:600;color:var(--ink)}
+.ns-foot{margin-top:22px;display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+.ns-hint{margin:0;font-size:12.5px;line-height:1.4;color:var(--muted)}
+.ns-reset{min-height:44px;padding:0 16px;border-radius:22px;border:var(--ap3-w,1px) solid var(--ap3-lc,var(--line));background:transparent;color:var(--ink);font-weight:600;font-size:13px}
+.navsheet button:focus-visible,#navpeek:focus-visible,nav.rail#rail .navall:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){nav.rail#rail,html.mm-navhide nav.rail#rail,.lg-fab{transition:none}.navsheet .ns-panel{animation:none}}
+</style>
 <style id="mm-appearance-v3">
 /* APPEARANCE v3: sticky live preview, Theme chips + AMOLED, Fine tuning sliders, color tabs, Fix contrast button.
    Everything in the card is scoped under #hfx-card. The global effects only apply while their gate attribute is on <html>
@@ -7387,6 +7427,91 @@ function navReset(){try{LS.set('nav.order','')}catch(_){}render()}
   });
 })();
 /* ===== NAV REORDER END ===== */
+/* ===== NAV DOCK v4 START: hide-on-scroll, All tabs sheet, edge scroll while dragging =====
+   Everything here reads the tabs that are already in #rail, so a tab added to NAV_IDS() later shows up in the sidebar, the scrolling dock
+   and the All tabs sheet with no further work. */
+(()=>{
+  const root=document.documentElement,mobile=()=>window.matchMedia('(max-width:700px)').matches;
+  /* hide the dock while scrolling down, show it again on any scroll up, near the top, or when it gets focus / a tab is tapped */
+  let last=window.scrollY||0,acc=0,raf=0;
+  const hide=h=>root.classList.toggle('mm-navhide',!!h);
+  function onScroll(){
+    if(raf)return;
+    raf=requestAnimationFrame(()=>{
+      raf=0;
+      const y=Math.max(0,window.scrollY||0),max=Math.max(0,root.scrollHeight-window.innerHeight),d=y-last;last=y;
+      if(!mobile()||document.getElementById('navsheet')||max<80||y<=40){acc=0;hide(false);return}
+      if(y>max+1)return; /* iOS rubber-band at the very bottom */
+      acc=(d>0)===(acc>0)?acc+d:d;
+      if(acc>12)hide(true);else if(acc<-8)hide(false);
+    });
+  }
+  window.addEventListener('scroll',onScroll,{passive:true});
+  window.addEventListener('resize',()=>{if(!mobile()){hide(false);closeSheet(false)}});
+  document.addEventListener('focusin',e=>{if(e.target.closest&&e.target.closest('#rail'))hide(false)});
+  document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('#rail .nav'))hide(false)},true);
+  const peek=document.createElement('button');
+  peek.id='navpeek';peek.type='button';peek.setAttribute('aria-label','Show tab bar');
+  peek.innerHTML='<i><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></i>';
+  peek.addEventListener('click',()=>hide(false));
+  document.body.appendChild(peek);
+
+  /* All tabs sheet: a tile for every tab currently in the dock, same order, same badges */
+  function onKey(e){
+    const sh=document.getElementById('navsheet');if(!sh)return;
+    if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeSheet(true);return}
+    if(e.key!=='Tab')return;
+    const f=[...sh.querySelectorAll('button:not(.ns-scrim)')];if(!f.length)return;
+    const i=f.indexOf(document.activeElement);
+    if(e.shiftKey&&i<=0){e.preventDefault();f[f.length-1].focus()}
+    else if(!e.shiftKey&&(i<0||i===f.length-1)){e.preventDefault();f[0].focus()}
+  }
+  function closeSheet(restoreFocus){
+    const sh=document.getElementById('navsheet');if(!sh)return;
+    sh.remove();document.removeEventListener('keydown',onKey,true);
+    const b=document.querySelector('#rail .navall');if(restoreFocus&&b)b.focus();
+  }
+  function openSheet(){
+    if(document.getElementById('navsheet'))return;
+    const mk=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!=null)n.textContent=txt;return n};
+    const sh=mk('div','navsheet');sh.id='navsheet';
+    const scrim=mk('button','ns-scrim');scrim.type='button';scrim.setAttribute('aria-label','Close all tabs');scrim.tabIndex=-1;scrim.addEventListener('click',()=>closeSheet(true));
+    const panel=mk('div','ns-panel');panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');panel.setAttribute('aria-label','All tabs');
+    panel.appendChild(mk('span','ns-grab'));
+    const head=mk('div','ns-head');head.appendChild(mk('h2','','All tabs'));
+    const done=mk('button','ns-done','Done');done.type='button';done.addEventListener('click',()=>closeSheet(true));head.appendChild(done);panel.appendChild(head);
+    const grid=mk('div','ns-grid');
+    document.querySelectorAll('#rail button.nav').forEach(src=>{
+      const label=(src.querySelector('span')||{}).textContent||src.dataset.v||'';
+      const t=mk('button','ns-tile');t.type='button';t.dataset.v=src.dataset.v||'';
+      t.setAttribute('aria-label',src.getAttribute('aria-label')||label);
+      if(src.getAttribute('aria-current')==='page')t.setAttribute('aria-current','page');
+      const ic=mk('span','ns-ic'),svg=src.querySelector('svg'),bd=src.querySelector('.nbadge');
+      if(svg)ic.appendChild(svg.cloneNode(true));
+      if(bd)ic.appendChild(bd.cloneNode(true));
+      t.appendChild(ic);t.appendChild(mk('span','ns-lb',label));
+      t.addEventListener('click',()=>{closeSheet(false);src.click()});
+      grid.appendChild(t);
+    });
+    panel.appendChild(grid);
+    const foot=mk('div','ns-foot');
+    foot.appendChild(mk('p','ns-hint','Touch and hold a tab in the bar, then drag, to change the order.'));
+    try{if(navIsCustom()){const r=mk('button','ns-reset','Reset tab order');r.type='button';r.addEventListener('click',()=>{closeSheet(false);navReset()});foot.appendChild(r)}}catch(_){}
+    panel.appendChild(foot);
+    sh.appendChild(scrim);sh.appendChild(panel);document.body.appendChild(sh);
+    document.addEventListener('keydown',onKey,true);
+    (grid.querySelector('[aria-current="page"]')||done).focus();
+  }
+  window.mmNavSheet=openSheet;
+
+  /* dragging a tab near either end of the dock scrolls it, so a tab can be moved past the visible ones */
+  document.addEventListener('pointermove',e=>{
+    const d=document.querySelector('#rail .nav.dragging');if(!d||!mobile())return;
+    const rl=document.getElementById('rail'),r=rl.getBoundingClientRect();
+    if(e.clientX<r.left+44)rl.scrollLeft-=10;else if(e.clientX>r.right-96)rl.scrollLeft+=10;
+  });
+})();
+/* ===== NAV DOCK v4 END ===== */
 
 /* ================= SHELL ================= */
 /* Status of the top-bar "Check matching" button. Read-only: runs the existing matchAudit and never writes anything.
@@ -7424,7 +7549,7 @@ function setupTop(){
   $('#sub').textContent=S.view==='home'?new Date().toLocaleDateString('en-CA',{weekday:'long',month:'long',day:'numeric'})+' · '+((store.source.kind==='embedded'||mmIsDemoGuest())?'Demo data, not your numbers':store.source.name+', '+ago(store.syncedAt)):SUBS[S.view];
   document.title='My Money';
   let __railX=0;try{__railX=$('#rail').scrollLeft||0}catch(_){}
-  $('#rail').innerHTML=`<button type="button" class="logo" data-sec="open" aria-label="Security &amp; Settings" title="Security &amp; Settings">$</button>`+((od,dp)=>{try{od=owedModel(store.base||store.raw).totals.overdue||0}catch(e){od=0}try{dp=dupeCount()}catch(e){dp=0}return navOrder().map(v=>{if(v==='planner')return window.mmGuest?'':`<button type="button" class="nav" data-act="go" data-v="planner" ${S.view==='planner'?'aria-current="page"':''}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/></svg><span>Tasks</span></button>`;if(v==='journal')return window.mmGuest?'':`<button type="button" class="nav" data-act="go" data-v="journal" ${S.view==='journal'?'aria-current="page"':''}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg><span>Journal</span></button>`;if(v==='finders'){const n=finderPending(),say=n+(n===1?' lead':' leads')+' waiting for review';return `<button class="nav${n?' fpwait':''}" data-act="go" data-v="finders" title="${n?say:'Finder Portal'}" ${S.view===v?'aria-current="page"':''}${n?` aria-label="Finders, ${say}"`:''}>${ICON.user}<span>Finders</span>${n?`<i class="nbadge" aria-hidden="true">${n>99?'99+':n}</i>`:''}</button>`}const cnt=v==='owed'?od:v==='data'?dp:0,urg=cnt>0;return `<button class="nav${urg?' urgent':''}" data-act="go" data-v="${v}" ${S.view===v?'aria-current="page"':''}${urg?` aria-label="${v==='owed'?'Owed, '+cnt+' overdue':'Data, '+cnt+(cnt===1?' possible duplicate':' possible duplicates')}"`:''}>${ICON[VIEW_ICON[v]]}<span>${VIEW_LABEL[v]}</span>${urg?`<i class="nbadge" aria-hidden="true">${cnt>99?'99+':cnt}</i>`:''}</button>`}).join('')})()+'<span class="sp"></span>'+(navIsCustom()?'<button type="button" class="navreset" data-act="navreset" title="Put the menu back in the original order">Reset order</button>':'');
+  $('#rail').innerHTML=`<button type="button" class="logo" data-sec="open" aria-label="Security &amp; Settings" title="Security &amp; Settings">$</button>`+((od,dp)=>{try{od=owedModel(store.base||store.raw).totals.overdue||0}catch(e){od=0}try{dp=dupeCount()}catch(e){dp=0}return navOrder().map(v=>{if(v==='planner')return window.mmGuest?'':`<button type="button" class="nav" data-act="go" data-v="planner" ${S.view==='planner'?'aria-current="page"':''}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m8 12 3 3 5-6"/></svg><span>Tasks</span></button>`;if(v==='journal')return window.mmGuest?'':`<button type="button" class="nav" data-act="go" data-v="journal" ${S.view==='journal'?'aria-current="page"':''}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg><span>Journal</span></button>`;if(v==='finders'){const n=finderPending(),say=n+(n===1?' lead':' leads')+' waiting for review';return `<button class="nav${n?' fpwait':''}" data-act="go" data-v="finders" title="${n?say:'Finder Portal'}" ${S.view===v?'aria-current="page"':''}${n?` aria-label="Finders, ${say}"`:''}>${ICON.user}<span>Finders</span>${n?`<i class="nbadge" aria-hidden="true">${n>99?'99+':n}</i>`:''}</button>`}const cnt=v==='owed'?od:v==='data'?dp:0,urg=cnt>0;return `<button class="nav${urg?' urgent':''}" data-act="go" data-v="${v}" ${S.view===v?'aria-current="page"':''}${urg?` aria-label="${v==='owed'?'Owed, '+cnt+' overdue':'Data, '+cnt+(cnt===1?' possible duplicate':' possible duplicates')}"`:''}>${ICON[VIEW_ICON[v]]}<span>${VIEW_LABEL[v]}</span>${urg?`<i class="nbadge" aria-hidden="true">${cnt>99?'99+':cnt}</i>`:''}</button>`}).join('')})()+'<button type="button" class="navall" data-act="navall" aria-label="All tabs" aria-haspopup="dialog" title="All tabs"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></svg></button><span class="sp"></span>'+(navIsCustom()?'<button type="button" class="navreset" data-act="navreset" title="Put the menu back in the original order">Reset order</button>':'');
   try{const rl=$('#rail');if(rl&&rl.scrollWidth>rl.clientWidth+1){rl.scrollLeft=__railX;const cur=rl.querySelector('.nav[aria-current="page"]');if(cur){const l=cur.offsetLeft,r=l+cur.offsetWidth,pad=16;if(l-pad<rl.scrollLeft)rl.scrollLeft=Math.max(0,l-pad);else if(r+pad>rl.scrollLeft+rl.clientWidth)rl.scrollLeft=r+pad-rl.clientWidth}}}catch(_){}
   let mf;try{mf=matchfixStatus()}catch(_){mf={cls:'',label:'Check matching',title:'Check that every device matches its sheet row',badge:''}}
   $('#tools').innerHTML=`<button class="ibtn search" data-act="palette" aria-label="Search">${ICON.search}<span>Search</span><kbd>⌘K</kbd></button>
@@ -7480,6 +7605,7 @@ document.addEventListener('click',e=>{
     case 'go':go(d.v);break;
     case 'finders':try{closeOverlay()}catch(e){}go('finders');break;
     case 'navreset':navReset();break;
+    case 'navall':if(window.mmNavSheet)window.mmNavSheet();break;
     case 'goto':if(d.k&&d.x){S.F={};S.F[d.k]=d.x}else if(d.v==='spending')S.F={};go(d.v);break;
     case 'open':{const id=d.id||d.v;if(id&&store.D.byId.has(id)){if($('#overlay .palbox'))closeOverlay();openDetail(id)}break}
     case 'range':S.range=d.v;LS.set('range',d.v);S.gran=null;render();break;
