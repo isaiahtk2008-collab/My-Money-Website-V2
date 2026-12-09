@@ -2084,13 +2084,18 @@ function sendForm() {
     guideCalc();
   }
   const devBox = h('div');
+  // What was typed in the negotiated boxes is remembered while they are off screen (listing type or item type switched).
+  let kept = {};
+  const grab = () => [extra, devBox].forEach(box_ => $$('input,select,textarea', box_).forEach(e => { if (e.id && e.id.slice(0, 2) !== 'g_') kept[e.id] = e.value; }));
+  const putBack = box_ => $$('input,select,textarea', box_).forEach(e => { if (kept[e.id]) e.value = kept[e.id]; });
   function drawDev() {
-    devBox.textContent = '';
+    grab(); devBox.textContent = '';
     const flds = TYPE_FIELDS[st.dev] || [];
     devBox.append(h('div', { class: 'fields' }, ...flds.map(([k, l, o]) => o ? sel('x_' + k, l + ' (optional)', o) : f('x_' + k, l + ' (optional)'))));
+    putBack(devBox);
   }
   function drawExtra() {
-    extra.textContent = '';
+    grab(); extra.textContent = '';
     const q = $('#quick', box); if (q) q.style.display = st.type === 'sent' ? '' : 'none';
     if (st.type === 'sent') { const qb = $('#quick', box); if (qb) qb.append(guideBox); drawGuide(); applyAuto(); return; }
     extra.append(h('div', { class: 'fields' }, h('h3', null, 'Negotiated details'),
@@ -2102,17 +2107,20 @@ function sendForm() {
       f('color', 'Color (optional)'), sel('cond', 'Condition (optional)', CONDS), h('div', { class: 'wide' }, devBox)));
     guideBox.className = 'wide';
     $('#price', extra).parentNode.after(guideBox);
+    putBack(extra);
+    if (st.dev) { $('#dev', extra).value = st.dev; drawDev(); }
     $('#dev', extra).addEventListener('change', e => { st.dev = e.target.value; drawDev(); });
     $('#ml', extra).addEventListener('change', () => { if ($('#ml', extra).value.trim()) checkTimes(); });
     $('#ml', extra).addEventListener('input', () => { slotBox.textContent = ''; slotData = null; pick = { d: '', t: '' }; clearTimeout(placeT); placeT = setTimeout(suggestNow, 300); });
     $('#ml', extra).addEventListener('focus', () => { if (!$('#ml', extra).value.trim()) suggestNow(); });
     drawGuide(); applyAuto();
   }
-  LISTING.forEach(([k, t, d]) => typeBox.append(h('label', { class: 'opt' }, h('input', { type: 'radio', name: 'lt', value: k, checked: k === 'sent', onchange: () => { st.type = k; drawExtra(); } }), h('span', null, h('b', null, t), h('div', { class: 'mute' }, d)))));
+  LISTING.forEach(([k, t, d]) => typeBox.append(h('label', { class: 'opt' }, h('input', { type: 'radio', name: 'lt', value: k, checked: k === 'sent', onchange: () => { st.type = k; const was = { d: pick.d, t: pick.t }; drawExtra(); if (k !== 'sent' && kept.ml && kept.ml.trim()) { wantPick = was.d ? was : wantPick; checkTimes(); } } }), h('span', null, h('b', null, t), h('div', { class: 'mute' }, d)))));
   const db = h('input', { type: 'checkbox', id: 'db' });
   const submit = h('button', { class: 'btn pri', type: 'submit' }, 'Send lead');
   const snapshot = () => {
-    const vals = {};
+    grab();
+    const vals = Object.assign({}, kept);
     $$('input,select,textarea', form).forEach(e => { if (e.id && e.type !== 'checkbox' && e.type !== 'radio') vals[e.id] = e.value; });
     return { type: st.type, dev: st.dev, vals: vals, pick: { d: pick.d, t: pick.t } };
   };
@@ -2155,6 +2163,10 @@ function sendForm() {
   const restore = (rec, notice) => {
     st.type = rec.type; st.dev = rec.dev;
     $$('input[name=lt]', form).forEach(r => { r.checked = r.value === rec.type; });
+    // Start from this record only: nothing left over from what was on screen before.
+    extra.textContent = ''; devBox.textContent = ''; kept = {};
+    Object.keys(rec.vals || {}).forEach(id => { if (/^(dev|model|ask|price|bf|ph|ml|color|cond)$|^x_/.test(id)) kept[id] = rec.vals[id]; });
+    wantPick = rec.pick || null;
     drawExtra();
     if (st.dev && $('#dev', extra)) { $('#dev', extra).value = st.dev; drawDev(); }
     Object.keys(rec.vals || {}).forEach(id => { const e = $('#' + id, form); if (e && id !== 'db') e.value = rec.vals[id]; });

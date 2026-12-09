@@ -44,6 +44,19 @@ try:
         check('the reason is still shown while editing', 'This lead was not sent. Duplicate' in pg.inner_text('#app'))
         pg.fill('#qn', 'Dup phone edited'); time.sleep(0.7); tab('Drafts')
         check('the reason stays on the draft after an edit', 'Not sent. Duplicate' in pg.locator('.card', has_text='Dup phone edited').inner_text())
+        # switching the listing type must not wipe the negotiated details
+        tab('Send a lead'); clear(); pg.check('input[name=lt][value=negotiated]'); pg.select_option('#dev', 'Phone')
+        vals = {'#model': 'S23 keep', '#price': '350', '#bf': 'Alex', '#x_storageGb': '256'}
+        for k, v in vals.items(): pg.fill(k, v)
+        pg.check('input[name=lt][value=sent]'); time.sleep(0.7); tab('Drafts')
+        pg.locator('.card', has_text='S23 keep').get_by_role('button', name='Edit draft').click(); time.sleep(0.5)
+        pg.check('input[name=lt][value=negotiated]'); time.sleep(0.5)
+        got = {k: pg.input_value(k) if pg.locator(k).count() else None for k in vals}
+        check('negotiated details survive Sent and back, even from a saved draft', got == vals and pg.input_value('#dev') == 'Phone', got)
+        pg.fill('#bf', ''); pg.check('input[name=lt][value=sent]'); pg.check('input[name=lt][value=negotiated]')
+        check('a box emptied on purpose stays empty', pg.input_value('#bf') == '')
+        pg.select_option('#dev', 'Accessory'); pg.select_option('#dev', 'Phone')
+        check('item details survive changing the item type and back', pg.input_value('#x_storageGb') == '256')
         check('no page errors', errs == [], errs)
         b.close()
 finally:
