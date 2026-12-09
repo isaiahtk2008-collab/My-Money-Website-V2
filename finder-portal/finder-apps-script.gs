@@ -591,6 +591,11 @@ function submit_(c, body) {
   if (c.actor !== 'admin' && opt_('leads_paused')) return { ok: false, error: 'paused', message: opt_('pause_message') || 'New leads are paused right now.' };
   const d = checkDup_(body.url);
   if (!d.ok) return d;
+  if (d.duplicate && d._hit['Finder ID'] === c.id && d._hit['Status'] !== 'Rejected') {
+    // The finder's OWN earlier send of this same link (a resend after a dropped connection, an old draft, another phone). It is already in their leads, so this is a success, not a duplicate.
+    log_(c, d._hit['Find ID'], c.id, 'duplicate_resend', '', d._p.key, '');
+    return { ok: true, findId: d._hit['Find ID'], already: true };
+  }
   if (d.duplicate) {
     // The finder only learns "already submitted". The attempt is recorded so you can prove who sent it first.
     log_(c, d._hit['Find ID'], c.id, 'duplicate_blocked', '', d._p.key, '');
@@ -2155,7 +2160,7 @@ function doPost(e) {
       case 'set_prefs': return json(setPrefs_(c, body));
       case 'email_send_code': return json(emailSendCode_(c));
       case 'email_verify': return json(emailVerify_(c, body));
-      case 'check_dup': { const d = checkDup_(body.url); return json(d.ok ? { ok: true, duplicate: d.duplicate, site: d.site } : d); }
+      case 'check_dup': { const d = checkDup_(body.url); return json(d.ok ? { ok: true, duplicate: d.duplicate, mine: !!(d.duplicate && d._hit && d._hit['Finder ID'] === c.id && d._hit['Status'] !== 'Rejected'), site: d.site } : d); }
       case 'submit': return json(submit_(c, body));
       case 'my_finds': return json(myFinds_(c));
       case 'set_username': return json(setUsername_(c, body));
