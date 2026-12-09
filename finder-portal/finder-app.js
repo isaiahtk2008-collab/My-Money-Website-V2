@@ -293,14 +293,68 @@ const FRESH_MS = 120000;
 const AFFECTS = { welcome_seen: ['profile', 'announcements'], report_read: [], change_password: [], set_username: [], set_avatar: [], set_prefs: [], email_send_code: [], email_verify: [], submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
 const CACHE = new Map();
 function cacheKey(action, data) { return [action, JSON.stringify(data || {}), S.token, S.asFinder].join('|'); }
-function clearCache(actions) { if (!actions) { CACHE.clear(); return; } CACHE.forEach((v, k) => { if (actions.indexOf(k.split('|')[0]) >= 0) CACHE.delete(k); }); }
+let CGEN = 0;
+function clearCache(actions) { CGEN++; if (!actions) { CACHE.clear(); return; } CACHE.forEach((v, k) => { if (actions.indexOf(k.split('|')[0]) >= 0) CACHE.delete(k); }); }
+// Stale-while-revalidate: a screen whose copy is older than 2 minutes (but under 10) opens at once from that copy and is refreshed quietly behind it, instead of making you wait for the server.
+// Only plain lists are allowed to do this. Anything that must be exact right now (free meetup times, one lead's notes, link previews) always asks the server.
+const STALE_OK = ['announcements', 'price_guide', 'my_finds', 'my_payouts', 'profile', 'admin_finds', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_rates', 'admin_settings', 'admin_matches', 'admin_insights', 'admin_avatars', 'admin_alerts', 'admin_blocked'];
+const STALE_MAX_MS = 600000, REFRESHING = new Map();
+let CHANGED_T = null;
+// When the quiet refresh brings different data, redraw the screen once, but never while you are typing, saving, or on a form.
+function staleChanged() {
+  clearTimeout(CHANGED_T);
+  CHANGED_T = setTimeout(() => {
+    if (!S.token || !ROOT || document.hidden || S.openFind || SAVE.run || SAVE.ops.length || OUT.run) return;
+    if (S.tab === 'send' || S.tab === 'drafts' || S.brief) return;
+    const a = ROOT.activeElement; if (a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.type !== 'checkbox') return;
+    render();
+  }, 250);
+}
+function refreshQuietly(action, data, ck) {
+  if (REFRESHING.has(ck)) return;
+  const tok = S.token, gen = CGEN;
+  REFRESHING.set(ck, 1);
+  apiRaw(action, data).then(j => {
+    if (S.token !== tok || gen !== CGEN || !j || !j.ok) return;
+    const old = CACHE.get(ck), nj = JSON.stringify(j);
+    CACHE.set(ck, { t: Date.now(), j: nj });
+    if (old && old.j !== nj) staleChanged();
+  }).catch(() => { }).finally(() => { REFRESHING.delete(ck); });
+}
 async function api(action, data, force) {
   const reading = READS.indexOf(action) >= 0, ck = reading ? cacheKey(action, data) : '';
-  if (reading && !force) { const hit = CACHE.get(ck); if (hit && Date.now() - hit.t < FRESH_MS) return JSON.parse(hit.j); }
+  if (reading && !force) {
+    const hit = CACHE.get(ck);
+    if (hit) {
+      const age = Date.now() - hit.t;
+      if (age < FRESH_MS) return JSON.parse(hit.j);
+      if (age < STALE_MAX_MS && STALE_OK.indexOf(action) >= 0) { refreshQuietly(action, data, ck); return JSON.parse(hit.j); }
+    }
+  }
+  const gen = CGEN;
   const j = await apiRaw(action, data);
-  if (reading && j && j.ok) CACHE.set(ck, { t: Date.now(), j: JSON.stringify(j) });
+  if (reading && j && j.ok) { if (gen === CGEN || force) CACHE.set(ck, { t: Date.now(), j: JSON.stringify(j) }); }
   else if (!reading && action !== 'check_dup') clearCache(AFFECTS[action]);
   return j;
+}
+// What is already on this device for a screen, however old (never asks the server). Used for tab counts so switching tabs sends no extra requests.
+function peek(action, data) { const hit = CACHE.get(cacheKey(action, data)); return hit ? JSON.parse(hit.j) : null; }
+// The Queue chips (Pending, Accepted, Rejected, Bought) are cut from the "All" list when that list is complete (nothing hidden past the 300 cap), so switching chips needs no server trip.
+function deriveFinds(filter) {
+  if (filter === 'All' || !filter) return null;
+  const hit = CACHE.get(cacheKey('admin_finds', { status: '' }));
+  if (!hit || Date.now() - hit.t > STALE_MAX_MS) return null;
+  const all = JSON.parse(hit.j);
+  if (!all || !all.ok || all.more || !Array.isArray(all.finds)) return null;
+  const finds = all.finds.filter(r => filter === 'Bought' ? r['Purchased'] === 'yes' : r['Status'] === filter);
+  return Object.assign({}, all, { finds: finds, total: finds.length, more: false });
+}
+// After the first screens load, quietly fetch the full lead list once (only when it is small enough to be complete) so the chips become instant.
+function warmAllLeads() {
+  if (!(S.role === 'admin' && !S.asFinder)) return;
+  if (LEADS_N === null || LEADS_N > 300) return;
+  if (peek('admin_finds', { status: '' })) return;
+  api('admin_finds', { status: '' }).catch(() => { });
 }
 function screenList() { return S.role === 'admin' && !S.asFinder ? [['admin_finds', { status: 'Pending' }], ['admin_avail'], ['admin_payouts'], ['admin_scoreboard'], ['admin_finders']] : [['my_finds'], ['my_payouts'], ['profile'], ['price_guide'], ['announcements']]; }
 // One request fetches the usual first screens together and fills the screen cache (one server start-up instead of four or five).
@@ -316,7 +370,7 @@ async function prefetch(force) {
   try {
     const boot = await apiRaw(adminSide ? 'admin_boot' : 'finder_boot');
     if (S.token !== tok) return;
-    if (boot && boot.ok) seedCache(boot);
+    if (boot && boot.ok) { seedCache(boot); setTimeout(warmAllLeads, 300); }
     const v = await apiRaw('version'); if (v && v.ok && S.token === tok) S.ver = v.v;
   } catch (e) { } finally { BOOTING = false; }
 }
@@ -354,10 +408,11 @@ function setPending(n) {
     dispatchEvent(new Event('fp-pending'));
   } catch (e) { }
 }
+let LEADS_N = null;   // how many leads exist in total, as last reported by the server (null until known)
 function notePending(action, j) {
   if (S.role !== 'admin' || !j || !j.ok) return;
   const q = action === 'admin_boot' ? j.admin_finds : action === 'admin_finds' ? j : null;
-  if (q && q.ok && q.counts) setPending(q.counts.Pending || 0);
+  if (q && q.ok && q.counts) { setPending(q.counts.Pending || 0); if (q.allCount !== undefined) LEADS_N = q.allCount; }
 }
 const MOVES_PENDING = ['admin_set_status', 'admin_bulk_status', 'admin_mark_purchased', 'admin_match_confirm', 'admin_unpurchase', 'admin_block_seller'];
 async function apiRaw(action, data) {
@@ -610,13 +665,14 @@ function homeScreen() {
 /* ---------- price targets ---------- */
 const seenPriceKey = () => 'fp.prices.' + (S.finderId || 'me');
 function countPrices() {
-  if (S.role === 'admin' && !S.asFinder) { api('price_guide').then(j => { if (j && j.ok) labelGuideTab(j); }).catch(() => { }); return; }
-  if (S.role !== 'finder') return;
-  api('price_guide').then(j => {
+  // Uses what is already on this device, so a tab switch sends no extra request; it only asks the server when nothing has been loaded yet.
+  const got = (j) => { if (S.role === 'admin' && !S.asFinder) { if (j && j.ok) labelGuideTab(j); return; }
     const t = $$('.tab').find(x => /^Price targets/.test(x.textContent)); if (!t || !j || !j.ok) return;
     const seen = lsGet(seenPriceKey(), []), n = (j.changes || []).filter(x => seen.indexOf(x.id) < 0).length;
-    t.textContent = 'Price targets' + (n && S.tab !== 'prices' ? ' (' + n + ' new)' : '');
-  }).catch(() => { });
+    t.textContent = 'Price targets' + (n && S.tab !== 'prices' ? ' (' + n + ' new)' : ''); };
+  if (S.role !== 'finder' && !(S.role === 'admin' && !S.asFinder)) return;
+  const c = peek('price_guide'); if (c) return got(c);
+  api('price_guide').then(got).catch(() => { });
 }
 async function priceTargets(box) {
   loading(box);
@@ -730,11 +786,11 @@ function newsCard(n, extra) {
 // Puts the number of unread announcements on the finder's tab.
 function countNews() {
   if (S.role !== 'finder') return;
-  api('announcements').then(j => {
-    const t = $$('.tab').find(x => /^Announcements/.test(x.textContent)); if (!t || !j || !j.ok) return;
+  const got = (j) => { const t = $$('.tab').find(x => /^Announcements/.test(x.textContent)); if (!t || !j || !j.ok) return;
     const n = j.items.filter(x => !isPast(x)).length;
-    t.textContent = 'Announcements' + (n ? ' (' + n + ' new)' : '');
-  }).catch(() => { });
+    t.textContent = 'Announcements' + (n ? ' (' + n + ' new)' : ''); };
+  const c = peek('announcements'); if (c) return got(c);
+  api('announcements').then(got).catch(() => { });
 }
 function feedbackCard(j, admin) {
   const list = h('div'), out = h('div', { 'aria-live': 'polite' });
@@ -2686,7 +2742,7 @@ async function drain() {
     }
   } finally { SAVE.run = false; keepOps(); }
   // Everything is saved: quietly read the sheet again so counts and lists match it exactly, without rebuilding the screen.
-  if (!SAVE.ops.length && S.token === tok) await quietRefresh();
+  if (!SAVE.ops.length && S.token === tok) { await quietRefresh(); warmAllLeads(); }
   else if (S.token === tok) kick(5000);
 }
 async function quietRefresh() {
@@ -2739,7 +2795,7 @@ async function queue(box) {
   matchesCard(mslot);
   restoreOps();
   const filter = S.filter;
-  const [raw, pg] = await Promise.all([api('admin_finds', { status: filter === 'All' ? '' : filter }), api('price_guide').catch(() => null)]);
+  const [raw, pg] = await Promise.all([Promise.resolve(deriveFinds(filter) || api('admin_finds', { status: filter === 'All' ? '' : filter })), api('price_guide').catch(() => null)]);
   if (!box.isConnected) return;
   if (pg && pg.ok) applyGuide(pg);
   list.textContent = '';
@@ -3179,7 +3235,8 @@ function draw(notice) {
   $('#who').append(acting ? 'Admin, acting as ' + S.asFinder + ' ' : (S.role === 'admin' ? 'Admin ' : h('span', { class: 'whoname' }, S.name + ' ')), h('button', { class: 'btn', onclick: () => signOut(false) }, 'Sign out'));
   if (S.brief && S.role === 'finder') { briefing(app); return; }
   const content = h('div');
-  const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['board', 'Scoreboard'], ['guide', 'Price guide'], ['news', 'Announcements'], ['finders', 'Finders'], ['settings', 'Settings'], ['look', 'Appearance']] : [['home', 'Home'], ['send', 'Send a lead'], ['drafts', 'Drafts' + (loadDrafts().length ? ' (' + loadDrafts().length + ')' : '')], ['mine', 'My leads'], ['prices', 'Price targets'], ['earn', 'Earnings'], ['news', 'Announcements'], ['profile', 'Profile']];
+  const nDrafts = (S.role === 'finder' || acting) ? loadDrafts().length : 0;
+  const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['board', 'Scoreboard'], ['guide', 'Price guide'], ['news', 'Announcements'], ['finders', 'Finders'], ['settings', 'Settings'], ['look', 'Appearance']] : [['home', 'Home'], ['send', 'Send a lead'], ['drafts', 'Drafts' + (nDrafts ? ' (' + nDrafts + ')' : '')], ['mine', 'My leads'], ['prices', 'Price targets'], ['earn', 'Earnings'], ['news', 'Announcements'], ['profile', 'Profile']];
   const bar = h('div', { class: 'tabs', role: 'tablist', onkeydown: e => { if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; const t = $$('.tab', bar), i = t.indexOf(e.target); if (i < 0) return; e.preventDefault(); t[(i + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : t.length - 1)) % t.length].focus(); } }, tabsFor.map(([k, t]) => h('button', { class: 'tab', role: 'tab', 'aria-selected': String(S.tab === k && !S.openFind), onclick: () => { S.tab = k; S.openFind = null; render(); } }, t)));
   if (acting) app.append(msg('warn', 'You are acting as a finder. Everything you do is recorded as "admin acting as ' + S.asFinder + '".'), h('button', { class: 'btn', onclick: () => { S.asFinder = ''; S.tab = 'queue'; S.openFind = null; render(); } }, 'Back to admin'));
   if (S.role === 'finder' || acting) app.append(finderNotices());
