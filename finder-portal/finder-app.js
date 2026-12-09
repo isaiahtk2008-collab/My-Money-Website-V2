@@ -1706,7 +1706,17 @@ function who() { return S.asFinder || S.finderId || 'me'; }
 function lsGet(k, d) { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } }
 function lsSet(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
 const outKey = () => 'fp.outbox.' + who(), recentKey = () => 'fp.recent.' + who(), curKey = () => 'fp.cur.' + who();
-const OUT = { run: false, sent: 0, fixed: 0, note: '' };
+const OUT = { run: false, sent: 0, fixed: 0, why: [] };
+// Why a lead was not accepted, in words a finder can act on. The script's own message is used when it already says it clearly.
+function whyNotSent(j) {
+  const e = j && j.error, m = (j && j.message) || '';
+  if (e === 'duplicate') return 'Duplicate: this listing was already submitted, so it cannot be sent again.';
+  if (e === 'bad-url') return 'Invalid link: ' + (m || 'that link does not look right.');
+  if (e === 'network') return 'No connection: the server could not be reached. Check your internet, then send it again.';
+  if (e === 'not-json') return 'The server is not answering properly. Try again later, and tell the admin if it keeps happening.';
+  if (e === 'server') return 'Server error: something went wrong on our side. Try again, and tell the admin if it keeps happening.';
+  return m || 'Could not send' + (e ? ' (error: ' + e + ')' : '') + '. Tell the admin if it keeps happening.';
+}
 function drawOutbox() {
   const el = $('#outbox'); if (!el) return;
   const left = lsGet(outKey(), []).length;
@@ -1714,7 +1724,7 @@ function drawOutbox() {
   const bits = [];
   if (left) bits.push(msg('warn', 'Sending ' + left + ' lead' + (left === 1 ? '' : 's') + ' in the background. You can keep going.'));
   if (OUT.sent && !left) bits.push(msg('good', OUT.sent + ' lead' + (OUT.sent === 1 ? '' : 's') + ' sent.'));
-  if (OUT.fixed) bits.push(h('div', { class: 'msg err' }, OUT.fixed + ' lead' + (OUT.fixed === 1 ? ' needs' : 's need') + ' fixing. ', h('button', { class: 'btn', type: 'button', onclick: () => { OUT.fixed = 0; S.tab = 'drafts'; S.openFind = null; render(); } }, 'Open Drafts')));
+  if (OUT.fixed) bits.push(h('div', { class: 'msg err', role: 'alert' }, OUT.fixed + ' lead' + (OUT.fixed === 1 ? ' needs' : 's need') + ' fixing. ', OUT.why.slice(-OUT.fixed).map(x => h('div', null, x)), h('button', { class: 'btn', type: 'button', onclick: () => { OUT.fixed = 0; OUT.why = []; S.tab = 'drafts'; S.openFind = null; render(); } }, 'Open Drafts')));
   bits.forEach(b => el.append(b));
 }
 function enqueue(item) { const a = lsGet(outKey(), []); a.push(item); lsSet(outKey(), a); drawOutbox(); pump(); }
@@ -1740,8 +1750,8 @@ async function pump() {
       }
       if (j && j.error === 'auth') break;                                              // signed out: the queue waits for the next sign-in
       if (it.maybeSent && j && /already submitted/i.test(j.message || '')) { lsSet(outKey(), rest()); OUT.sent++; drawOutbox(); continue; }   // the earlier try got through after all
-      const d = Object.assign({}, it.snap, { id: it.id, savedAt: new Date().toISOString(), err: (j && j.message) || 'Could not send.' });
-      saveDrafts([d].concat(loadDrafts().filter(x => x.id !== it.id))); lsSet(outKey(), rest()); OUT.fixed++; drawOutbox();
+      const d = Object.assign({}, it.snap, { id: it.id, savedAt: new Date().toISOString(), err: whyNotSent(j) });
+      saveDrafts([d].concat(loadDrafts().filter(x => x.id !== it.id))); lsSet(outKey(), rest()); OUT.fixed++; OUT.why.push(String(it.label || 'Lead').slice(0, 60) + ': ' + d.err); drawOutbox();
     }
   } finally { OUT.run = false; drawOutbox(); }
 }
@@ -1759,10 +1769,12 @@ function draftsScreen(box) {
     const v = d.vals || {};
     const title = v.model || v.qn || (v.url ? v.url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 50) : 'Untitled draft');
     const del = h('button', { class: 'btn bad', type: 'button', onclick: () => { if (del.dataset.sure !== '1') { del.dataset.sure = '1'; del.textContent = 'Really delete?'; return; } saveDrafts(loadDrafts().filter(x => x.id !== d.id)); const c = lsGet(curKey(), null); if (c && c.id === d.id) lsSet(curKey(), null); render(); } }, 'Delete');
-    box.append(h('div', { class: 'card' }, h('b', null, title), h('div', { class: 'mute' }, 'Saved ' + fmt(d.savedAt)), d.err ? msg('err', d.err) : null,
-      h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn pri', type: 'button', onclick: () => { S.draft = d; S.tab = 'send'; render(); } }, 'Continue'), del)));
+    box.append(h('div', { class: 'card' }, h('b', null, title), h('div', { class: 'mute' }, 'Saved ' + fmt(d.savedAt)), d.err ? msg('err', 'Not sent. ' + d.err) : null,
+      h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn pri', type: 'button', onclick: () => openDraft(d) }, 'Edit draft'), del)));
   });
 }
+// The opened draft becomes the form's current lead at once, so leaving or redrawing the form before typing cannot swap it for another one.
+function openDraft(d) { lsSet(curKey(), d); S.draft = d; goTab('send'); }
 /* ---------- price guide (from the finders' "RESALE NOTES" doc, Price Targets and Add-ons tabs; all prices CAD). To change a target, edit the numbers here. lo/hi are the target range; low:true marks "low priority". ---------- */
 const DEFAULT_ITEMS = [
   { n: 'Google Pixel 9', a: ['pixel 9'], lo: 200, hi: 250, low: true, k: 'Phone' },
@@ -1840,14 +1852,14 @@ function sendForm() {
   const out = h('div');
   const dupBox = h('div');
   const url = h('input', { id: 'url', type: 'url', inputmode: 'url', placeholder: 'https://...', autocomplete: 'off', required: true });
-  let dupState = null;
+  let dupState = null, badLink = null, lastErr = (draft && draft.err) || '';
   async function checkDup() {
     dupBox.textContent = ''; dupState = null;
     if (!url.value.trim()) return;
-    const j = await api('check_dup', { url: url.value.trim() });
-    if (!j.ok) { dupBox.append(msg('err', j.message)); return; }
+    const asked = url.value.trim(), j = await api('check_dup', { url: asked });
+    if (!j.ok) { if (j.error === 'bad-url') badLink = { url: asked, why: whyNotSent(j) }; dupBox.append(msg('err', whyNotSent(j))); return; }
     dupState = j.duplicate;
-    dupBox.append(j.duplicate ? msg('err', 'Already submitted.') : msg('good', 'Not submitted yet (' + j.site + ').'));
+    dupBox.append(j.duplicate ? msg('err', whyNotSent({ error: 'duplicate' })) : msg('good', 'Not submitted yet (' + j.site + ').'));
   }
   /* Fill it in for me: three ways to get the details without typing (the link itself, pasted text, a screenshot). Only empty boxes are filled, and filled boxes are marked so the finder can check them. */
   const AUTO = {}, autoOut = h('div', { 'aria-live': 'polite' });
@@ -1921,6 +1933,7 @@ function sendForm() {
     if (dupState === false) readLink();
   }
   url.addEventListener('change', onUrl);
+  url.addEventListener('input', () => { dupState = null; dupBox.textContent = ''; });
   url.addEventListener('paste', () => setTimeout(() => url.dispatchEvent(new Event('change')), 60));
   const paste = h('textarea', { id: 'paste', rows: '3', placeholder: 'Paste the listing text here (title, price, description)', 'aria-label': 'Paste the listing text' });
   const shotIn = h('input', { type: 'file', accept: 'image/*', multiple: true, id: 'shot', class: 'sr', tabindex: '-1', onchange: e => { const fl = [...e.target.files || []]; if (fl.length) readShot(fl); e.target.value = ''; } });
@@ -2108,7 +2121,7 @@ function sendForm() {
     const sn = snapshot();
     if (!hasContent(sn)) { out.textContent = ''; out.append(msg('err', 'Nothing to save yet.')); return; }
     curId = curId || 'd' + Date.now().toString(36); autoMade = false;
-    const rec = Object.assign(sn, { id: curId, savedAt: new Date().toISOString() });
+    const rec = Object.assign(sn, { id: curId, savedAt: new Date().toISOString(), err: lastErr });
     const all = loadDrafts().filter(x => x.id !== curId); all.unshift(rec);
     out.textContent = ''; out.append(saveDrafts(all) ? msg('good', 'Draft saved on this device. Find it under Drafts.') : msg('err', 'Could not save the draft (browser storage is blocked).'));
   } }, 'Save draft');
@@ -2119,7 +2132,8 @@ function sendForm() {
     extra, h('label', { class: 'opt', style: 'margin-top:14px' }, db, h('span', null, DEALBREAKERS)), h('div', { class: 'row', style: 'margin-top:14px' }, submit, saveBtn), out);
   form.addEventListener('submit', async () => {
     out.textContent = '';
-    if (dupState === true) { out.append(msg('err', 'Already submitted.')); return; }
+    if (badLink && badLink.url === url.value.trim()) { out.append(msg('err', badLink.why)); return; }
+    if (dupState === true) { out.append(msg('err', whyNotSent({ error: 'duplicate' }))); return; }
     if (st.type !== 'sent' && !(slotData && pick.d && pick.t)) { out.append(msg('err', 'Check the meetup times, then tap a day and a time.')); return; }
     const v = id => { const e = $('#' + id, form); return e ? e.value : ''; };
     const body = { url: url.value.trim(), listingType: st.type, dealbreakersConfirmed: db.checked, deviceType: v('dev'), model: st.type === 'sent' ? v('qn') : v('model'), askingPrice: v('ask'), purchasePrice: v('price'), meetupAt: slotData && pick.d && pick.t ? pick.d + ' ' + pick.t : '',
@@ -2147,6 +2161,7 @@ function sendForm() {
     if (rec.vals && rec.vals.url) checkDup();
     if (st.type !== 'sent' && rec.vals && rec.vals.ml && rec.vals.ml.trim()) { wantPick = rec.pick; checkTimes(); }
     drawGuide();
+    if (rec.err) { lastErr = rec.err; box.prepend(msg('err', 'This lead was not sent. ' + rec.err)); }
     if (notice) out.append(msg('good', notice));
   };
   // Never lose what was typed: it is kept on this device as you type, and comes back if the page is swiped away, refreshed or closed.
@@ -2157,11 +2172,11 @@ function sendForm() {
     if (has) {
       const old = curId && list.find(x => x.id === curId);
       if (!curId) { curId = 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); autoMade = true; }
-      const d = Object.assign({}, sn, { id: curId, savedAt: new Date().toISOString(), auto: autoMade });
+      const d = Object.assign({}, sn, { id: curId, savedAt: new Date().toISOString(), auto: autoMade, err: lastErr });
       if (old) saveDrafts(list.map(x => x.id === curId ? d : x));
       else if (list.length < 30) saveDrafts([d].concat(list));        // a full list never loses an older draft; the form itself is still kept
     } else if (autoMade && curId) { saveDrafts(list.filter(x => x.id !== curId)); curId = null; autoMade = false; }
-    lsSet(curKey(), has ? Object.assign({}, sn, { id: curId, auto: autoMade }) : null);
+    lsSet(curKey(), has ? Object.assign({}, sn, { id: curId, auto: autoMade, err: lastErr }) : null);
     countDrafts();
   };
   const autosave = () => { clearTimeout(saveT); saveT = setTimeout(() => { if (form.isConnected) keep(); }, 350); };
