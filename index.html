@@ -8959,12 +8959,12 @@ const SC_MODEL_JUNK=/^(?:system product name|system manufacturer|to be filled|de
 const SC_CPU_OK=/\b(?:Intel|AMD|Ryzen|Core|Celeron|Pentium|Xeon|Athlon|Apple|Snapdragon|Qualcomm|Exynos|MediaTek|Threadripper)\b|\bM\d\b|\bi[3579][- ]?\d|\b\d{4,5}[A-Z]{1,2}\b/i;
 const SC_UI_WORDS=/\b(?:Accessibility|Privacy|Security|Windows|Bluetooth|Network|Personalization|Apps|Accounts|Time|Language|Gaming|Update|Rename|Copy|Device|Home|System|Settings|Find|Related|Search)\b/i;
 const SC_RAM_OK=[2,3,4,6,8,12,16,18,20,24,32,36,40,48,64,96,128,192,256];
-const SC_APPLE=/^(MacBook (?:Air|Pro)|iMac|Mac mini|Mac Studio|Mac Pro)\b(\s*\([^)]{3,44}\))?/;
+const SC_APPLE=/^(MacBook (?:Air|Pro|Neo)|iMac|Mac mini|Mac Studio|Mac Pro)\b(\s*\([^)]{3,44}\))?/;
 const SC_PHONE=/^(iPhone\s+(?:SE|X[RS]?|1\d|[5-9][sS]?)(?:\s+(?:Pro\s+Max|Pro|Plus|mini|Max))?|iPad(?:\s+(?:Pro|Air|mini))?(?:\s+\d{1,2}(?:\.\d)?(?:-inch)?)?|Galaxy\s+[SZAMF]\d{1,3}(?:\s+(?:Ultra|Plus|\+|FE|Fold\d?|Flip\d?))?|Pixel\s+\d{1,2}[A-Za-z]{0,3}(?:\s+(?:Pro|XL|Fold)){0,2})\b/;
 const SC_BRAND=/\b(ThinkPad\s+[A-Z]\d{1,3}[a-z]?(?:\s+Gen\s*\d)?|IdeaPad\s+[A-Za-z0-9]{1,5}(?:\s+\d{2}[A-Z]{2,5}\d?)?|Legion\s+[A-Za-z0-9]{1,5}|Surface\s+(?:Laptop|Pro|Book|Go|Studio)(?:\s+\d)?|XPS\s*\d{2}(?:\s*\d{4})?|(?:Inspiron|Latitude|Precision|Vostro)\s*\d{3,4}|ROG\s+[A-Za-z]+(?:\s+[A-Za-z0-9]+){0,2}|Zenbook\s+[A-Za-z0-9]{1,6}(?:\s+[A-Za-z0-9]{1,6})?|Vivobook\s+[A-Za-z0-9]{1,6}(?:\s+[A-Za-z0-9]{1,6})?|(?:EliteBook|ProBook|ZBook|Pavilion|Spectre|Envy|OMEN|Victus)\s+[A-Za-z0-9]{1,6}(?:\s+[A-Za-z0-9]{1,6})?|Galaxy\s+Book\d?(?:\s+(?:Pro|Pro 360|Go))?|(?:Acer\s+)?(?:Nitro|Predator|Aspire|Swift|Spin|TravelMate)\s+(?:[A-Z]{1,4}\d{1,3}-\d{2,3}[A-Z0-9-]*|V\s?\d{2}[A-Z0-9-]*)|TUF\s+(?:Gaming\s+)?[A-Z]\d{2}[A-Za-z0-9]*|LOQ\s+\d{2}[A-Z0-9]{3,6}|(?:Katana|Stealth|Raider|Sword|Cyborg|Thin)\s+[A-Z0-9][A-Za-z0-9 -]{1,10})\b/;
 /* accessory names: Apple's own (AirPods, Magic Mouse...) and a few well-known peripheral brands followed by the product name. Only used when nothing better named the model. */
 const SC_ACC=/^(?:Apple\s+)?(AirPods(?:\s+(?:Pro|Max))?(?:\s*\(?\d(?:st|nd|rd|th)?\s*gen(?:eration)?\)?)?|Magic\s+(?:Mouse|Keyboard|Trackpad)|Apple\s+Pencil|(?:Logitech|Razer|Corsair|SteelSeries|HyperX|Anker|Belkin|JBL|Jabra|Sennheiser|Bose|Beats)\s+[A-Za-z0-9][A-Za-z0-9 \-+.]{2,28}[A-Za-z0-9])$/;
-const SC_CPU=/(Intel\(?R?\)?\s*Core\(?(?:TM)?\)?\s*(?:Ultra\s*[3579]\s*\d{3}[A-Z]{0,2}|i[3579][- ]\d{4,5}[A-Z]{0,2}\d?)|AMD\s+Ryzen\s+[3579]\s+\d{4}[A-Z]{0,2}|Apple\s+M\d(?:\s+(?:Pro|Max|Ultra))?\b|\d(?:\.\d+)?\s*GHz\s+(?:Dual|Quad|6|8|10)-Core\s+Intel\s+Core\s+i[3579])/i;
+const SC_CPU=/(Intel\(?R?\)?\s*Core\(?(?:TM)?\)?\s*(?:Ultra\s*[3579]\s*\d{3}[A-Z]{0,2}|i[3579][- ]\d{4,5}[A-Z]{0,2}\d?)|AMD\s+Ryzen\s+[3579]\s+\d{4}[A-Z]{0,2}|Apple\s+A\d{2}(?:\s+Pro)?\b|Apple\s+M\d(?:\s+(?:Pro|Max|Ultra))?\b|\d(?:\.\d+)?\s*GHz\s+(?:Dual|Quad|6|8|10)-Core\s+Intel\s+Core\s+i[3579])/i;
 const SC_GPU=/((?:NVIDIA\s+)?GeForce\s+(?:GTX|RTX|RIX|R1X|GIX|G1X|MX)\s*\d{3,4}(?:\s*(?:Ti|SUPER))?(?:\s+Laptop GPU)?|AMD\s+Radeon\s+(?:RX\s*)?[A-Za-z0-9 ]{2,22}|Intel\(?R?\)?\s*(?:UHD|Iris[A-Za-z ]{0,10})\s*Graphics|Apple\s+M\d(?:\s+(?:Pro|Max|Ultra))?\s+\d+-core\s+GPU)/i;
 
 /* ----- Payment screenshots (bank-app e-Transfer "All set" screens): the amount, who it went to, and whether it was sent. Pure text in, plain values out.
@@ -9066,7 +9066,7 @@ function scOcrParse(pages){
       else if((m=l.match(SC_BRAND))&&!/^Victus\s+by\b/i.test(m[1]))add('model2',m[1].replace(/\s{2,}/g,' '),l,pg,{conf:'medium'});
       /* CPU / chip: labelled, or recognised by its name alone (Task Manager, sticker, "Chip Apple M1") */
       const cl=(m=l.match(/\b(?:chip|processor|cpu)\s*[:;]?\s+(?!serial)(\S.{3,70})$/i))?m[1].replace(/\((?:R|TM)\)/gi,'').replace(/\s+(?:CPU\s*)?@\s*\d.*$/i,'').replace(/\s*\(\s*\d(?:\.\d+)?\s*GHz\s*\)\s*$/i,'').replace(/\s+(?:CPU\s*)?\d(?:\.\d+)?\s*GHz.*$/i,'').replace(/\s+with\s+(?:AMD\s+)?Radeon.*$/i,'').replace(/\s{2,}/g,' ').trim():'';
-      if(m&&SC_CPU_OK.test(cl)&&!/^@/.test(cl))add('cpu',cl,l,pg);
+      if(m&&SC_CPU_OK.test(cl)&&!/^@/.test(cl)){const ap=cl.match(/\bApple\s+(?:M\d|A\d{2})(?:\s+(?:Pro|Max|Ultra))?\b/);add('cpu',ap?ap[0]:cl,l,pg)}
       else if((m=l.match(SC_CPU)))add('cpu',m[1].replace(/\((?:R|TM)\)/gi,'').replace(/\s{2,}/g,' ').trim(),l,pg,{ok:true});
       /* RAM */
       let ram=null;
@@ -9081,9 +9081,9 @@ function scOcrParse(pages){
       else if((m=l.match(/\b(?:SSD|NVMe|HDD)\s*[:;]?\s*(\d[\d.,]*)\s*(GB|TB)\b/i)))st=[m[1],m[2]];
       if(st){const f=scFixGB(st[0],st[1]);if(f.n>0)add('storage',scGBtxt(f.n,st[1]),l,pg,{totalGB:scSize(f.n,st[1]),ok:f.ok})}
       if(!st&&(m=l.match(/(?:^|[^\d.,])(\d{2,4})\s*GB\s*total\b/i))){const n=+m[1];if(scMarketed(n))add('storage',n+' GB',l,pg,{totalGB:n,ok:true})}
-      if(/\bbattery\s*capacity\b/i.test(l)){m=[l,L[i+1]||'',L[i+2]||'',L[i+3]||''].map(x=>x.match(/(?:^|[^\d])(\d{2,3})\s*%/)).find(Boolean);if(m&&+m[1]>=40&&+m[1]<=100)note('battery','Maximum Capacity '+m[1]+'%',pg)}
+      if(/\bbattery\s*capacity\b/i.test(l)){m=[l,L[i+1]||'',L[i+2]||'',L[i+3]||''].map(x=>x.match(/(?:^|[^\d])(\d{2,3})\s*(?:%|[xX](?![A-Za-z0-9]))/)).find(Boolean);if(m&&+m[1]>=40&&+m[1]<=100)note('battery','Maximum Capacity '+m[1]+'%',pg)}
       /* OS */
-      if((m=l.match(/\b(macOS\s+[A-Z][a-z]+(?:\s+(?:Version\s+)?\d+(?:\.\d+)*)?)/)))add('os',m[1].replace(/\s+version\s+/i,' '),l,pg);
+      if((m=l.match(/\b(macOS\s+(?:Golden\s+Gate|Big\s+Sur|High\s+Sierra|Mountain\s+Lion|[A-Z][a-z]+)(?:\s+(?:Version\s+)?\d+(?:\.\d+)*)?)/)))add('os',m[1].replace(/\s+version\s+/i,' '),l,pg);
       else if((m=l.match(/\b(Windows\s+(?:10|11)(?:\s+(?:Home|Pro|Education|Enterprise))?)\b/)))add('os',m[1],l,pg);
       else if((m=l.match(/\b(?:iOS|iPadOS)\s*(?:version)?\s*(\d+(?:\.\d+)+)/i)))add('os','iOS '+m[1],l,pg);
       else if((m=l.match(/\bandroid\s*version\s*[:;]?\s*(\d+(?:\.\d+)*)/i)))add('os','Android '+m[1],l,pg);
@@ -9094,7 +9094,7 @@ function scOcrParse(pages){
       /* graphics */
       /* a camera photo turns "Radeon" into "Racieon"/"Radieon"; a Radeon name that does not look like a real card ("Radeon Fixs30", "Radeon Hava") is dropped, never filled in */
       const lg=l.replace(/\b(Radeon)\s?\((?:R|TM)\)/gi,'$1').replace(/\b(AMD\s+)R[a-z]{3,5}on\b/i,'$1Radeon');
-      if((m=lg.match(SC_GPU))&&!(/^AMD\s+Radeon\s/i.test(m[1])&&!/^AMD\s+Radeon\s+(?:RX\s*\d|Pro\b|Vega|R[579]\b|HD\b|Graphics|\d{3,4}M?\b|VII|W\d)/i.test(m[1])))add('gpu',m[1].replace(/^(?:NVIDIA\s+)?GeForce/i,'NVIDIA GeForce').replace(/\b(?:RIX|R1X)\b/i,'RTX').replace(/\b(?:GIX|G1X)\b/i,'GTX').replace(/\((?:R|TM)\)/gi,'').replace(/\s{2,}/g,' ').trim(),l,pg);
+      if((m=lg.replace(/(Radeon|GeForce)\s*\((?:R|TM)\)/gi,'$1').match(SC_GPU))&&!(/^AMD\s+Radeon\s/i.test(m[1])&&!/^AMD\s+Radeon\s+(?:RX\s*\d|Pro\b|Vega|R[579]\b|HD\b|Graphics|\d{3,4}M?\b|VII|W\d)/i.test(m[1])))add('gpu',m[1].replace(/^(?:NVIDIA\s+)?GeForce/i,'NVIDIA GeForce').replace(/\b(?:RIX|R1X)\b/i,'RTX').replace(/\b(?:GIX|G1X)\b/i,'GTX').replace(/\((?:R|TM)\)/gi,'').replace(/\s{2,}/g,' ').trim(),l,pg);
       /* battery */
       if((m=l.match(/\b(?:maximum\s*capacity|battery\s*health)\s*[:;]?\s*(\d{2,3})\s*%/i)))note('battery','Maximum Capacity '+m[1]+'%',pg);
       if((m=l.match(/\bcycle\s*count\s*[:;]?\s*(\d{1,4})\b/i)))note('battery','Cycle count '+m[1],pg);
@@ -9343,6 +9343,21 @@ function scDeviceBox(px,w,h){
     if(c>0.07*n&&bw*bh<0.75*n&&c/(bw*bh)>0.6&&bh>bw*1.3&&(!best||c>best.c))best={c,x0:x0/w,y0:y0/h,x1:(x1+1)/w,y1:(y1+1)/h}}
   return best?{x0:best.x0,y0:best.y0,x1:best.x1,y1:best.y1}:null;
 }
+/* the same search by darkness alone, for a dark-mode phone on cloth or on a surface scDeviceBox cannot tell apart. px is RGBA. */
+function scDarkBox(px,w,h){
+  const n=w*h;
+  for(const lim of [55,80]){
+    const m=new Uint8Array(n);for(let i=0,j=0;i<n;i++,j+=4)m[i]=(px[j]*299+px[j+1]*587+px[j+2]*114)/1000<lim?1:0;
+    let best=null;
+    for(let i=0;i<n;i++){if(m[i]!==1)continue;m[i]=2;const st=[i];let c=0,x0=w,y0=h,x1=0,y1=0;
+      while(st.length){const j=st.pop(),x=j%w,y=(j-x)/w;c++;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;
+        const go=k=>{if(m[k]===1){m[k]=2;st.push(k)}};if(x>0)go(j-1);if(x<w-1)go(j+1);if(y>0)go(j-w);if(y<h-1)go(j+w)}
+      const bw=x1-x0+1,bh=y1-y0+1;
+      if(c>0.07*n&&bw*bh<0.75*n&&c/(bw*bh)>0.6&&bh>bw*1.5&&bh<bw*2.8&&(!best||c>best.c))best={c,x0:x0/w,y0:y0/h,x1:(x1+1)/w,y1:(y1+1)/h}}
+    if(best)return {x0:best.x0,y0:best.y0,x1:best.x1,y1:best.y1};
+  }
+  return null;
+}
 /* ---- serial numbers: the readings vote letter by letter ---- */
 const SC_FOLD={O:'0',Q:'0',I:'1',L:'1',S:'5',B:'8',Z:'2'};
 const scFoldId=v=>String(v).toUpperCase().replace(/[OQILSBZ]/g,c=>SC_FOLD[c]);
@@ -9516,7 +9531,7 @@ function scReadIsWeak(text,conf){const r=scOcrParse([{n:1,text,conf,words:[]}]);
 /* page text -> result, on this device. Throws if the reader cannot start. Shared by "Read without AI" and "Smart read". */
 async function scPhoneBox(img){
   try{const el=await scLoadEl(img),k=200/Math.max(el.naturalWidth,el.naturalHeight),sw=Math.max(8,Math.round(el.naturalWidth*k)),sh=Math.max(8,Math.round(el.naturalHeight*k)),c=document.createElement('canvas');c.width=sw;c.height=sh;
-    const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(el,0,0,sw,sh);return scDeviceBox(x.getImageData(0,0,sw,sh).data,sw,sh)}catch(e){return null}
+    const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(el,0,0,sw,sh);const px=x.getImageData(0,0,sw,sh).data;return scDeviceBox(px,sw,sh)||scDarkBox(px,sw,sh)}catch(e){return null}
 }
 const scScaled=(cv,s)=>{const c=document.createElement('canvas');c.width=Math.round(cv.width*s);c.height=Math.round(cv.height*s);const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(cv,0,0,c.width,c.height);return c};
 /* long numbers (EID, IMEI) are tiny in a photo of a whole phone: each is cut out of the ORIGINAL full-size photo, enlarged and read again with only digits allowed.
@@ -9577,6 +9592,27 @@ async function scNumberPass(w,T,img,box,base,words){
   }catch(e){}
   finally{if(bmp&&bmp.close)bmp.close();try{await w.setParameters({tessedit_char_whitelist:'',tessedit_pageseg_mode:T.PSM?T.PSM.AUTO:'3'})}catch(e){}}
   return out;
+}
+/* macOS "Maximum Capacity   99%": the number sits far from its label and is often skipped. That strip alone is enlarged and read with digits only; two readings must agree. */
+async function scCapacityPass(w,T,reads){
+  let hit=null;
+  for(const r of reads){const ws=r.words||[];
+    const a=ws.findIndex((o,i)=>o.b&&/^maximum$/i.test(o.t)&&ws[i+1]&&ws[i+1].b&&/^capacity$/i.test(ws[i+1].t));
+    if(a>=0){hit={base:r.base,m:ws[a].b,c:ws[a+1].b};break}}
+  if(!hit)return null;
+  const {base,m,c}=hit,hh=c.y1-c.y0,x0=Math.round(c.x1+hh*4),y0=Math.max(0,Math.round(Math.min(m.y0,c.y0)-hh*0.9)),sw=Math.min(base.w-x0,Math.round((c.x1-m.x0)*2.6)),sh=Math.min(base.h-y0,Math.round(hh*2.8));
+  if(sw<20||sh<8)return null;
+  const src=scCanvasOf(base.g,base.w,base.h),vals=[];
+  try{
+    await w.setParameters({tessedit_char_whitelist:'0123456789%',tessedit_pageseg_mode:T.PSM?T.PSM.SPARSE_TEXT:'11'});
+    for(const k of [1,2,3]){
+      const cv=document.createElement('canvas');cv.width=sw*k;cv.height=sh*k;cv.getContext('2d').drawImage(src,x0,y0,sw,sh,0,0,sw*k,sh*k);
+      const g=scGrayOfCanvas(cv),t=scReadOf(await w.recognize(scVarCanvas(g,'flat'))).text,all=t.match(/\d+/g)||[],v=t.match(/(?:^|\D)(100|[4-9]\d)\s*%/)||(all.length===1&&t.match(/^\D*(100|[4-9]\d)\D*$/));
+      if(v)vals.push(v[1]);
+    }
+  }catch(e){}
+  finally{try{await w.setParameters({tessedit_char_whitelist:'',tessedit_pageseg_mode:T.PSM?T.PSM.AUTO:'3'})}catch(e){}}
+  return scNumberPick(vals);
 }
 async function scOcrCompute(){
   let w=null,pages=[];const worked=[];
@@ -9640,7 +9676,7 @@ async function scOcrCompute(){
       /* a phone on a table: the wood around it reads as hundreds of scraps and drowns the screen, so the phone alone is read, a few ways.
          An EID or IMEI is only ever accepted when it passes its own check digits, so extra readings cannot invent one. */
       if(!turned&&scReadIsWeak(reads.map(x=>x.text).join('\n'),Math.max(...reads.map(x=>x.conf)))){try{
-        const box=await scPhoneBox(SC.imgs[i]);
+        const box=await scPhoneBox(SC.imgs[i])||(/about\s*ph|battery\s*(?:health|capacity)|\bimei\b|sim\s*[12]\s*status|free\s*up\s*space/i.test(reads.map(x=>x.text).join(' '))?{x0:0.18,y0:0.12,x1:0.82,y1:0.88}:null);
         if(box){st('Reading photo '+cur+' of '+SC.imgs.length+' again, just the phone…');
           const pb=await scBase(SC.imgs[i],box),got=[];
           const tries=[()=>scCanvasOf(pb.g,pb.w,pb.h),()=>scVarCanvas(pb,'bin'),()=>scVarCanvas(pb,'local')];
@@ -9652,6 +9688,9 @@ async function scOcrCompute(){
           reads.push(...got);
         }
       }catch(e){}}
+      if(/display\s*adapt/i.test(reads.map(x=>x.text).join('\n'))&&!scOcrParse([{n:1,text:reads.map(x=>x.text).join('\n'),conf:70,words:[]}]).fields.gpu1){
+        for(const k of [1,0.7]){try{const c=scCanvasOf(base.g,base.w,base.h),rx=scReadOf(await w.recognize(k<1?scScaled(c,k):c));reads.push({text:rx.text,conf:rx.conf,words:[],base})}catch(e){}}
+      }
       /* serials: collect every reading of the serial line, then let them vote */
       const sreads=[];
       const isBatt=/battery\s*report|installed\s*batteries/i.test(reads.map(x=>x.text).join('\n'));
@@ -9659,6 +9698,10 @@ async function scOcrCompute(){
         reads.forEach(x=>scOcrSerials({text:x.text}).forEach(v=>sreads.push({v,w:1})));
         const lab=reads.find(x=>scSerialLabelBox(x.words));
         if(lab){try{const sp=await scSerialPass(w,T,lab.base,lab.words);sp.forEach(x=>scOcrSerials({text:x.text}).forEach(v=>sreads.push({v,w:1.5})))}catch(e){}}
+      }
+      if(!/maximum\s*capacity\s*[:;]?\s*\d{2,3}\s*%/i.test(reads.map(x=>x.text).join('\n'))){
+        const cap=await scCapacityPass(w,T,reads);
+        if(cap)reads.push({text:'Maximum Capacity '+cap+'%',conf:75,words:[],base});
       }
       pg.vote=reads.length>1?scOcrVoteFields(reads.map(x=>scOcrParse([{n:1,text:x.text,conf:x.conf,words:[]}]))):null;
       pg.serialC=sreads.length>1?scSerialConsensus(sreads):null;
@@ -9670,7 +9713,7 @@ async function scOcrCompute(){
     try{
       const cs=pages.map(p=>p.serialC&&p.serialC.fsupport>=2?Object.assign({img:p.n},p.serialC):null).filter(Boolean).sort((a,b)=>b.fsupport-a.fsupport);
       const top=cs[0];
-      if(top&&res.fields.model&&/mac/i.test(res.fields.model.value))top.value=top.value.replace(/O/g,'0').replace(/I/g,'1');
+      if(top&&res.fields.model&&/mac/i.test(res.fields.model.value))top.value=top.value.replace(/O/g,'0').replace(/I/g,top.value.length===10?'J':'1');
     if(top&&!(cs[1]&&scFoldId(cs[1].value)!==scFoldId(top.value)&&cs[1].fsupport>=top.fsupport)){
         const pg=pages.find(p=>p.n===top.img),loc=scOcrLoc(pg,top.value);
         res.fields.serial={value:top.value,confidence:scSerialConf(top),evidence:'serial '+top.value+' (read '+top.reads+' ways)',image:top.img};
