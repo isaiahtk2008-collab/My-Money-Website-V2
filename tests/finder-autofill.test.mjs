@@ -88,4 +88,46 @@ Q Mississauga - a)
   assert.equal(r.model, 'Google Pixel 10 Pro XL 256GB Obsidian - 100% Battery Health, With Box and Case'); assert.equal(r.price, '995'); assert.equal(r.dev, 'Phone');
 });
 
+t('from bad-read reports: "+ Case" does not make a phone an accessory', () => {
+  const r = P(`Google Pixel 10 Pro XL, 256GB,
+Porcelain, Android 17, 93% Battery
+Health + Case
+CA$995 €AST160
+Listed 2 days ago in Mississauga, ON
+Details
+Condition Used - like new
+Google Pixel 10 Pro XL in Porcelain (white), 256GB. It's in great shape
+and runs the latest Android 17.
+Details
+Model: Pixel 10 Pro XL
+Storage: 256GB.
+Colour: Porcelain
+Battery health: 93% (Normal), checked in Settings`);
+  assert.deepEqual([r.dev, r.price, r.storageGb, r.color], ['Phone', '995', '256', 'Porcelain']); assert.match(r.model, /^Google Pixel 10 Pro XL, 256GB/);
+});
+t('from bad-read reports: a name made of model codes keeps its first line, and RX 6500M keeps its M', () => {
+  const r = P(`HP Victus 15 Laptop - Ryzen 5 5600H,
+Radeon RX 6500M 4GB, 8GB RAM,
+512GB SSD
+CA$575 EAS650 )
+Listed 4 days ago in Mississauga, ON
+7 Edit [4
+Details
+Condition Used - like new
+A capable HP Victus 15 with dedicated graphics, ready for school,
+work and gaming.
+Specs:
+pecs:
+HP Victus 15 (15-fb0xxx series)
+AMD Ryzen 5 5600H (6 cores, 12 threads)
+AMD Radeon RX 6500M 4GB dedicated graphics (=)
+8GB DDR4 RAM (3200 MT/s)
+512GB SSD o
+15.6" Full HD display =
+Backlit keyboard with number pad
+Windows e
+Original HP 150W charger included`);
+  assert.match(r.model, /^HP Victus 15 Laptop - Ryzen 5 5600H/); assert.equal(r.gpu1, 'RX 6500M'); assert.equal(r.dev, 'PC / Laptop'); assert.equal(r.price, '575');
+});
+
 console.log('\n' + n + ' autofill tests passed');

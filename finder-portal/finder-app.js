@@ -1492,7 +1492,9 @@ const LINE_WORDS = l => String(l).split(/\s+/).map(w => w.replace(/^[^\w]+|[^\w]
 // Does this line read like words (a name or a sentence) and not like the leftovers of a photo or the phone's status bar?
 function wordyLine(l) {
   const w = LINE_WORDS(l), long = w.filter(x => (/^[A-Za-z][A-Za-z'’]{2,}$/.test(x) && !/[A-Z]{2}[a-z][A-Z]{2}/.test(x)) || /^(?:[A-Za-z]{1,6}\d{1,5}[A-Za-z]{0,4}|[A-Za-z]\d-\d{3,5}[A-Za-z]{0,2}|\d{1,4}(?:gb|tb|hz|mm))$/i.test(x));
-  return (long.length >= 2 && long.length * 2 >= w.length) || (long.length >= 1 && w.length <= 3 && long.some(x => /[a-z]{5,}/i.test(x)));
+  // Model codes ("15", "HP", "5600H", "5") count as neutral when at least three real words are there.
+  const real = w.filter(x => !/^(?:\d+[a-z]{0,2}|[A-Z]{1,3}|[a-z]\d+)$/.test(x));
+  return (long.length >= 2 && long.length * 2 >= w.length) || (long.length >= 3 && long.length * 2 >= real.length) || (long.length >= 1 && w.length <= 3 && long.some(x => /[a-z]{5,}/i.test(x)));
 }
 // Page chrome and links wrapped over several lines never carry details.
 const LINK_LINE = /^(?:https?:\/\/|www\.)\S*$|^\S*\.(?:ca|com|net|org)\b\S*$|^-?[\w.%\/]+(?:-[\w.%\/]+){2,}$|^\S+\/\S+\/\S+$|^\S*-\S*\/\d{6,}$/i;
@@ -1544,14 +1546,15 @@ function parseListingText(raw, opts) {
   title = title.slice(0, 90).trim();
   if (title) out.model = title;
   const head = (title + ' ' + lines.slice(0, 3).join(' ')).toLowerCase(), lc = body.toLowerCase(), lcf = lc.replace(/\s+/g, ' ');
-  const accessory = /\b(case|cover|charger|cable|airpods?|earbuds|headphones|keyboard|mouse|controller|stand|screen protector|adapter|dock)\b/.test(title.toLowerCase()) && !/\b(with|incl|includes|including|and|plus|laptop|macbook)\b/.test(title.toLowerCase());
-  if (accessory) out.dev = 'Accessory';
+  const accessory = /\b(case|cover|charger|cable|airpods?|earbuds|headphones|keyboard|mouse|controller|stand|screen protector|adapter|dock)\b/.test(title.toLowerCase()) && !/\b(with|incl|includes|including|and|plus|laptop|macbook|w)\b|[+&]/.test(title.toLowerCase());
+  const hasSpecs = /\b\d{2,4} ?(gb|tb)\b/i.test(title) && /\b(iphone|galaxy|pixel|oneplus|ipad|macbook|laptop|thinkpad|ryzen|rtx|gtx)\b|\b(?:s2\d|z (?:flip|fold) ?\d)\b/i.test(title);
+  if (accessory && !hasSpecs) out.dev = 'Accessory';
   else if (/\b(iphone|galaxy [sazfn]\d|samsung (?:galaxy )?(?:ultra )?[sa]?\d\d|s2\d(?: ultra| plus|\+)?|pixel \d+|oneplus|xiaomi|motorola|moto [gef]|samsung galaxy|smartphone|cell ?phone|ipad)\b/.test(head) || /\b(iphone|galaxy s\d|pixel \d+)\b/.test(lc)) out.dev = 'Phone';
   else if (/\b(laptop|macbook|thinkpad|notebook|chromebook|xps|zenbook|ideapad|inspiron|latitude|pavilion|gaming pc|desktop|workstation|all-in-one|imac|mac mini)\b/.test(head) || /\b(ryzen|i[3579]-\d{4,5}|rtx ?\d{4}|gtx ?\d{3,4})\b/.test(lc)) out.dev = 'PC / Laptop';
   // Graphics memory ("RTX 2060 6GB") is taken out first so it is never read as storage or RAM.
-  const GPU = /\b(?:(rtx|gtx|rx)\s?(\d{3,4})|(?<![$\d,.])([234]0[5-9]0)(?=\s?(?:ti|super)\b))(?:\s?(ti|super|xt)\b)?/i;
+  const GPU = /\b(?:(rtx|gtx|rx)\s?(\d{3,4})|(?<![$\d,.])([234]0[5-9]0)(?=\s?(?:ti|super)\b))(?:\s?(ti|super|xt)\b)?(m\b)?/i;
   const gp = GPU.exec(body) || /\bgpu\s?:?\s?()()([234]0[5-9]0)()\b/i.exec(body);
-  if (gp) out.gpu1 = [(gp[1] || (gp[3] ? 'RTX' : '')).toUpperCase(), gp[2] || gp[3], (gp[4] || '').toUpperCase().replace('TI', 'Ti')].filter(Boolean).join(' ');
+  if (gp) out.gpu1 = [(gp[1] || (gp[3] ? 'RTX' : '')).toUpperCase(), (gp[2] || gp[3]) + (gp[5] ? 'M' : ''), (gp[4] || '').toUpperCase().replace('TI', 'Ti')].filter(Boolean).join(' ');
   const mem = body.replace(/\b((?:rtx|gtx|rx) ?\d{3,4}(?: ?(?:ti|super|xt))?|[234]0[5-9]0 ?(?:ti|super))\s*\(?\d{1,2} ?gb(?! ?(?:ram|ddr|memory))\)?/gi, '$1').replace(/\b\d{1,2} ?gb (?:vram|gddr\d\w*|graphics|dedicated)\b/gi, ' ');
   const RAMS = [4, 6, 8, 12, 16, 18, 24, 32, 36, 48, 64, 96, 128];
   const rm = /\b(\d{1,3}) ?(?:gb|gigs?)(?: of)? ?(?:ram|ddr\d\w*|(?:unified )?memory)\b/i.exec(mem) || /\b(?:ram|memory) ?:? ?(\d{1,3}) ?(?:gb|gigs?)\b/i.exec(mem);
