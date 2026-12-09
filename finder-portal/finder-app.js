@@ -290,7 +290,7 @@ function money(v) { return v === '' || v == null ? '' : '$' + v; }
 // Speed: screens that only read data are remembered for 2 minutes and quietly refreshed in the background every minute, so tabs open instantly and stay current. A change clears only the screens it affects (a new lead clears the lead lists, not Profile).
 const READS = ['announcements', 'link_preview', 'admin_seller', 'admin_blocked', 'admin_insights', 'suggest_places', 'price_guide', 'my_finds', 'my_payouts', 'profile', 'get_find', 'admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_alerts', 'admin_push', 'admin_rates', 'admin_matches', 'meet_slots', 'admin_avatars', 'admin_settings'];
 const FRESH_MS = 120000;
-const AFFECTS = { welcome_seen: ['profile', 'announcements'], change_password: [], set_username: [], set_avatar: [], set_prefs: [], email_send_code: [], email_verify: [], submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
+const AFFECTS = { welcome_seen: ['profile', 'announcements'], report_read: [], change_password: [], set_username: [], set_avatar: [], set_prefs: [], email_send_code: [], email_verify: [], submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
 const CACHE = new Map();
 function cacheKey(action, data) { return [action, JSON.stringify(data || {}), S.token, S.asFinder].join('|'); }
 function clearCache(actions) { if (!actions) { CACHE.clear(); return; } CACHE.forEach((v, k) => { if (actions.indexOf(k.split('|')[0]) >= 0) CACHE.delete(k); }); }
@@ -1483,7 +1483,7 @@ function boughtPanel(j, reload) {
 const CONDS = ['', 'New', 'Used - Like New', 'Used - Good', 'Used - Fair', 'Used - Bad', 'Unusable-Parts'];
 const YN = ['', 'Yes', 'No'];
 /* ---------- read listing text (pasted, from a screenshot, or from a link preview). Plain rules, no AI. Returns only what it is fairly sure of. ---------- */
-const COLORS = ['black', 'white', 'silver', 'gray', 'grey', 'gold', 'blue', 'red', 'green', 'purple', 'pink', 'yellow', 'orange', 'graphite', 'obsidian', 'midnight', 'starlight', 'space gray', 'titanium', 'natural', 'rose gold', 'teal', 'cream'];
+const COLORS = ['black', 'white', 'silver', 'gray', 'grey', 'gold', 'blue', 'red', 'green', 'purple', 'pink', 'yellow', 'orange', 'graphite', 'obsidian', 'porcelain', 'hazel', 'moonstone', 'lemongrass', 'peony', 'phantom black', 'phantom silver', 'onyx', 'lavender', 'navy', 'cobalt violet', 'cobalt', 'violet', 'sapphire blue', 'sapphire', 'space black', 'deep purple', 'sierra blue', 'alpine green', 'pacific blue', 'desert titanium', 'natural titanium', 'marble gray', 'midnight', 'starlight', 'space gray', 'titanium', 'natural', 'rose gold', 'teal', 'cream'];
 // A price on a line of its own: "$550", "CA$550", or "$599 $630" (the second one is the old, struck-through price).
 const PRICE_LINE = /^[^\w$]{0,3}(?:CA|C)?\$\s?(\d{1,3}(?:,\d{3})+|\d{1,6})(?:\.\d{2})?(?:\s+(?:CA|C)?\$\s?\d[\d,]*(?:\.\d{2})?)?[^\w]{0,6}$/i;
 // Game names that contain a colour or a spec-looking word ("Red Dead Redemption 2"): taken out before colours are read.
@@ -1900,7 +1900,22 @@ function sendForm() {
     return names;
   }
   const $$need = () => [...form.querySelectorAll('.need')];
+  // The last automatic read, kept so a scout can report a bad one. Only the listing text, what we read and what they corrected it to are sent: never the picture.
+  let LASTREAD = null;
+  const reportBox = h('div');
+  function reportBtn() {
+    reportBox.textContent = '';
+    if (!LASTREAD || !LASTREAD.text) return;
+    const b = h('button', { type: 'button', class: 'btn', onclick: async () => {
+      b.disabled = true; b.textContent = 'Sending...';
+      let corrected = {}; try { const sn = snapshot(); corrected = sn.vals; } catch (e) { }
+      const j = await api('report_read', { kind: LASTREAD.kind, rawText: LASTREAD.text, readAs: JSON.stringify(LASTREAD.parsed || {}), correctedTo: JSON.stringify(corrected) });
+      reportBox.textContent = ''; reportBox.append(j && j.ok ? msg('good', 'Thanks. The listing text was sent to the admin so the reader can be fixed.') : msg('err', 'Could not send the report. Try again in a moment.'));
+    } }, 'Report a bad read');
+    reportBox.append(b, h('div', { class: 'mute' }, 'Fix the boxes first if you can, then tap this. It sends the listing text (not your picture) and what you changed.'));
+  }
   function absorb(parsed, source) {
+    LASTREAD = { kind: /screenshot/i.test(source) ? 'screenshot' : /text/i.test(source) ? 'text' : 'link', text: paste.value, parsed: parsed };
     const keys = Object.keys(parsed || {}), fieldKeys = keys.filter(k => AUTO_LABELS[k]);
     keys.forEach(k => {
       if (k === 'flags' || k === 'notes') { const have = AUTO[k] || []; AUTO[k] = have.concat((parsed[k] || []).filter(x => !have.includes(x))); }
@@ -1908,7 +1923,7 @@ function sendForm() {
     });
     const got = applyAuto();
     autoOut.textContent = '';
-    if (!keys.length) { autoOut.append(msg('warn', 'Could not find any details in that. You can fill them in yourself, or try another way.')); return; }
+    if (!keys.length) { autoOut.append(msg('warn', 'Could not find any details in that. You can fill them in yourself, or try another way.')); reportBtn(); autoOut.append(reportBox); return; }
     const names = fieldKeys.map(k => AUTO_LABELS[k]).filter((x, i, a) => x && a.indexOf(x) === i);
     if (names.length) autoOut.append(msg('good', source + ' Filled in: ' + names.join(', ') + '. Please check the green boxes.' + (st.type === 'sent' ? ' The other details are only needed if you negotiated.' : '')));
     const miss = markMissing();
@@ -1916,6 +1931,7 @@ function sendForm() {
     // Warnings come from the finder's own checklist (shop, repaired, money up front, brand new account). They never block sending.
     if (AUTO.flags && AUTO.flags.length) autoOut.append(h('div', { class: 'msg warn', role: 'status' }, h('b', null, 'Check before you send'), h('ul', { style: 'margin:4px 0 0;padding-left:18px' }, ...AUTO.flags.map(x => h('li', null, x)))));
     if (AUTO.notes && AUTO.notes.length) autoOut.append(h('div', { class: 'mute', style: 'margin-top:6px' }, AUTO.notes.join(' ')));
+    reportBtn(); autoOut.append(reportBox);
   }
   async function readLink() {
     autoOut.textContent = ''; autoOut.append(h('p', { class: 'mute' }, 'Reading the link...'));

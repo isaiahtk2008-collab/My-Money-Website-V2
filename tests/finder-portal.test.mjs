@@ -37,6 +37,15 @@ function setup() {
   return { env, adm, mk };
 }
 
+t('report a bad read: kept in its own tab, text only, nothing else touched', () => {
+  const { env, mk } = setup(); const sam = mk('Sam');
+  assert.equal(env.post({ action: 'report_read', token: sam.token, kind: 'screenshot', rawText: '' }).ok, false);
+  const r = env.post({ action: 'report_read', token: sam.token, kind: 'screenshot', rawText: 'Google Pixel 10 Pro XL\nCA$995', readAs: '{"price":"995"}', correctedTo: '{"model":"Google Pixel 10 Pro XL"}' });
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const row = rows(env, 'Finder Reads')[0];
+  assert.equal(row['Finder ID'], sam.id); assert.match(row['Listing Text'], /Pixel 10/); assert.equal(row['Kind'], 'screenshot');
+});
+
 t('selfCheck passes once tabs and admin password exist', () => {
   const env = makeEnv();
   assert.equal(env.ctx.selfCheck().ok, false);

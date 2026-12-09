@@ -16,10 +16,11 @@ const ADMIN_PASSWORD_TO_SET = 'TYPE-YOUR-ADMIN-PASSWORD-HERE';       // 10+ char
 // Your admin password also works on ANY finder account (every use is recorded in Finder History as "admin acting as").
 // Passwords are stored as salted hashes. Nothing is ever deleted from Finder History or Finder Notes (edits add a new row; old text stays).
 
-const TAB = { finders: 'Finders', finds: 'Finds', notes: 'Finder Notes', history: 'Finder History', rates: 'Finder Rates', settings: 'Finder Settings', avail: 'Finder Availability', sellers: 'Finder Sellers', guide: 'Finder Price Guide', avatars: 'Finder Avatars', news: 'Finder Announcements', comments: 'Finder Comments' };
+const TAB = { finders: 'Finders', finds: 'Finds', notes: 'Finder Notes', history: 'Finder History', rates: 'Finder Rates', settings: 'Finder Settings', avail: 'Finder Availability', sellers: 'Finder Sellers', guide: 'Finder Price Guide', avatars: 'Finder Avatars', news: 'Finder Announcements', comments: 'Finder Comments', reads: 'Finder Reads' };
 // Every column the script uses. setupTabs() creates missing tabs and APPENDS missing columns to the end of the header row. It never changes or deletes anything else.
 const TAB_HEADERS = {
   'Finder Comments': ['Comment ID', 'Announcement ID', 'Posted At', 'Finder ID', 'From Admin', 'Message', 'Removed At', 'Kind', 'Done At'],
+  'Finder Reads': ['Read ID', 'Reported At', 'Finder ID', 'Kind', 'Listing Text', 'Read As', 'Corrected To'],
   'Finder Announcements': ['Announcement ID', 'Posted At', 'Title', 'Message', 'Important', 'Removed At'],
   'Finder Avatars': ['Finder ID', 'Image', 'Changed At'],
   'Finder Price Guide': ['Model Name', 'Low ($)', 'High ($)', 'Item Type', 'Match Words', 'Note', 'Low Priority'],
@@ -720,6 +721,16 @@ function editNote_(c, body, adminRoute) {
   setCell_(TAB.notes, n._row, 'Hidden', 'superseded');            // the old text stays in the sheet as proof
   log_(c, n['Find ID'], r['Finder ID'], n['Visibility'] === 'private' ? 'private_note_edited' : 'note_edited', n['Text'].slice(0, 120), text.slice(0, 120), '');
   return { ok: true, noteId: id };
+}
+// A finder reports an automatic read that got things wrong. Only the listing text, what was read and what they corrected it to are kept (never a picture), so the reader can be improved from real examples.
+function reportRead_(c, body) {
+  const text = clean_(body.rawText, 4000);
+  if (!text) return { ok: false, error: 'invalid', message: 'Nothing to report.' };
+  const kind = ['screenshot', 'text', 'link'].indexOf(body.kind) >= 0 ? body.kind : 'screenshot';
+  try {
+    appendObj_(TAB.reads, { 'Read ID': newId_('R'), 'Reported At': nowIso_(), 'Finder ID': c.actor === 'admin' ? 'admin' : c.id, 'Kind': kind, 'Listing Text': text, 'Read As': clean_(body.readAs, 1500), 'Corrected To': clean_(body.correctedTo, 1500) });
+  } catch (e) { return { ok: false, error: 'server', message: 'Reports are not switched on yet. Run setupTabs once.' }; }
+  return { ok: true };
 }
 function welcomeSeen_(c) {
   if (c.actor === 'admin') return { ok: true };                        // you looking as a finder never uses up their welcome
@@ -2153,6 +2164,7 @@ function doPost(e) {
       case 'add_feedback': return json(addFeedback_(c, body));
       case 'add_comment': return json(addComment_(c, body));
       case 'welcome_seen': return json(welcomeSeen_(c));
+      case 'report_read': return json(reportRead_(c, body));
       case 'my_payouts': return json(myPayouts_(c));
       case 'meet_slots': return json(meetSlots_(c, body));
       case 'get_find': return json(getFind_(c, body));
