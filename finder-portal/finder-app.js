@@ -1935,13 +1935,22 @@ function sendForm() {
   url.addEventListener('change', onUrl);
   url.addEventListener('input', () => { dupState = null; dupBox.textContent = ''; });
   url.addEventListener('paste', () => setTimeout(() => url.dispatchEvent(new Event('change')), 60));
-  const paste = h('textarea', { id: 'paste', rows: '3', placeholder: 'Paste the listing text here (title, price, description)', 'aria-label': 'Paste the listing text' });
+  const paste = h('textarea', { id: 'paste', rows: '3', placeholder: 'Paste the listing text here (title, price, description), or press Ctrl+V to paste a screenshot', 'aria-label': 'Paste the listing text or a screenshot' });
   const shotIn = h('input', { type: 'file', accept: 'image/*', multiple: true, id: 'shot', class: 'sr', tabindex: '-1', onchange: e => { const fl = [...e.target.files || []]; if (fl.length) readShot(fl); e.target.value = ''; } });
   const autoCard = h('div', { class: 'card' }, h('b', null, 'Fill it in for me'), h('div', { class: 'mute' }, 'Skip the typing. We read the link by ourselves when we can. If not, paste the listing text or add a screenshot of it. A screenshot of the top of the listing (name and price) works best. If the details run on, add a second one.'),
     paste, h('div', { class: 'row', style: 'margin-top:8px' },
       h('button', { type: 'button', class: 'btn', onclick: () => absorb(parseListingText(paste.value), 'Read your text.') }, 'Fill from text'),
       h('button', { type: 'button', class: 'btn', onclick: () => { if (url.value.trim()) readLink(); else { autoOut.textContent = ''; autoOut.append(msg('err', 'Paste the link first.')); } } }, 'Read my link'),
       h('button', { type: 'button', class: 'btn', onclick: () => shotIn.click() }, 'Add a screenshot'), shotIn), autoOut);
+  // Ctrl+V (or long-press Paste) of a copied picture or screenshot works in the box too. Pasted text still goes in as normal text.
+  paste.addEventListener('paste', e => {
+    const cd = e.clipboardData; if (!cd) return;
+    let imgs = [...cd.files || []].filter(f => /^image\//.test(f.type));
+    if (!imgs.length) imgs = [...cd.items || []].filter(i => i.kind === 'file' && /^image\//.test(i.type)).map(i => i.getAsFile()).filter(Boolean);
+    if (!imgs.length) return;
+    e.preventDefault();
+    readShot(imgs.slice(0, 6));
+  });
   async function readShot(files) {
     files = [].concat(files);
     autoOut.textContent = ''; autoOut.append(h('p', { class: 'mute' }, 'Reading ' + (files.length > 1 ? files.length + ' screenshots' : 'the screenshot') + ' on your phone... (first time can take up to 30 seconds)'));
