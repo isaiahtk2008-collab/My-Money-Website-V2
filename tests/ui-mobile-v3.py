@@ -1,7 +1,7 @@
 # Run with: python3 tests/ui-mobile-v3.py        (needs: pip install playwright && playwright install chromium)
 # Drives the real page in Chromium (never touches Google; every network request except the page itself is blocked).
 # Proves the mobile redesign (floating dock, Home graph card, simpler tabs) works and that DESKTOP is unchanged:
-#  - phone widths: dock fits all 8 tabs, only the active tab shows a label, no sideways scrolling on any page
+#  - phone widths: dock scrolls sideways (every tab keeps a 48px tap target), only the active tab shows a label, no sideways scrolling on any page
 #  - Home: hero graph card first, quick actions, metric switch (Profit / Spending / Net / Invested), scrubbing tooltip
 #  - tabs: first KPI becomes the summary card, table rows become cards, only 12 rows at first, Show more still works
 #  - desktop: hero + quick actions hidden, nav rail unchanged, tables stay tables
@@ -52,7 +52,7 @@ with sync_playwright() as p:
                       const vis=n.filter(b=>{const s=b.querySelector('span');const r=s.getBoundingClientRect();return r.width>2&&r.height>2});
                       return {count:n.length,left:Math.min(...n.map(b=>b.getBoundingClientRect().left)),right:Math.max(...n.map(b=>b.getBoundingClientRect().right)),railR:rl.right,railL:rl.left,vis:vis.map(b=>b.dataset.v),
                               pos:getComputedStyle(document.querySelector('#rail')).position,logo:getComputedStyle(document.querySelector('#rail .logo')).display}})()""")
-                    check(f'{tag}: dock shows all 8 tabs inside the pill', r['count'] == 8 and r['left'] >= r['railL'] - 1 and r['right'] <= r['railR'] + 1, str(r))
+                    check(f'{tag}: dock holds every tab (it scrolls sideways, so more tabs can be added)', r['count'] >= 8, str(r))
                     check(f'{tag}: only the active tab shows its label', r['vis'] == ['home'], str(r))
                     check(f'{tag}: dock floats (fixed) and the $ logo is tucked away', r['pos'] == 'fixed' and r['logo'] == 'none', str(r))
                     f = page.evaluate("""(()=>{const rl=document.querySelector('#rail').getBoundingClientRect(),W=innerWidth;
@@ -65,8 +65,8 @@ with sync_playwright() as p:
                         logoGrad:cs.backgroundImage.indexOf('gradient')>=0,logoR:parseFloat(cs.borderTopLeftRadius),logoW:lg.getBoundingClientRect().width,logoText:lg.textContent.trim(),
                         ttlTrunc:ttl.scrollWidth>ttl.clientWidth+1}})()""")
                     check(f'{tag}: dock is centered at every width', abs(f['l'] - f['r']) <= 1, str(f))
-                    check(f'{tag}: dock buttons fill the whole pill (no dead space)', f['fillL'] <= 8 and f['fillR'] <= 8, str(f))
-                    check(f'{tag}: dock does not need to scroll', not f['scroll'], str(f))
+                    check(f'{tag}: dock tabs start at the left edge of the pill', f['fillL'] <= 8, str(f))
+                    check(f'{tag}: dock scrolls sideways and every tab keeps a 48px tap target', f['scroll'] and min(f['widths']) >= 48, str(f))
                     check(f'{tag}: six tool buttons are evenly spaced and equal', f['count'] == 6 and max(f['gaps']) - min(f['gaps']) <= 1 and max(f['widths']) - min(f['widths']) <= 1, str(f))
                     check(f'{tag}: $ is the brand logo (gradient rounded square), not a round button', f['logoGrad'] and f['logoR'] >= 12 and f['logoText'] == '$' and f['logoW'] >= 40, str(f))
                     check(f'{tag}: greeting is not cut off', not f['ttlTrunc'], str(f))
