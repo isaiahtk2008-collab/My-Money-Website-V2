@@ -62,7 +62,7 @@ export function makeEnv(opts = {}) {
       return f; },
       // Pretend geocoder: by default every typed text is a real place and comes back unchanged. maps.geocode(text) can return a list of full addresses, or [] for "no such place".
       newGeocoder() { const g = { setRegion() { return g; }, setBounds() { return g; }, geocode(t) { maps.geocodes = (maps.geocodes || 0) + 1; const r = maps.geocode ? maps.geocode(t) : [t]; return { status: r.length ? 'OK' : 'ZERO_RESULTS', results: r.map(a => ({ formatted_address: a, geometry: { location: { lat: 43.6, lng: -79.6 } } })) }; } }; return g; } },
-    CacheService: { getScriptCache: () => ({ get: k => (cache.on && cache.store[k]) || null, put: (k, v) => { if (cache.on) cache.store[k] = v; } }) },   // off unless a test turns cache.on on
+    CacheService: { getScriptCache: () => ({ get: k => (cache.on && cache.store[k]) || null, put: (k, v) => { if (cache.on) cache.store[k] = v; }, remove: k => { delete cache.store[k]; } }) },   // off unless a test turns cache.on on
     UrlFetchApp: { fetch: (url, o) => { if (stubs.fetch) return stubs.fetch(url, o); pushes.push({ url, body: o && o.payload, title: o && o.headers && o.headers.Title }); return { getResponseCode: () => 200 }; } },
     MailApp: { sendEmail: (to, subject, body) => { mail.push({ to, subject, body }); } },
     ScriptApp: { getProjectTriggers: () => triggers, newTrigger: fn => ({ timeBased() { return { everyHours() { return { create() { triggers.push({ getHandlerFunction: () => fn }); } }; } }; } }) },

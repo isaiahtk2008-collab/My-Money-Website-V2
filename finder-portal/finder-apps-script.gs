@@ -140,9 +140,55 @@ function readTab_(name) {
   }
   return (MEMO_.tabs[name] = { sheet: s, head: head, rows: rows });
 }
+// Reads only the named columns (each as one tall block) instead of every cell of a tab. Rows come back as {_row, <column>: text}, with the same text rules as readTab_.
+// Used where a screen only needs to know "which rows match", so a long Finder History no longer slows every lead screen. If a column is missing it falls back to the full reader.
+function readCols_(name, cols) {
+  if (MEMO_.tabs[name]) return MEMO_.tabs[name].rows;
+  const s = tab_(name), head = headOf_(name), idx = cols.map(c => head.indexOf(c));
+  if (idx.some(i => i < 0)) return readTab_(name).rows;
+  const last = s.getLastRow();
+  if (last < 2) return [];
+  const blocks = idx.map(i => s.getRange(2, i + 1, last - 1, 1).getValues());
+  const rows = [];
+  for (let r = 0; r < last - 1; r++) {
+    if (blocks.every(b => b[r][0] === '' || b[r][0] === null)) continue;
+    const o = { _row: r + 2 };
+    cols.forEach((c, k) => { o[c] = str_(blocks[k][r][0]); });
+    rows.push(o);
+  }
+  return rows;
+}
+// Reads whole rows, but only the ones asked for (row numbers from readCols_). Same shape as readTab_ rows.
+function readRowsAt_(name, rowNums) {
+  if (MEMO_.tabs[name]) return MEMO_.tabs[name].rows.filter(r => rowNums.indexOf(r._row) >= 0);
+  const s = tab_(name), head = headOf_(name);
+  return rowNums.map(n => {
+    const v = s.getRange(n, 1, 1, head.length).getValues()[0], o = { _row: n };
+    head.forEach((h, j) => { o[h] = str_(v[j]); });
+    return o;
+  });
+}
+// Who may sign in, kept for a short while so most requests need not read the whole Finders tab just to check the session. Any change to the Finders tab clears it.
+const FIDX_KEY = 'fp:fidx', FIDX_TTL = 120;
+function bustFinders_(name) { if (name !== TAB.finders) return; try { CacheService.getScriptCache().remove(FIDX_KEY); } catch (e) { } }
+function activeFinderEntry_(id) {
+  const key = String(id || '').toLowerCase();
+  if (!key) return null;
+  try { const c = CacheService.getScriptCache().get(FIDX_KEY); if (c) { const e = JSON.parse(c)[key]; if (e && e.on) return e; } } catch (e) { }
+  // Not found in the short copy (or it says inactive): the sheet decides, and the copy is rebuilt for next time.
+  const idx = {}; let hit = null;
+  readTab_(TAB.finders).rows.forEach(r => {
+    const k = String(r['Finder ID']).toLowerCase(), on = String(r['Active']).toLowerCase() === 'yes';
+    idx[k] = { id: r['Finder ID'], on: on };
+    if (k === key && on) hit = idx[k];
+  });
+  try { CacheService.getScriptCache().put(FIDX_KEY, JSON.stringify(idx), FIDX_TTL); } catch (e) { }
+  return hit;
+}
 function appendObj_(name, obj) {
   const s = tab_(name);
   delete MEMO_.tabs[name];
+  bustFinders_(name);
   const head = headOf_(name);
   const row = head.map(h => tx_(obj[h]));
   const r = Math.max(s.getLastRow(), 1) + 1;
@@ -155,6 +201,7 @@ function appendObj_(name, obj) {
 function setCell_(name, rowNum, header, val) {
   const s = tab_(name);
   delete MEMO_.tabs[name];
+  bustFinders_(name);
   const head = headOf_(name);
   const c = head.indexOf(header);
   if (c < 0) throw new Error('missing column: ' + header);
@@ -169,6 +216,7 @@ function setCells_(name, rowNum, obj) {
   const s = tab_(name);
   delete MEMO_.tabs[name];
   const head = headOf_(name);
+  bustFinders_(name);
   keys.forEach(k => { if (head.indexOf(k) < 0) throw new Error('missing column: ' + k); });
   const rg = s.getRange(rowNum, 1, 1, head.length), row = rg.getValues()[0].map(v => (v === null || v === undefined ? '' : v));
   keys.forEach(k => { row[head.indexOf(k)] = tx_(obj[k]); });
@@ -179,6 +227,7 @@ function setCells_(name, rowNum, obj) {
 function deleteRow_(name, rowNum) {
   const s = tab_(name);
   delete MEMO_.tabs[name];
+  bustFinders_(name);
   if (rowNum < 2) throw new Error('refusing to delete the header row');
   s.deleteRow(rowNum);
 }
@@ -362,10 +411,10 @@ function ctxFor_(body) {
     }
     return { role: 'admin', id: 'admin', actor: 'admin', actorId: 'admin', actingAs: '' };
   }
-  const f = findFinder_(s.i);
-  if (!f || String(f['Active']).toLowerCase() !== 'yes') return null;
-  if (s.a) return { role: 'finder', id: f['Finder ID'], actor: 'admin', actorId: 'admin', actingAs: f['Finder ID'] };
-  return { role: 'finder', id: f['Finder ID'], actor: 'finder', actorId: f['Finder ID'], actingAs: '' };
+  const f = activeFinderEntry_(s.i);
+  if (!f) return null;
+  if (s.a) return { role: 'finder', id: f.id, actor: 'admin', actorId: 'admin', actingAs: f.id };
+  return { role: 'finder', id: f.id, actor: 'finder', actorId: f.id, actingAs: '' };
 }
 function findFinder_(id) {
   // A finder can be found by Finder ID or by the username they picked. The ID always wins, so a username can never take over someone's ID.
@@ -690,7 +739,9 @@ function notesFor_(findId, adminView) {
     .map(n => ({ id: n['Note ID'], at: n['Created At'], role: n['Author Role'], author: n['Author ID'], visibility: n['Visibility'], text: n['Text'], supersedes: n['Supersedes Note ID'], hidden: n['Hidden'] }));
 }
 function historyFor_(findId, adminView) {
-  return readTab_(TAB.history).rows.filter(h => h['Find ID'] === findId && (adminView || PUBLIC_ACTIONS.indexOf(h['Action']) >= 0))
+  // Only this lead's history rows are read (the tab only ever grows), not the whole tab.
+  const mine = readCols_(TAB.history, ['Find ID']).filter(h => h['Find ID'] === findId).map(h => h._row);
+  return readRowsAt_(TAB.history, mine).filter(h => (adminView || PUBLIC_ACTIONS.indexOf(h['Action']) >= 0))
     .sort((a, b) => (a['Timestamp'] < b['Timestamp'] ? -1 : 1))
     .map(h => adminView ? { at: h['Timestamp'], actor: h['Actor Role'], actorId: h['Actor ID'], actingAs: h['Acting As'], action: h['Action'], from: h['Old Value'], to: h['New Value'], reason: h['Reason'], finderId: h['Finder ID'] }
       : { at: h['Timestamp'], actor: h['Actor Role'], action: h['Action'], from: h['Old Value'], to: h['New Value'], reason: ['status_changed', 'reopened', 'status_undone'].indexOf(h['Action']) >= 0 ? h['Reason'] : '' });
@@ -960,7 +1011,7 @@ function adminInsights_(body) {
   const days = Math.max(0, Math.min(parseInt(body.days, 10) || 0, 3650)), since = days ? Date.now() - days * 86400000 : 0;
   const rows = readTab_(TAB.finds).rows.filter(r => !(Date.parse(r['Submitted At']) < since));
   const first = {};
-  readTab_(TAB.history).rows.forEach(h => { if ((h['Action'] === 'status_changed' || h['Action'] === 'reopened') && h['Find ID'] && !first[h['Find ID']] && h['Actor Role'] === 'admin') first[h['Find ID']] = Date.parse(h['Timestamp']); });
+  readCols_(TAB.history, ['Action', 'Find ID', 'Actor Role', 'Timestamp']).forEach(h => { if ((h['Action'] === 'status_changed' || h['Action'] === 'reopened') && h['Find ID'] && !first[h['Find ID']] && h['Actor Role'] === 'admin') first[h['Find ID']] = Date.parse(h['Timestamp']); });
   const waits = rows.map(r => first[r['Find ID']] && Date.parse(r['Submitted At']) ? (first[r['Find ID']] - Date.parse(r['Submitted At'])) / 3600000 : null).filter(x => x !== null && x >= 0).sort((a, b) => a - b);
   const median = waits.length ? Math.round(waits[Math.floor(waits.length / 2)] * 10) / 10 : null;
   const cnt = f => rows.filter(f).length;
@@ -1858,7 +1909,7 @@ function hourlyJob_() {
   });
   const hrs = parseFloat(p4_('reminder_hours')) || 0;
   if (hrs > 0) {
-    const sent = {}; readTab_(TAB.history).rows.forEach(h => { if (h['Action'] === 'reminder_sent') sent[h['Find ID']] = 1; });
+    const sent = {}; readCols_(TAB.history, ['Action', 'Find ID']).forEach(h => { if (h['Action'] === 'reminder_sent') sent[h['Find ID']] = 1; });
     readTab_(TAB.finds).rows.forEach(r => {
       if (r['Status'] !== 'Accepted' || r['Purchased'] === 'yes' || sent[r['Find ID']]) return;
       const d = meetDate_(r['Meetup At']); if (!d) return;
@@ -2187,6 +2238,7 @@ function doPost(e) {
     if (held && VER_) { try { bumpFor_(VER_.a, VER_.body, VER_.c); } catch (x) { } }
     VER_ = null;
     memoReset_();
+    if (held) bustFinders_(TAB.finders);        // a request that changed the sheet leaves no old sign-in list behind
     if (held) { try { lock.releaseLock(); } catch (x) { } }
     flushDeferred_();
   }
