@@ -1639,6 +1639,19 @@ function loadOcr() {
   return OCR_LOAD;
 }
 // Big screenshots are shrunk first (faster). The limit is on the width, so a tall phone screenshot keeps its small print readable.
+// A small copy of the screenshot that fits in one sheet cell (limit 50,000 characters). Gets smaller until it fits; '' if it cannot.
+async function tinyShot(file) {
+  try {
+    const bmp = await createImageBitmap(file);
+    for (const w of [900, 720, 560, 440, 340]) {
+      const k = Math.min(1, w / bmp.width), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
+      for (const q of [0.6, 0.45, 0.3]) { const u = c.toDataURL('image/jpeg', q); if (u.length <= 48000) return u; }
+    }
+  } catch (e) { }
+  return '';
+}
 async function smallImage(file) {
   try {
     const bmp = await createImageBitmap(file), k = Math.min(1, 1500 / bmp.width, 3200 / bmp.height), c = document.createElement('canvas');
@@ -1906,7 +1919,7 @@ function sendForm() {
     return names;
   }
   const $$need = () => [...form.querySelectorAll('.need')];
-  // The last automatic read, kept so a scout can report a bad one. Only the listing text, what we read and what they corrected it to are sent: never the picture.
+  // The last automatic read, kept so a scout can report a bad one: the listing text, what we read, what they corrected it to and a small copy of the screenshot.
   let LASTREAD = null;
   const reportBox = h('div');
   function reportBtn() {
@@ -1915,10 +1928,11 @@ function sendForm() {
     const b = h('button', { type: 'button', class: 'btn', onclick: async () => {
       b.disabled = true; b.textContent = 'Sending...';
       let corrected = {}; try { const sn = snapshot(); corrected = sn.vals; } catch (e) { }
-      const j = await api('report_read', { kind: LASTREAD.kind, rawText: LASTREAD.text, readAs: JSON.stringify(LASTREAD.parsed || {}), correctedTo: JSON.stringify(corrected) });
-      reportBox.textContent = ''; reportBox.append(j && j.ok ? msg('good', 'Thanks. The listing text was sent to the admin so the reader can be fixed.') : msg('err', 'Could not send the report. Try again in a moment.'));
+      const shot = LASTREAD.files && LASTREAD.files[0] ? await tinyShot(LASTREAD.files[0]) : '';
+      const j = await api('report_read', { kind: LASTREAD.kind, rawText: LASTREAD.text, readAs: JSON.stringify(LASTREAD.parsed || {}), correctedTo: JSON.stringify(corrected), screenshot: shot });
+      reportBox.textContent = ''; reportBox.append(j && j.ok ? msg('good', 'Thanks. The listing text and a small copy of your screenshot were sent to the admin so the reader can be fixed.') : msg('err', 'Could not send the report. Try again in a moment.'));
     } }, 'Report a bad read');
-    reportBox.append(b, h('div', { class: 'mute' }, 'Fix the boxes first if you can, then tap this. It sends the listing text (not your picture) and what you changed.'));
+    reportBox.append(b, h('div', { class: 'mute' }, 'Fix the boxes first if you can, then tap this. It sends the listing text, a small copy of your screenshot and what you changed. Cover anything private in the screenshot first.'));
   }
   function absorb(parsed, source) {
     LASTREAD = { kind: /screenshot/i.test(source) ? 'screenshot' : /text/i.test(source) ? 'text' : 'link', text: paste.value, parsed: parsed };
@@ -1986,7 +2000,7 @@ function sendForm() {
     autoOut.textContent = ''; autoOut.append(h('p', { class: 'mute' }, 'Reading ' + (files.length > 1 ? files.length + ' screenshots' : 'the screenshot') + ' on your phone... (first time can take up to 30 seconds)'));
     try {
       const text = (await window.FinderApp.ocrMany(files)).map(cleanShot).join('\n');
-      paste.value = text; absorb(parseListingText(text), files.length > 1 ? 'Read from the screenshots.' : 'Read from the screenshot.');
+      paste.value = text; absorb(parseListingText(text), files.length > 1 ? 'Read from the screenshots.' : 'Read from the screenshot.'); if (LASTREAD) LASTREAD.files = files;
     } catch (e) { autoOut.textContent = ''; autoOut.append(msg('err', files.length > 6 ? 'Add up to 6 screenshots at a time.' : 'Could not read that screenshot. Try a clearer one, or paste the text.')); }
   }
   const f = (id, label, props) => h('div', null, h('label', { for: id }, label), h('input', Object.assign({ id: id, maxlength: '300' }, props || {})));

@@ -20,7 +20,7 @@ const TAB = { finders: 'Finders', finds: 'Finds', notes: 'Finder Notes', history
 // Every column the script uses. setupTabs() creates missing tabs and APPENDS missing columns to the end of the header row. It never changes or deletes anything else.
 const TAB_HEADERS = {
   'Finder Comments': ['Comment ID', 'Announcement ID', 'Posted At', 'Finder ID', 'From Admin', 'Message', 'Removed At', 'Kind', 'Done At'],
-  'Finder Reads': ['Read ID', 'Reported At', 'Finder ID', 'Kind', 'Listing Text', 'Read As', 'Corrected To'],
+  'Finder Reads': ['Read ID', 'Reported At', 'Finder ID', 'Kind', 'Listing Text', 'Screenshot', 'Read As', 'Corrected To'],
   'Finder Announcements': ['Announcement ID', 'Posted At', 'Title', 'Message', 'Important', 'Removed At'],
   'Finder Avatars': ['Finder ID', 'Image', 'Changed At'],
   'Finder Price Guide': ['Model Name', 'Low ($)', 'High ($)', 'Item Type', 'Match Words', 'Note', 'Low Priority'],
@@ -722,13 +722,14 @@ function editNote_(c, body, adminRoute) {
   log_(c, n['Find ID'], r['Finder ID'], n['Visibility'] === 'private' ? 'private_note_edited' : 'note_edited', n['Text'].slice(0, 120), text.slice(0, 120), '');
   return { ok: true, noteId: id };
 }
-// A finder reports an automatic read that got things wrong. Only the listing text, what was read and what they corrected it to are kept (never a picture), so the reader can be improved from real examples.
+// A finder reports an automatic read that got things wrong. Kept: the listing text (what the reader saw), a small copy of their screenshot, what was read and what they corrected it to, so the reader can be improved from real examples.
 function reportRead_(c, body) {
   const text = clean_(body.rawText, 4000);
   if (!text) return { ok: false, error: 'invalid', message: 'Nothing to report.' };
   const kind = ['screenshot', 'text', 'link'].indexOf(body.kind) >= 0 ? body.kind : 'screenshot';
+  const shot = typeof body.screenshot === 'string' && body.screenshot.length <= 49000 && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/=]+$/.test(body.screenshot) ? body.screenshot : '';
   try {
-    appendObj_(TAB.reads, { 'Read ID': newId_('R'), 'Reported At': nowIso_(), 'Finder ID': c.actor === 'admin' ? 'admin' : c.id, 'Kind': kind, 'Listing Text': text, 'Read As': clean_(body.readAs, 1500), 'Corrected To': clean_(body.correctedTo, 1500) });
+    appendObj_(TAB.reads, { 'Read ID': newId_('R'), 'Reported At': nowIso_(), 'Finder ID': c.actor === 'admin' ? 'admin' : c.id, 'Kind': kind, 'Listing Text': text, 'Screenshot': shot, 'Read As': clean_(body.readAs, 1500), 'Corrected To': clean_(body.correctedTo, 1500) });
   } catch (e) { return { ok: false, error: 'server', message: 'Reports are not switched on yet. Run setupTabs once.' }; }
   return { ok: true };
 }
