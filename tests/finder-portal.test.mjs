@@ -44,6 +44,12 @@ t('report a bad read: kept in its own tab, text only, nothing else touched', () 
   assert.equal(r.ok, true, JSON.stringify(r));
   const row = rows(env, 'Finder Reads')[0];
   assert.equal(row['Finder ID'], sam.id); assert.match(row['Listing Text'], /Pixel 10/); assert.equal(row['Kind'], 'screenshot');
+  assert.equal(row['Screenshot'], '');
+  const img = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
+  assert.equal(env.post({ action: 'report_read', token: sam.token, kind: 'screenshot', rawText: 'x listing', screenshot: img }).ok, true);
+  assert.equal(rows(env, 'Finder Reads')[1]['Screenshot'], img);
+  env.post({ action: 'report_read', token: sam.token, kind: 'screenshot', rawText: 'y listing', screenshot: 'javascript:alert(1)' });
+  assert.equal(rows(env, 'Finder Reads')[2]['Screenshot'], '');
 });
 
 t('selfCheck passes once tabs and admin password exist', () => {
