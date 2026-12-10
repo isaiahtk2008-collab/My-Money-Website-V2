@@ -1781,7 +1781,39 @@ function opt_(key) {
   if (d.type === 'int') { const n = parseInt(v, 10); return isNaN(n) || n < d.min || n > d.max ? (d.dflt === '' ? '' : Number(d.dflt)) : n; }
   return v;
 }
-function adminSettings_() { const o = {}; Object.keys(ADMIN_SETTINGS).forEach(k => { o[k] = opt_(k); }); return { ok: true, settings: o }; }
+// Rejection reason chips and the "next time" tip shown under each one. Kept in Finder Settings as JSON; the defaults apply until you save your own.
+const DEFAULT_REASONS = [
+  { r: 'Price too high', t: 'Next time: check Price targets first and aim under the target.' },
+  { r: 'Already have one', t: 'We already had this one. Try a different model.' },
+  { r: 'Too far away', t: 'Next time: look for meetups closer to Mississauga.' },
+  { r: 'Condition not good enough', t: 'Next time: ask for clear photos of the screen and body before sending.' },
+  { r: 'Wrong kind of device', t: 'Next time: check Price targets for what we are buying.' },
+  { r: 'Seller seems unreliable', t: 'Next time: favour sellers with a clear profile and quick replies.' }];
+const MAX_REASONS = 12;
+function cleanReasons_(list) {
+  if (!Array.isArray(list) || list.length > MAX_REASONS) return null;
+  const out = [], seen = {};
+  for (let i = 0; i < list.length; i++) {
+    const x = list[i];
+    if (!x || typeof x !== 'object') return null;
+    const r = clean_(x.r, 60), t = clean_(x.t, 140);
+    if (!r || seen[r.toLowerCase()]) return null;
+    seen[r.toLowerCase()] = 1; out.push({ r: r, t: t });
+  }
+  return out;
+}
+function reasons_() {
+  const raw = getSetting_('reasons_json', '');
+  if (raw) { try { const v = cleanReasons_(JSON.parse(raw)); if (v) return v; } catch (e) { } }
+  return DEFAULT_REASONS.map(x => ({ r: x.r, t: x.t }));
+}
+function adminSetReasons_(c, body) {
+  const v = cleanReasons_(body.reasons);
+  if (!v) return { ok: false, error: 'invalid', message: 'Give every reason a different name (up to ' + MAX_REASONS + ' reasons, 60 characters each, tips up to 140).' };
+  setSetting_(c, 'reasons_json', JSON.stringify(v));
+  return { ok: true, reasons: reasons_() };
+}
+function adminSettings_() { const o = {}; Object.keys(ADMIN_SETTINGS).forEach(k => { o[k] = opt_(k); }); return { ok: true, settings: o, reasons: reasons_() }; }
 function adminSetSettings_(c, body) {
   const want = body.settings && typeof body.settings === 'object' ? body.settings : {}, out = [];
   // Everything is checked first, so one bad box never leaves the settings half saved.
@@ -1801,7 +1833,7 @@ function adminSetSettings_(c, body) {
 // What a finder's screen needs to know. Never anything about other finders.
 function finderOpts_() {
   return { undoSeconds: opt_('undo_seconds'), usernameWaitDays: opt_('username_wait_days'), pictureWaitMinutes: opt_('picture_wait_minutes'), passwordWaitDays: opt_('password_wait_days'), allowUsername: opt_('allow_username'), allowPictures: opt_('allow_pictures'),
-    negPayCents: opt_('neg_pay_cents'), leadsPaused: opt_('leads_paused'), pauseMessage: opt_('pause_message'), announcement: opt_('announcement') };
+    negPayCents: opt_('neg_pay_cents'), reasons: reasons_(), leadsPaused: opt_('leads_paused'), pauseMessage: opt_('pause_message'), announcement: opt_('announcement') };
 }
 
 function setSetting_(c, key, val) {
@@ -2015,7 +2047,7 @@ function needsLock_(a, body) {
 let DEFER_ = null;
 // "Has anything changed?" counters. Every request that changes the sheet bumps them, so the site can ask one tiny question every 30 seconds instead of re-reading whole screens.
 // fp.v.all moves on every change (for you); fp.v.g moves on changes everyone depends on (rates, price guide, schedule, new leads); fp.v.f.<id> moves when one finder's own data changes.
-const GLOBAL_WRITES = ['add_feedback', 'admin_feedback_done', 'add_comment', 'admin_remove_comment', 'admin_post_announcement', 'admin_remove_announcement', 'admin_set_settings', 'submit', 'admin_bulk_status', 'admin_block_seller', 'admin_unblock_seller', 'admin_set_rate', 'admin_set_price_guide', 'admin_price_decide', 'admin_set_avail', 'admin_add_rule', 'admin_remove_rule', 'admin_set_status', 'admin_neg_pay', 'admin_neg_paid', 'admin_mark_purchased', 'admin_unpurchase', 'admin_delete_finder'];
+const GLOBAL_WRITES = ['add_feedback', 'admin_feedback_done', 'add_comment', 'admin_remove_comment', 'admin_post_announcement', 'admin_remove_announcement', 'admin_set_settings', 'admin_set_reasons', 'submit', 'admin_bulk_status', 'admin_block_seller', 'admin_unblock_seller', 'admin_set_rate', 'admin_set_price_guide', 'admin_price_decide', 'admin_set_avail', 'admin_add_rule', 'admin_remove_rule', 'admin_set_status', 'admin_neg_pay', 'admin_neg_paid', 'admin_mark_purchased', 'admin_unpurchase', 'admin_delete_finder'];
 const NO_BUMP = ['login', 'admin_login', 'logout', 'ping', 'version'];
 let VER_ = null;
 function verStamp_() { return Date.now().toString(36) + randCode_(2); }
@@ -2220,6 +2252,7 @@ function doPost(e) {
         case 'admin_rates': return json(adminRates_());
         case 'admin_settings': return json(adminSettings_());
         case 'admin_set_settings': return json(adminSetSettings_(c, body));
+        case 'admin_set_reasons': return json(adminSetReasons_(c, body));
         case 'admin_avatars': return json(adminAvatars_());
         case 'admin_clear_avatar': return json(adminClearAvatar_(c, body));
         case 'admin_set_username': return json(adminSetUsername_(c, body));
