@@ -1706,4 +1706,22 @@ t('negotiation pay: set once at the current rate when a lead first goes In negot
   assert.equal(env.post({ action: 'admin_payouts', token: adm.token }).finders.find(x => x.name === 'Sam').neg.count, 1);
 });
 
+t('reason chips and tips: defaults until you save your own; only you can change them; finders get them; bad lists are refused', () => {
+  const { env, adm, mk } = setup();
+  const f = mk('Sam');
+  const def = env.post({ action: 'admin_settings', token: adm.token }).reasons;
+  assert.equal(def.length, 6); assert.equal(def[0].r, 'Price too high'); assert.match(def[0].t, /Price targets/);
+  assert.equal(env.post({ action: 'admin_set_reasons', token: f.token, reasons: [{ r: 'x', t: '' }] }).ok, false);          // finders cannot
+  const mine = [{ r: 'Too expensive', t: 'Next time: stay under target.' }, { r: 'Cracked screen', t: '' }];
+  const r = env.post({ action: 'admin_set_reasons', token: adm.token, reasons: mine });
+  assert.equal(r.ok, true); assert.deepEqual(r.reasons.map(x => x.r), ['Too expensive', 'Cracked screen']);
+  assert.deepEqual(env.post({ action: 'admin_settings', token: adm.token }).reasons.map(x => x.r), ['Too expensive', 'Cracked screen']);
+  assert.equal(env.post({ action: 'profile', token: f.token }).opts.reasons[0].t, 'Next time: stay under target.');          // finders read the tips
+  assert.equal(env.post({ action: 'admin_set_reasons', token: adm.token, reasons: [{ r: 'A', t: '' }, { r: 'a', t: '' }] }).ok, false);   // duplicate
+  assert.equal(env.post({ action: 'admin_set_reasons', token: adm.token, reasons: [{ r: '  ', t: '' }] }).ok, false);                   // empty
+  assert.equal(env.post({ action: 'admin_set_reasons', token: adm.token, reasons: Array.from({ length: 13 }, (_, i) => ({ r: 'R' + i, t: '' })) }).ok, false);
+  assert.equal(env.post({ action: 'admin_set_reasons', token: adm.token, reasons: [] }).ok, true);                                      // an empty list is allowed
+  assert.equal(env.post({ action: 'admin_settings', token: adm.token }).reasons.length, 0);
+});
+
 console.log('\n' + passed + ' tests passed');

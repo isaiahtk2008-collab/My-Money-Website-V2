@@ -2466,7 +2466,7 @@ function proofPack(j) {
 }
 async function findDetail(box, admin) {
   if (!box.childElementCount) loading(box);
-  const [j, al] = await Promise.all([api(admin ? 'admin_get_find' : 'get_find', { findId: S.openFind }), admin ? api('admin_alerts') : null]);
+  const [j, al] = await Promise.all([api(admin ? 'admin_get_find' : 'get_find', { findId: S.openFind }), admin ? api('admin_alerts') : null, admin ? loadReasons() : null]);
   box.textContent = '';
   const back = h('button', { class: 'btn', onclick: () => { S.openFind = null; render(); } }, 'Back');
   if (!j.ok) { box.append(back, msg('err', 'Could not open that lead.')); return; }
@@ -2477,7 +2477,7 @@ async function findDetail(box, admin) {
   if (admin) {
     const reason = h('input', { id: 'reason', maxlength: '300', placeholder: 'Reason (optional)' });
     const err = h('div');
-    const prev = j.find['Status'], REASONS = QUICK_REASONS;
+    const prev = j.find['Status'], REASONS = reasonList().map(x => x.r);
     const chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Quick reasons' }, REASONS.map(t => h('button', { type: 'button', class: 'chip', 'aria-pressed': 'false', onclick: e => { const on = reason.value === t; reason.value = on ? '' : t; $$('.chip', chips).forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget && !on))); } }, t)));
     const setSt = (to, force) => async () => {
       const r = await api('admin_set_status', { findId: S.openFind, status: to, reason: reason.value, force: force === true });
@@ -2641,14 +2641,15 @@ async function profile(box) {
 // Lets the dashboard tuck its floating + button away while the selection bar is up.
 function selecting(on) { document.documentElement.classList.toggle('fp-selecting', on); }
 /* The details panel: on a wide screen it docks to the right edge and pushes the page over, like Windows' Details view. Narrower screens keep the floating selection card. */
-// A short "next time" tip shown to the finder under a reason, so a pass reads as coaching and not failure. Custom reasons get no tip.
-const REASON_TIPS = { 'Price too high': 'Next time: check Price targets first and aim under the target.', 'Already have one': 'We already had this one. Try a different model.',
-  'Too far away': 'Next time: look for meetups closer to Mississauga.', 'Condition not good enough': 'Next time: ask for clear photos of the screen and body before sending.',
-  'Wrong kind of device': 'Next time: check Price targets for what we are buying.', 'Seller seems unreliable': 'Next time: favour sellers with a clear profile and quick replies.',
-  'Expired': 'It was not looked at in time. This one is not about your lead.' };
-const tipFor = r => REASON_TIPS[String(r || '').trim()] || '';
+// The reason chips and the "next time" tip under each one are yours to edit (Settings > Rejection reasons and tips). These are the defaults until you save your own.
+const DEFAULT_REASONS = [{ r: 'Price too high', t: 'Next time: check Price targets first and aim under the target.' }, { r: 'Already have one', t: 'We already had this one. Try a different model.' },
+  { r: 'Too far away', t: 'Next time: look for meetups closer to Mississauga.' }, { r: 'Condition not good enough', t: 'Next time: ask for clear photos of the screen and body before sending.' },
+  { r: 'Wrong kind of device', t: 'Next time: check Price targets for what we are buying.' }, { r: 'Seller seems unreliable', t: 'Next time: favour sellers with a clear profile and quick replies.' }];
+let RS = DEFAULT_REASONS.map(x => Object.assign({}, x));
+const reasonList = () => (S.opts && Array.isArray(S.opts.reasons) ? S.opts.reasons : RS);
+const tipFor = r => { const k = String(r || '').trim().toLowerCase(), x = reasonList().find(y => y.r.toLowerCase() === k); return x ? x.t : (k === 'expired' ? 'It was not looked at in time. This one is not about your lead.' : ''); };
+const loadReasons = () => { if (S.role !== 'admin' || S.asFinder) return Promise.resolve(); return api('admin_settings').then(j => { if (j && j.ok && Array.isArray(j.reasons)) RS = j.reasons; }).catch(() => { }); };
 const CLOSED_DAYS = 3;       // passed leads older than this leave the main Closed list (they stay under the Passed tile and in history)
-const QUICK_REASONS = ['Price too high', 'Already have one', 'Too far away', 'Condition not good enough', 'Wrong kind of device', 'Seller seems unreliable'];
 const Q = { sel: new Set(), cur: '', why: '', q: '', sort: 'new', filter: '', picking: false, closed: false };
 const wideMQ = typeof matchMedia === 'function' ? matchMedia('(min-width:1100px)') : { matches: false, addEventListener() {} };
 let DOCK_KEYS = null;
@@ -2960,7 +2961,7 @@ async function queue(box) {
     } else body.append(h('p', { class: 'mute' }, 'Click a lead to see its details.'));
     if (!targets.length) return;
     const why = whyBox('textarea');
-    const chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Quick reasons' }, QUICK_REASONS.map(t => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(Q.why === t), onclick: e => { Q.why = Q.why === t ? '' : t; why.value = Q.why; $$('.chip', chips).forEach(b => b.setAttribute('aria-pressed', String(b.textContent === Q.why))); } }, t)));
+    const chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Quick reasons' }, reasonList().map(x => x.r).map(t => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(Q.why === t), onclick: e => { Q.why = Q.why === t ? '' : t; why.value = Q.why; $$('.chip', chips).forEach(b => b.setAttribute('aria-pressed', String(b.textContent === Q.why))); } }, t)));
     foot.append(chips, why, h('div', { class: 'qerr' }), h('div', { class: 'dockacts' }, actionButtons(targets, many.length > 0)));
   }
   function drawBar() {
@@ -3152,6 +3153,38 @@ const SETTING_GROUPS = [
     ['show_leaderboard', 'yesno', 'Show the anonymous leaderboard'],
     ['neg_pay_cents', 'int', 'Pay per negotiation (cents)', 'Paid once per lead, when it first goes In negotiation. 10 means $0.10, 0 turns it off. A new amount applies to new negotiations only; past ones keep the amount they were set at.']]]
 ];
+// Edit the rejection reason chips and their tips: change text, add (up to 12), move up, remove, reset. The preview shows what a finder reads.
+function reasonsEditor(box, current) {
+  let rows = (Array.isArray(current) ? current : RS).map(x => ({ r: x.r, t: x.t })), sel = 0;
+  const card = h('div', { class: 'card' }), list = h('div'), prev = h('div', { class: 'mute', 'aria-live': 'polite' }), out = h('div', { 'aria-live': 'polite' });
+  const drawPrev = () => { const x = rows[sel]; prev.replaceChildren(...(x ? [h('span', { class: 'chipr' }, x.r || '(empty reason)'), x.t ? h('div', { style: 'margin-top:4px' }, x.t) : null] : [])); };
+  const draw = () => {
+    list.replaceChildren(...rows.map((x, i) => {
+      const ri = h('input', { value: x.r, maxlength: '60', placeholder: 'Reason chip', 'aria-label': 'Reason ' + (i + 1), oninput: e => { x.r = e.target.value; sel = i; drawPrev(); }, onfocus: () => { sel = i; drawPrev(); } });
+      const ti = h('input', { value: x.t, maxlength: '140', placeholder: 'Next time: ...', 'aria-label': 'Tip ' + (i + 1), oninput: e => { x.t = e.target.value; sel = i; drawPrev(); }, onfocus: () => { sel = i; drawPrev(); } });
+      return h('div', { class: 'card', style: 'margin:8px 0' }, h('div', { class: 'row', style: 'align-items:center' }, ri,
+        h('button', { type: 'button', class: 'btn', style: 'flex:0 0 52px', 'aria-label': 'Move up', disabled: i === 0, onclick: () => { const t = rows[i]; rows[i] = rows[i - 1]; rows[i - 1] = t; sel = i - 1; draw(); } }, 'Up'),
+        h('button', { type: 'button', class: 'btn bad', style: 'flex:0 0 72px', 'aria-label': 'Remove reason', onclick: () => { rows.splice(i, 1); sel = Math.max(0, Math.min(sel, rows.length - 1)); draw(); } }, 'Remove')),
+        h('label', null, 'Tip for the finder (optional)'), ti);
+    }));
+    drawPrev();
+  };
+  const save = h('button', { type: 'button', class: 'btn pri', onclick: async () => {
+    out.textContent = '';
+    if (rows.some(x => !x.r.trim())) { out.append(msg('err', 'Give every reason a name, or remove the empty one.')); return; }
+    save.disabled = true;
+    const r = await api('admin_set_reasons', { reasons: rows.map(x => ({ r: x.r.trim(), t: x.t.trim() })) });
+    save.disabled = false;
+    if (!r.ok) { out.append(msg('err', r.message || 'Could not save.')); return; }
+    RS = r.reasons; rows = r.reasons.map(x => ({ r: x.r, t: x.t })); draw(); out.append(msg('good', 'Saved. Your Decision chips and finder tips now use this list.'));
+  } }, 'Save reasons');
+  card.append(h('h3', null, 'Rejection reasons and tips'), h('div', { class: 'mute' }, 'These are the chips you tap when passing a lead. The tip is what the finder reads under it. Leads already passed keep the reason they were saved with.'),
+    list,
+    h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: () => { if (rows.length >= 12) { out.textContent = ''; out.append(msg('warn', 'Up to 12 reasons.')); return; } rows.push({ r: '', t: '' }); sel = rows.length - 1; draw(); const ins = $$('input', list); if (ins.length > 1) ins[ins.length - 2].focus(); } }, 'Add reason'),
+      h('button', { type: 'button', class: 'btn', onclick: () => { rows = DEFAULT_REASONS.map(x => ({ r: x.r, t: x.t })); sel = 0; draw(); out.textContent = ''; out.append(msg('warn', 'Reset to the defaults. Save to keep it.')); } }, 'Reset to defaults')),
+    h('h3', null, 'What the finder sees'), prev, h('div', { style: 'margin-top:10px' }, save), out);
+  draw(); box.append(card);
+}
 async function adminSettings(box) {
   loading(box);
   const j = await api('admin_settings', undefined, true);
@@ -3179,6 +3212,7 @@ async function adminSettings(box) {
     });
     box.append(card);
   });
+  reasonsEditor(box, j.reasons);
   const save = h('button', { type: 'button', class: 'btn pri', onclick: async () => {
     const changed = {};
     Object.keys(inputs).forEach(k => { const el = inputs[k], v = el.type === 'checkbox' ? el.checked : el.value.trim(); if (String(v) !== String(shown[k])) changed[k] = v; });
@@ -3267,8 +3301,10 @@ function showHeld(copy, y) {
   mo.observe(app, { childList: true, subtree: true });
   HOLD = { stop: () => { mo.disconnect(); clearTimeout(timer); const at = scrollY; copy.remove(); app.style.display = ''; scrollTo(scrollX, at); } };
 }
+let RS_TOK = null;
 function render(notice) {
   endHold();
+  if (S.role === 'admin' && !S.asFinder && S.token && RS_TOK !== S.token) { RS_TOK = S.token; loadReasons(); }       // your chip list, loaded once per sign-in
   const key = [S.role, S.asFinder, S.tab, S.openFind || '', S.brief ? 'b' : ''].join('|');
   const copy = S.role && key === SHOWN ? holdScreen() : null, y = scrollY;
   SHOWN = S.role ? key : '';
