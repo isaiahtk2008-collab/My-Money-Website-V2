@@ -25,7 +25,7 @@ const TAB_HEADERS = {
   'Finder Avatars': ['Finder ID', 'Image', 'Changed At'],
   'Finder Price Guide': ['Model Name', 'Low ($)', 'High ($)', 'Item Type', 'Match Words', 'Note', 'Low Priority'],
   'Finders': ['Finder ID', 'Name', 'Password Hash', 'Salt', 'Active', 'Created At', 'Consent Given', 'Consent At', 'Consent Note', 'Email', 'Push On', 'Email On', 'Last Login', 'Failed Attempts', 'Locked Until', 'Row ID', 'Push Topic', 'Username', 'Username Changed At', 'Email Verified', 'Email Code', 'Invite Code', 'Password Changed At', 'Welcomed At', 'Phone'],
-  'Finds': ['Find ID', 'Submitted At', 'Finder ID', 'Finder Name', 'Listing URL', 'Dup Key', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Model', 'Asking Price', 'Purchase Price', 'Meetup At', 'Bought From', 'Phone Number / Email', 'Meetup Location / Address', 'Color', 'Condition', 'Storage (GB)', 'Original Box', 'Case', 'Charger', 'Screen Condition', 'RAM', 'CPU (and specs)', 'GPU 1 (and specs)', 'GPU 2 (and specs)', 'Storage (SSD, HDD or NVME)', 'Screen Size, Hertz', 'Specs', 'Connection Type', 'Included Accessories', 'Quick Note', 'Dealbreakers Confirmed', 'Travel Minutes', 'Over 45 Min Flag', 'Rejection Reason', 'Reopened Count', 'Purchased', 'Purchase Date', 'Final Buy Price', 'Pay Tier', 'Pay Amount', 'Pay Override CAD', 'Paid At', 'Row ID', 'Meetup Checklist', 'Meetup Outcome', 'Calendar Event ID', 'Pay Ref', 'Match State', 'Match Info'],
+  'Finds': ['Find ID', 'Submitted At', 'Finder ID', 'Finder Name', 'Listing URL', 'Dup Key', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Model', 'Asking Price', 'Purchase Price', 'Meetup At', 'Bought From', 'Phone Number / Email', 'Meetup Location / Address', 'Color', 'Condition', 'Storage (GB)', 'Original Box', 'Case', 'Charger', 'Screen Condition', 'RAM', 'CPU (and specs)', 'GPU 1 (and specs)', 'GPU 2 (and specs)', 'Storage (SSD, HDD or NVME)', 'Screen Size, Hertz', 'Specs', 'Connection Type', 'Included Accessories', 'Quick Note', 'Dealbreakers Confirmed', 'Travel Minutes', 'Over 45 Min Flag', 'Rejection Reason', 'Reopened Count', 'Purchased', 'Purchase Date', 'Final Buy Price', 'Pay Tier', 'Pay Amount', 'Pay Override CAD', 'Paid At', 'Row ID', 'Meetup Checklist', 'Meetup Outcome', 'Calendar Event ID', 'Pay Ref', 'Match State', 'Match Info', 'Neg Pay', 'Neg Paid At'],
   'Finder Notes': ['Note ID', 'Find ID', 'Created At', 'Author Role', 'Author ID', 'Visibility', 'Text', 'Supersedes Note ID', 'Hidden'],
   'Finder History': ['Event ID', 'Timestamp', 'Find ID', 'Finder ID', 'Actor Role', 'Actor ID', 'Acting As', 'Action', 'Old Value', 'New Value', 'Reason'],
   'Finder Rates': ['Tier', 'Label', 'Amount CAD', 'Effective From', 'Set By', 'Row ID'],
@@ -55,8 +55,8 @@ const FIELD_KEY = { 'Model': 'model', 'Color': 'color', 'Condition': 'condition'
   'Screen Size, Hertz': 'screenSize', 'Specs': 'specs', 'Connection Type': 'connectionType', 'Included Accessories': 'includedAccessories',
   'Bought From': 'boughtFrom', 'Phone Number / Email': 'phone', 'Meetup Location / Address': 'meetupLocation', 'Quick Note': 'quickNote' };
 const DETAIL_FIELDS = Object.keys(FIELD_KEY);
-const FIND_PUBLIC = ['Find ID', 'Submitted At', 'Listing URL', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Asking Price', 'Purchase Price', 'Meetup At', 'Over 45 Min Flag', 'Rejection Reason', 'Purchased', 'Purchase Date', 'Pay Amount', 'Paid At', 'Pay Ref'].concat(DETAIL_FIELDS);
-const PUBLIC_ACTIONS = ['submitted', 'status_changed', 'status_undone', 'reopened', 'note_added', 'note_edited', 'consent', 'activated', 'purchased', 'purchase_undone', 'paid', 'unpaid'];
+const FIND_PUBLIC = ['Find ID', 'Submitted At', 'Listing URL', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Asking Price', 'Purchase Price', 'Meetup At', 'Over 45 Min Flag', 'Rejection Reason', 'Purchased', 'Purchase Date', 'Pay Amount', 'Paid At', 'Pay Ref', 'Neg Pay', 'Neg Paid At'].concat(DETAIL_FIELDS);
+const PUBLIC_ACTIONS = ['submitted', 'status_changed', 'status_undone', 'reopened', 'note_added', 'note_edited', 'consent', 'activated', 'purchased', 'purchase_undone', 'paid', 'unpaid', 'neg_pay_set', 'neg_pay_adjusted', 'neg_paid', 'neg_unpaid'];
 const DEFAULT_RATES = { sent: 10, negotiated: 15, delivered: 25 };       // CAD; change them in the Rates screen, never here
 const ADMIN_ONLY_FIELDS = ['Final Buy Price', 'Pay Tier', 'Pay Override CAD', 'Travel Minutes', 'Meetup Checklist', 'Meetup Outcome', 'Match State', 'Match Info'];
 
@@ -873,9 +873,12 @@ function adminSetStatus_(c, body) {
   if (to === 'Accepted' && body.force !== true && !undo) { const cl = clashFor_(r); if (cl) return { ok: false, error: 'clash', message: cl }; }
   if (to === 'Accepted' && body.force === true && clashFor_(r)) log_(c, r['Find ID'], r['Finder ID'], 'clash_override', '', 'accepted despite a clash', clean_(body.reason, 300));
   const upd = { 'Status': to, 'Rejection Reason': to === 'Rejected' ? reason : '' };
+  // Negotiation pay: set ONCE, the first time a lead goes In negotiation, at today's rate. It is kept even if the lead is later passed or moved back.
+  if (to === 'In negotiation' && !undo && !r['Neg Pay'] && headOf_(TAB.finds).indexOf('Neg Pay') >= 0) { const nc = opt_('neg_pay_cents'); if (nc > 0) { upd['Neg Pay'] = (nc / 100).toFixed(2); } }
   if (reopen) upd['Reopened Count'] = String((parseInt(r['Reopened Count'], 10) || 0) + 1);
   setCells_(TAB.finds, r._row, upd);
   log_(c, r['Find ID'], r['Finder ID'], undo ? 'status_undone' : (reopen ? 'reopened' : 'status_changed'), from, to, reason);
+  if (upd['Neg Pay']) log_(c, r['Find ID'], r['Finder ID'], 'neg_pay_set', '', '$' + upd['Neg Pay'], 'In negotiation');
   calSync_(r, to);
   if (to !== 'Pending') notifyFinder_(r['Finder ID'], 'Lead update', 'One of your leads is now: ' + to + '. Open the portal.');
   return { ok: true, status: to };
@@ -889,6 +892,40 @@ function adminBulkStatus_(c, body) {
   let done = 0, skipped = 0;
   ids.forEach(id => { const r = adminSetStatus_(c, { findId: id, status: to, reason: body.reason }); if (r.ok && !r.unchanged) done++; else skipped++; });
   return { ok: true, done: done, skipped: skipped };
+}
+
+// Negotiation pay: change the amount of one lead's negotiation pay (before it is paid), or mark it paid / unpaid. Everything is logged.
+function adminNegPay_(c, body) {
+  const r = readTab_(TAB.finds).rows.find(x => x['Find ID'] === clean_(body.findId, 40));
+  if (!r) return { ok: false, error: 'not-found' };
+  if (r['Neg Paid At']) return { ok: false, error: 'invalid', message: 'Already paid. Undo the payment first.' };
+  const amt = money_(body.amount, 50);
+  if (amt === null) return { ok: false, error: 'invalid', message: 'Enter the amount as a number (0 to 50).' };
+  const to = Number(amt).toFixed(2);
+  if (to === (r['Neg Pay'] ? Number(r['Neg Pay']).toFixed(2) : '')) return { ok: true, unchanged: true, negPay: to };
+  setCells_(TAB.finds, r._row, { 'Neg Pay': to });
+  log_(c, r['Find ID'], r['Finder ID'], 'neg_pay_adjusted', r['Neg Pay'] || '', '$' + to, clean_(body.reason, 200));
+  return { ok: true, negPay: to };
+}
+function adminNegPaid_(c, body) {
+  const ids = (Array.isArray(body.findIds) ? body.findIds : [body.findId]).map(x => clean_(x, 40)).filter(Boolean).slice(0, 100);
+  const paid = body.paid !== false;
+  let n = 0, total = 0;
+  ids.forEach(id => {
+    const r = readTab_(TAB.finds).rows.find(x => x['Find ID'] === id);
+    if (!r || !r['Neg Pay']) return;
+    if (paid && r['Neg Paid At']) return;
+    if (!paid && !r['Neg Paid At']) return;
+    setCells_(TAB.finds, r._row, { 'Neg Paid At': paid ? nowIso_() : '' });
+    log_(c, r['Find ID'], r['Finder ID'], paid ? 'neg_paid' : 'neg_unpaid', '', '$' + r['Neg Pay'], clean_(body.note, 200));
+    n++; total += parseFloat(r['Neg Pay']) || 0;
+  });
+  return { ok: true, marked: n, total: Math.round(total * 100) / 100 };
+}
+function negTotals_(rows) {
+  const c = v => Math.round((parseFloat(v) || 0) * 100), mine = rows.filter(r => r['Neg Pay']);
+  const earned = mine.reduce((a, r) => a + c(r['Neg Pay']), 0), paid = mine.filter(r => r['Neg Paid At']).reduce((a, r) => a + c(r['Neg Pay']), 0);
+  return { count: mine.length, earned: earned / 100, paid: paid / 100, owing: (earned - paid) / 100, owingIds: mine.filter(r => !r['Neg Paid At']).map(r => r['Find ID']) };
 }
 function adminAddFinder_(c, body) {
   const name = clean_(body.name, 60);
@@ -1183,7 +1220,7 @@ function myPayouts_(c) {
   const all = readTab_(TAB.finds).rows, st = statsFor_(mine);
   const now = nowIso_(), rates = {};
   Object.keys(DEFAULT_RATES).forEach(k => { rates[k] = rateFor_(k, now); });             // today's pay, for the briefing screen
-  return { ok: true, rates: rates, items: list, totals: sumPay_(list), stats: st, level: levelFor_(st.bought), board: myBoard_(c, all) };
+  return { ok: true, rates: rates, items: list, totals: sumPay_(list), neg: negTotals_(mine), stats: st, level: levelFor_(st.bought), board: myBoard_(c, all) };
 }
 function adminPayouts_() {
   const rows = readTab_(TAB.finds).rows;
@@ -1191,7 +1228,7 @@ function adminPayouts_() {
   const out = finders.map(f => {
     const mine = rows.filter(r => r['Finder ID'] === f['Finder ID']);
     const list = mine.filter(r => r['Purchased'] === 'yes').map(payRow_).sort((a, b) => (a.date < b.date ? 1 : -1));
-    return { finderId: f['Finder ID'], name: f['Name'], username: f['Username'] || '', items: list, totals: sumPay_(list), stats: statsFor_(mine) };
+    return { finderId: f['Finder ID'], name: f['Name'], username: f['Username'] || '', items: list, totals: sumPay_(list), neg: negTotals_(mine), stats: statsFor_(mine) };
   });
   return { ok: true, finders: out };
 }
@@ -1735,7 +1772,8 @@ const ADMIN_SETTINGS = {
   daily_cap: { type: 'int', min: 1, max: 500, dflt: '30' },
   max_open_meetups: { type: 'int', min: 1, max: 50, dflt: '3' },
   pay_by_days: { type: 'int', min: 0, max: 90, dflt: '', blank: true },
-  show_leaderboard: { type: 'yesno', dflt: 'yes' }
+  show_leaderboard: { type: 'yesno', dflt: 'yes' },
+  neg_pay_cents: { type: 'int', min: 0, max: 500, dflt: '10' }       // what a finder earns once when a lead first goes In negotiation (cents)
 };
 function opt_(key) {
   const d = ADMIN_SETTINGS[key], v = String(getSetting_(key, d.dflt));
@@ -1763,7 +1801,7 @@ function adminSetSettings_(c, body) {
 // What a finder's screen needs to know. Never anything about other finders.
 function finderOpts_() {
   return { undoSeconds: opt_('undo_seconds'), usernameWaitDays: opt_('username_wait_days'), pictureWaitMinutes: opt_('picture_wait_minutes'), passwordWaitDays: opt_('password_wait_days'), allowUsername: opt_('allow_username'), allowPictures: opt_('allow_pictures'),
-    leadsPaused: opt_('leads_paused'), pauseMessage: opt_('pause_message'), announcement: opt_('announcement') };
+    negPayCents: opt_('neg_pay_cents'), leadsPaused: opt_('leads_paused'), pauseMessage: opt_('pause_message'), announcement: opt_('announcement') };
 }
 
 function setSetting_(c, key, val) {
@@ -1977,7 +2015,7 @@ function needsLock_(a, body) {
 let DEFER_ = null;
 // "Has anything changed?" counters. Every request that changes the sheet bumps them, so the site can ask one tiny question every 30 seconds instead of re-reading whole screens.
 // fp.v.all moves on every change (for you); fp.v.g moves on changes everyone depends on (rates, price guide, schedule, new leads); fp.v.f.<id> moves when one finder's own data changes.
-const GLOBAL_WRITES = ['add_feedback', 'admin_feedback_done', 'add_comment', 'admin_remove_comment', 'admin_post_announcement', 'admin_remove_announcement', 'admin_set_settings', 'submit', 'admin_bulk_status', 'admin_block_seller', 'admin_unblock_seller', 'admin_set_rate', 'admin_set_price_guide', 'admin_price_decide', 'admin_set_avail', 'admin_add_rule', 'admin_remove_rule', 'admin_set_status', 'admin_mark_purchased', 'admin_unpurchase', 'admin_delete_finder'];
+const GLOBAL_WRITES = ['add_feedback', 'admin_feedback_done', 'add_comment', 'admin_remove_comment', 'admin_post_announcement', 'admin_remove_announcement', 'admin_set_settings', 'submit', 'admin_bulk_status', 'admin_block_seller', 'admin_unblock_seller', 'admin_set_rate', 'admin_set_price_guide', 'admin_price_decide', 'admin_set_avail', 'admin_add_rule', 'admin_remove_rule', 'admin_set_status', 'admin_neg_pay', 'admin_neg_paid', 'admin_mark_purchased', 'admin_unpurchase', 'admin_delete_finder'];
 const NO_BUMP = ['login', 'admin_login', 'logout', 'ping', 'version'];
 let VER_ = null;
 function verStamp_() { return Date.now().toString(36) + randCode_(2); }
@@ -2155,6 +2193,8 @@ function doPost(e) {
         case 'admin_get_find': return json(adminGetFind_(c, body));
         case 'admin_set_status': return json(adminSetStatus_(c, body));
         case 'admin_bulk_status': return json(adminBulkStatus_(c, body));
+        case 'admin_neg_pay': return json(adminNegPay_(c, body));
+        case 'admin_neg_paid': return json(adminNegPaid_(c, body));
         case 'admin_seller': return json(adminSeller_(body));
         case 'admin_block_seller': return json(adminBlockSeller_(c, body));
         case 'admin_unblock_seller': return json(adminUnblockSeller_(c, body));

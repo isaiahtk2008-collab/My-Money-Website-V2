@@ -271,3 +271,14 @@ Profile > Password: current password, new password, confirm. Once every 7 days (
 - **Finders:** Home shows an optional "Add your email" card until an email is saved. **Not now** hides it for 14 days on that device. Saving only stores the address; it still has to be verified in Profile before any alert is sent. Profile also has an optional **Phone number** box (any format, 7 to 15 digits).
 - **Update steps:** paste the new script, run `setupTabs` once (adds a `Phone` column at the far right of Finders), redeploy a New version. Until `setupTabs` is run, everything else works and only saving a phone number says it is not switched on yet.
 - Test: `node tests/finder-portal.test.mjs` and `python3 tests/ui-finder-details.py`.
+
+## Negotiation pay and the scout home changes
+
+Paste the new script, run `setupTabs` (adds 2 columns at the far right of Finds: `Neg Pay`, `Neg Paid At`), run `selfCheck`, redeploy a New version. Until `setupTabs` has run, status changes keep working and simply set no negotiation pay.
+
+- A lead earns negotiation pay ONCE, the first time it goes to In negotiation, at the amount in Settings > Pay per negotiation (cents, default 10 = $0.10, 0 = off). It is kept if the lead is later passed or moved back. A new amount applies to new negotiations only.
+- This is on top of the purchase pay (10/15/25), not instead of it.
+- On a lead you can change the amount (until it is paid) and mark it paid or undo that. Payouts shows each finder's negotiation pay owed, with one button to mark it all paid. Everything is logged (`neg_pay_set`, `neg_pay_adjusted`, `neg_paid`, `neg_unpaid`).
+- Finders see a green "+$0.10 earned" pill on a negotiated lead and a dashed "$0.10 if it goes to negotiation" pill on a pending one. Home Earnings includes it.
+- Finders see "Passed" instead of "Rejected". On My leads, passed leads sit in a collapsed "Closed" list with their reason. Your side still says Rejected.
+- Home tiles are now Accepted, In negotiation, Bought, Pending. When a link's asking price is above the price target, the send form says it may get passed.
