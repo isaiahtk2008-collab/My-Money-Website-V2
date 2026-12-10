@@ -1669,4 +1669,41 @@ t('delete finder: refused while a bought lead is still unpaid, allowed once paid
   assert.equal(env.post({ action: 'admin_delete_finder', token: adm.token, finderId: a.id, confirm: true }).ok, true);
 });
 
+t('negotiation pay: set once at the current rate when a lead first goes In negotiation, kept if passed, changeable and payable by you only', () => {
+  const { env, adm, mk } = setup();
+  const f = mk('Sam'), g = mk('Alex');
+  const a = mkLead(env, f, 41, 'sent'), b = mkLead(env, g, 42, 'sent');
+  const neg = id => rows(env, 'Finds').find(r => r['Find ID'] === id)['Neg Pay'];
+  assert.equal(neg(a), '');
+  assert.equal(env.post({ action: 'admin_set_status', token: adm.token, findId: a, status: 'In negotiation' }).ok, true);
+  assert.equal(neg(a), '0.10');                                                   // starts at 10 cents
+  env.post({ action: 'admin_set_status', token: adm.token, findId: a, status: 'Pending' });
+  env.post({ action: 'admin_set_status', token: adm.token, findId: a, status: 'In negotiation' });
+  assert.equal(neg(a), '0.10');                                                   // never paid twice for the same lead
+  env.post({ action: 'admin_set_status', token: adm.token, findId: a, status: 'Rejected' });
+  assert.equal(neg(a), '0.10');                                                   // kept even if the lead is later passed
+  assert.equal(env.post({ action: 'admin_set_settings', token: adm.token, settings: { neg_pay_cents: '25' } }).ok, true);
+  env.post({ action: 'admin_set_status', token: adm.token, findId: b, status: 'In negotiation' });
+  assert.equal(neg(b), '0.25');                                                   // a new rate applies to new negotiations only
+  assert.equal(neg(a), '0.10');
+  assert.equal(env.post({ action: 'admin_set_settings', token: adm.token, settings: { neg_pay_cents: '9999' } }).ok, false);
+  const mine = env.post({ action: 'my_payouts', token: f.token });
+  assert.equal(mine.neg.earned, 0.1); assert.equal(mine.neg.owing, 0.1); assert.equal(mine.neg.count, 1);
+  assert.equal(env.post({ action: 'my_finds', token: f.token }).finds.find(x => x['Find ID'] === a)['Neg Pay'], '0.10');
+  for (const act of ['admin_neg_pay', 'admin_neg_paid'])
+    assert.notEqual(env.post({ action: act, token: f.token, findId: a, findIds: [a], amount: '5' }).ok, true, act);
+  assert.equal(env.post({ action: 'admin_neg_pay', token: adm.token, findId: a, amount: '0.20' }).negPay, '0.20');
+  assert.equal(env.post({ action: 'admin_neg_pay', token: adm.token, findId: a, amount: 'abc' }).ok, false);
+  const paid = env.post({ action: 'admin_neg_paid', token: adm.token, findIds: [a, b] });
+  assert.equal(paid.marked, 2); assert.equal(paid.total, 0.45);
+  assert.equal(env.post({ action: 'admin_neg_paid', token: adm.token, findIds: [a] }).marked, 0);                // no double pay
+  assert.equal(env.post({ action: 'admin_neg_pay', token: adm.token, findId: a, amount: '1' }).ok, false);       // frozen once paid
+  assert.equal(env.post({ action: 'my_payouts', token: f.token }).neg.owing, 0);
+  assert.equal(env.post({ action: 'admin_neg_paid', token: adm.token, findId: a, paid: false }).marked, 1);
+  assert.equal(env.post({ action: 'my_payouts', token: f.token }).neg.owing, 0.2);
+  const acts = rows(env, 'Finder History').map(h => h['Action']);
+  for (const x of ['neg_pay_set', 'neg_pay_adjusted', 'neg_paid', 'neg_unpaid']) assert.ok(acts.includes(x), x);
+  assert.equal(env.post({ action: 'admin_payouts', token: adm.token }).finders.find(x => x.name === 'Sam').neg.count, 1);
+});
+
 console.log('\n' + passed + ' tests passed');

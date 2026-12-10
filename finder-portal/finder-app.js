@@ -23,6 +23,8 @@ textarea{min-height:72px;resize:vertical}
 .card>h3:first-child{margin-top:0}
 .row.between{align-items:center}.row.between>*{flex:0 0 auto}.row.between>.grow{flex:1 1 150px;margin:0}
 .st{display:inline-block;border-radius:999px;padding:2px 10px;font-size:13px;border:1px solid currentColor}
+.neg{display:inline-block;border-radius:999px;padding:2px 10px;font-size:13px}.neg.on{color:var(--p-ok);border:1px solid var(--p-ok)}.neg.maybe{color:var(--p-mute);border:1px dashed var(--p-mute)}
+.closed{margin-top:12px}.closed>summary{cursor:pointer;min-height:44px;display:flex;align-items:center}.chipr{display:inline-block;border:1px solid var(--p-line);border-radius:999px;padding:2px 10px;font-size:13px}
 .st.Pending{color:var(--p-warn)}.st.In-negotiation{color:var(--p-acc)}.st.Accepted{color:var(--p-ok)}.st.Rejected{color:var(--p-bad)}
 .mute{color:var(--p-mute);font-size:14px}.msg{padding:10px 12px;border-radius:10px;margin:10px 0;border:1px solid var(--p-line)}
 .msg.err{color:var(--p-bad);border-color:var(--p-bad)}.msg.good{color:var(--p-ok);border-color:var(--p-ok)}.msg.warn{color:var(--p-warn);border-color:var(--p-warn)}
@@ -639,18 +641,19 @@ function homeScreen() {
     const count = (r, k) => j.tally ? j.tally[r][k] : j.finds.filter(f => (r === 'all' || new Date(f['Submitted At']) >= since(r)) && (k === 'all' || (k === 'bought' ? f['Purchased'] === 'yes' : f['Status'] === k))).length;
     const draw = () => {
       ranges.replaceChildren(...[['today', 'Today'], ['week', '7 days'], ['all', 'All time']].map(([r, t]) => h('button', { type: 'button', class: 'slot', 'aria-pressed': String(S.mineRange === r), onclick: e => { const i = [...ranges.children].indexOf(e.currentTarget); S.mineRange = r; draw(); ranges.children[i].focus(); } }, t)));
-      tiles.replaceChildren(...[['all', 'Sent'], ['Pending', 'Pending'], ['Accepted', 'Accepted'], ['bought', 'Bought']].map(([k, t]) => h('button', { type: 'button', class: 'tile', onclick: () => { S.mineKind = k; goTab('mine'); } },
+      tiles.replaceChildren(...[['Accepted', 'Accepted'], ['In negotiation', 'In negotiation'], ['bought', 'Bought'], ['Pending', 'Pending']].map(([k, t]) => h('button', { type: 'button', class: 'tile', onclick: () => { S.mineKind = k; goTab('mine'); } },
         h('b', null, String(count(S.mineRange, k))), h('span', null, h('i', { class: t, 'aria-hidden': 'true' }), t))));
     };
     draw();
     return [ranges, tiles];
   });
   const earned = homeCard('h-money', 'Earnings', 'Details', 'earn', 'my_payouts', j => h('div', { class: 'h-sums' },
-    h('div', null, h('b', { class: 'h-owed' }, cad(j.totals.owing)), h('div', { class: 'mute' }, 'Owed to you')), h('div', null, h('b', null, cad(j.totals.paid)), h('div', { class: 'mute' }, 'Paid so far'))));
+    h('div', null, h('b', { class: 'h-owed' }, cad(j.totals.owing + ((j.neg || {}).owing || 0))), h('div', { class: 'mute' }, 'Owed to you')), h('div', null, h('b', null, cad(j.totals.paid + ((j.neg || {}).paid || 0))), h('div', { class: 'mute' }, 'Paid so far')),
+    (j.neg && j.neg.count) ? h('div', { class: 'mute', style: 'flex-basis:100%' }, 'Includes ' + cad(j.neg.earned) + ' from ' + j.neg.count + ' negotiation' + (j.neg.count === 1 ? '' : 's') + '.') : null));
   const recent = homeCard('h-leads', 'Recent leads', 'See all', 'mine', 'my_finds', j => j.finds.length ? j.finds.slice().sort((a, b) => new Date(b['Submitted At']) - new Date(a['Submitted At'])).slice(0, 3).map(f => {
     const state = f['Purchased'] === 'yes' ? 'Bought' : f['Status'];
     return h('button', { type: 'button', class: 'h-row', onclick: () => { S.openFind = f['Find ID']; render(); scrollTo(scrollX, 0); } },
-      h('span', null, h('b', null, title(f)), h('span', { class: 'mute' }, fmt(f['Submitted At']))), h('span', { class: 'st ' + (state === 'Bought' ? 'Accepted' : String(state).replace(/\s+/g, '-')) }, state));
+      h('span', null, h('b', null, title(f)), h('span', { class: 'mute' }, fmt(f['Submitted At']))), h('span', null, h('span', { class: 'st ' + (state === 'Bought' ? 'Accepted' : String(state).replace(/\s+/g, '-')) }, state === 'Rejected' ? 'Passed' : state), ' ', negPill(f)));
   }) : h('div', { class: 'mute' }, 'No leads yet. Send your first one.'));
   const targets = homeCard('h-prices', 'Price target changes', 'All targets', 'prices', 'price_guide', j => {
     const list = j.changes || [];
@@ -1030,7 +1033,13 @@ function pictureEditor(j, saved, note) {
 /* ---------- shared pieces ---------- */
 // What YOU see for a finder: the real name you chose, plus the username they picked.
 function nm(name, username) { return name + (username ? ' (@' + username + ')' : ''); }
-function pill(s) { return h('span', { class: 'st ' + String(s).replace(/\s+/g, '-') }, s); }
+function pill(s) { return h('span', { class: 'st ' + String(s).replace(/\s+/g, '-') }, (S.role === 'finder' || S.asFinder) && s === 'Rejected' ? 'Passed' : s); }
+// Negotiation pay indicator: solid green once earned, dashed while it could still be earned.
+function negPill(f) {
+  if (f['Neg Pay']) return h('span', { class: 'neg on' }, '+' + cad(f['Neg Pay']) + (f['Neg Paid At'] ? ' paid' : ' earned'));
+  const c = S.opts && S.opts.negPayCents;
+  return f['Status'] === 'Pending' && c > 0 ? h('span', { class: 'neg maybe' }, cad(c / 100) + ' if it goes to negotiation') : null;
+}
 function kv(pairs) {
   const dl = h('dl', { class: 'kv' });
   pairs.forEach(([k, v]) => { if (v !== '' && v != null) dl.append(h('dt', null, k), h('dd', null, v)); });
@@ -1170,6 +1179,10 @@ async function payouts(box) {
     const msgBox = h('div'), refIn = h('input', { maxlength: '60', placeholder: 'e-Transfer reference (optional)', 'aria-label': 'e-Transfer reference' });
     box.append(h('div', { class: 'card' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('span', { class: 'who' }, finderAvatar(f.finderId, f.name), h('b', null, nm(f.name, f.username) + ' (' + f.finderId + ')')), h('span', { class: owing.length ? '' : 'mute' }, 'Owed ' + cad(f.totals.owing))),
       h('div', { class: 'mute' }, 'Earned ' + cad(f.totals.earned) + ' - paid ' + cad(f.totals.paid) + ' - ' + f.stats.bought + ' bought'),
+      f.neg && f.neg.count ? h('div', { class: 'mute' }, 'Negotiation pay: ' + cad(f.neg.earned) + ' from ' + f.neg.count + ' - ' + cad(f.neg.owing) + ' owed') : null,
+      f.neg && f.neg.owing > 0 ? h('div', { class: 'row', style: 'margin-top:8px' }, sureBtn('Mark negotiation pay paid', 'Tap again: pay ' + cad(f.neg.owing) + ' (' + f.neg.owingIds.length + ')', 'ok', async () => {
+        const x = await api('admin_neg_paid', { findIds: f.neg.owingIds }); if (x.ok) render(); else msgBox.append(msg('err', x.message || 'Failed.'));
+      })) : null,
       owing.length ? refIn : null,
       h('div', { class: 'row', style: 'margin-top:8px' },
         owing.length ? sureBtn('Mark all owing as paid', 'Tap again: pay ' + cad(f.totals.owing) + ' (' + owing.length + ')', 'ok', async () => {
@@ -1514,6 +1527,17 @@ function checklistPanel(j, reload, items, outcomes) {
   const box = h('div', { class: 'card' }, h('h3', null, 'Meetup checklist'), h('div', { class: 'mute' }, fmtMeet(f['Meetup At']) + ' - ' + (f['Meetup Location / Address'] || '')),
     ...items.map(t => h('label', { class: 'opt' }, h('input', { type: 'checkbox', value: t, checked: done.indexOf(t) >= 0, onchange: save }), h('span', null, t))), h('h3', null, 'How did it go?'), outs, err);
   drawOuts(); return box;
+}
+// Negotiation pay on one lead (you only): the amount, whether it is paid, and a way to change either. Every change is logged.
+function negPanel(j, reload) {
+  const f = j.find, err = h('div');
+  if (!f['Neg Pay']) return f['Status'] === 'In negotiation' ? h('div', { class: 'card' }, h('h3', null, 'Negotiation pay'), h('div', { class: 'mute' }, 'None set. The rate is 0 or the finder script has not been updated yet.')) : null;
+  const paid = !!f['Neg Paid At'], amt = h('input', { id: 'negamt', inputmode: 'decimal', value: String(f['Neg Pay']), 'aria-label': 'Negotiation pay in dollars' });
+  const run = async (action, data) => { const x = await api(action, Object.assign({ findId: f['Find ID'] }, data)); if (x.ok) reload(); else { err.textContent = ''; err.append(msg('err', x.message || 'Failed.')); } };
+  return h('div', { class: 'card' }, h('h3', null, 'Negotiation pay'),
+    h('div', null, cad(f['Neg Pay']) + ' - ' + (paid ? 'paid ' + fmt(f['Neg Paid At']) : 'not paid yet')),
+    paid ? null : h('div', { class: 'row', style: 'margin-top:8px' }, amt, h('button', { class: 'btn', onclick: () => run('admin_neg_pay', { amount: amt.value }) }, 'Change amount')),
+    h('div', { class: 'row', style: 'margin-top:8px' }, paid ? sureBtn('Undo paid', 'Tap again to undo the payment', '', () => run('admin_neg_paid', { paid: false })) : h('button', { class: 'btn ok', onclick: () => run('admin_neg_paid', { paid: true }) }, 'Mark paid')), err);
 }
 function boughtPanel(j, reload) {
   const f = j.find, err = h('div');
@@ -2167,7 +2191,7 @@ function sendForm() {
     r.append(h('div', null, h('b', null, 'Offer room with these add-ons: ' + cadR(lo, hi))));
     const num = id => { const e = $('#' + id, form); const v = e ? parseFloat(String(e.value).replace(/[$,\s]/g, '')) : NaN; return isNaN(v) ? null : v; };
     const ask = num('ask'), red = num('price');
-    if (ask !== null) r.append(h('div', { class: 'mute' }, 'Asking $' + ask + (ask <= hi ? (ask <= lo ? ': at or under your offer room, good.' : ': inside your offer room.') : ': $' + Math.round(ask - hi) + ' above the top of your offer room.') + ' You can ask for at most $' + G.cfg.maxOff + ' off, so the lowest you can negotiate to is $' + Math.max(0, Math.round(ask - G.cfg.maxOff)) + '.'));
+    if (ask !== null) r.append(h('div', { class: ask > hi ? 'msg warn' : 'mute' }, 'Asking $' + ask + (ask <= hi ? (ask <= lo ? ': at or under your offer room, good.' : ': inside your offer room.') : ': $' + Math.round(ask - hi) + ' above the top of your offer room, so it may get passed.') + ' You can ask for at most $' + G.cfg.maxOff + ' off, so the lowest you can negotiate to is $' + Math.max(0, Math.round(ask - G.cfg.maxOff)) + '.'));
     if (red !== null) r.append(h('div', { class: red > hi ? 'msg warn' : 'mute' }, 'Price reduced to $' + red + (red > hi ? ': this is $' + Math.round(red - hi) + ' above your offer room. Check with me before agreeing.' : ': within your offer room.')));
   }
   function guideAuto() {
@@ -2376,7 +2400,7 @@ async function myLeads(box) {
   const ranges = h('div', { class: 'ranges', role: 'group', 'aria-label': 'Time period' }), tiles = h('div', { class: 'tiles mine' }), note = h('p', { class: 'mute', role: 'status' }), list = h('div', { class: 'leads' });
   box.append(ranges, tiles, note, list);
   const RANGES = [['today', 'Today'], ['week', '7 days'], ['all', 'All time']];
-  const KINDS = [['all', 'All leads'], ['bought', 'Bought'], ['Pending', 'Pending'], ['In negotiation', 'In negotiation'], ['Accepted', 'Accepted'], ['Rejected', 'Rejected']];
+  const KINDS = [['all', 'All leads'], ['bought', 'Bought'], ['Pending', 'Pending'], ['In negotiation', 'In negotiation'], ['Accepted', 'Accepted'], ['Rejected', 'Passed']];
   const inRange = (f, r) => {
     if (r === 'all') return true;
     const from = new Date(); from.setHours(0, 0, 0, 0); if (r === 'week') from.setDate(from.getDate() - 6);
@@ -2395,8 +2419,16 @@ async function myLeads(box) {
     const shown = j.finds.filter(f => inRange(f, r) && isKind(f, k)), n = count(k);
     note.textContent = !shown.length && !n ? 'No leads match this view.' : shown.length < n ? 'Listing ' + shown.length + ' of ' + n + '. Only your newest ' + j.finds.length + ' leads are listed.' : !j.tally && j.more ? 'Counts cover your newest ' + j.finds.length + ' of ' + j.total + ' leads.' : '';
     note.hidden = !note.textContent;
-    list.replaceChildren(...shown.map(f => h('div', { class: 'card click', tabindex: '0', role: 'button', onclick: () => { S.openFind = f['Find ID']; render(); }, onkeydown: e => { if (e.key === 'Enter') { S.openFind = f['Find ID']; render(); } } },
-      h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, title(f)), pill(f['Status'])), h('div', { class: 'mute' }, money(f['Asking Price']) + ' - ' + f['Listing Type'] + ' - ' + fmt(f['Submitted At'])))));
+    // Passed (rejected) leads sit in a collapsed Closed section so the list a finder sees first is about what is still alive.
+    const card = f => h('div', { class: 'card click', tabindex: '0', role: 'button', onclick: () => { S.openFind = f['Find ID']; render(); }, onkeydown: e => { if (e.key === 'Enter') { S.openFind = f['Find ID']; render(); } } },
+      h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, title(f)), pill(f['Status'])), h('div', { class: 'mute' }, money(f['Asking Price']) + ' - ' + f['Listing Type'] + ' - ' + fmt(f['Submitted At'])),
+      negPill(f) ? h('div', { style: 'margin-top:6px' }, negPill(f)) : null,
+      f['Status'] === 'Rejected' && f['Rejection Reason'] ? h('div', { style: 'margin-top:6px' }, h('span', { class: 'chipr' }, f['Rejection Reason']), tipFor(f['Rejection Reason']) ? h('div', { class: 'mute', style: 'margin-top:4px' }, tipFor(f['Rejection Reason'])) : null) : null);
+    const recent = f => (Date.now() - new Date(f['Submitted At']).getTime()) < CLOSED_DAYS * 86400000;
+    const passed = shown.filter(f => f['Status'] === 'Rejected'), older = k === 'all' ? passed.filter(f => !recent(f)).length : 0;
+    const split = k === 'all' || k === 'Rejected' ? [shown.filter(f => f['Status'] !== 'Rejected'), k === 'all' ? passed.filter(recent) : passed] : [shown, []];
+    const closedOpen = list.querySelector('details.closed') && list.querySelector('details.closed').open;
+    list.replaceChildren(...split[0].map(card), ...(k === 'Rejected' ? split[1].map(card) : split[1].length ? [h('details', Object.assign({ class: 'closed' }, closedOpen ? { open: '' } : {}), h('summary', null, 'Closed (' + split[1].length + ')'), ...split[1].map(card), older ? h('p', { class: 'mute' }, older + ' older passed lead' + (older === 1 ? ' is' : 's are') + ' under the Passed tile.') : null)] : (older ? [h('p', { class: 'mute' }, older + ' older passed lead' + (older === 1 ? ' is' : 's are') + ' under the Passed tile.')] : [])));
   };
   draw();
 }
@@ -2407,7 +2439,7 @@ function progressCard(f) {
   if (rejected) steps.splice(2);
   let now = -1; steps.forEach((x, i) => { if (x[1]) now = i; });
   return h('div', { class: 'card', 'aria-label': 'Progress' }, h('div', { class: 'step' }, steps.map((x, i) => h('div', { class: (x[1] ? 'on ' : '') + (i === now ? 'now ' : '') + (rejected && i === 1 ? 'bad' : '') }, x[0]))),
-    rejected && f['Rejection Reason'] ? h('div', { class: 'mute', style: 'margin-top:6px' }, 'Reason: ' + f['Rejection Reason']) : null);
+    rejected && f['Rejection Reason'] ? h('div', { style: 'margin-top:8px' }, h('span', { class: 'chipr' }, f['Rejection Reason']), tipFor(f['Rejection Reason']) ? h('div', { class: 'mute', style: 'margin-top:4px' }, tipFor(f['Rejection Reason'])) : null) : null);
 }
 // Seller history for YOU: have we met this seller before, how did it go, and a block button.
 async function sellerCard(box, findId, reload) {
@@ -2440,6 +2472,7 @@ async function findDetail(box, admin) {
   if (!j.ok) { box.append(back, msg('err', 'Could not open that lead.')); return; }
   const reload = () => findDetail(box, admin);
   if (!admin) box.append(progressCard(j.find));
+  if (!admin) { const np = negPill(j.find); if (np) box.append(h('div', { style: 'margin:8px 0' }, np)); }
   box.append(back, h('div', { class: 'card' }, h('h2', null, title(j.find)), admin ? h('div', { class: 'mute who' }, finderAvatar(j.find['Finder ID'], j.find['Finder Name']), h('span', null, 'Sent by ' + nm(j.find['Finder Name'], j.find['Username']) + ' (' + j.find['Finder ID'] + ')' + (j.find['Reopened Count'] > 0 ? ' - reopened ' + j.find['Reopened Count'] + 'x' : ''))) : null, findFields(j.find)));
   if (admin) {
     const reason = h('input', { id: 'reason', maxlength: '300', placeholder: 'Reason (optional)' });
@@ -2461,6 +2494,7 @@ async function findDetail(box, admin) {
     if (admin) box.append(h('div', { class: 'row', style: 'margin:8px 0' }, h('button', { class: 'btn', onclick: () => proofPack(j) }, 'Download proof pack')));
     sellerCard(box, S.openFind, reload);
     if (admin) { const cp = al.ok ? checklistPanel(j, reload, al.items, al.outcomes) : null; if (cp) box.append(cp); }
+    const np = negPanel(j, reload); if (np) box.append(np);
     const bp = boughtPanel(j, reload); if (bp) box.append(bp);
     const far = j.history.filter(x => x.action === 'flag_far');
     if (far.length) box.append(msg('warn', 'Far away: ' + far[0].to + '. Higher chance of rejection; the finder was warned.'));
@@ -2607,6 +2641,13 @@ async function profile(box) {
 // Lets the dashboard tuck its floating + button away while the selection bar is up.
 function selecting(on) { document.documentElement.classList.toggle('fp-selecting', on); }
 /* The details panel: on a wide screen it docks to the right edge and pushes the page over, like Windows' Details view. Narrower screens keep the floating selection card. */
+// A short "next time" tip shown to the finder under a reason, so a pass reads as coaching and not failure. Custom reasons get no tip.
+const REASON_TIPS = { 'Price too high': 'Next time: check Price targets first and aim under the target.', 'Already have one': 'We already had this one. Try a different model.',
+  'Too far away': 'Next time: look for meetups closer to Mississauga.', 'Condition not good enough': 'Next time: ask for clear photos of the screen and body before sending.',
+  'Wrong kind of device': 'Next time: check Price targets for what we are buying.', 'Seller seems unreliable': 'Next time: favour sellers with a clear profile and quick replies.',
+  'Expired': 'It was not looked at in time. This one is not about your lead.' };
+const tipFor = r => REASON_TIPS[String(r || '').trim()] || '';
+const CLOSED_DAYS = 3;       // passed leads older than this leave the main Closed list (they stay under the Passed tile and in history)
 const QUICK_REASONS = ['Price too high', 'Already have one', 'Too far away', 'Condition not good enough', 'Wrong kind of device', 'Seller seems unreliable'];
 const Q = { sel: new Set(), cur: '', why: '', q: '', sort: 'new', filter: '', picking: false, closed: false };
 const wideMQ = typeof matchMedia === 'function' ? matchMedia('(min-width:1100px)') : { matches: false, addEventListener() {} };
@@ -3108,7 +3149,8 @@ const SETTING_GROUPS = [
   ['What finders see', [
     ['announcement', 'text', 'Announcement (optional)', 'Shown at the top of every finder screen. Empty hides it.'],
     ['pay_by_days', 'int', 'Pay window in days (optional)', 'Empty shows "to be confirmed".'],
-    ['show_leaderboard', 'yesno', 'Show the anonymous leaderboard']]]
+    ['show_leaderboard', 'yesno', 'Show the anonymous leaderboard'],
+    ['neg_pay_cents', 'int', 'Pay per negotiation (cents)', 'Paid once per lead, when it first goes In negotiation. 10 means $0.10, 0 turns it off. A new amount applies to new negotiations only; past ones keep the amount they were set at.']]]
 ];
 async function adminSettings(box) {
   loading(box);
@@ -3124,6 +3166,15 @@ async function adminSettings(box) {
       const id = 'set_' + k, note = help ? h('div', { class: 'mute' }, help) : null;
       if (type === 'yesno') { inputs[k] = h('input', { type: 'checkbox', id: id, checked: shown[k] === true }); card.append(h('label', { class: 'opt', style: 'margin-top:10px' }, inputs[k], h('span', null, h('b', null, label), note))); return; }
       inputs[k] = h('input', Object.assign({ id: id, value: String(shown[k]) }, type === 'int' ? { inputmode: 'numeric', maxlength: '6' } : { maxlength: k === 'announcement' ? '300' : '200' }));
+      if (k === 'neg_pay_cents') {
+        // A stepper in 5 cent steps (you can still type any whole number of cents).
+        const cents = () => { const n = parseInt(inputs[k].value, 10); return isNaN(n) ? 0 : n; }, proj = h('div', { class: 'mute', 'aria-live': 'polite' });
+        const show = () => { proj.textContent = cad(cents() / 100) + ' per negotiation. 7 negotiations would cost ' + cad(7 * cents() / 100) + '.'; };
+        const step = d => () => { inputs[k].value = String(Math.max(0, Math.min(500, cents() + d))); show(); };
+        inputs[k].addEventListener('input', show);
+        card.append(h('label', { for: id }, label), h('div', { class: 'row', style: 'align-items:center' }, h('button', { type: 'button', class: 'btn', style: 'flex:0 0 52px', 'aria-label': 'Decrease by 5 cents', onclick: step(-5) }, '-'), inputs[k], h('button', { type: 'button', class: 'btn', style: 'flex:0 0 52px', 'aria-label': 'Increase by 5 cents', onclick: step(5) }, '+')), proj);
+        show(); if (note) card.append(note); return;
+      }
       card.append(h('label', { for: id }, label), inputs[k]); if (note) card.append(note);
     });
     box.append(card);
