@@ -2423,10 +2423,12 @@ async function myLeads(box) {
     const card = f => h('div', { class: 'card click', tabindex: '0', role: 'button', onclick: () => { S.openFind = f['Find ID']; render(); }, onkeydown: e => { if (e.key === 'Enter') { S.openFind = f['Find ID']; render(); } } },
       h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, title(f)), pill(f['Status'])), h('div', { class: 'mute' }, money(f['Asking Price']) + ' - ' + f['Listing Type'] + ' - ' + fmt(f['Submitted At'])),
       negPill(f) ? h('div', { style: 'margin-top:6px' }, negPill(f)) : null,
-      f['Status'] === 'Rejected' && f['Rejection Reason'] ? h('div', { style: 'margin-top:6px' }, h('span', { class: 'chipr' }, f['Rejection Reason'])) : null);
-    const split = k === 'all' || k === 'Rejected' ? [shown.filter(f => f['Status'] !== 'Rejected'), shown.filter(f => f['Status'] === 'Rejected')] : [shown, []];
+      f['Status'] === 'Rejected' && f['Rejection Reason'] ? h('div', { style: 'margin-top:6px' }, h('span', { class: 'chipr' }, f['Rejection Reason']), tipFor(f['Rejection Reason']) ? h('div', { class: 'mute', style: 'margin-top:4px' }, tipFor(f['Rejection Reason'])) : null) : null);
+    const recent = f => (Date.now() - new Date(f['Submitted At']).getTime()) < CLOSED_DAYS * 86400000;
+    const passed = shown.filter(f => f['Status'] === 'Rejected'), older = k === 'all' ? passed.filter(f => !recent(f)).length : 0;
+    const split = k === 'all' || k === 'Rejected' ? [shown.filter(f => f['Status'] !== 'Rejected'), k === 'all' ? passed.filter(recent) : passed] : [shown, []];
     const closedOpen = list.querySelector('details.closed') && list.querySelector('details.closed').open;
-    list.replaceChildren(...split[0].map(card), ...(k === 'Rejected' ? split[1].map(card) : split[1].length ? [h('details', Object.assign({ class: 'closed' }, closedOpen ? { open: '' } : {}), h('summary', null, 'Closed (' + split[1].length + ')'), ...split[1].map(card))] : []));
+    list.replaceChildren(...split[0].map(card), ...(k === 'Rejected' ? split[1].map(card) : split[1].length ? [h('details', Object.assign({ class: 'closed' }, closedOpen ? { open: '' } : {}), h('summary', null, 'Closed (' + split[1].length + ')'), ...split[1].map(card), older ? h('p', { class: 'mute' }, older + ' older passed lead' + (older === 1 ? ' is' : 's are') + ' under the Passed tile.') : null)] : (older ? [h('p', { class: 'mute' }, older + ' older passed lead' + (older === 1 ? ' is' : 's are') + ' under the Passed tile.')] : [])));
   };
   draw();
 }
@@ -2437,7 +2439,7 @@ function progressCard(f) {
   if (rejected) steps.splice(2);
   let now = -1; steps.forEach((x, i) => { if (x[1]) now = i; });
   return h('div', { class: 'card', 'aria-label': 'Progress' }, h('div', { class: 'step' }, steps.map((x, i) => h('div', { class: (x[1] ? 'on ' : '') + (i === now ? 'now ' : '') + (rejected && i === 1 ? 'bad' : '') }, x[0]))),
-    rejected && f['Rejection Reason'] ? h('div', { class: 'mute', style: 'margin-top:6px' }, 'Reason: ' + f['Rejection Reason']) : null);
+    rejected && f['Rejection Reason'] ? h('div', { style: 'margin-top:8px' }, h('span', { class: 'chipr' }, f['Rejection Reason']), tipFor(f['Rejection Reason']) ? h('div', { class: 'mute', style: 'margin-top:4px' }, tipFor(f['Rejection Reason'])) : null) : null);
 }
 // Seller history for YOU: have we met this seller before, how did it go, and a block button.
 async function sellerCard(box, findId, reload) {
@@ -2639,6 +2641,13 @@ async function profile(box) {
 // Lets the dashboard tuck its floating + button away while the selection bar is up.
 function selecting(on) { document.documentElement.classList.toggle('fp-selecting', on); }
 /* The details panel: on a wide screen it docks to the right edge and pushes the page over, like Windows' Details view. Narrower screens keep the floating selection card. */
+// A short "next time" tip shown to the finder under a reason, so a pass reads as coaching and not failure. Custom reasons get no tip.
+const REASON_TIPS = { 'Price too high': 'Next time: check Price targets first and aim under the target.', 'Already have one': 'We already had this one. Try a different model.',
+  'Too far away': 'Next time: look for meetups closer to Mississauga.', 'Condition not good enough': 'Next time: ask for clear photos of the screen and body before sending.',
+  'Wrong kind of device': 'Next time: check Price targets for what we are buying.', 'Seller seems unreliable': 'Next time: favour sellers with a clear profile and quick replies.',
+  'Expired': 'It was not looked at in time. This one is not about your lead.' };
+const tipFor = r => REASON_TIPS[String(r || '').trim()] || '';
+const CLOSED_DAYS = 3;       // passed leads older than this leave the main Closed list (they stay under the Passed tile and in history)
 const QUICK_REASONS = ['Price too high', 'Already have one', 'Too far away', 'Condition not good enough', 'Wrong kind of device', 'Seller seems unreliable'];
 const Q = { sel: new Set(), cur: '', why: '', q: '', sort: 'new', filter: '', picking: false, closed: false };
 const wideMQ = typeof matchMedia === 'function' ? matchMedia('(min-width:1100px)') : { matches: false, addEventListener() {} };
@@ -3157,6 +3166,15 @@ async function adminSettings(box) {
       const id = 'set_' + k, note = help ? h('div', { class: 'mute' }, help) : null;
       if (type === 'yesno') { inputs[k] = h('input', { type: 'checkbox', id: id, checked: shown[k] === true }); card.append(h('label', { class: 'opt', style: 'margin-top:10px' }, inputs[k], h('span', null, h('b', null, label), note))); return; }
       inputs[k] = h('input', Object.assign({ id: id, value: String(shown[k]) }, type === 'int' ? { inputmode: 'numeric', maxlength: '6' } : { maxlength: k === 'announcement' ? '300' : '200' }));
+      if (k === 'neg_pay_cents') {
+        // A stepper in 5 cent steps (you can still type any whole number of cents).
+        const cents = () => { const n = parseInt(inputs[k].value, 10); return isNaN(n) ? 0 : n; }, proj = h('div', { class: 'mute', 'aria-live': 'polite' });
+        const show = () => { proj.textContent = cad(cents() / 100) + ' per negotiation. 7 negotiations would cost ' + cad(7 * cents() / 100) + '.'; };
+        const step = d => () => { inputs[k].value = String(Math.max(0, Math.min(500, cents() + d))); show(); };
+        inputs[k].addEventListener('input', show);
+        card.append(h('label', { for: id }, label), h('div', { class: 'row', style: 'align-items:center' }, h('button', { type: 'button', class: 'btn', style: 'flex:0 0 52px', 'aria-label': 'Decrease by 5 cents', onclick: step(-5) }, '-'), inputs[k], h('button', { type: 'button', class: 'btn', style: 'flex:0 0 52px', 'aria-label': 'Increase by 5 cents', onclick: step(5) }, '+')), proj);
+        show(); if (note) card.append(note); return;
+      }
       card.append(h('label', { for: id }, label), inputs[k]); if (note) card.append(note);
     });
     box.append(card);
