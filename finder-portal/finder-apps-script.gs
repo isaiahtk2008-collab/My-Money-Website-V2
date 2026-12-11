@@ -127,6 +127,7 @@ function headOf_(name) {
   return (MEMO_.heads[name] = head);
 }
 function readTab_(name) {
+  if (name === TAB.history) flushLog_();
   if (MEMO_.tabs[name]) return MEMO_.tabs[name];
   const s = tab_(name);
   const v = s.getDataRange().getValues();
@@ -143,6 +144,7 @@ function readTab_(name) {
 // Reads only the named columns (each as one tall block) instead of every cell of a tab. Rows come back as {_row, <column>: text}, with the same text rules as readTab_.
 // Used where a screen only needs to know "which rows match", so a long Finder History no longer slows every lead screen. If a column is missing it falls back to the full reader.
 function readCols_(name, cols) {
+  if (name === TAB.history) flushLog_();
   if (MEMO_.tabs[name]) return MEMO_.tabs[name].rows;
   const s = tab_(name), head = headOf_(name), idx = cols.map(c => head.indexOf(c));
   if (idx.some(i => i < 0)) return readTab_(name).rows;
@@ -160,6 +162,7 @@ function readCols_(name, cols) {
 }
 // Reads whole rows, but only the ones asked for (row numbers from readCols_). Same shape as readTab_ rows.
 function readRowsAt_(name, rowNums) {
+  if (name === TAB.history) flushLog_();
   if (MEMO_.tabs[name]) return MEMO_.tabs[name].rows.filter(r => rowNums.indexOf(r._row) >= 0);
   const s = tab_(name), head = headOf_(name);
   return rowNums.map(n => {
@@ -214,6 +217,7 @@ function setCells_(name, rowNum, obj) {
   const keys = Object.keys(obj);
   if (!keys.length) return;
   const s = tab_(name);
+  const kept = MEMO_.tabs[name];
   delete MEMO_.tabs[name];
   const head = headOf_(name);
   bustFinders_(name);
@@ -222,6 +226,10 @@ function setCells_(name, rowNum, obj) {
   keys.forEach(k => { row[head.indexOf(k)] = tx_(obj[k]); });
   rg.setNumberFormat('@');
   rg.setValues([row]);
+  // Speed: keep this request's copy of the tab and update just this row in it, so a batch of 50 leads does not re-read the whole tab 50 times.
+  // Only when the header row did not change (headOf_ throws the copy away after a repair) and the row is in the copy.
+  const o = kept && kept.head.length === head.length && kept.head.every((h, i) => h === head[i]) ? kept.rows.find(x => x._row === rowNum) : null;
+  if (o) { keys.forEach(k => { o[k] = str_(row[head.indexOf(k)]); }); MEMO_.tabs[name] = kept; }
 }
 // Removes one whole row (used only to delete a deactivated finder). Rows below move up, so the cached copy of the tab is thrown away.
 function deleteRow_(name, rowNum) {
@@ -239,8 +247,23 @@ function getSetting_(key, dflt) {
 }
 
 /* ---------- history (append only: this script never edits or deletes a history row) ---------- */
+// During a web request the history rows wait in LOGBUF_ and are written together at the end (one sheet write instead of one per lead).
+// Anything that reads the history first writes the waiting rows, so nothing is ever missing from a read.
+let LOGBUF_ = null;
+function flushLog_() {
+  if (!LOGBUF_ || !LOGBUF_.length) return;
+  const rows = LOGBUF_; LOGBUF_ = [];
+  const s = tab_(TAB.history);
+  delete MEMO_.tabs[TAB.history];
+  const head = headOf_(TAB.history);
+  const r = Math.max(s.getLastRow(), 1) + 1;
+  if (r + rows.length - 1 > s.getMaxRows()) s.insertRowsAfter(s.getMaxRows(), Math.max(500, rows.length));
+  const rg = s.getRange(r, 1, rows.length, head.length);
+  rg.setNumberFormat('@');
+  rg.setValues(rows.map(o => head.map(h => tx_(o[h]))));
+}
 function log_(c, findId, finderId, action, oldV, newV, reason) {
-  appendObj_(TAB.history, {
+  (LOGBUF_ ? (o => LOGBUF_.push(o)) : (o => appendObj_(TAB.history, o)))({
     'Event ID': newId_('E'), 'Timestamp': nowIso_(), 'Find ID': findId || '', 'Finder ID': finderId || '',
     'Actor Role': c.actor, 'Actor ID': c.actorId || '', 'Acting As': c.actingAs || '',
     'Action': action, 'Old Value': str_(oldV).slice(0, 300), 'New Value': str_(newV).slice(0, 300), 'Reason': str_(reason).slice(0, 300)
@@ -1924,6 +1947,7 @@ function meetDate_(at) { return /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(at || '')
 // Google Calendar: an Accepted lead with a meetup gets an event on your default calendar; it is moved or removed when the lead changes. Never throws.
 function calSync_(r, status) {
   if (String(p4_('calendar_sync')).toLowerCase() !== 'yes') return;
+  if (status !== 'Accepted' && !r['Calendar Event ID']) return;      // nothing on the calendar to add or remove: skip opening the calendar (slow)
   try {
     const cal = CalendarApp.getDefaultCalendar(), old = r['Calendar Event ID'];
     if (old) { try { const ev = cal.getEventById(old); if (ev) ev.deleteEvent(); } catch (e) { } setCell_(TAB.finds, r._row, 'Calendar Event ID', ''); }
@@ -2203,6 +2227,7 @@ function recordError_(action, why) {
 function doPost(e) {
   memoReset_();
   DEFER_ = [];
+  LOGBUF_ = [];
   const lock = LockService.getScriptLock();
   let held = false;
   let actionName = '';
@@ -2318,6 +2343,8 @@ function doPost(e) {
     if (/lock/i.test(why) && /(obtain|time|wait)/i.test(why)) return json({ ok: false, error: 'busy', message: 'The sheet is busy with someone else right now. Wait a few seconds and press the button again.' });
     return json({ ok: false, error: 'server', message: 'Something went wrong. Nothing was lost; try again.' });
   } finally {
+    try { flushLog_(); } catch (x) { try { log2_('HISTORY WRITE FAILED: ' + ((x && x.message) || x)); } catch (y) { } }
+    LOGBUF_ = null;
     if (held && VER_) { try { bumpFor_(VER_.a, VER_.body, VER_.c); } catch (x) { } }
     VER_ = null;
     memoReset_();
