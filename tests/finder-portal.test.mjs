@@ -1689,6 +1689,7 @@ t('negotiation pay: set once at the current rate when a lead first goes In negot
   assert.equal(env.post({ action: 'admin_set_settings', token: adm.token, settings: { neg_pay_cents: '9999' } }).ok, false);
   const mine = env.post({ action: 'my_payouts', token: f.token });
   assert.equal(mine.neg.earned, 0.1); assert.equal(mine.neg.owing, 0.1); assert.equal(mine.neg.count, 1);
+  assert.equal(mine.neg.items.length, 1); assert.equal(mine.neg.items[0].amount, 0.1); assert.equal(mine.neg.items[0].paidAt, '');   // per-lead rows for the scout's earnings list
   assert.equal(env.post({ action: 'my_finds', token: f.token }).finds.find(x => x['Find ID'] === a)['Neg Pay'], '0.10');
   for (const act of ['admin_neg_pay', 'admin_neg_paid'])
     assert.notEqual(env.post({ action: act, token: f.token, findId: a, findIds: [a], amount: '5' }).ok, true, act);
