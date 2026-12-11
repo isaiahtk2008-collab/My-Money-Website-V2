@@ -708,7 +708,7 @@ function submit_(c, body) {
 const LIST_CAP = 300;     // newest first; older leads stay in the sheet. Keeps every screen fast as the history grows.
 function myFinds_(c) {
   const all = readTab_(TAB.finds).rows.filter(r => r['Finder ID'] === c.id).sort((a, b) => (a['Submitted At'] < b['Submitted At'] ? 1 : -1));
-  return { ok: true, finds: all.slice(0, LIST_CAP).map(publicFind_), more: all.length > LIST_CAP, total: all.length, tally: tally_(all) };
+  return { ok: true, finds: all.slice(0, LIST_CAP).map(publicFind_), more: all.length > LIST_CAP, total: all.length, tally: tally_(all), cap: parseInt(getSetting_('daily_cap', String(DEFAULT_DAILY_CAP)), 10) || DEFAULT_DAILY_CAP };
 }
 // Counts for the tiles on My leads, taken from every row (not only the newest ones listed). "week" is today and the 6 days before it.
 // A bought lead keeps its status, so "bought" overlaps the four statuses and is never added into "all".

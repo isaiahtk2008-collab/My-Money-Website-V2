@@ -8,7 +8,9 @@ def check(n, c, x=''):
     global passed
     if c: passed += 1; print('ok -', n)
     else: fails.append(n); print('FAIL -', n, x)
-srv = subprocess.Popen(['node', 'tests/helpers/finder-ui-seed.mjs'], cwd=ROOT, stdout=subprocess.PIPE, text=True)
+import os
+LINK = 'https://www.facebook.com/marketplace/item/777000111/'
+srv = subprocess.Popen(['node', 'tests/helpers/finder-ui-seed.mjs'], cwd=ROOT, stdout=subprocess.PIPE, text=True, env=dict(os.environ, FINDER_SEED_TAKEN=LINK))
 info = json.loads(srv.stdout.readline()); url = f"http://localhost:{info['port']}/?api=/api"
 LINK = 'https://www.facebook.com/marketplace/item/777000111/'
 try:
@@ -33,11 +35,11 @@ try:
         tab('Send a lead'); clear(); 
         pg.fill('#url', 'https://bit.ly/abc123'); pg.dispatch_event('#url', 'change'); time.sleep(1); pg.check('#db'); pg.click('button[type=submit]'); time.sleep(0.3)
         check('invalid link says why', 'Invalid link: That is a short' in pg.inner_text('.lead-form'), pg.inner_text('.lead-form')[-300:])
-        # two sends of one link: the second is refused by the server as a duplicate
-        for i in range(2):
+        # another finder already sent this link: the server refuses it as a duplicate
+        for i in range(1):
             tab('Home'); tab('Send a lead'); clear(); 
             pg.locator('#url').evaluate("(e, v) => { e.value = v }", LINK); pg.locator('#qn').fill('Dup phone'); pg.check('#db'); pg.click('button[type=submit]'); time.sleep(2.5)
-        check('banner gives the duplicate reason', 'Duplicate: this listing was already submitted' in pg.inner_text('#outbox'), pg.inner_text('#outbox'))
+        check('banner gives the duplicate reason', 'Duplicate: someone already sent this listing' in pg.inner_text('#outbox'), pg.inner_text('#outbox'))
         tab('Drafts'); card = pg.locator('.card', has_text='Dup phone')
         check('the draft shows the reason', 'Not sent. Duplicate' in card.inner_text(), card.inner_text())
         card.get_by_role('button', name='Edit draft').click(); time.sleep(0.8)

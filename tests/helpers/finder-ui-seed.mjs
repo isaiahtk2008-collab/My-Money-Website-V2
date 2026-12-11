@@ -14,6 +14,13 @@ if (process.env.FINDER_SEED_LEADS) {
     set('Find ID', 'SEED' + i); set('Finder ID', a.finderId); set('Submitted At', new Date(Date.now() - days * 86400000).toISOString()); set('Status', status); set('Purchased', bought || ''); set('Model', 'Sample laptop ' + (i + 1)); set('Asking Price', 300 + i * 40); set('Listing Type', 'Sent'); g.push(r);
   });
 }
+// FINDER_SEED_TAKEN=<link>: a second finder (Alex) already sent that link, so it is a real duplicate for Sam.
+if (process.env.FINDER_SEED_TAKEN) {
+  const b2 = env.post({ action: 'admin_add_finder', token: adm.token, name: 'Alex' });
+  env.post({ action: 'activate', finderId: b2.finderId, inviteCode: b2.inviteCode, password: 'alex-password-1', consent: true, consentNote: 'ok' });
+  const f2 = env.post({ action: 'login', finderId: b2.finderId, password: 'alex-password-1' });
+  env.post({ action: 'submit', token: f2.token, url: process.env.FINDER_SEED_TAKEN, listingType: 'sent', dealbreakersConfirmed: true });
+}
 // FINDER_SEED_SCHOOL=1 adds the standard school rule (weekdays 08:00 to 15:30, lunch free) so the times screen has unavailable stretches.
 if (process.env.FINDER_SEED_SCHOOL) env.grids['Finder Availability'].push(['r1', 'weekly', '1,2,3,4,5', '', '08:00', '15:30', '11:00-12:00', 'School', 'yes', '', 'r1']);
 console.log(JSON.stringify({ port, token: fin.token, name: fin.name || 'Sam', fid: a.finderId, admin: adm.token }));

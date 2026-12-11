@@ -381,14 +381,14 @@ function seedCache(boot) {
   const adminSide = S.role === 'admin' && !S.asFinder, now = Date.now();
   screenList().forEach(([a, d, f]) => { const j = boot && boot[f || a]; if (j && j.ok) { CACHE.set(cacheKey(a, d), { t: now, j: JSON.stringify(j) }); if (a === 'price_guide') applyGuide(j); } });
   if (adminSide && boot && boot.admin_finds_all && boot.admin_finds_all.ok) LEADS_N = boot.admin_finds_all.allCount;
-  if (S.token) { try { sessionStorage.setItem(BOOT_KEY, JSON.stringify({ tok: S.token, t: now, boot: boot })); } catch (e) { } }
+  if (S.token) { try { (adminSide ? sessionStorage : localStorage).setItem(BOOT_KEY, JSON.stringify({ tok: S.token, t: now, boot: boot })); } catch (e) { } }
   return adminSide;
 }
 const BOOT_KEY = 'fp.boot';
 // A reload in the same browser tab opens straight from the last full load (then refreshes behind it). Kept for this tab only and dropped on sign-out.
 function seedFromSaved() {
   if (!S.token) return;
-  try { const o = JSON.parse(sessionStorage.getItem(BOOT_KEY) || 'null'); if (!o || o.tok !== S.token || !o.boot) return; seedCache(o.boot); CACHE.forEach(v => { v.t = Math.min(v.t, o.t); }); } catch (e) { }
+  try { const o = JSON.parse(sessionStorage.getItem(BOOT_KEY) || localStorage.getItem(BOOT_KEY) || 'null'); if (!o || o.tok !== S.token || !o.boot) return; seedCache(o.boot); CACHE.forEach(v => { v.t = Math.min(v.t, o.t); }); } catch (e) { }
 }
 let BOOTING = false;
 async function prefetch(force) {
@@ -476,7 +476,7 @@ function keptAdmin() { const k = lsGet(KEEP_KEY, null); if (k && k.token && k.ex
 function signOut(expired) {
   const kept = lsGet(KEEP_KEY, null);
   if (kept && S.role === 'admin' && kept.token === S.token) lsSet(KEEP_KEY, null);
-  CACHE.clear(); try { sessionStorage.removeItem(BOOT_KEY); } catch (e) { } clearTimeout(WARM); WARM = null; S.ver = '';
+  CACHE.clear(); try { sessionStorage.removeItem(BOOT_KEY); localStorage.removeItem(BOOT_KEY); } catch (e) { } clearTimeout(WARM); WARM = null; S.ver = '';
   clearTimeout(SAVE.timer); SAVE.view = null;
   if (!expired && S.role === 'admin') { SAVE.ops = []; lsSet(SAVE_KEY, null); }
   if (S.role === 'admin') setPending(null);
@@ -1999,8 +1999,11 @@ function sendForm() {
     const my = ++dupSeq;
     dupBox.textContent = ''; dupState = null;
     if (!url.value.trim()) return;
+    // Shown only if the check is slow, so the screen never jumps under a finger that is already tapping Send.
+    setTimeout(() => { if (my === dupSeq && dupState === null && !dupBox.firstChild) dupBox.append(h('p', { class: 'mute', 'aria-live': 'polite' }, 'Checking the link... you can keep going.')); }, 500);
     const asked = url.value.trim(), j = await api('check_dup', { url: asked });
-    if (my !== dupSeq || asked !== url.value.trim()) return;   // a newer check (paste + change both fire) owns the box: no doubled messages
+    if (my !== dupSeq || asked !== url.value.trim()) return;
+    dupBox.textContent = '';   // a newer check (paste + change both fire) owns the box: no doubled messages
     if (!j.ok) { if (j.error === 'bad-url') badLink = { url: asked, why: whyNotSent(j) }; dupBox.append(msg('err', whyNotSent(j))); return; }
     dupState = j.duplicate && !j.mine;
     dupBox.append(j.mine ? msg('good', 'You already sent this link. It is in My leads, so there is nothing more to do.') : j.duplicate ? msg('err', whyNotSent({ error: 'duplicate' })) : msg('good', 'Not submitted yet (' + j.site + ').'));
@@ -2071,8 +2074,8 @@ function sendForm() {
     reportBtn(); autoOut.append(reportBox);
   }
   async function readLink() {
-    autoOut.textContent = ''; autoOut.append(h('p', { class: 'mute' }, 'Reading the link...'));
-    const j = await api('link_preview', { url: url.value.trim() });
+    let done = false; setTimeout(() => { if (!done && !autoOut.firstChild) autoOut.append(h('p', { class: 'mute' }, 'Reading the link...')); }, 500);   // only when slow: no jump under the finger
+    const j = await api('link_preview', { url: url.value.trim() }); done = true;
     autoOut.textContent = '';
     if (j.ok && j.url && j.url !== url.value.trim()) { url.value = j.url; await checkDup(); }
     if (!j.ok || !j.found) { if (j.ok) autoOut.append(msg('warn', (j.shareLink ? 'Share link accepted, but its details cannot be read. ' : 'Facebook and some other sites do not let us read the link. ') + 'No problem: paste the listing text or add a screenshot below.')); return; }
@@ -2090,8 +2093,8 @@ function sendForm() {
       if (j.ok && j.url) { url.value = j.url; }
       else if (j.ok && j.shareLink) { await checkDup(); if (dupState === false) autoOut.append(msg('good', 'Share link accepted. You can send it as is. To fill in details, paste the listing text or add a screenshot below.')); return; }
     }
-    await checkDup();
-    if (dupState === false) readLink();
+    // Both at once: the details start filling in while the duplicate check runs (it only fills empty boxes, so nothing is lost if the link turns out taken).
+    await Promise.all([checkDup(), readLink()]);
   }
   url.addEventListener('change', onUrl);
   url.addEventListener('input', () => { dupState = null; dupBox.textContent = ''; });
@@ -2286,7 +2289,8 @@ function sendForm() {
     drawGuide(); applyAuto();
   }
   LISTING.forEach(([k, t, d]) => typeBox.append(h('label', { class: 'opt' }, h('input', { type: 'radio', name: 'lt', value: k, checked: k === 'sent', onchange: () => { st.type = k; const was = { d: pick.d, t: pick.t }; drawExtra(); if (k !== 'sent' && kept.ml && kept.ml.trim()) { wantPick = was.d ? was : wantPick; checkTimes(); } } }), h('span', null, h('b', null, t), h('div', { class: 'mute' }, d)))));
-  const db = h('input', { type: 'checkbox', id: 'db' });
+  const dbKey = () => 'fp.db.' + who() + '.' + new Date().toLocaleDateString('en-CA');
+  const db = h('input', { type: 'checkbox', id: 'db', checked: !!lsGet(dbKey(), false), onchange: () => lsSet(dbKey(), db.checked ? true : null) });
   const submit = h('button', { class: 'btn pri', type: 'submit' }, 'Send lead');
   const snapshot = () => {
     grab();
@@ -2307,7 +2311,7 @@ function sendForm() {
     h('label', { for: 'url' }, 'Link to listing'), url, dupBox, autoCard,
     h('label', null, 'What did you do?'), typeBox,
     h('div', { id: 'quick' }, f('qn', 'What is it? (optional, one line)', { placeholder: 'e.g. iPhone 13, 128GB, good price', list: 'models' })),
-    extra, h('label', { class: 'opt', style: 'margin-top:14px' }, db, h('span', null, DEALBREAKERS)), h('div', { class: 'row', style: 'margin-top:14px' }, submit, saveBtn), out);
+    extra, h('label', { class: 'opt', style: 'margin-top:14px' }, db, h('span', null, DEALBREAKERS, h('div', { class: 'mute' }, 'Stays ticked for the rest of today on this device.'))), h('div', { class: 'row', style: 'margin-top:14px' }, submit, saveBtn), out);
   form.addEventListener('submit', async () => {
     out.textContent = '';
     if (badLink && badLink.url === url.value.trim()) { out.append(msg('err', badLink.why)); return; }
@@ -2330,6 +2334,8 @@ function sendForm() {
     const nb = $('#app'); if (nb) nb.prepend(msg('good', 'Added to the send queue. Start the next one.'));
   });
   box.append(form);
+  try { const mf = peek('my_finds'); const cap = mf && mf.cap, used = mf && mf.tally && mf.tally.today ? mf.tally.today.all : null;
+    if (cap && used != null && used >= cap - 5) box.prepend(msg(used >= cap ? 'err' : 'warn', used >= cap ? 'You reached today\'s limit of ' + cap + ' leads. New ones wait in Drafts until tomorrow, or ask the admin to raise it.' : 'You have sent ' + used + ' of ' + cap + ' leads today.')); } catch (e) { }
   $('#quick', form).append(guideBox);
   const restore = (rec, notice) => {
     st.type = rec.type; st.dev = rec.dev;
@@ -2340,7 +2346,7 @@ function sendForm() {
     wantPick = rec.pick || null;
     drawExtra();
     if (st.dev && $('#dev', extra)) { $('#dev', extra).value = st.dev; drawDev(); }
-    Object.keys(rec.vals || {}).forEach(id => { const e = $('#' + id, form); if (e && id !== 'db') e.value = rec.vals[id]; });
+    Object.keys(rec.vals || {}).forEach(id => { const e = $('#' + id, form); if (e && id !== 'db') e.value = rec.vals[id]; }); db.checked = !!lsGet(dbKey(), false);
     if (rec.vals && rec.vals.url) checkDup();
     if (st.type !== 'sent' && rec.vals && rec.vals.ml && rec.vals.ml.trim()) { wantPick = rec.pick; checkTimes(); }
     drawGuide();
