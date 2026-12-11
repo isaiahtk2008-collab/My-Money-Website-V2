@@ -293,6 +293,9 @@ function money(v) { return v === '' || v == null ? '' : '$' + v; }
 const READS = ['announcements', 'link_preview', 'admin_seller', 'admin_blocked', 'admin_insights', 'suggest_places', 'price_guide', 'my_finds', 'my_payouts', 'profile', 'get_find', 'admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_alerts', 'admin_push', 'admin_rates', 'admin_matches', 'meet_slots', 'admin_avatars', 'admin_settings'];
 const FRESH_MS = 120000;
 const AFFECTS = { welcome_seen: ['profile', 'announcements'], report_read: [], change_password: [], set_username: [], set_avatar: [], set_prefs: [], email_send_code: [], email_verify: [], submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
+// Lead changes on your side clear only the lead screens. Before, an admin change wiped every saved screen (price guide, settings, pictures...), so the next tab or chip tap waited on the sheet.
+const LEAD_SCREENS = ['admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'admin_insights', 'admin_payouts', 'admin_matches', 'admin_alerts', 'my_finds', 'get_find', 'my_payouts', 'meet_slots'];
+['admin_set_status', 'admin_mark_purchased', 'admin_unpurchase', 'admin_match_confirm', 'admin_match_dismiss', 'admin_neg_paid', 'admin_mark_paid', 'admin_unpaid', 'admin_purchase_match'].forEach(a => { AFFECTS[a] = LEAD_SCREENS; });
 const CACHE = new Map();
 function cacheKey(action, data) { return [action, JSON.stringify(data || {}), S.token, S.asFinder].join('|'); }
 let CGEN = 0;
@@ -336,7 +339,7 @@ async function api(action, data, force) {
   const gen = CGEN;
   const j = await apiRaw(action, data);
   if (reading && j && j.ok) { if (gen === CGEN || force) CACHE.set(ck, { t: Date.now(), j: JSON.stringify(j) }); }
-  else if (!reading && action !== 'check_dup') clearCache(AFFECTS[action]);
+  else if (!reading && action !== 'check_dup') { clearCache(AFFECTS[action]); if (AFFECTS[action] === LEAD_SCREENS && j && j.ok) setTimeout(warmAllLeads, 400); }
   return j;
 }
 // What is already on this device for a screen, however old (never asks the server). Used for tab counts so switching tabs sends no extra requests.
@@ -345,7 +348,9 @@ function peek(action, data) { const hit = CACHE.get(cacheKey(action, data)); ret
 function deriveFinds(filter) {
   if (filter === 'All' || !filter) return null;
   const hit = CACHE.get(cacheKey('admin_finds', { status: '' }));
-  if (!hit || Date.now() - hit.t > STALE_MAX_MS) return null;
+  if (!hit) return null;
+  // An older copy still opens the chip at once; a fresh copy is fetched quietly behind it and the screen updates when it lands.
+  if (Date.now() - hit.t > FRESH_MS) refreshQuietly('admin_finds', { status: '' }, cacheKey('admin_finds', { status: '' }));
   const all = JSON.parse(hit.j);
   if (!all || !all.ok || all.more || !Array.isArray(all.finds)) return null;
   const finds = all.finds.filter(r => filter === 'Bought' ? r['Purchased'] === 'yes' : r['Status'] === filter);
