@@ -1820,7 +1820,7 @@ function clearMaybe(u) { lsSet(maybeKey(), lsGet(maybeKey(), []).filter(x => x !
 // Why a lead was not accepted, in words a finder can act on. The script's own message is used when it already says it clearly.
 function whyNotSent(j) {
   const e = j && j.error, m = (j && j.message) || '';
-  if (e === 'duplicate') return 'Duplicate: this listing was already submitted, so it cannot be sent again.';
+  if (e === 'duplicate') return 'Duplicate: someone already sent this listing (or it was rejected before), so it cannot be sent again. This is not a connection problem.';
   if (e === 'bad-url') return 'Invalid link: ' + (m || 'that link does not look right.');
   if (e === 'network') return 'The connection dropped, so we could not confirm this lead arrived. Check My leads first: if it is listed there, it was sent and you do not need to send it again.';
   if (e === 'not-json') return 'The server is not answering properly. Try again later, and tell the admin if it keeps happening.';
@@ -1851,7 +1851,7 @@ async function pump() {
     for (;;) {
       const a = lsGet(outKey(), []), it = a[0];
       if (!it || !S.token) break;
-      const j = await api('submit', it.body);
+      let j = await api('submit', it.body);
       const rest = () => lsGet(outKey(), []).filter(x => x.id !== it.id);
       if (j && j.ok) { clearMaybe(it.body.url); lsSet(outKey(), rest()); OUT.sent++; rememberRecent(it.snap); drawOutbox(); continue; }
       if (j && (j.error === 'network' || j.error === 'not-json')) {
@@ -1859,7 +1859,13 @@ async function pump() {
         if (it.tries < 4) { lsSet(outKey(), [it].concat(rest())); drawOutbox(); await new Promise(r => setTimeout(r, 2500 * it.tries)); continue; }
       }
       if (j && j.error === 'auth') break;                                              // signed out: the queue waits for the next sign-in
-      if ((it.maybeSent || isMaybe(it.body.url)) && j && (j.error === 'duplicate' || /already submitted/i.test(j.message || ''))) { clearMaybe(it.body.url); lsSet(outKey(), rest()); OUT.sent++; drawOutbox(); continue; }   // the earlier try got through after all
+      // The server answers ok for a finder's own resend, so "duplicate" here always means someone else (or a rejected lead) has it. Never call that a connection problem.
+      if (j && (j.error === 'network' || j.error === 'not-json')) {
+        const c = await api('check_dup', { url: it.body.url }, true);
+        if (c && c.ok && c.mine) { clearMaybe(it.body.url); lsSet(outKey(), rest()); OUT.sent++; rememberRecent(it.snap); drawOutbox(); continue; }
+        if (c && c.ok && c.duplicate) j = { ok: false, error: 'duplicate' };
+      }
+      clearMaybe(it.body.url);
       const d = Object.assign({}, it.snap, { id: it.id, savedAt: new Date().toISOString(), err: whyNotSent(j) });
       saveDrafts([d].concat(loadDrafts().filter(x => x.id !== it.id))); lsSet(outKey(), rest()); OUT.fixed++; OUT.why.push(String(it.label || 'Lead').slice(0, 60) + ': ' + d.err); drawOutbox();
     }
@@ -1963,10 +1969,13 @@ function sendForm() {
   const dupBox = h('div');
   const url = h('input', { id: 'url', type: 'url', inputmode: 'url', placeholder: 'https://...', autocomplete: 'off', required: true });
   let dupState = null, badLink = null, lastErr = (draft && draft.err) || '';
+  let dupSeq = 0;
   async function checkDup() {
+    const my = ++dupSeq;
     dupBox.textContent = ''; dupState = null;
     if (!url.value.trim()) return;
     const asked = url.value.trim(), j = await api('check_dup', { url: asked });
+    if (my !== dupSeq || asked !== url.value.trim()) return;   // a newer check (paste + change both fire) owns the box: no doubled messages
     if (!j.ok) { if (j.error === 'bad-url') badLink = { url: asked, why: whyNotSent(j) }; dupBox.append(msg('err', whyNotSent(j))); return; }
     dupState = j.duplicate && !j.mine;
     dupBox.append(j.mine ? msg('good', 'You already sent this link. It is in My leads, so there is nothing more to do.') : j.duplicate ? msg('err', whyNotSent({ error: 'duplicate' })) : msg('good', 'Not submitted yet (' + j.site + ').'));
@@ -2277,7 +2286,7 @@ function sendForm() {
   form.addEventListener('submit', async () => {
     out.textContent = '';
     if (badLink && badLink.url === url.value.trim()) { out.append(msg('err', badLink.why)); return; }
-    if (dupState === true) { out.append(isMaybe(url.value) ? msg('good', 'This link already went through earlier. Check My leads. No need to send it again.') : msg('err', whyNotSent({ error: 'duplicate' }))); return; }
+    if (dupState === true) { out.append(msg('err', whyNotSent({ error: 'duplicate' }))); return; }
     if (st.type !== 'sent' && !(slotData && pick.d && pick.t)) { out.append(msg('err', 'Check the meetup times, then tap a day and a time.')); return; }
     const v = id => { const e = $('#' + id, form); return e ? e.value : ''; };
     const body = { url: url.value.trim(), listingType: st.type, dealbreakersConfirmed: db.checked, deviceType: v('dev'), model: st.type === 'sent' ? v('qn') : v('model'), askingPrice: v('ask'), purchasePrice: v('price'), meetupAt: slotData && pick.d && pick.t ? pick.d + ' ' + pick.t : '',
@@ -2310,7 +2319,7 @@ function sendForm() {
     if (rec.vals && rec.vals.url) checkDup();
     if (st.type !== 'sent' && rec.vals && rec.vals.ml && rec.vals.ml.trim()) { wantPick = rec.pick; checkTimes(); }
     drawGuide();
-    if (rec.err) { lastErr = rec.err; box.prepend(msg('err', 'This lead was not sent. ' + rec.err)); }
+    if (rec.err) { lastErr = rec.err; $$('.not-sent', box).forEach(x => x.remove()); const m = msg('err', 'This lead was not sent. ' + rec.err); m.classList.add('not-sent'); box.prepend(m); }
     if (notice) out.append(msg('good', notice));
   };
   // Never lose what was typed: it is kept on this device as you type, and comes back if the page is swiped away, refreshed or closed.
