@@ -1185,7 +1185,7 @@ async function earnings(box) {
 }
 async function payouts(box) {
   loading(box);
-  const [j, r] = await Promise.all([api('admin_payouts'), api('admin_rates')]);
+  const [j, r, st] = await Promise.all([api('admin_payouts'), api('admin_rates'), api('admin_settings').catch(() => null)]);
   box.textContent = '';
   if (!j.ok || !r.ok) { box.append(msg('err', 'Could not load.')); return; }
   const rateCard = h('div', { class: 'card' }, h('h3', null, 'Pay rates (CAD)'), h('div', { class: 'mute' }, 'A new rate applies to purchases from now on. Pay already earned never changes.'));
@@ -1196,6 +1196,16 @@ async function payouts(box) {
       const x = await api('admin_set_rate', { tier: k, amount: inp.value }); note.textContent = x.ok ? (x.unchanged ? 'No change.' : 'Saved.') : (x.message || 'Could not save.'); if (x.ok && !x.unchanged) setTimeout(() => render(), 600);
     } }, 'Save'), note));
   });
+  // Negotiation pay sits with the other rates. It is the same "neg_pay_cents" setting as on Settings (typed here in dollars).
+  if (st && st.ok && st.settings && st.settings.neg_pay_cents !== undefined) {
+    const inp = h('input', { id: 'rate_neg', inputmode: 'decimal', value: (parseInt(st.settings.neg_pay_cents, 10) / 100 || 0).toFixed(2), 'aria-label': 'In negotiation (per lead)' });
+    const note = h('span', { class: 'mute' });
+    rateCard.append(h('label', { for: 'rate_neg' }, 'In negotiation (per lead)'), h('div', { class: 'row' }, inp, h('button', { class: 'btn', onclick: async () => {
+      const d = parseFloat(String(inp.value).replace(/[$,\s]/g, ''));
+      if (isNaN(d) || d < 0 || d > 5) { note.textContent = 'Enter an amount from 0 to 5 (0.10 is 10 cents, 0 turns it off).'; return; }
+      const x = await api('admin_set_settings', { settings: { neg_pay_cents: String(Math.round(d * 100)) } }); note.textContent = x.ok ? 'Saved.' : (x.message || 'Could not save.'); if (x.ok) setTimeout(() => render(), 600);
+    } }, 'Save'), note), h('div', { class: 'mute' }, 'Paid once per lead, when it first goes In negotiation. New negotiations only.'));
+  }
   box.append(rateCard);
   const all = [].concat(...j.finders.map(f => f.items));
   box.append(h('div', { class: 'row', style: 'justify-content:space-between;align-items:center' }, h('h3', null, 'By finder'), h('button', { class: 'btn', onclick: () => exportPay('all-payouts.csv', all, true) }, 'Export everything (CSV)')));
