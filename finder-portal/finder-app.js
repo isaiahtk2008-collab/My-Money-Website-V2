@@ -299,11 +299,23 @@ const LEAD_SCREENS = ['admin_finds', 'admin_get_find', 'admin_avail', 'admin_sco
 const CACHE = new Map();
 function cacheKey(action, data) { return [action, JSON.stringify(data || {}), S.token, S.asFinder].join('|'); }
 let CGEN = 0;
-function clearCache(actions) { CGEN++; if (!actions) { CACHE.clear(); return; } CACHE.forEach((v, k) => { if (actions.indexOf(k.split('|')[0]) >= 0) CACHE.delete(k); }); }
+function clearCache(actions) {
+  CGEN++;
+  const admin = !!S.role;   // both sides keep their copies and reload in one request
+  if (!actions) { if (admin) { CACHE.forEach(v => { v.t = 0; }); refreshAll(); } else CACHE.clear(); return; }
+  CACHE.forEach((v, k) => { if (actions.indexOf(k.split('|')[0]) >= 0) { if (admin) v.t = 0; else CACHE.delete(k); } });
+  if (admin && actions.length) refreshAll();
+}
+// One request reloads every admin screen; the open screen redraws once if anything changed. Several changes in a row share one reload.
+let RA_T = null;
+function refreshAll() { clearTimeout(RA_T); RA_T = setTimeout(async () => { const before = snapKey(); await prefetch(true); if (snapKey() !== before) staleChanged(); }, 600); }
+const snapKey = () => { let x = ''; CACHE.forEach((v, k) => { x += k.length + ':' + v.j.length + ';'; }); return x + CGEN; };
 // Stale-while-revalidate: a screen whose copy is older than 2 minutes (but under 10) opens at once from that copy and is refreshed quietly behind it, instead of making you wait for the server.
 // Only plain lists are allowed to do this. Anything that must be exact right now (free meetup times, one lead's notes, link previews) always asks the server.
 const STALE_OK = ['announcements', 'price_guide', 'my_finds', 'my_payouts', 'profile', 'admin_finds', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_rates', 'admin_settings', 'admin_matches', 'admin_insights', 'admin_avatars', 'admin_alerts', 'admin_blocked'];
-const STALE_MAX_MS = 600000, REFRESHING = new Map();
+const STALE_MAX_MS_FINDER = 600000, REFRESHING = new Map();
+// Your side works like the My Money site: whatever copy is on this device opens at once, however old, and the fresh one loads behind it. A click never waits on the sheet when a copy exists.
+const staleMax = () => 864e5;   // scouts too: any copy opens at once and refreshes behind it
 let CHANGED_T = null;
 // When the quiet refresh brings different data, redraw the screen once, but never while you are typing, saving, or on a form.
 function staleChanged() {
@@ -333,7 +345,7 @@ async function api(action, data, force) {
     if (hit) {
       const age = Date.now() - hit.t;
       if (age < FRESH_MS) return JSON.parse(hit.j);
-      if (age < STALE_MAX_MS && STALE_OK.indexOf(action) >= 0) { refreshQuietly(action, data, ck); return JSON.parse(hit.j); }
+      if (age < staleMax() && STALE_OK.indexOf(action) >= 0) { refreshQuietly(action, data, ck); return JSON.parse(hit.j); }
     }
   }
   const gen = CGEN;
@@ -363,19 +375,27 @@ function warmAllLeads() {
   if (peek('admin_finds', { status: '' })) return;
   api('admin_finds', { status: '' }).catch(() => { });
 }
-function screenList() { return S.role === 'admin' && !S.asFinder ? [['admin_finds', { status: 'Pending' }], ['admin_avail'], ['admin_payouts'], ['admin_scoreboard'], ['admin_finders']] : [['my_finds'], ['my_payouts'], ['profile'], ['price_guide'], ['announcements']]; }
+function screenList() { return S.role === 'admin' && !S.asFinder ? [['admin_finds', { status: 'Pending' }], ['admin_avail'], ['admin_payouts'], ['admin_scoreboard'], ['admin_finders'], ['admin_finds', { status: '' }, 'admin_finds_all'], ['price_guide'], ['announcements'], ['admin_avatars'], ['admin_rates'], ['admin_alerts'], ['admin_matches'], ['admin_settings'], ['admin_blocked']] : [['my_finds'], ['my_payouts'], ['profile'], ['price_guide'], ['announcements']]; }
 // One request fetches the usual first screens together and fills the screen cache (one server start-up instead of four or five).
 function seedCache(boot) {
   const adminSide = S.role === 'admin' && !S.asFinder, now = Date.now();
-  screenList().forEach(([a, d]) => { const j = boot && boot[a]; if (j && j.ok) { CACHE.set(cacheKey(a, d), { t: now, j: JSON.stringify(j) }); if (a === 'price_guide') applyGuide(j); } });
+  screenList().forEach(([a, d, f]) => { const j = boot && boot[f || a]; if (j && j.ok) { CACHE.set(cacheKey(a, d), { t: now, j: JSON.stringify(j) }); if (a === 'price_guide') applyGuide(j); } });
+  if (adminSide && boot && boot.admin_finds_all && boot.admin_finds_all.ok) LEADS_N = boot.admin_finds_all.allCount;
+  if (S.token) { try { (adminSide ? sessionStorage : localStorage).setItem(BOOT_KEY, JSON.stringify({ tok: S.token, t: now, boot: boot })); } catch (e) { } }
   return adminSide;
+}
+const BOOT_KEY = 'fp.boot';
+// A reload in the same browser tab opens straight from the last full load (then refreshes behind it). Kept for this tab only and dropped on sign-out.
+function seedFromSaved() {
+  if (!S.token) return;
+  try { const o = JSON.parse(sessionStorage.getItem(BOOT_KEY) || localStorage.getItem(BOOT_KEY) || 'null'); if (!o || o.tok !== S.token || !o.boot) return; seedCache(o.boot); CACHE.forEach(v => { v.t = Math.min(v.t, o.t); }); } catch (e) { }
 }
 let BOOTING = false;
 async function prefetch(force) {
   if (BOOTING) return; BOOTING = true;
   const tok = S.token, adminSide = S.role === 'admin' && !S.asFinder;
   try {
-    const boot = await apiRaw(adminSide ? 'admin_boot' : 'finder_boot');
+    const boot = await apiRaw(adminSide ? 'admin_boot' : 'finder_boot', adminSide ? { full: true } : undefined);
     if (S.token !== tok) return;
     if (boot && boot.ok) { seedCache(boot); setTimeout(warmAllLeads, 300); }
     const v = await apiRaw('version'); if (v && v.ok && S.token === tok) S.ver = v.v;
@@ -395,7 +415,7 @@ async function checkChanged() {
     const r = await apiRaw('version');
     if (S.token !== tok) return;
     if (r && r.ok) {
-      if (S.ver && r.v !== S.ver) { S.ver = r.v; const before = seen(); CACHE.clear(); QUIET = 0; WARM_MS = 30000; await prefetch(true); const same = before !== '' && before === seen(); const typing = ROOT.activeElement && /^(TEXTAREA|INPUT)$/.test(ROOT.activeElement.tagName) && ROOT.activeElement.type !== 'checkbox'; if (!same && !typing && !S.openFind && ((S.role === 'admin' && !S.asFinder && S.tab === 'queue') || (S.role === 'finder' && (S.tab === 'mine' || S.tab === 'home')))) { if (S.role === 'admin' && SAVE.view && SAVE.view.alive()) await quietRefresh(); else render(); } }
+      if (S.ver && r.v !== S.ver) { S.ver = r.v; const before = seen(); if (S.role) CACHE.forEach(v => { v.t = 0; }); else CACHE.clear(); QUIET = 0; WARM_MS = 30000; await prefetch(true); const same = before !== '' && before === seen(); const typing = ROOT.activeElement && /^(TEXTAREA|INPUT)$/.test(ROOT.activeElement.tagName) && ROOT.activeElement.type !== 'checkbox'; if (!same && !typing && !S.openFind && ((S.role === 'admin' && !S.asFinder && S.tab === 'queue') || (S.role === 'finder' && (S.tab === 'mine' || S.tab === 'home')))) { if (S.role === 'admin' && SAVE.view && SAVE.view.alive()) await quietRefresh(); else render(); } }
       else { S.ver = r.v; QUIET++; WARM_MS = QUIET > 6 ? 90000 : QUIET > 2 ? 60000 : 30000; }
     } else if (r && r.error !== 'auth') WARM_MS = Math.min(WARM_MS * 2, 300000);
   } catch (e) { WARM_MS = Math.min(WARM_MS * 2, 300000); }
@@ -456,7 +476,7 @@ function keptAdmin() { const k = lsGet(KEEP_KEY, null); if (k && k.token && k.ex
 function signOut(expired) {
   const kept = lsGet(KEEP_KEY, null);
   if (kept && S.role === 'admin' && kept.token === S.token) lsSet(KEEP_KEY, null);
-  CACHE.clear(); clearTimeout(WARM); WARM = null; S.ver = '';
+  CACHE.clear(); try { sessionStorage.removeItem(BOOT_KEY); localStorage.removeItem(BOOT_KEY); } catch (e) { } clearTimeout(WARM); WARM = null; S.ver = '';
   clearTimeout(SAVE.timer); SAVE.view = null;
   if (!expired && S.role === 'admin') { SAVE.ops = []; lsSet(SAVE_KEY, null); }
   if (S.role === 'admin') setPending(null);
@@ -475,7 +495,7 @@ function signedIn(role, j) {
   // Remember who signed in on this device (ID and username only, never the password) so the sign-in box can remind them.
   if (role === 'finder' && !j.adminActing && j.finderId) lsSet(HINT_KEY, { id: j.finderId, un: j.username || '' });
   render();
-  setTimeout(() => { prefetch(); pump(); startWarm(); }, 400);
+  seedFromSaved(); setTimeout(() => { prefetch(); pump(); startWarm(); }, 400);
 }
 function loading(box) { box.textContent = ''; for (let i = 0; i < 3; i++) box.append(h('div', { class: 'skel', 'aria-hidden': 'true' })); box.setAttribute('aria-busy', 'true'); setTimeout(() => box.removeAttribute('aria-busy'), 4000); }
 const ACCENTS = [['blue', '#1a73e8', 'Blue'], ['green', '#188a5b', 'Green'], ['purple', '#7c4dff', 'Purple'], ['orange', '#c25e00', 'Orange'], ['pink', '#d81b60', 'Pink']];
@@ -1979,8 +1999,11 @@ function sendForm() {
     const my = ++dupSeq;
     dupBox.textContent = ''; dupState = null;
     if (!url.value.trim()) return;
+    // Shown only if the check is slow, so the screen never jumps under a finger that is already tapping Send.
+    setTimeout(() => { if (my === dupSeq && dupState === null && !dupBox.firstChild) dupBox.append(h('p', { class: 'mute', 'aria-live': 'polite' }, 'Checking the link... you can keep going.')); }, 500);
     const asked = url.value.trim(), j = await api('check_dup', { url: asked });
-    if (my !== dupSeq || asked !== url.value.trim()) return;   // a newer check (paste + change both fire) owns the box: no doubled messages
+    if (my !== dupSeq || asked !== url.value.trim()) return;
+    dupBox.textContent = '';   // a newer check (paste + change both fire) owns the box: no doubled messages
     if (!j.ok) { if (j.error === 'bad-url') badLink = { url: asked, why: whyNotSent(j) }; dupBox.append(msg('err', whyNotSent(j))); return; }
     dupState = j.duplicate && !j.mine;
     dupBox.append(j.mine ? msg('good', 'You already sent this link. It is in My leads, so there is nothing more to do.') : j.duplicate ? msg('err', whyNotSent({ error: 'duplicate' })) : msg('good', 'Not submitted yet (' + j.site + ').'));
@@ -2051,8 +2074,8 @@ function sendForm() {
     reportBtn(); autoOut.append(reportBox);
   }
   async function readLink() {
-    autoOut.textContent = ''; autoOut.append(h('p', { class: 'mute' }, 'Reading the link...'));
-    const j = await api('link_preview', { url: url.value.trim() });
+    let done = false; setTimeout(() => { if (!done && !autoOut.firstChild) autoOut.append(h('p', { class: 'mute' }, 'Reading the link...')); }, 500);   // only when slow: no jump under the finger
+    const j = await api('link_preview', { url: url.value.trim() }); done = true;
     autoOut.textContent = '';
     if (j.ok && j.url && j.url !== url.value.trim()) { url.value = j.url; await checkDup(); }
     if (!j.ok || !j.found) { if (j.ok) autoOut.append(msg('warn', (j.shareLink ? 'Share link accepted, but its details cannot be read. ' : 'Facebook and some other sites do not let us read the link. ') + 'No problem: paste the listing text or add a screenshot below.')); return; }
@@ -2070,8 +2093,8 @@ function sendForm() {
       if (j.ok && j.url) { url.value = j.url; }
       else if (j.ok && j.shareLink) { await checkDup(); if (dupState === false) autoOut.append(msg('good', 'Share link accepted. You can send it as is. To fill in details, paste the listing text or add a screenshot below.')); return; }
     }
-    await checkDup();
-    if (dupState === false) readLink();
+    // Both at once: the details start filling in while the duplicate check runs (it only fills empty boxes, so nothing is lost if the link turns out taken).
+    await Promise.all([checkDup(), readLink()]);
   }
   url.addEventListener('change', onUrl);
   url.addEventListener('input', () => { dupState = null; dupBox.textContent = ''; });
@@ -2266,7 +2289,8 @@ function sendForm() {
     drawGuide(); applyAuto();
   }
   LISTING.forEach(([k, t, d]) => typeBox.append(h('label', { class: 'opt' }, h('input', { type: 'radio', name: 'lt', value: k, checked: k === 'sent', onchange: () => { st.type = k; const was = { d: pick.d, t: pick.t }; drawExtra(); if (k !== 'sent' && kept.ml && kept.ml.trim()) { wantPick = was.d ? was : wantPick; checkTimes(); } } }), h('span', null, h('b', null, t), h('div', { class: 'mute' }, d)))));
-  const db = h('input', { type: 'checkbox', id: 'db' });
+  const dbKey = () => 'fp.db.' + who() + '.' + new Date().toLocaleDateString('en-CA');
+  const db = h('input', { type: 'checkbox', id: 'db', checked: !!lsGet(dbKey(), false), onchange: () => lsSet(dbKey(), db.checked ? true : null) });
   const submit = h('button', { class: 'btn pri', type: 'submit' }, 'Send lead');
   const snapshot = () => {
     grab();
@@ -2287,7 +2311,7 @@ function sendForm() {
     h('label', { for: 'url' }, 'Link to listing'), url, dupBox, autoCard,
     h('label', null, 'What did you do?'), typeBox,
     h('div', { id: 'quick' }, f('qn', 'What is it? (optional, one line)', { placeholder: 'e.g. iPhone 13, 128GB, good price', list: 'models' })),
-    extra, h('label', { class: 'opt', style: 'margin-top:14px' }, db, h('span', null, DEALBREAKERS)), h('div', { class: 'row', style: 'margin-top:14px' }, submit, saveBtn), out);
+    extra, h('label', { class: 'opt', style: 'margin-top:14px' }, db, h('span', null, DEALBREAKERS, h('div', { class: 'mute' }, 'Stays ticked for the rest of today on this device.'))), h('div', { class: 'row', style: 'margin-top:14px' }, submit, saveBtn), out);
   form.addEventListener('submit', async () => {
     out.textContent = '';
     if (badLink && badLink.url === url.value.trim()) { out.append(msg('err', badLink.why)); return; }
@@ -2310,6 +2334,8 @@ function sendForm() {
     const nb = $('#app'); if (nb) nb.prepend(msg('good', 'Added to the send queue. Start the next one.'));
   });
   box.append(form);
+  try { const mf = peek('my_finds'); const cap = mf && mf.cap, used = mf && mf.tally && mf.tally.today ? mf.tally.today.all : null;
+    if (cap && used != null && used >= cap - 5) box.prepend(msg(used >= cap ? 'err' : 'warn', used >= cap ? 'You reached today\'s limit of ' + cap + ' leads. New ones wait in Drafts until tomorrow, or ask the admin to raise it.' : 'You have sent ' + used + ' of ' + cap + ' leads today.')); } catch (e) { }
   $('#quick', form).append(guideBox);
   const restore = (rec, notice) => {
     st.type = rec.type; st.dev = rec.dev;
@@ -2320,7 +2346,7 @@ function sendForm() {
     wantPick = rec.pick || null;
     drawExtra();
     if (st.dev && $('#dev', extra)) { $('#dev', extra).value = st.dev; drawDev(); }
-    Object.keys(rec.vals || {}).forEach(id => { const e = $('#' + id, form); if (e && id !== 'db') e.value = rec.vals[id]; });
+    Object.keys(rec.vals || {}).forEach(id => { const e = $('#' + id, form); if (e && id !== 'db') e.value = rec.vals[id]; }); db.checked = !!lsGet(dbKey(), false);
     if (rec.vals && rec.vals.url) checkDup();
     if (st.type !== 'sent' && rec.vals && rec.vals.ml && rec.vals.ml.trim()) { wantPick = rec.pick; checkTimes(); }
     drawGuide();
@@ -3397,7 +3423,7 @@ function host(embed) {
   const role = store('fp.role'), tok = store('fp.token');
   if (role && tok) { S.role = role; S.token = tok; S.name = store('fp.name') || ''; S.finderId = store('fp.fid') || ''; S.tab = role === 'admin' ? 'queue' : shared() ? 'send' : 'home'; }
   render();
-  if (S.token) setTimeout(() => { prefetch(); pump(); drawOutbox(); startWarm(); }, 400);
+  if (S.token) { seedFromSaved(); setTimeout(() => { prefetch(); pump(); drawOutbox(); startWarm(); }, 400); }
   return HOST;
 }
 window.FinderApp = { sync: syncDock, host: host, parse: parseListingText, ocr: ocrImage, ocrMany: ocrImages, clean: cleanShot, column: listingColumn, top: startAtTitle, match: matchPurchase, isAdmin: () => S.role === 'admin' && !!S.token && !S.asFinder };

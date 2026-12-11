@@ -49,10 +49,11 @@ await t('two quick screens do not start two refreshes', async () => {
   open(); await tick();
   assert.equal(calls.filter(c => c === 'my_finds').length, 2);
 });
-await t('a copy older than 10 minutes makes you wait for fresh data', async () => {
+await t('an old copy (11 minutes) still opens at once and refreshes behind it', async () => {
   answers.my_finds = { ok: true, finds: [1] };
   await T.api('my_finds'); now += 11 * 60_000; answers.my_finds = { ok: true, finds: [9] };
-  assert.deepEqual((await T.api('my_finds')).finds, [9]);
+  assert.deepEqual((await T.api('my_finds')).finds, [1]); await tick();
+  assert.deepEqual(T.peek('my_finds').finds, [9]);
 });
 await t('exact-only screens (free meetup times, one lead) never use an old copy', async () => {
   answers.meet_slots = { ok: true, slots: ['a'] };

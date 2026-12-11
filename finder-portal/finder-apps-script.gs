@@ -708,7 +708,7 @@ function submit_(c, body) {
 const LIST_CAP = 300;     // newest first; older leads stay in the sheet. Keeps every screen fast as the history grows.
 function myFinds_(c) {
   const all = readTab_(TAB.finds).rows.filter(r => r['Finder ID'] === c.id).sort((a, b) => (a['Submitted At'] < b['Submitted At'] ? 1 : -1));
-  return { ok: true, finds: all.slice(0, LIST_CAP).map(publicFind_), more: all.length > LIST_CAP, total: all.length, tally: tally_(all) };
+  return { ok: true, finds: all.slice(0, LIST_CAP).map(publicFind_), more: all.length > LIST_CAP, total: all.length, tally: tally_(all), cap: parseInt(getSetting_('daily_cap', String(DEFAULT_DAILY_CAP)), 10) || DEFAULT_DAILY_CAP };
 }
 // Counts for the tiles on My leads, taken from every row (not only the newest ones listed). "week" is today and the 6 days before it.
 // A bought lead keeps its status, so "bought" overlaps the four statuses and is never added into "all".
@@ -2183,7 +2183,17 @@ function adminRemoveNews_(c, body) {
   return announcements_(c);
 }
 function finderBoot_(c) { return { ok: true, announcements: announcements_(c), my_finds: myFinds_(c), my_payouts: myPayouts_(c), profile: profile_(c), price_guide: priceGuideFor_(c) }; }
-function adminBoot_() { const pay = adminPayouts_(); return { ok: true, admin_finds: adminFinds_({ status: 'Pending' }), admin_avail: adminAvail_(), admin_payouts: pay, admin_scoreboard: adminScoreboard_(pay), admin_finders: adminFinders_() }; }
+function adminBoot_(c, body) {
+  const pay = adminPayouts_(), out = { ok: true, admin_finds: adminFinds_({ status: 'Pending' }), admin_avail: adminAvail_(), admin_payouts: pay, admin_scoreboard: adminScoreboard_(pay), admin_finders: adminFinders_() };
+  if (!(body && body.full === true)) return out;
+  // Everything your screens need, in one request (the site then works from this copy, like the My Money site). Each part is optional: one that fails is just left out and loads on its own.
+  const add = (k, fn) => { try { const v = fn(); if (v && v.ok) out[k] = v; } catch (e) { } };
+  add('admin_finds_all', () => adminFinds_({ status: '' }));
+  add('price_guide', () => priceGuideFor_(c)); add('announcements', () => announcements_(c)); add('admin_avatars', () => adminAvatars_());
+  add('admin_rates', () => adminRates_()); add('admin_alerts', () => adminAlerts_()); add('admin_matches', () => adminMatches_());
+  add('admin_settings', () => adminSettings_()); add('admin_blocked', () => adminBlocked_());
+  return out;
+}
 function flushDeferred_() { const q = DEFER_ || []; DEFER_ = null; q.forEach(fn => { try { fn(); } catch (e) { } }); }
 // Crashes used to vanish with only a vague message. Now the reason is written to Finder History (action "server_error", admin only, never shown to finders) and to the Apps Script log. It never records passwords, tokens or what was typed, only the action name and the error text.
 function recordError_(action, why) {
@@ -2214,7 +2224,7 @@ function doPost(e) {
     if (a === 'logout') { endSession_(body.token); return json({ ok: true }); }
     if (c.role === 'admin') {
       switch (a) {
-        case 'admin_boot': return json(adminBoot_());
+        case 'admin_boot': return json(adminBoot_(c, body));
         case 'announcements': return json(announcements_(c));
         case 'admin_feedback_done': return json(adminFeedbackDone_(c, body));
         case 'add_comment': return json(addComment_(c, body));
