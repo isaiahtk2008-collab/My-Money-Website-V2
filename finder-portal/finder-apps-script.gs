@@ -2044,10 +2044,13 @@ function pushTo_(topic, title, text, now) {
 }
 function notifyAdmin_(title, text) { return pushTo_(String(getSetting_('admin_push_topic', '')).trim(), title, text); }
 // To a finder: email only (phone alerts for finders were removed), only if THEY turned it on and proved the address. Never throws.
+// One email per finder per request: a batch of 30 decisions sends one email, not 30 (each email takes about a second before the answer can go back).
+let NOTIFIED_ = null;
 function notifyFinder_(finderId, title, text) {
   try {
+    if (DEFER_) { NOTIFIED_ = NOTIFIED_ || {}; const k = finderId + '|' + title; if (NOTIFIED_[k]) { NOTIFIED_[k].n++; return; } NOTIFIED_[k] = { n: 1 }; const slot = NOTIFIED_[k]; const base = text; text = { toString: () => slot.n > 1 ? slot.n + ' of your leads were updated. Open the portal.' : base }; }
     const f = findFinder_(finderId); if (!f) return;
-    if (f['Email On'] === 'yes' && f['Email Verified'] === 'yes' && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f['Email'] || '')) { const em = f['Email'], send = () => { try { MailApp.sendEmail(em, title, text); } catch (e) { } }; if (DEFER_) DEFER_.push(send); else send(); }
+    if (f['Email On'] === 'yes' && f['Email Verified'] === 'yes' && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f['Email'] || '')) { const em = f['Email'], send = () => { try { MailApp.sendEmail(em, title, String(text)); } catch (e) { } }; if (DEFER_) DEFER_.push(send); else send(); }
   } catch (e) { }
 }
 function adminPush_(c, body) {
@@ -2229,6 +2232,7 @@ function doPost(e) {
   memoReset_();
   DEFER_ = [];
   LOGBUF_ = [];
+  NOTIFIED_ = null;
   const lock = LockService.getScriptLock();
   let held = false;
   let actionName = '';

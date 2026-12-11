@@ -2849,6 +2849,22 @@ async function drain() {
       const r = batch.length > 1 ? await apiRaw('admin_bulk_status', { findIds: batch.map(o => o.id), status: first.to, reason: first.reason })
         : await apiRaw('admin_set_status', { findId: first.id, status: first.to, reason: first.reason, force: first.force === true, undo: first.undo === true });
       if (S.token !== tok || (r && r.error === 'auth')) { batch.forEach(o => { o.sending = false; }); break; }
+      // A timeout does not mean the sheet refused: the script often finishes after the site stops waiting.
+      // Ask the sheet what it now holds before re-sending or putting anything back, and count leads already saved as done.
+      if (!r.ok && r.error === 'network' && S.token === tok) {
+        const chk = await apiRaw('admin_finds', { status: first.to });
+        if (chk && chk.ok && Array.isArray(chk.finds)) {
+          const have = {}; chk.finds.forEach(f => { have[f['Find ID']] = 1; });
+          const done = batch.filter(o => have[o.id]);
+          if (done.length) {
+            SAVE.ops = SAVE.ops.filter(o => done.indexOf(o) < 0);
+            if (SAVE.view) done.forEach(o => applyOp(SAVE.view.raw, SAVE.view.filter, o));
+            CACHE.clear(); keepOps(); paintSaving();
+            if (done.length === batch.length) continue;
+            batch.splice(0, batch.length, ...batch.filter(o => done.indexOf(o) < 0));
+          }
+        }
+      }
       if (!r.ok && ['network', 'busy', 'server', 'not-json'].indexOf(r.error) >= 0 && first.tries < SAVE.waits.length) {
         const wait = SAVE.waits[first.tries];
         batch.forEach(o => { o.sending = false; o.tries++; });
