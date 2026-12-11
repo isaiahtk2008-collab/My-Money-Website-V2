@@ -245,7 +245,7 @@ h2{font-size:22px;font-weight:600}h3{font-size:17px;font-weight:600}
 .h-go{display:flex;flex-wrap:wrap;gap:10px}.h-go>input{flex:1 1 220px;width:auto;min-width:0}.h-go>.btn{flex:1 0 auto}
 .h-send{border-color:var(--p-acc)}.h-drafts{margin-top:10px}
 .h-tiles{grid-template-columns:repeat(4,minmax(0,1fr))}.h-tiles .tile{padding:12px 10px}.h-tiles .tile span{white-space:nowrap}
-.h-sums{display:flex;flex-wrap:wrap;gap:28px}.h-sums b{font-size:30px;line-height:1.2}.h-owed{color:var(--p-ok)}
+.led-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.led-bal{font-size:30px;line-height:1.2;color:var(--p-ok)}.led-bal.zero{color:var(--p-mute)}.led-rows{border-top:1px solid var(--p-line);margin-top:12px;padding-top:4px}.led-row{display:flex;justify-content:space-between;gap:10px;padding:6px 0}.led-row.tot{font-weight:700;border-top:1px solid var(--p-line)}.led-pill{font-size:12px;border-radius:999px;padding:2px 9px;border:1px solid var(--p-line);color:var(--p-mute)}.led-pill.owe{color:var(--p-warn);border-color:var(--p-warn)}.led-pill.flip{color:var(--p-ok);border-color:var(--p-ok)}.led-pill.nego{color:var(--p-acc);border-color:var(--p-acc)}@media (max-width:500px){.led-top{flex-direction:column-reverse;align-items:center;text-align:center}.led-bal{font-size:36px}}.h-sums{display:flex;flex-wrap:wrap;gap:28px}.h-sums b{font-size:30px;line-height:1.2}.h-owed{color:var(--p-ok)}
 .h-row{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;min-height:var(--p-tap);padding:9px 0;border:0;border-top:1px solid var(--p-line);background:transparent;color:inherit;font:inherit;text-align:left}
 button.h-row{cursor:pointer}.h-row>span:first-child{min-width:0;overflow-wrap:anywhere}.h-row b,.h-row .mute{display:block}.h-row>.st{white-space:nowrap}
 .h-clip{white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
@@ -672,9 +672,9 @@ function homeScreen() {
     draw();
     return [ranges, tiles];
   });
-  const earned = homeCard('h-money', 'Earnings', 'Details', 'earn', 'my_payouts', j => h('div', { class: 'h-sums' },
-    h('div', null, h('b', { class: 'h-owed' }, cad(j.totals.owing + ((j.neg || {}).owing || 0))), h('div', { class: 'mute' }, 'Owed to you')), h('div', null, h('b', null, cad(j.totals.paid + ((j.neg || {}).paid || 0))), h('div', { class: 'mute' }, 'Paid so far')),
-    (j.neg && j.neg.count) ? h('div', { class: 'mute', style: 'flex-basis:100%' }, 'Includes ' + cad(j.neg.earned) + ' from ' + j.neg.count + ' negotiation' + (j.neg.count === 1 ? '' : 's') + '.') : null));
+  const earned = homeCard('h-money', 'Earnings', 'Details', 'earn', 'my_payouts', j => { const b = payBalance(j); return [h('div', { class: 'led-top' },
+    h('div', null, h('div', { class: 'mute' }, b.owing > 0 ? "You're owed" : 'Your balance'), h('b', { class: 'led-bal' + (b.owing > 0 ? '' : ' zero') }, cad(b.owing)), h('div', { class: 'mute' }, cad(b.earned) + ' earned · ' + cad(b.paid) + ' paid')),
+    b.owing > 0 ? h('span', { class: 'led-pill owe' }, 'Pending payout') : null), ledgerRows(b, (j.stats || {}).bought || 0, true)]; });
   const recent = homeCard('h-leads', 'Recent leads', 'See all', 'mine', 'my_finds', j => j.finds.length ? j.finds.slice().sort((a, b) => new Date(b['Submitted At']) - new Date(a['Submitted At'])).slice(0, 3).map(f => {
     const state = f['Purchased'] === 'yes' ? 'Bought' : f['Status'];
     return h('button', { type: 'button', class: 'h-row', onclick: () => { S.openFind = f['Find ID']; render(); scrollTo(scrollX, 0); } },
@@ -1156,13 +1156,46 @@ function payList(items, onOpen) {
     h('div', { class: 'mute' }, x.type + ' - bought ' + x.date + ' - ' + (x.paidAt ? 'paid ' + fmt(x.paidAt) + (x.ref ? ' - ref ' + x.ref : '') : 'not paid yet')))));
   return w;
 }
+// One balance for both kinds of pay: finder fees on bought items plus negotiation pay. Owed is always earned minus paid.
+function payBalance(j) {
+  const t = j.totals || { earned: 0, paid: 0, owing: 0 }, n = j.neg || { earned: 0, paid: 0, owing: 0, count: 0 }, r = v => Math.round(v * 100) / 100;
+  return { flip: t, neg: n, earned: r(t.earned + (n.earned || 0)), paid: r(t.paid + (n.paid || 0)), owing: r(t.owing + (n.owing || 0)) };
+}
+// The ledger: the balance on top, then where it comes from. "you" switches the wording to the scout's own view.
+function ledgerRows(b, bought, you) {
+  return h('div', { class: 'led-rows' },
+    h('div', { class: 'led-row' }, h('span', null, 'Finder fees ', h('span', { class: 'mute' }, '· ' + bought + ' bought')), h('span', null, cad(b.flip.earned))),
+    h('div', { class: 'led-row' }, h('span', null, 'Negotiation pay ', h('span', { class: 'mute' }, '· ' + (b.neg.count || 0) + ' deal' + (b.neg.count === 1 ? '' : 's'))), h('span', null, cad(b.neg.earned || 0))),
+    h('div', { class: 'led-row tot' }, h('span', null, 'Total earned'), h('span', null, cad(b.earned))),
+    h('div', { class: 'led-row mute' }, h('span', null, you ? 'Already paid to you' : 'Paid out'), h('span', null, '−' + cad(b.paid))));
+}
+function ledgerCard(j, bought) {
+  const b = payBalance(j);
+  return h('div', { class: 'card' }, h('div', { class: 'led-top' },
+    h('div', null, h('div', { class: 'mute' }, b.owing > 0 ? "You're owed" : 'Your balance'), h('b', { class: 'led-bal' + (b.owing > 0 ? '' : ' zero') }, cad(b.owing)), h('div', { class: 'mute' }, 'Paid by e-Transfer.')),
+    b.owing > 0 ? h('span', { class: 'led-pill owe' }, 'Pending payout') : h('span', { class: 'led-pill' }, 'All paid up')), ledgerRows(b, bought, true));
+}
+// Each lead that earned something, with what it earned and whether that is paid yet.
+function leadEarnings(j, onOpen) {
+  const by = new Map(), get = (id, title) => { if (!by.has(id)) by.set(id, { findId: id, title, fee: null, neg: null, date: '' }); return by.get(id); };
+  (j.items || []).forEach(x => { const e = get(x.findId, x.title); e.fee = x; e.date = x.date || e.date; });
+  ((j.neg || {}).items || []).forEach(x => { const e = get(x.findId, x.title); e.neg = x; e.status = x.status; if (!e.date) e.date = x.date; });
+  const list = [...by.values()].sort((a, b) => (a.date < b.date ? 1 : -1)), w = h('div');
+  if (!list.length) w.append(h('p', { class: 'mute' }, 'Nothing earned yet. You earn pay when a lead goes to negotiation or gets bought.'));
+  const st = x => x.paidAt ? h('span', { class: 'mute' }, 'paid') : h('span', { style: 'color:var(--p-ok)' }, 'unpaid');
+  list.forEach(e => w.append(h('div', { class: 'card' + (onOpen ? ' click' : ''), onclick: onOpen ? () => onOpen(e) : null },
+    h('div', { class: 'row between' }, h('b', { class: 'grow' }, e.title), e.fee ? h('span', { class: 'led-pill flip' }, 'Bought') : e.neg ? h('span', { class: 'led-pill nego' }, e.status === 'Rejected' ? 'Negotiated, passed' : 'Negotiated') : null),
+    e.fee ? h('div', { class: 'led-row' }, h('span', { class: 'mute' }, 'Finder fee' + (e.fee.paidAt && e.fee.ref ? ' · ref ' + e.fee.ref : '')), h('span', null, cad(e.fee.amount) + ' · ', st(e.fee))) : null,
+    e.neg ? h('div', { class: 'led-row' }, h('span', { class: 'mute' }, 'Negotiation pay'), h('span', null, cad(e.neg.amount) + ' · ', st(e.neg))) : null)));
+  return w;
+}
 function exportPay(name, items, withFinder) {
   downloadCsv(name, (withFinder ? ['Finder'] : []).concat(['Date bought', 'Item', 'Listing type', 'Pay (CAD)', 'Paid on', 'e-Transfer ref']),
     items.map(x => (withFinder ? [x.finderName] : []).concat([x.date, x.title, x.type, x.amount, x.paidAt ? x.paidAt.slice(0, 10) : '', x.ref || ''])));
 }
 // A plain statement you can keep or print: what was earned, what has been paid and the e-Transfer reference.
 function statement(j) {
-  const L = ['PAYOUT STATEMENT', 'Date: ' + today(), '', 'Earned: ' + cad(j.totals.earned), 'Paid: ' + cad(j.totals.paid), 'Still owed: ' + cad(j.totals.owing), '', 'PAID'];
+  const b = payBalance(j), L = ['PAYOUT STATEMENT', 'Date: ' + today(), '', 'Finder fees: ' + cad(b.flip.earned), 'Negotiation pay: ' + cad(b.neg.earned || 0), 'Total earned: ' + cad(b.earned), 'Paid: ' + cad(b.paid), 'Still owed: ' + cad(b.owing), '', 'PAID'];
   j.items.filter(x => x.paidAt).forEach(x => L.push(x.paidAt.slice(0, 10) + '  ' + cad(x.amount) + '  ' + x.title + (x.ref ? '  ref ' + x.ref : '')));
   L.push('', 'NOT PAID YET'); j.items.filter(x => !x.paidAt).forEach(x => L.push(x.date + '  ' + cad(x.amount) + '  ' + x.title));
   download('payout-statement-' + today() + '.txt', L.join('\r\n'), 'text/plain');
@@ -1179,9 +1212,9 @@ async function earnings(box) {
     bd.total ? h('div', { style: 'margin-top:10px' }, h('b', null, 'Leaderboard'), h('div', { class: 'mute' }, 'Other finders are anonymous. Ranked by deals bought.'),
       bd.top.map(x => h('div', { class: 'tl', style: x.you ? 'font-weight:700' : '' }, '#' + x.rank + ' ' + (x.you ? 'You' : 'Finder') + ' - ' + x.bought + ' bought')),
       bd.you && bd.you.rank > 5 ? h('div', { class: 'tl', style: 'font-weight:700' }, '#' + bd.you.rank + ' You - ' + bd.you.bought + ' bought') : null) : null);
-  box.append(totalsBar(j.totals), payScheme(), lvCard, h('div', { class: 'card' }, h('h3', null, 'Your numbers'), h('div', { class: 'mute' }, s.sent + ' sent - ' + s.accepted + ' accepted - ' + s.rejected + ' rejected - ' + s.pending + ' waiting - ' + s.bought + ' bought')),
-    h('div', { class: 'row between' }, h('h3', { class: 'grow' }, 'Payout history'), h('button', { class: 'btn', onclick: () => exportPay('my-payouts.csv', j.items, false) }, 'Export CSV'), h('button', { class: 'btn', onclick: () => statement(j) }, 'Statement')),
-    payList(j.items, x => { S.openFind = x.findId; render(); }));
+  box.append(ledgerCard(j, s.bought), payScheme(), lvCard, h('div', { class: 'card' }, h('h3', null, 'Your numbers'), h('div', { class: 'mute' }, s.sent + ' sent - ' + s.accepted + ' accepted - ' + s.rejected + ' rejected - ' + s.pending + ' waiting - ' + s.bought + ' bought')),
+    h('div', { class: 'row between' }, h('h3', { class: 'grow' }, 'Your leads that earned'), h('button', { class: 'btn', onclick: () => exportPay('my-payouts.csv', j.items, false) }, 'Export CSV'), h('button', { class: 'btn', onclick: () => statement(j) }, 'Statement')),
+    leadEarnings(j, x => { S.openFind = x.findId; render(); }));
 }
 async function payouts(box) {
   loading(box);
@@ -1210,19 +1243,21 @@ async function payouts(box) {
   const all = [].concat(...j.finders.map(f => f.items));
   box.append(h('div', { class: 'row', style: 'justify-content:space-between;align-items:center' }, h('h3', null, 'By finder'), h('button', { class: 'btn', onclick: () => exportPay('all-payouts.csv', all, true) }, 'Export everything (CSV)')));
   j.finders.forEach(f => {
-    const owing = f.items.filter(x => !x.paidAt);
+    const owing = f.items.filter(x => !x.paidAt), b = payBalance(f), negIds = (f.neg && f.neg.owingIds) || [];
     const msgBox = h('div'), refIn = h('input', { maxlength: '60', placeholder: 'e-Transfer reference (optional)', 'aria-label': 'e-Transfer reference' });
-    box.append(h('div', { class: 'card' }, h('div', { class: 'row', style: 'justify-content:space-between' }, h('span', { class: 'who' }, finderAvatar(f.finderId, f.name), h('b', null, nm(f.name, f.username) + ' (' + f.finderId + ')')), h('span', { class: owing.length ? '' : 'mute' }, 'Owed ' + cad(f.totals.owing))),
-      h('div', { class: 'mute' }, 'Earned ' + cad(f.totals.earned) + ' - paid ' + cad(f.totals.paid) + ' - ' + f.stats.bought + ' bought'),
-      f.neg && f.neg.count ? h('div', { class: 'mute' }, 'Negotiation pay: ' + cad(f.neg.earned) + ' from ' + f.neg.count + ' - ' + cad(f.neg.owing) + ' owed') : null,
-      f.neg && f.neg.owing > 0 ? h('div', { class: 'row', style: 'margin-top:8px' }, sureBtn('Mark negotiation pay paid', 'Tap again: pay ' + cad(f.neg.owing) + ' (' + f.neg.owingIds.length + ')', 'ok', async () => {
-        const x = await api('admin_neg_paid', { findIds: f.neg.owingIds }); if (x.ok) render(); else msgBox.append(msg('err', x.message || 'Failed.'));
-      })) : null,
-      owing.length ? refIn : null,
+    // One button pays the whole balance: finder fees and negotiation pay together.
+    const payAll = async () => {
+      if (owing.length) { const x = await api('admin_mark_paid', { findIds: owing.map(o => o.findId), ref: refIn.value }); if (!x.ok) { msgBox.append(msg('err', x.message || 'Failed.')); return; } }
+      if (negIds.length) { const x = await api('admin_neg_paid', { findIds: negIds, note: refIn.value }); if (!x.ok) { msgBox.append(msg('err', x.message || 'Finder fees saved, negotiation pay failed.')); render(); return; } }
+      render();
+    };
+    box.append(h('div', { class: 'card' }, h('div', { class: 'led-top' },
+        h('span', { class: 'who' }, finderAvatar(f.finderId, f.name), h('span', null, h('b', null, nm(f.name, f.username)), h('div', { class: 'mute' }, f.finderId))),
+        h('div', { style: 'text-align:right' }, h('div', { class: 'mute' }, 'Owed now'), h('b', { class: 'led-bal' + (b.owing > 0 ? '' : ' zero') }, cad(b.owing)))),
+      ledgerRows(b, f.stats.bought, false),
+      b.owing > 0 ? refIn : null,
       h('div', { class: 'row', style: 'margin-top:8px' },
-        owing.length ? sureBtn('Mark all owing as paid', 'Tap again: pay ' + cad(f.totals.owing) + ' (' + owing.length + ')', 'ok', async () => {
-          const x = await api('admin_mark_paid', { findIds: owing.map(o => o.findId), ref: refIn.value }); if (x.ok) render(); else msgBox.append(msg('err', x.message || 'Failed.'));
-        }) : null,
+        b.owing > 0 ? sureBtn('Pay ' + cad(b.owing) + ' balance', 'Tap again: mark ' + cad(b.owing) + ' paid', 'ok', payAll) : null,
         f.items.length ? h('button', { class: 'btn', onclick: () => exportPay(f.name.replace(/[^\w-]+/g, '_') + '-payouts.csv', f.items, true) }, 'Export CSV') : null), msgBox,
       f.items.length ? payList(f.items, x => { S.openFind = x.findId; render(); }) : null));
   });

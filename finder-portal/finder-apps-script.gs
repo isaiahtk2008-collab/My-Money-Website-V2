@@ -948,7 +948,8 @@ function adminNegPaid_(c, body) {
 function negTotals_(rows) {
   const c = v => Math.round((parseFloat(v) || 0) * 100), mine = rows.filter(r => r['Neg Pay']);
   const earned = mine.reduce((a, r) => a + c(r['Neg Pay']), 0), paid = mine.filter(r => r['Neg Paid At']).reduce((a, r) => a + c(r['Neg Pay']), 0);
-  return { count: mine.length, earned: earned / 100, paid: paid / 100, owing: (earned - paid) / 100, owingIds: mine.filter(r => !r['Neg Paid At']).map(r => r['Find ID']) };
+  return { count: mine.length, earned: earned / 100, paid: paid / 100, owing: (earned - paid) / 100, owingIds: mine.filter(r => !r['Neg Paid At']).map(r => r['Find ID']),
+    items: mine.map(r => ({ findId: r['Find ID'], title: r['Model'] || ('Link from ' + r['Source Site']), amount: c(r['Neg Pay']) / 100, paidAt: r['Neg Paid At'] || '', status: r['Status'], bought: r['Purchased'] === 'yes', date: String(r['Submitted At'] || '').slice(0, 10) })) };
 }
 function adminAddFinder_(c, body) {
   const name = clean_(body.name, 60);
