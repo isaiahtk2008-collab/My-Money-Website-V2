@@ -2,7 +2,7 @@
 // It never touches the Google Apps Script requests: all data always goes to the network.
 // Files open from the saved copy at once and are refreshed in the background. When a refreshed file is DIFFERENT from the saved one,
 // every open page is told ("fp-update") so it can offer a Refresh button, instead of quietly running an old version next to a newer script.
-const CACHE = 'finder-shell-v34', SHELL = ['./index.html', './finder-app.js', './start.js', './icon.svg', './manifest.webmanifest'];
+const CACHE = 'finder-shell-v35', SHELL = ['./index.html', './finder-app.js', './start.js', './icon.svg', './manifest.webmanifest'];
 const WATCHED = /\/(finder-app\.js|start\.js|index\.html)$|\/$/;
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
