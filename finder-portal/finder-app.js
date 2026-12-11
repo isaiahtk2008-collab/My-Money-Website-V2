@@ -299,11 +299,23 @@ const LEAD_SCREENS = ['admin_finds', 'admin_get_find', 'admin_avail', 'admin_sco
 const CACHE = new Map();
 function cacheKey(action, data) { return [action, JSON.stringify(data || {}), S.token, S.asFinder].join('|'); }
 let CGEN = 0;
-function clearCache(actions) { CGEN++; if (!actions) { CACHE.clear(); return; } CACHE.forEach((v, k) => { if (actions.indexOf(k.split('|')[0]) >= 0) CACHE.delete(k); }); }
+function clearCache(actions) {
+  CGEN++;
+  const admin = S.role === 'admin' && !S.asFinder;
+  if (!actions) { if (admin) { CACHE.forEach(v => { v.t = 0; }); refreshAll(); } else CACHE.clear(); return; }
+  CACHE.forEach((v, k) => { if (actions.indexOf(k.split('|')[0]) >= 0) { if (admin) v.t = 0; else CACHE.delete(k); } });
+  if (admin && actions.length) refreshAll();
+}
+// One request reloads every admin screen; the open screen redraws once if anything changed. Several changes in a row share one reload.
+let RA_T = null;
+function refreshAll() { clearTimeout(RA_T); RA_T = setTimeout(async () => { const before = snapKey(); await prefetch(true); if (snapKey() !== before) staleChanged(); }, 600); }
+const snapKey = () => { let x = ''; CACHE.forEach((v, k) => { x += k.length + ':' + v.j.length + ';'; }); return x + CGEN; };
 // Stale-while-revalidate: a screen whose copy is older than 2 minutes (but under 10) opens at once from that copy and is refreshed quietly behind it, instead of making you wait for the server.
 // Only plain lists are allowed to do this. Anything that must be exact right now (free meetup times, one lead's notes, link previews) always asks the server.
 const STALE_OK = ['announcements', 'price_guide', 'my_finds', 'my_payouts', 'profile', 'admin_finds', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_rates', 'admin_settings', 'admin_matches', 'admin_insights', 'admin_avatars', 'admin_alerts', 'admin_blocked'];
-const STALE_MAX_MS = 600000, REFRESHING = new Map();
+const STALE_MAX_MS_FINDER = 600000, REFRESHING = new Map();
+// Your side works like the My Money site: whatever copy is on this device opens at once, however old, and the fresh one loads behind it. A click never waits on the sheet when a copy exists.
+const staleMax = () => (S.role === 'admin' && !S.asFinder ? 864e5 : STALE_MAX_MS_FINDER);
 let CHANGED_T = null;
 // When the quiet refresh brings different data, redraw the screen once, but never while you are typing, saving, or on a form.
 function staleChanged() {
@@ -333,7 +345,7 @@ async function api(action, data, force) {
     if (hit) {
       const age = Date.now() - hit.t;
       if (age < FRESH_MS) return JSON.parse(hit.j);
-      if (age < STALE_MAX_MS && STALE_OK.indexOf(action) >= 0) { refreshQuietly(action, data, ck); return JSON.parse(hit.j); }
+      if (age < staleMax() && STALE_OK.indexOf(action) >= 0) { refreshQuietly(action, data, ck); return JSON.parse(hit.j); }
     }
   }
   const gen = CGEN;
@@ -363,19 +375,27 @@ function warmAllLeads() {
   if (peek('admin_finds', { status: '' })) return;
   api('admin_finds', { status: '' }).catch(() => { });
 }
-function screenList() { return S.role === 'admin' && !S.asFinder ? [['admin_finds', { status: 'Pending' }], ['admin_avail'], ['admin_payouts'], ['admin_scoreboard'], ['admin_finders']] : [['my_finds'], ['my_payouts'], ['profile'], ['price_guide'], ['announcements']]; }
+function screenList() { return S.role === 'admin' && !S.asFinder ? [['admin_finds', { status: 'Pending' }], ['admin_avail'], ['admin_payouts'], ['admin_scoreboard'], ['admin_finders'], ['admin_finds', { status: '' }, 'admin_finds_all'], ['price_guide'], ['announcements'], ['admin_avatars'], ['admin_rates'], ['admin_alerts'], ['admin_matches'], ['admin_settings'], ['admin_blocked']] : [['my_finds'], ['my_payouts'], ['profile'], ['price_guide'], ['announcements']]; }
 // One request fetches the usual first screens together and fills the screen cache (one server start-up instead of four or five).
 function seedCache(boot) {
   const adminSide = S.role === 'admin' && !S.asFinder, now = Date.now();
-  screenList().forEach(([a, d]) => { const j = boot && boot[a]; if (j && j.ok) { CACHE.set(cacheKey(a, d), { t: now, j: JSON.stringify(j) }); if (a === 'price_guide') applyGuide(j); } });
+  screenList().forEach(([a, d, f]) => { const j = boot && boot[f || a]; if (j && j.ok) { CACHE.set(cacheKey(a, d), { t: now, j: JSON.stringify(j) }); if (a === 'price_guide') applyGuide(j); } });
+  if (adminSide && boot && boot.admin_finds_all && boot.admin_finds_all.ok) LEADS_N = boot.admin_finds_all.allCount;
+  if (adminSide) { try { sessionStorage.setItem(BOOT_KEY, JSON.stringify({ tok: S.token, t: now, boot: boot })); } catch (e) { } }
   return adminSide;
+}
+const BOOT_KEY = 'fp.boot';
+// A reload in the same browser tab opens straight from the last full load (then refreshes behind it). Kept for this tab only and dropped on sign-out.
+function seedFromSaved() {
+  if (!(S.role === 'admin' && !S.asFinder && S.token)) return;
+  try { const o = JSON.parse(sessionStorage.getItem(BOOT_KEY) || 'null'); if (!o || o.tok !== S.token || !o.boot) return; seedCache(o.boot); CACHE.forEach(v => { v.t = Math.min(v.t, o.t); }); } catch (e) { }
 }
 let BOOTING = false;
 async function prefetch(force) {
   if (BOOTING) return; BOOTING = true;
   const tok = S.token, adminSide = S.role === 'admin' && !S.asFinder;
   try {
-    const boot = await apiRaw(adminSide ? 'admin_boot' : 'finder_boot');
+    const boot = await apiRaw(adminSide ? 'admin_boot' : 'finder_boot', adminSide ? { full: true } : undefined);
     if (S.token !== tok) return;
     if (boot && boot.ok) { seedCache(boot); setTimeout(warmAllLeads, 300); }
     const v = await apiRaw('version'); if (v && v.ok && S.token === tok) S.ver = v.v;
@@ -395,7 +415,7 @@ async function checkChanged() {
     const r = await apiRaw('version');
     if (S.token !== tok) return;
     if (r && r.ok) {
-      if (S.ver && r.v !== S.ver) { S.ver = r.v; const before = seen(); CACHE.clear(); QUIET = 0; WARM_MS = 30000; await prefetch(true); const same = before !== '' && before === seen(); const typing = ROOT.activeElement && /^(TEXTAREA|INPUT)$/.test(ROOT.activeElement.tagName) && ROOT.activeElement.type !== 'checkbox'; if (!same && !typing && !S.openFind && ((S.role === 'admin' && !S.asFinder && S.tab === 'queue') || (S.role === 'finder' && (S.tab === 'mine' || S.tab === 'home')))) { if (S.role === 'admin' && SAVE.view && SAVE.view.alive()) await quietRefresh(); else render(); } }
+      if (S.ver && r.v !== S.ver) { S.ver = r.v; const before = seen(); if (S.role === 'admin' && !S.asFinder) CACHE.forEach(v => { v.t = 0; }); else CACHE.clear(); QUIET = 0; WARM_MS = 30000; await prefetch(true); const same = before !== '' && before === seen(); const typing = ROOT.activeElement && /^(TEXTAREA|INPUT)$/.test(ROOT.activeElement.tagName) && ROOT.activeElement.type !== 'checkbox'; if (!same && !typing && !S.openFind && ((S.role === 'admin' && !S.asFinder && S.tab === 'queue') || (S.role === 'finder' && (S.tab === 'mine' || S.tab === 'home')))) { if (S.role === 'admin' && SAVE.view && SAVE.view.alive()) await quietRefresh(); else render(); } }
       else { S.ver = r.v; QUIET++; WARM_MS = QUIET > 6 ? 90000 : QUIET > 2 ? 60000 : 30000; }
     } else if (r && r.error !== 'auth') WARM_MS = Math.min(WARM_MS * 2, 300000);
   } catch (e) { WARM_MS = Math.min(WARM_MS * 2, 300000); }
@@ -456,7 +476,7 @@ function keptAdmin() { const k = lsGet(KEEP_KEY, null); if (k && k.token && k.ex
 function signOut(expired) {
   const kept = lsGet(KEEP_KEY, null);
   if (kept && S.role === 'admin' && kept.token === S.token) lsSet(KEEP_KEY, null);
-  CACHE.clear(); clearTimeout(WARM); WARM = null; S.ver = '';
+  CACHE.clear(); try { sessionStorage.removeItem(BOOT_KEY); } catch (e) { } clearTimeout(WARM); WARM = null; S.ver = '';
   clearTimeout(SAVE.timer); SAVE.view = null;
   if (!expired && S.role === 'admin') { SAVE.ops = []; lsSet(SAVE_KEY, null); }
   if (S.role === 'admin') setPending(null);
@@ -475,7 +495,7 @@ function signedIn(role, j) {
   // Remember who signed in on this device (ID and username only, never the password) so the sign-in box can remind them.
   if (role === 'finder' && !j.adminActing && j.finderId) lsSet(HINT_KEY, { id: j.finderId, un: j.username || '' });
   render();
-  setTimeout(() => { prefetch(); pump(); startWarm(); }, 400);
+  seedFromSaved(); setTimeout(() => { prefetch(); pump(); startWarm(); }, 400);
 }
 function loading(box) { box.textContent = ''; for (let i = 0; i < 3; i++) box.append(h('div', { class: 'skel', 'aria-hidden': 'true' })); box.setAttribute('aria-busy', 'true'); setTimeout(() => box.removeAttribute('aria-busy'), 4000); }
 const ACCENTS = [['blue', '#1a73e8', 'Blue'], ['green', '#188a5b', 'Green'], ['purple', '#7c4dff', 'Purple'], ['orange', '#c25e00', 'Orange'], ['pink', '#d81b60', 'Pink']];
@@ -3397,7 +3417,7 @@ function host(embed) {
   const role = store('fp.role'), tok = store('fp.token');
   if (role && tok) { S.role = role; S.token = tok; S.name = store('fp.name') || ''; S.finderId = store('fp.fid') || ''; S.tab = role === 'admin' ? 'queue' : shared() ? 'send' : 'home'; }
   render();
-  if (S.token) setTimeout(() => { prefetch(); pump(); drawOutbox(); startWarm(); }, 400);
+  if (S.token) { seedFromSaved(); setTimeout(() => { prefetch(); pump(); drawOutbox(); startWarm(); }, 400); }
   return HOST;
 }
 window.FinderApp = { sync: syncDock, host: host, parse: parseListingText, ocr: ocrImage, ocrMany: ocrImages, clean: cleanShot, column: listingColumn, top: startAtTitle, match: matchPurchase, isAdmin: () => S.role === 'admin' && !!S.token && !S.asFinder };
