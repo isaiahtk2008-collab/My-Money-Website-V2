@@ -301,7 +301,7 @@ function cacheKey(action, data) { return [action, JSON.stringify(data || {}), S.
 let CGEN = 0;
 function clearCache(actions) {
   CGEN++;
-  const admin = S.role === 'admin' && !S.asFinder;
+  const admin = !!S.role;   // both sides keep their copies and reload in one request
   if (!actions) { if (admin) { CACHE.forEach(v => { v.t = 0; }); refreshAll(); } else CACHE.clear(); return; }
   CACHE.forEach((v, k) => { if (actions.indexOf(k.split('|')[0]) >= 0) { if (admin) v.t = 0; else CACHE.delete(k); } });
   if (admin && actions.length) refreshAll();
@@ -315,7 +315,7 @@ const snapKey = () => { let x = ''; CACHE.forEach((v, k) => { x += k.length + ':
 const STALE_OK = ['announcements', 'price_guide', 'my_finds', 'my_payouts', 'profile', 'admin_finds', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_rates', 'admin_settings', 'admin_matches', 'admin_insights', 'admin_avatars', 'admin_alerts', 'admin_blocked'];
 const STALE_MAX_MS_FINDER = 600000, REFRESHING = new Map();
 // Your side works like the My Money site: whatever copy is on this device opens at once, however old, and the fresh one loads behind it. A click never waits on the sheet when a copy exists.
-const staleMax = () => (S.role === 'admin' && !S.asFinder ? 864e5 : STALE_MAX_MS_FINDER);
+const staleMax = () => 864e5;   // scouts too: any copy opens at once and refreshes behind it
 let CHANGED_T = null;
 // When the quiet refresh brings different data, redraw the screen once, but never while you are typing, saving, or on a form.
 function staleChanged() {
@@ -381,13 +381,13 @@ function seedCache(boot) {
   const adminSide = S.role === 'admin' && !S.asFinder, now = Date.now();
   screenList().forEach(([a, d, f]) => { const j = boot && boot[f || a]; if (j && j.ok) { CACHE.set(cacheKey(a, d), { t: now, j: JSON.stringify(j) }); if (a === 'price_guide') applyGuide(j); } });
   if (adminSide && boot && boot.admin_finds_all && boot.admin_finds_all.ok) LEADS_N = boot.admin_finds_all.allCount;
-  if (adminSide) { try { sessionStorage.setItem(BOOT_KEY, JSON.stringify({ tok: S.token, t: now, boot: boot })); } catch (e) { } }
+  if (S.token) { try { sessionStorage.setItem(BOOT_KEY, JSON.stringify({ tok: S.token, t: now, boot: boot })); } catch (e) { } }
   return adminSide;
 }
 const BOOT_KEY = 'fp.boot';
 // A reload in the same browser tab opens straight from the last full load (then refreshes behind it). Kept for this tab only and dropped on sign-out.
 function seedFromSaved() {
-  if (!(S.role === 'admin' && !S.asFinder && S.token)) return;
+  if (!S.token) return;
   try { const o = JSON.parse(sessionStorage.getItem(BOOT_KEY) || 'null'); if (!o || o.tok !== S.token || !o.boot) return; seedCache(o.boot); CACHE.forEach(v => { v.t = Math.min(v.t, o.t); }); } catch (e) { }
 }
 let BOOTING = false;
@@ -415,7 +415,7 @@ async function checkChanged() {
     const r = await apiRaw('version');
     if (S.token !== tok) return;
     if (r && r.ok) {
-      if (S.ver && r.v !== S.ver) { S.ver = r.v; const before = seen(); if (S.role === 'admin' && !S.asFinder) CACHE.forEach(v => { v.t = 0; }); else CACHE.clear(); QUIET = 0; WARM_MS = 30000; await prefetch(true); const same = before !== '' && before === seen(); const typing = ROOT.activeElement && /^(TEXTAREA|INPUT)$/.test(ROOT.activeElement.tagName) && ROOT.activeElement.type !== 'checkbox'; if (!same && !typing && !S.openFind && ((S.role === 'admin' && !S.asFinder && S.tab === 'queue') || (S.role === 'finder' && (S.tab === 'mine' || S.tab === 'home')))) { if (S.role === 'admin' && SAVE.view && SAVE.view.alive()) await quietRefresh(); else render(); } }
+      if (S.ver && r.v !== S.ver) { S.ver = r.v; const before = seen(); if (S.role) CACHE.forEach(v => { v.t = 0; }); else CACHE.clear(); QUIET = 0; WARM_MS = 30000; await prefetch(true); const same = before !== '' && before === seen(); const typing = ROOT.activeElement && /^(TEXTAREA|INPUT)$/.test(ROOT.activeElement.tagName) && ROOT.activeElement.type !== 'checkbox'; if (!same && !typing && !S.openFind && ((S.role === 'admin' && !S.asFinder && S.tab === 'queue') || (S.role === 'finder' && (S.tab === 'mine' || S.tab === 'home')))) { if (S.role === 'admin' && SAVE.view && SAVE.view.alive()) await quietRefresh(); else render(); } }
       else { S.ver = r.v; QUIET++; WARM_MS = QUIET > 6 ? 90000 : QUIET > 2 ? 60000 : 30000; }
     } else if (r && r.error !== 'auth') WARM_MS = Math.min(WARM_MS * 2, 300000);
   } catch (e) { WARM_MS = Math.min(WARM_MS * 2, 300000); }
