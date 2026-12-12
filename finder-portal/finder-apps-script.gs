@@ -659,8 +659,16 @@ function checkDup_(url) {
   const hit = readTab_(TAB.finds).rows.find(r => keys.indexOf(r['Dup Key']) >= 0 && !(r['Status'] === 'Rejected' && /^Expired/.test(r['Rejection Reason'])));
   return { ok: true, duplicate: !!hit, site: p.site, _hit: hit || null, _p: p };
 }
+// Every send from the app carries its own ID (sendId). When an answer is lost on the way back, the app sends the same lead again with the SAME id.
+// The server remembers the ids it already saved for an hour, so that resend is answered "already sent" even if you accepted or rejected the lead in between.
+// (Without this the resend was told "duplicate" the moment you rejected it, and the scout saw an error for a lead that had arrived fine.) A new send of a rejected link has a new id, so it is still blocked.
+function sendIdKey_(c, body) { const id = clean_(body && body.sendId, 40); return /^[A-Za-z0-9_-]{4,40}$/.test(id) ? 'sid:' + c.id + ':' + id : ''; }
+function sendIdSeen_(c, body) { const k = sendIdKey_(c, body); if (!k) return ''; try { return CacheService.getScriptCache().get(k) || ''; } catch (e) { return ''; } }
+function sendIdSave_(c, body, findId) { const k = sendIdKey_(c, body); if (!k) return; try { CacheService.getScriptCache().put(k, findId, 3600); } catch (e) { } }
 function submit_(c, body) {
   if (c.actor !== 'admin' && opt_('leads_paused')) return { ok: false, error: 'paused', message: opt_('pause_message') || 'New leads are paused right now.' };
+  const sent = sendIdSeen_(c, body);
+  if (sent) { log_(c, sent, c.id, 'duplicate_resend', '', 'sendId', ''); return { ok: true, findId: sent, already: true }; }
   const d = checkDup_(body.url);
   if (!d.ok) return d;
   if (d.duplicate && d._hit['Finder ID'] === c.id && d._hit['Status'] !== 'Rejected') {
@@ -726,6 +734,7 @@ function submit_(c, body) {
     log_(c, id, c.id, 'flag_price_gap', asking, price, 'negotiated more than ' + getSetting_('max_below_asking', '150') + ' below asking');
   sendAlert_('New finder lead: ' + (o['Model'] || d._p.site), (f ? f['Name'] : c.id) + ' sent a ' + LISTING_TYPES[type] + ' lead.\n' + d._p.url + (asking ? '\nAsking $' + asking : '') + (price ? ' / reduced to $' + price : '') + (meetAt ? '\nMeetup: ' + meetAt + ' at ' + o['Meetup Location / Address'] + (far && far.over ? '\nFAR AWAY: ' + far.minutes + ' minutes' : '') : '') + portalLine_());
   notifyAdmin_('New finder lead', (f ? f['Name'] : 'A finder') + ' sent a ' + LISTING_TYPES[type] + ' lead' + (meetAt ? ' with a meetup on ' + meetAt.slice(0, 10) : '') + '.');
+  sendIdSave_(c, body, id);
   return { ok: true, findId: id };
 }
 const LIST_CAP = 300;     // newest first; older leads stay in the sheet. Keeps every screen fast as the history grows.
@@ -2324,7 +2333,7 @@ function doPost(e) {
       case 'set_prefs': return json(setPrefs_(c, body));
       case 'email_send_code': return json(emailSendCode_(c));
       case 'email_verify': return json(emailVerify_(c, body));
-      case 'check_dup': { const d = checkDup_(body.url); return json(d.ok ? { ok: true, duplicate: d.duplicate, mine: !!(d.duplicate && d._hit && d._hit['Finder ID'] === c.id && d._hit['Status'] !== 'Rejected'), site: d.site } : d); }
+      case 'check_dup': { const d = checkDup_(body.url); return json(d.ok ? { ok: true, duplicate: d.duplicate, mine: !!(sendIdSeen_(c, body) || (d.duplicate && d._hit && d._hit['Finder ID'] === c.id && d._hit['Status'] !== 'Rejected')), site: d.site } : d); }
       case 'submit': return json(submit_(c, body));
       case 'my_finds': return json(myFinds_(c));
       case 'set_username': return json(setUsername_(c, body));
