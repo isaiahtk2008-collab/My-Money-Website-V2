@@ -1921,17 +1921,30 @@ async function pump() {
     for (;;) {
       const a = lsGet(outKey(), []), it = a[0];
       if (!it || !S.token) break;
-      let j = await api('submit', it.body);
+      let j = await api('submit', Object.assign({ sendId: it.id }, it.body));
       const rest = () => lsGet(outKey(), []).filter(x => x.id !== it.id);
       if (j && j.ok) { clearMaybe(it.body.url); lsSet(outKey(), rest()); OUT.sent++; rememberRecent(it.snap); drawOutbox(); continue; }
+      // "busy" means the script never got the lock, so nothing was saved and nothing was seen: just wait a little and send again. It must not land in Drafts.
+      if (j && j.error === 'busy') {
+        it.busy = (it.busy || 0) + 1;
+        if (it.busy < 6) { lsSet(outKey(), [it].concat(rest())); drawOutbox(); await new Promise(r => setTimeout(r, 3000 * it.busy)); continue; }
+      }
       if (j && (j.error === 'network' || j.error === 'not-json')) {
         it.tries = (it.tries || 0) + 1; it.maybeSent = true; markMaybe(it.body.url);
+        // The answer may simply have been lost. Ask first (a quick read that needs no lock) whether the lead is already in My leads, instead of sending it again.
+        const seen = await api('check_dup', { url: it.body.url, sendId: it.id }, true);
+        if (seen && seen.ok && seen.mine) { clearMaybe(it.body.url); lsSet(outKey(), rest()); OUT.sent++; rememberRecent(it.snap); drawOutbox(); continue; }
         if (it.tries < 4) { lsSet(outKey(), [it].concat(rest())); drawOutbox(); await new Promise(r => setTimeout(r, 2500 * it.tries)); continue; }
+      }
+      // An earlier try of this very lead may have arrived. A "duplicate" answer after that means it did, so it is sent, not a problem for the scout.
+      if (j && j.error === 'duplicate' && it.maybeSent) {
+        const c2 = await api('check_dup', { url: it.body.url, sendId: it.id }, true);
+        if (c2 && c2.ok && c2.mine) { clearMaybe(it.body.url); lsSet(outKey(), rest()); OUT.sent++; rememberRecent(it.snap); drawOutbox(); continue; }
       }
       if (j && j.error === 'auth') break;                                              // signed out: the queue waits for the next sign-in
       // The server answers ok for a finder's own resend, so "duplicate" here always means someone else (or a rejected lead) has it. Never call that a connection problem.
       if (j && (j.error === 'network' || j.error === 'not-json')) {
-        const c = await api('check_dup', { url: it.body.url }, true);
+        const c = await api('check_dup', { url: it.body.url, sendId: it.id }, true);
         if (c && c.ok && c.mine) { clearMaybe(it.body.url); lsSet(outKey(), rest()); OUT.sent++; rememberRecent(it.snap); drawOutbox(); continue; }
         if (c && c.ok && c.duplicate) j = { ok: false, error: 'duplicate' };
       }
