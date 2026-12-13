@@ -1578,7 +1578,7 @@ async function guideEditor(box) {
     h('details', { class: 'card pgaddons' }, h('summary', null, 'Add-on amounts'),
       h('div', { class: 'row' }, num('c_colorLo', 'Non-standard colour: from (+$)', g.cfg.colorLo), num('c_colorHi', 'to (+$)', g.cfg.colorHi)),
       h('div', { class: 'row' }, num('c_storStep', 'Storage: per step above 128GB (+$)', g.cfg.storStep), num('c_tbLo', '1TB or more, extra from (+$)', g.cfg.tbLo), num('c_tbHi', 'to (+$)', g.cfg.tbHi)),
-      h('div', { class: 'row' }, num('c_maxOff', 'Most a finder may ask off the asking price ($)', g.cfg.maxOff)),
+      h('div', { class: 'row' }, num('c_maxOff', 'Most a finder may ask off the asking price ($). Also how far over target a lead still shows as good to send', g.cfg.maxOff)),
       lines('addNotes', 'Other add-ons (reminders, one per line)', g.addNotes), lines('deductNotes', 'Deductions to look for (one per line)', g.deductNotes)),
     sheetNote, h('h3', null, 'Models and targets'), h('div', { class: 'qtools' }, find, sorter), h('div', { class: 'pgbar' }, views, h('button', { type: 'button', class: 'btn', onclick: autoSort }, 'Auto sort + match words')), teach, hint, list,
     h('div', { class: 'card' }, h('label', { for: 'pgwhy' }, 'Note to finders about changed prices (optional)'), why, h('label', { class: 'opt' }, tell, h('span', null, 'Announce this change (optional)')), h('div', { class: 'mute' }, 'Changed prices show as "Updated" to finders for 7 days.')),
@@ -2075,9 +2075,11 @@ function sendForm() {
   };
   function applyAuto() {
     const got = [], A = AUTO;
-    if (st.type === 'sent') { const q = $('#qn', form); if (q && A.model) setVal('qn', (A.model + (A.storageGb && !/\d\s?(gb|tb)/i.test(A.model) ? ' ' + A.storageGb + 'GB' : '')).slice(0, 120), got); return got; }
+    if (!$('#noprice', form).checked) setVal('ask', A.price, got);
+    askCalc();
+    if (st.type === 'sent') { const q = $('#qn', form); if (q && A.model) setVal('qn', (A.model + (A.storageGb && !/\d\s?(gb|tb)/i.test(A.model) ? ' ' + A.storageGb + 'GB' : '')).slice(0, 120), got); guideCalc(); return got; }
     if (A.dev && $('#dev', form) && !$('#dev', form).value) { setVal('dev', A.dev, got); st.dev = A.dev; drawDev(); }
-    setVal('model', A.model, got); setVal('ask', A.price, got); setVal('color', A.color, got); setVal('cond', A.cond, got); setVal('ph', A.phone, got);
+    setVal('model', A.model, got); setVal('color', A.color, got); setVal('cond', A.cond, got); setVal('ph', A.phone, got);
     setVal('bf', A.seller, got); setVal('ml', A.address, got);
     // Computers have one storage box, so the size and the drive type go in together ("1TB SSD"). Two drives go in as "256GB SSD + 1TB HDD".
     if ((A.drives || A.storageGb) && $('#x_storageType', form)) setVal('x_storageType', A.drives || (+A.storageGb % 1024 ? A.storageGb + 'GB' : A.storageGb / 1024 + 'TB') + (A.storageType ? ' ' + A.storageType : ''), got);
@@ -2087,10 +2089,10 @@ function sendForm() {
   // Boxes the reader could not fill get an amber outline until the finder types in them.
   function markMissing() {
     $$need().forEach(el => el.classList.remove('need'));
-    const ids = st.type === 'sent' ? ['qn'] : ['dev', 'model', 'ask', 'color', 'cond', 'x_storageGb', 'x_ram', 'x_storageType', 'x_cpu', 'x_gpu1'];
+    const ids = st.type === 'sent' ? ['qn', 'ask'] : ['dev', 'model', 'ask', 'color', 'cond', 'x_storageGb', 'x_ram', 'x_storageType', 'x_cpu', 'x_gpu1'];
     const names = [];
     ids.forEach(id => {
-      const el = $('#' + id, form); if (!el || String(el.value).trim()) return;
+      const el = $('#' + id, form); if (!el || el.disabled || String(el.value).trim()) return;
       el.classList.add('need'); el.addEventListener('input', () => el.classList.remove('need'), { once: true }); el.addEventListener('change', () => el.classList.remove('need'), { once: true });
       names.push(AUTO_LABELS[id.replace('x_', '')] || { ask: 'Price', qn: 'Name' }[id]);
     });
@@ -2275,7 +2277,29 @@ function sendForm() {
   const GS = { color: false, stor: 0, touched: {} };
   let gcur = null;
   const modelText = () => { const e = $(st.type === 'sent' ? '#qn' : '#model', form); return e ? e.value : ''; };
+  const askMsg = h('div', { id: 'askmsg', role: 'status' }), askHint = h('div', { class: 'mute' });
+  const askValue = () => { const e = $('#ask', form); const t = e ? String(e.value).replace(/[$,\s]/g, '') : ''; return /^\d+(\.\d{1,2})?$/.test(t) ? parseFloat(t) : NaN; };
+  // At or under target, within the negotiating range (target + the admin's "most a finder may ask off"), or above it. It never blocks sending.
+  function askCalc() {
+    askHint.textContent = 'You can send listings up to $' + G.cfg.maxOff + ' over target.';
+    askMsg.textContent = '';
+    const ask = askValue(), np = $('#noprice', form);
+    if (!gcur || isNaN(ask) || (np && np.checked)) return;
+    const over = ask - topPrice();
+    askMsg.append(over <= 0 ? msg('good', 'Great price, at or under target.')
+      : over <= G.cfg.maxOff ? msg('good', 'Good to send, within negotiating range.')
+        : msg('warn', 'Likely too high. You can still send it.'));
+  }
+  // The top of the target range for the model, with the ticked add-ons.
+  function topPrice() {
+    const C = G.cfg; let hi = gcur.hi;
+    if (GS.color) hi += C.colorHi;
+    if (GS.stor > 0) hi += C.storStep * Math.min(GS.stor, 3);
+    if (GS.stor >= 3) hi += C.tbHi;
+    return hi;
+  }
   function guideCalc() {
+    askCalc();
     const g = gcur, r = $('#gr', guideBox); if (!g || !r) return;
     let lo = g.lo, hi = g.hi;
     const C = G.cfg;
@@ -2286,7 +2310,7 @@ function sendForm() {
     r.append(h('div', null, h('b', null, 'Offer room with these add-ons: ' + cadR(lo, hi))));
     const num = id => { const e = $('#' + id, form); const v = e ? parseFloat(String(e.value).replace(/[$,\s]/g, '')) : NaN; return isNaN(v) ? null : v; };
     const ask = num('ask'), red = num('price');
-    if (ask !== null) r.append(h('div', { class: ask > hi ? 'msg warn' : 'mute' }, 'Asking $' + ask + (ask <= hi ? (ask <= lo ? ': at or under your offer room, good.' : ': inside your offer room.') : ': $' + Math.round(ask - hi) + ' above the top of your offer room, so it may get passed.') + ' You can ask for at most $' + G.cfg.maxOff + ' off, so the lowest you can negotiate to is $' + Math.max(0, Math.round(ask - G.cfg.maxOff)) + '.'));
+    if (ask !== null) r.append(h('div', { class: 'mute' }, 'You can ask for at most $' + G.cfg.maxOff + ' off, so the lowest you can negotiate to is $' + Math.max(0, Math.round(ask - G.cfg.maxOff)) + '.'));
     if (red !== null) r.append(h('div', { class: red > hi ? 'msg warn' : 'mute' }, 'Price reduced to $' + red + (red > hi ? ': this is $' + Math.round(red - hi) + ' above your offer room. Check with me before agreeing.' : ': within your offer room.')));
   }
   function guideAuto() {
@@ -2296,7 +2320,7 @@ function sendForm() {
   }
   function drawGuide() {
     const g = guideFor(modelText());
-    if (!g) { guideBox.textContent = ''; gcur = null; return; }
+    if (!g) { guideBox.textContent = ''; gcur = null; askCalc(); return; }
     if (g !== gcur) {
       gcur = g; GS.color = false; GS.stor = 0; GS.touched = {};
       const li = arr => h('ul', { style: 'margin:4px 0 0;padding-left:20px' }, arr.map(x => h('li', { class: 'mute' }, x)));
@@ -2328,10 +2352,10 @@ function sendForm() {
   function drawExtra() {
     grab(); extra.textContent = '';
     const q = $('#quick', box); if (q) q.style.display = st.type === 'sent' ? '' : 'none';
-    if (st.type === 'sent') { const qb = $('#quick', box); if (qb) qb.append(guideBox); drawGuide(); applyAuto(); return; }
+    if (st.type === 'sent') { askBox.after(guideBox); drawGuide(); applyAuto(); return; }
     extra.append(h('div', { class: 'fields' }, h('h3', null, 'Negotiated details'),
       sel('dev', 'What kind of item is it?', ['', 'Phone', 'PC / Laptop', 'Accessory']),
-      f('model', 'Model', { placeholder: 'Exact model', list: 'models' }), f('ask', 'Asking price ($) (optional)', { inputmode: 'decimal' }), f('price', 'Price reduced to ($)', { inputmode: 'decimal' }),
+      f('model', 'Model', { placeholder: 'Exact model', list: 'models' }), f('price', 'Price reduced to ($)', { inputmode: 'decimal' }),
       f('bf', 'Seller name'), f('ph', 'Seller phone or email (any format)', { inputmode: 'tel' }),
       f('ml', 'Meetup location / address (or the seller address if at their place)', { autocomplete: 'off', placeholder: 'Start typing: a place, street or address' }), h('div', { class: 'wide' }, placeBox,
       h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn', type: 'button', id: 'chk', onclick: checkTimes }, 'Check meetup times')), slotBox),
@@ -2349,12 +2373,15 @@ function sendForm() {
   LISTING.forEach(([k, t, d]) => typeBox.append(h('label', { class: 'opt' }, h('input', { type: 'radio', name: 'lt', value: k, checked: k === 'sent', onchange: () => { st.type = k; const was = { d: pick.d, t: pick.t }; drawExtra(); if (k !== 'sent' && kept.ml && kept.ml.trim()) { wantPick = was.d ? was : wantPick; checkTimes(); } } }), h('span', null, h('b', null, t), h('div', { class: 'mute' }, d)))));
   const dbKey = () => 'fp.db.' + who() + '.' + new Date().toLocaleDateString('en-CA');
   const db = h('input', { type: 'checkbox', id: 'db', checked: !!lsGet(dbKey(), false), onchange: () => lsSet(dbKey(), db.checked ? true : null) });
+  const noPrice = h('input', { type: 'checkbox', id: 'noprice', onchange: () => syncPrice() });
+  const askBox = h('div', { id: 'askbox' }, f('ask', 'Asking price ($)', { inputmode: 'decimal' }), askHint, askMsg, h('label', { class: 'opt' }, noPrice, h('span', null, 'No price listed')));
+  function syncPrice() { const e = $('#ask', form); e.disabled = noPrice.checked; if (noPrice.checked) e.classList.remove('need'); askCalc(); }
   const submit = h('button', { class: 'btn pri', type: 'submit' }, 'Send lead');
   const snapshot = () => {
     grab();
     const vals = Object.assign({}, kept);
     $$('input,select,textarea', form).forEach(e => { if (e.id && e.type !== 'checkbox' && e.type !== 'radio') vals[e.id] = e.value; });
-    return { type: st.type, dev: st.dev, vals: vals, pick: { d: pick.d, t: pick.t } };
+    return { type: st.type, dev: st.dev, noPrice: noPrice.checked, vals: vals, pick: { d: pick.d, t: pick.t } };
   };
   const hasContent = sn => Object.keys(sn.vals).some(k => sn.vals[k]);
   const saveBtn = h('button', { class: 'btn', type: 'button', onclick: () => {
@@ -2369,14 +2396,15 @@ function sendForm() {
     h('label', { for: 'url' }, 'Link to listing'), url, dupBox, autoCard,
     h('label', null, 'What did you do?'), typeBox,
     h('div', { id: 'quick' }, f('qn', 'What is it? (optional, one line)', { placeholder: 'e.g. iPhone 13, 128GB, good price', list: 'models' })),
-    extra, h('label', { class: 'opt', style: 'margin-top:14px' }, db, h('span', null, DEALBREAKERS, h('div', { class: 'mute' }, 'Stays ticked for the rest of today on this device.'))), h('div', { class: 'row', style: 'margin-top:14px' }, submit, saveBtn), out);
+    askBox, extra, h('label', { class: 'opt', style: 'margin-top:14px' }, db, h('span', null, DEALBREAKERS, h('div', { class: 'mute' }, 'Stays ticked for the rest of today on this device.'))), h('div', { class: 'row', style: 'margin-top:14px' }, submit, saveBtn), out);
   form.addEventListener('submit', async () => {
     out.textContent = '';
     if (badLink && badLink.url === url.value.trim()) { out.append(msg('err', badLink.why)); return; }
     if (dupState === true) { out.append(msg('err', whyNotSent({ error: 'duplicate' }))); return; }
     if (st.type !== 'sent' && !(slotData && pick.d && pick.t)) { out.append(msg('err', 'Check the meetup times, then tap a day and a time.')); return; }
     const v = id => { const e = $('#' + id, form); return e ? e.value : ''; };
-    const body = { url: url.value.trim(), listingType: st.type, dealbreakersConfirmed: db.checked, deviceType: v('dev'), model: st.type === 'sent' ? v('qn') : v('model'), askingPrice: v('ask'), purchasePrice: v('price'), meetupAt: slotData && pick.d && pick.t ? pick.d + ' ' + pick.t : '',
+    if (!noPrice.checked && !(askValue() > 0)) { out.append(msg('err', 'Enter the asking price as a number, or tick "No price listed".')); $('#ask', form).focus(); return; }
+    const body = { noPrice: noPrice.checked, url: url.value.trim(), listingType: st.type, dealbreakersConfirmed: db.checked, deviceType: v('dev'), model: st.type === 'sent' ? v('qn') : v('model'), askingPrice: noPrice.checked ? '' : v('ask'), purchasePrice: v('price'), meetupAt: slotData && pick.d && pick.t ? pick.d + ' ' + pick.t : '',
       boughtFrom: v('bf'), phone: v('ph'), meetupLocation: v('ml'), color: v('color'), condition: v('cond') };
     (TYPE_FIELDS[st.dev] || []).forEach(([k]) => { body[k] = v('x_' + k); });
     if (!db.checked) { out.append(msg('err', 'Confirm the deal-breaker check (tick the box at the bottom).')); return; }
@@ -2394,7 +2422,8 @@ function sendForm() {
   box.append(form);
   try { const mf = peek('my_finds'); const cap = mf && mf.cap, used = mf && mf.tally && mf.tally.today ? mf.tally.today.all : null;
     if (cap && used != null && used >= cap - 5) box.prepend(msg(used >= cap ? 'err' : 'warn', used >= cap ? 'You reached today\'s limit of ' + cap + ' leads. New ones wait in Drafts until tomorrow, or ask the admin to raise it.' : 'You have sent ' + used + ' of ' + cap + ' leads today.')); } catch (e) { }
-  $('#quick', form).append(guideBox);
+  askBox.after(guideBox);
+  askCalc();
   const restore = (rec, notice) => {
     st.type = rec.type; st.dev = rec.dev;
     $$('input[name=lt]', form).forEach(r => { r.checked = r.value === rec.type; });
@@ -2404,7 +2433,8 @@ function sendForm() {
     wantPick = rec.pick || null;
     drawExtra();
     if (st.dev && $('#dev', extra)) { $('#dev', extra).value = st.dev; drawDev(); }
-    Object.keys(rec.vals || {}).forEach(id => { const e = $('#' + id, form); if (e && id !== 'db') e.value = rec.vals[id]; }); db.checked = !!lsGet(dbKey(), false);
+    $('#ask', form).value = '';
+    Object.keys(rec.vals || {}).forEach(id => { const e = $('#' + id, form); if (e && id !== 'db') e.value = rec.vals[id]; }); noPrice.checked = !!rec.noPrice; syncPrice(); db.checked = !!lsGet(dbKey(), false);
     if (rec.vals && rec.vals.url) checkDup();
     if (st.type !== 'sent' && rec.vals && rec.vals.ml && rec.vals.ml.trim()) { wantPick = rec.pick; checkTimes(); }
     drawGuide();
@@ -2465,7 +2495,7 @@ function sendForm() {
   });
   if (recents.length && !draft) {
     const last = recents[0];
-    box.prepend(h('div', { style: 'margin-bottom:8px' }, h('button', { class: 'btn', type: 'button', onclick: () => { const c = Object.assign({}, last, { vals: Object.assign({}, last.vals, { url: '' }), pick: { d: '', t: '' } }); restore(c, 'Copied your last lead. Paste the new link and change what is different.'); } }, 'Start from my last lead')));
+    box.prepend(h('div', { style: 'margin-bottom:8px' }, h('button', { class: 'btn', type: 'button', onclick: () => { const c = Object.assign({}, last, { noPrice: false, vals: Object.assign({}, last.vals, { url: '', ask: '' }), pick: { d: '', t: '' } }); restore(c, 'Copied your last lead. Paste the new link and change what is different.'); } }, 'Start from my last lead')));
   }
   // A link pasted on Home. Typing that is already saved under Drafts stays there; typing that could not be saved there is never replaced.
   function startFromLink(link) {

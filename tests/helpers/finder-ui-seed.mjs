@@ -19,7 +19,7 @@ if (process.env.FINDER_SEED_TAKEN) {
   const b2 = env.post({ action: 'admin_add_finder', token: adm.token, name: 'Alex' });
   env.post({ action: 'activate', finderId: b2.finderId, inviteCode: b2.inviteCode, password: 'alex-password-1', consent: true, consentNote: 'ok' });
   const f2 = env.post({ action: 'login', finderId: b2.finderId, password: 'alex-password-1' });
-  env.post({ action: 'submit', token: f2.token, url: process.env.FINDER_SEED_TAKEN, listingType: 'sent', dealbreakersConfirmed: true });
+  env.post({ action: 'submit', token: f2.token, url: process.env.FINDER_SEED_TAKEN, listingType: 'sent', dealbreakersConfirmed: true, noPrice: true });
 }
 // FINDER_SEED_SCHOOL=1 adds the standard school rule (weekdays 08:00 to 15:30, lunch free) so the times screen has unavailable stretches.
 if (process.env.FINDER_SEED_SCHOOL) env.grids['Finder Availability'].push(['r1', 'weekly', '1,2,3,4,5', '', '08:00', '15:30', '11:00-12:00', 'School', 'yes', '', 'r1']);

@@ -414,15 +414,15 @@ t('logout ends a session; GET reveals nothing', () => {
 t('link-only lead needs nothing but the link and the deal-breaker box; negotiated PC stores Bought-form columns', () => {
   const { env, mk } = setup();
   const f = mk('Sam');
-  const bare = env.post({ action: 'submit', token: f.token, url: 'https://www.kijiji.ca/v-x/1800000001', listingType: 'sent', dealbreakersConfirmed: true });
+  const bare = env.post({ action: 'submit', token: f.token, url: 'https://www.kijiji.ca/v-x/1800000001', listingType: 'sent', dealbreakersConfirmed: true, noPrice: true });
   assert.equal(bare.ok, true);
   assert.equal(rows(env, 'Finds')[0]['Status'], 'Pending');
-  const pc = env.post({ action: 'submit', token: f.token, url: 'https://www.kijiji.ca/v-x/1800000002', listingType: 'negotiated', dealbreakersConfirmed: true, deviceType: 'PC / Laptop', model: 'Dell G15', purchasePrice: '500',
+  const pc = env.post({ action: 'submit', token: f.token, url: 'https://www.kijiji.ca/v-x/1800000002', listingType: 'negotiated', dealbreakersConfirmed: true, noPrice: true, deviceType: 'PC / Laptop', model: 'Dell G15', purchasePrice: '500',
     meetupAt: M(21), boughtFrom: 'Pat', phone: '905 555 0100', meetupLocation: 'Tim Hortons', ram: '16GB', cpu: 'i7-12700H', gpu1: 'RTX 3060', condition: 'Used - Good' });
   assert.equal(pc.ok, true);
   const r = rows(env, 'Finds')[1];
   assert.equal(r['RAM'], '16GB'); assert.equal(r['CPU (and specs)'], 'i7-12700H'); assert.equal(r['Condition'], 'Used - Good'); assert.equal(r['Purchase Price'], '500');
-  const noType = env.post({ action: 'submit', token: f.token, url: 'https://www.kijiji.ca/v-x/1800000003', listingType: 'negotiated', dealbreakersConfirmed: true, model: 'x', purchasePrice: '5', meetupAt: 'a', boughtFrom: 'b', phone: '1', meetupLocation: 'c' });
+  const noType = env.post({ action: 'submit', token: f.token, url: 'https://www.kijiji.ca/v-x/1800000003', listingType: 'negotiated', dealbreakersConfirmed: true, noPrice: true, model: 'x', purchasePrice: '5', meetupAt: 'a', boughtFrom: 'b', phone: '1', meetupLocation: 'c' });
   assert.equal(noType.error, 'invalid');
 });
 
@@ -1010,7 +1010,7 @@ t('speed: only requests that change the sheet wait for the script lock; reads, d
   for (const a of ['my_finds', 'profile', 'my_payouts', 'check_dup', 'meet_slots', 'suggest_places']) { env.post({ action: a, token: f.token, url: 'https://www.kijiji.ca/v-phone/z/9', location: '3060 Artesian Dr, Mississauga' }); }
   for (const a of ['admin_finds', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_rates', 'admin_alerts', 'admin_push']) env.post({ action: a, token: adm.token });
   assert.equal(locks, 0, 'a read took the lock ' + locks + ' times');
-  env.post({ action: 'submit', token: f.token, url: 'https://www.kijiji.ca/v-phone/z/10', listingType: 'sent', dealbreakersConfirmed: true, model: 'S23' });
+  env.post({ action: 'submit', token: f.token, url: 'https://www.kijiji.ca/v-phone/z/10', listingType: 'sent', dealbreakersConfirmed: true, noPrice: true, model: 'S23' });
   assert.equal(locks, 1, 'a write must still take the lock');
   env.post({ action: 'admin_push', token: adm.token, enable: true });
   assert.equal(locks, 2, 'turning phone alerts on changes the sheet, so it takes the lock');
@@ -1026,7 +1026,7 @@ t('speed: phone and email alerts are sent only after the lock is released, and s
   const mailSend = env.ctx.MailApp.sendEmail; env.ctx.MailApp.sendEmail = (...a) => { order.push(held ? 'mail-while-locked' : 'mail'); return mailSend(...a); };
   const fetchOrig = env.ctx.UrlFetchApp.fetch; env.ctx.UrlFetchApp.fetch = (...a) => { order.push(held ? 'push-while-locked' : 'push'); return fetchOrig(...a); };
   const before = env.pushes.length, mailBefore = env.mail.length;
-  const r = env.post({ action: 'submit', token: f.token, url: 'https://www.kijiji.ca/v-phone/z/11', listingType: 'sent', dealbreakersConfirmed: true, model: 'S23' });
+  const r = env.post({ action: 'submit', token: f.token, url: 'https://www.kijiji.ca/v-phone/z/11', listingType: 'sent', dealbreakersConfirmed: true, noPrice: true, model: 'S23' });
   assert.equal(r.ok, true);
   assert.ok(env.pushes.length > before, 'the push alert still goes out');
   assert.ok(env.mail.length > mailBefore, 'the email alert still goes out');
@@ -1120,7 +1120,7 @@ t('speed guard: each request stays within a small number of sheet operations (ea
   const { env, adm, mk } = setup();
   const f = mk('Sam');
   const used = fn => { const b = env.calls.n; const r = fn(); return [env.calls.n - b, r]; };
-  let [n, r] = used(() => env.post({ action: 'submit', token: f.token, url: 'https://www.kijiji.ca/v-phone/z/1', listingType: 'sent', dealbreakersConfirmed: true, model: 'S23' }));
+  let [n, r] = used(() => env.post({ action: 'submit', token: f.token, url: 'https://www.kijiji.ca/v-phone/z/1', listingType: 'sent', dealbreakersConfirmed: true, noPrice: true, model: 'S23' }));
   assert.equal(r.ok, true); assert.ok(n <= 14, 'submit used ' + n);
   for (const [act, max] of [['my_finds', 4], ['profile', 4], ['my_payouts', 5], ['check_dup', 4]]) { [n] = used(() => env.post({ action: act, token: f.token, url: 'https://www.kijiji.ca/v-phone/z/2' })); assert.ok(n <= max, act + ' used ' + n); }
   for (const [act, max] of [['admin_finds', 4], ['admin_payouts', 5], ['admin_scoreboard', 5], ['admin_avail', 6], ['admin_finders', 6]]) { [n] = used(() => env.post({ action: act, token: adm.token })); assert.ok(n <= max, act + ' used ' + n); }
@@ -1723,6 +1723,15 @@ t('reason chips and tips: defaults until you save your own; only you can change 
   assert.equal(env.post({ action: 'admin_set_reasons', token: adm.token, reasons: Array.from({ length: 13 }, (_, i) => ({ r: 'R' + i, t: '' })) }).ok, false);
   assert.equal(env.post({ action: 'admin_set_reasons', token: adm.token, reasons: [] }).ok, true);                                      // an empty list is allowed
   assert.equal(env.post({ action: 'admin_settings', token: adm.token }).reasons.length, 0);
+});
+
+t('a lead needs an asking price, or "no price listed" ticked', () => {
+  const { env, mk } = setup(); const f = mk('Sam');
+  const send = (n, over) => env.post({ action: 'submit', token: f.token, url: 'https://www.kijiji.ca/v-phone/z/90000' + n, listingType: 'sent', dealbreakersConfirmed: true, ...over });
+  assert.equal(send(1, {}).error, 'invalid');
+  assert.equal(send(2, { askingPrice: '  ' }).error, 'invalid');
+  assert.equal(send(3, { noPrice: true }).ok, true);
+  assert.equal(send(4, { askingPrice: '$1,200' }).ok, true);
 });
 
 console.log('\n' + passed + ' tests passed');
