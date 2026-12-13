@@ -24,7 +24,7 @@ const TAB_HEADERS = {
   'Finder Announcements': ['Announcement ID', 'Posted At', 'Title', 'Message', 'Important', 'Removed At'],
   'Finder Avatars': ['Finder ID', 'Image', 'Changed At'],
   'Finder Price Guide': ['Model Name', 'Low ($)', 'High ($)', 'Item Type', 'Match Words', 'Note', 'Low Priority'],
-  'Finders': ['Finder ID', 'Name', 'Password Hash', 'Salt', 'Active', 'Created At', 'Consent Given', 'Consent At', 'Consent Note', 'Email', 'Push On', 'Email On', 'Last Login', 'Failed Attempts', 'Locked Until', 'Row ID', 'Push Topic', 'Username', 'Username Changed At', 'Email Verified', 'Email Code', 'Invite Code', 'Password Changed At', 'Welcomed At', 'Phone'],
+  'Finders': ['Finder ID', 'Name', 'Password Hash', 'Salt', 'Active', 'Created At', 'Consent Given', 'Consent At', 'Consent Note', 'Email', 'Push On', 'Email On', 'Last Login', 'Failed Attempts', 'Locked Until', 'Row ID', 'Push Topic', 'Username', 'Username Changed At', 'Email Verified', 'Email Code', 'Invite Code', 'Password Changed At', 'Welcomed At', 'Phone', 'News Seen'],
   'Finds': ['Find ID', 'Submitted At', 'Finder ID', 'Finder Name', 'Listing URL', 'Dup Key', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Model', 'Asking Price', 'Purchase Price', 'Meetup At', 'Bought From', 'Phone Number / Email', 'Meetup Location / Address', 'Color', 'Condition', 'Storage (GB)', 'Original Box', 'Case', 'Charger', 'Screen Condition', 'RAM', 'CPU (and specs)', 'GPU 1 (and specs)', 'GPU 2 (and specs)', 'Storage (SSD, HDD or NVME)', 'Screen Size, Hertz', 'Specs', 'Connection Type', 'Included Accessories', 'Quick Note', 'Dealbreakers Confirmed', 'Travel Minutes', 'Over 45 Min Flag', 'Rejection Reason', 'Reopened Count', 'Purchased', 'Purchase Date', 'Final Buy Price', 'Pay Tier', 'Pay Amount', 'Pay Override CAD', 'Paid At', 'Row ID', 'Meetup Checklist', 'Meetup Outcome', 'Calendar Event ID', 'Pay Ref', 'Neg Pay', 'Neg Paid At', 'Match State', 'Match Info'],
   'Finder Notes': ['Note ID', 'Find ID', 'Created At', 'Author Role', 'Author ID', 'Visibility', 'Text', 'Supersedes Note ID', 'Hidden'],
   'Finder History': ['Event ID', 'Timestamp', 'Find ID', 'Finder ID', 'Actor Role', 'Actor ID', 'Acting As', 'Action', 'Old Value', 'New Value', 'Reason'],
@@ -861,6 +861,18 @@ function welcomeSeen_(c) {
   const f = findFinder_(c.id);
   if (!f) return { ok: false, error: 'not-found' };
   if (!f['Welcomed At']) { setCell_(TAB.finders, f._row, 'Welcomed At', nowIso_()); log_(c, '', c.id, 'welcome_seen', '', '', ''); }
+  return { ok: true };
+}
+// "Got it" on an announcement, kept with the finder's account so it stays closed on every device and after signing in again.
+function seenNews_(f) { return String((f && f['News Seen']) || '').split(',').filter(String); }
+function newsSeen_(c, body) {
+  if (c.actor === 'admin') return { ok: true };                        // you looking as a finder never closes their announcements
+  const f = findFinder_(c.id), rows = newsRows_();
+  if (!f) return { ok: false, error: 'not-found' };
+  if (!rows) return NEWS_SETUP;
+  const real = rows.map(r => r['Announcement ID']), have = seenNews_(f);
+  const add = (Array.isArray(body.ids) ? body.ids.slice(0, 300) : []).map(x => clean_(x, 40)).filter((x, i, a) => real.indexOf(x) >= 0 && have.indexOf(x) < 0 && a.indexOf(x) === i);
+  if (add.length) setCell_(TAB.finders, f._row, 'News Seen', have.concat(add).filter(x => real.indexOf(x) >= 0).join(','));
   return { ok: true };
 }
 function profile_(c) {
@@ -2163,7 +2175,7 @@ function announcements_(c) {
     items.sort((a, b) => (a.important !== b.important ? (a.important ? -1 : 1) : a.at < b.at ? 1 : -1));
   }
   items.forEach(x => { x.comments = com ? com.filter(m => m.news === x.id).map(m => m.out).slice(-50) : []; });
-  return { ok: true, items: items, feedback: feedback_(c), commentsReady: !!com, commentsPublic: opt_('comments_public') };
+  return { ok: true, items: items, seen: me ? seenNews_(me) : [], feedback: feedback_(c), commentsReady: !!com, commentsPublic: opt_('comments_public') };
 }
 // Suggestions and bug reports share the Finder Comments tab: a row with a Kind and no announcement. Only you and the sender see it.
 const FEEDBACK_KINDS = ['Suggestion', 'Bug', 'Improvement'];
@@ -2379,6 +2391,7 @@ function doPost(e) {
       case 'add_feedback': return json(addFeedback_(c, body));
       case 'add_comment': return json(addComment_(c, body));
       case 'welcome_seen': return json(welcomeSeen_(c));
+      case 'news_seen': return json(newsSeen_(c, body));
       case 'report_read': return json(reportRead_(c, body));
       case 'my_payouts': return json(myPayouts_(c));
       case 'meet_slots': return json(meetSlots_(c, body));

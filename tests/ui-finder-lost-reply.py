@@ -51,6 +51,13 @@ try:
         check('and the draft is gone', drafts() == [] and pg.input_value('#qn') == '', drafts())
         tab('Home'); tab('Send a lead')
         check('it does not come back', drafts() == [] and pg.input_value('#qn') == '', drafts())
+        # 3. replies lost while the scout is in another app: nothing is marked failed, and it finishes when they come back
+        pg.evaluate("Object.defineProperty(document, 'hidden', {configurable: true, get: () => window.__away === true}); window.__away = false")
+        down['on'] = True; send('Surface three', 'https://www.facebook.com/marketplace/item/880000003/'); pg.evaluate('window.__away = true'); time.sleep(30)
+        check('nothing is marked failed while the app is in the background', drafts() == [] and 'needs fixing' not in pg.inner_text('#app'), drafts())
+        down['on'] = False; pg.evaluate("window.__away = false; document.dispatchEvent(new Event('visibilitychange'))")
+        pg.wait_for_selector('text=sent.', timeout=30000); time.sleep(2)
+        check('it completes on return', drafts() == [] and pg.evaluate("Object.keys(localStorage).filter(k=>k.startsWith('fp.outbox.')).flatMap(k=>JSON.parse(localStorage[k])).length") == 0, drafts())
         check('no page errors', errs == [], errs)
         b.close()
 finally:

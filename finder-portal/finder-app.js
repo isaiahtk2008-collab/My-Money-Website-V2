@@ -292,7 +292,7 @@ function money(v) { return v === '' || v == null ? '' : '$' + v; }
 // Speed: screens that only read data are remembered for 2 minutes and quietly refreshed in the background every minute, so tabs open instantly and stay current. A change clears only the screens it affects (a new lead clears the lead lists, not Profile).
 const READS = ['announcements', 'link_preview', 'admin_seller', 'admin_blocked', 'admin_insights', 'suggest_places', 'price_guide', 'my_finds', 'my_payouts', 'profile', 'get_find', 'admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_alerts', 'admin_push', 'admin_rates', 'admin_matches', 'meet_slots', 'admin_avatars', 'admin_settings'];
 const FRESH_MS = 120000;
-const AFFECTS = { welcome_seen: ['profile', 'announcements'], report_read: [], change_password: [], set_username: [], set_avatar: [], set_prefs: [], email_send_code: [], email_verify: [], submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
+const AFFECTS = { welcome_seen: ['profile', 'announcements'], news_seen: ['announcements'], report_read: [], change_password: [], set_username: [], set_avatar: [], set_prefs: [], email_send_code: [], email_verify: [], submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
 // Lead changes on your side clear only the lead screens. Before, an admin change wiped every saved screen (price guide, settings, pictures...), so the next tab or chip tap waited on the sheet.
 const LEAD_SCREENS = ['admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'admin_insights', 'admin_payouts', 'admin_matches', 'admin_alerts', 'my_finds', 'get_find', 'my_payouts', 'meet_slots'];
 ['admin_set_status', 'admin_mark_purchased', 'admin_unpurchase', 'admin_match_confirm', 'admin_match_dismiss', 'admin_neg_paid', 'admin_mark_paid', 'admin_unpaid', 'admin_purchase_match'].forEach(a => { AFFECTS[a] = LEAD_SCREENS; });
@@ -467,6 +467,7 @@ async function apiRaw(action, data) {
     catch (pe) { return { ok: false, error: 'not-json', message: 'The server answered, but not with data (HTTP ' + r.status + '). In Apps Script, open Deploy > Manage deployments and check it is a Web app with "Who has access: Anyone".' }; }
   } catch (e) { return { ok: false, error: 'network', message: '' + (e && e.name === 'AbortError' ? 'The server took too long to answer. Press the button to try again.' : 'Cannot reach the server (' + (e && e.message ? e.message : 'network error') + ').') + ' Check your connection and that the script link at the top of this page is the right one.' }; }
   notePending(action, j);
+  if (S.token === body.token) mergeSeen(action === 'finder_boot' ? j && j.announcements : j);
   if (S.role === 'admin' && j && j.ok && MOVES_PENDING.indexOf(action) >= 0) apiRaw('admin_finds', { status: 'Pending' });
   if (j && j.error === 'auth' && S.token) { signOut(true); }
   return j;
@@ -784,8 +785,15 @@ const seenKey = () => 'fp.news.' + (S.finderId || 'me');
 const ackKey = () => 'fp.ack.' + (S.finderId || 'me');
 const acked = () => lsGet(ackKey(), null) || lsGet(seenKey(), []);
 const isPast = n => n.welcome || acked().indexOf(n.id) >= 0;
+// The sheet keeps what this scout closed; this device keeps a copy so it closes at once. Anything closed here that the sheet does not know yet is sent up.
+function mergeSeen(j) {
+  if (!j || !j.ok || !Array.isArray(j.seen) || !Array.isArray(j.items) || S.role !== 'finder' || S.asFinder) return;
+  const here = acked(), missing = j.items.filter(n => !n.welcome && here.indexOf(n.id) >= 0 && j.seen.indexOf(n.id) < 0).map(n => n.id);
+  lsSet(ackKey(), here.concat(j.seen.filter(x => here.indexOf(x) < 0)));
+  if (missing.length) setTimeout(() => api('news_seen', { ids: missing }).catch(() => { }), 0);
+}
 function newAnnouncement(n) {
-  return newsCard(n, h('div', { style: 'margin-top:10px' }, h('button', { type: 'button', class: 'btn pri', onclick: () => { lsSet(ackKey(), acked().filter(x => x !== n.id).concat(n.id)); goTab('news'); } }, 'Got it')));
+  return newsCard(n, h('div', { style: 'margin-top:10px' }, h('button', { type: 'button', class: 'btn pri', onclick: () => { lsSet(ackKey(), acked().filter(x => x !== n.id).concat(n.id)); if (!S.asFinder) api('news_seen', { ids: [n.id] }).catch(() => { }); goTab('news'); } }, 'Got it')));
 }
 function commentBlock(n, admin, ready, open, update) {
   const wrap = h('div', { style: 'margin-top:10px' });
@@ -1932,6 +1940,8 @@ async function pump() {
         if (it.busy < 6) { lsSet(outKey(), [it].concat(rest())); drawOutbox(); await new Promise(r => setTimeout(r, 3000 * it.busy)); continue; }
       }
       if (j && (j.error === 'network' || j.error === 'not-json')) {
+        // Phones often cut a request off when the scout switches to another app (usually to copy the next link). That is not a failed try: keep the lead in the queue and carry on when they are back.
+        if (document.hidden) { it.maybeSent = true; markMaybe(it.body.url); lsSet(outKey(), [it].concat(rest())); drawOutbox(); break; }
         it.tries = (it.tries || 0) + 1; it.maybeSent = true; markMaybe(it.body.url);
         // The answer may simply have been lost. Ask first (a quick read that needs no lock) whether the lead is already in My leads, instead of sending it again.
         const seen = await api('check_dup', { url: it.body.url, sendId: it.id }, true);
