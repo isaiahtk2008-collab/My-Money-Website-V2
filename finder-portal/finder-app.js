@@ -1940,6 +1940,8 @@ async function pump() {
         if (it.busy < 6) { lsSet(outKey(), [it].concat(rest())); drawOutbox(); await new Promise(r => setTimeout(r, 3000 * it.busy)); continue; }
       }
       if (j && (j.error === 'network' || j.error === 'not-json')) {
+        // Phones often cut a request off when the scout switches to another app (usually to copy the next link). That is not a failed try: keep the lead in the queue and carry on when they are back.
+        if (document.hidden) { it.maybeSent = true; markMaybe(it.body.url); lsSet(outKey(), [it].concat(rest())); drawOutbox(); break; }
         it.tries = (it.tries || 0) + 1; it.maybeSent = true; markMaybe(it.body.url);
         // The answer may simply have been lost. Ask first (a quick read that needs no lock) whether the lead is already in My leads, instead of sending it again.
         const seen = await api('check_dup', { url: it.body.url, sendId: it.id }, true);
