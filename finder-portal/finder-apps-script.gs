@@ -639,6 +639,39 @@ function adminLogin_(body) {
   return { ok: true, token: s.token, expires: s.expires };
 }
 
+/* ---------- admin link lookup: every time one listing link came in, from whom and when (read only) ---------- */
+const DUP_EVENTS = { duplicate_blocked: 'blocked', duplicate_resend: 'resend', link_check_blocked: 'checked' };
+function adminLookup_(body) {
+  const d = checkDup_(body.url);
+  if (!d.ok) return d;
+  const keys = [d._p.key], first = parseListingX_(body.url);
+  if (first.ok && keys.indexOf(first.key) < 0) keys.push(first.key);
+  const same = r => { if (keys.indexOf(r['Dup Key']) >= 0) return true; const p = parseListingX_(r['Listing URL']); return p.ok && keys.indexOf(p.key) >= 0; };
+  const rows = readTab_(TAB.finds).rows.filter(same).sort((a, b) => (a['Submitted At'] < b['Submitted At'] ? -1 : 1));
+  const ids = {}; rows.forEach(r => { ids[r['Find ID']] = 1; });
+  const names = {}; readTab_(TAB.finders).rows.forEach(f => { names[f['Finder ID']] = f['Name']; });
+  const who = id => names[id] || id;
+  const events = rows.map(r => ({ at: r['Submitted At'], finderId: r['Finder ID'], name: r['Finder Name'] || who(r['Finder ID']), kind: 'saved', findId: r['Find ID'] }));
+  const at = readCols_(TAB.history, ['Find ID', 'Action', 'New Value']).filter(h => DUP_EVENTS[h['Action']] && (ids[h['Find ID']] || keys.indexOf(h['New Value']) >= 0)).map(h => h._row);
+  if (at.length) readRowsAt_(TAB.history, at).forEach(h => events.push({ at: h['Timestamp'], finderId: h['Finder ID'], name: who(h['Finder ID']), kind: DUP_EVENTS[h['Action']], findId: h['Find ID'] }));
+  events.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  const finds = rows.map(r => { const o = publicFind_(r); o['Finder ID'] = r['Finder ID']; o['Finder Name'] = r['Finder Name']; ADMIN_ONLY_FIELDS.forEach(k => { o[k] = r[k] || ''; }); return o; });
+  return { ok: true, site: d.site, finds: finds, events: events };
+}
+// A scout who is told "already submitted" by the live link check cannot press Send, so the attempt is written down here (once per scout and link each 10 minutes).
+function dupMarkKey_(c, key) { return 'lk:' + c.id + ':' + key; }
+function logCheck_(c, d) {
+  try {
+    if (c.actor === 'admin') return;
+    const cache = CacheService.getScriptCache(), k = dupMarkKey_(c, d._p.key);
+    if (cache.get(k)) return;
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(3000)) return;
+    try { log_(c, d._hit['Find ID'], c.id, 'link_check_blocked', '', d._p.key, ''); flushLog_(); cache.put(k, '1', 600); }
+    finally { lock.releaseLock(); }
+  } catch (e) { /* the check itself must never fail because of the record */ }
+}
+
 /* ---------- finder actions ---------- */
 function publicFind_(r) {
   // Everything a finder may see about their OWN lead. The duplicate key is never sent.
@@ -679,6 +712,7 @@ function submit_(c, body) {
   if (d.duplicate) {
     // The finder only learns "already submitted". The attempt is recorded so you can prove who sent it first.
     log_(c, d._hit['Find ID'], c.id, 'duplicate_blocked', '', d._p.key, '');
+    try { CacheService.getScriptCache().put(dupMarkKey_(c, d._p.key), '1', 600); } catch (e) { }
     return { ok: false, error: 'duplicate', message: 'Already submitted.' };
   }
   const type = LISTING_TYPES[body.listingType];
@@ -2075,7 +2109,7 @@ function adminPushTest_() {
 }
 
 // Speed: only requests that CHANGE the sheet wait in the single-file line (the script lock). Plain reads (tab screens, duplicate check, meetup times) run straight away, so one lead being saved never stalls everyone else's screens.
-const READ_ONLY_ACTIONS = ['announcements', 'admin_seller', 'admin_blocked', 'admin_insights', 'version', 'finder_boot', 'admin_boot', 'suggest_places', 'link_preview', 'check_dup', 'meet_slots', 'my_finds', 'my_payouts', 'profile', 'get_find', 'price_guide', 'admin_finds', 'admin_get_find', 'admin_finders', 'admin_payouts', 'admin_scoreboard', 'admin_rates', 'admin_alerts', 'admin_avail', 'admin_price_guide', 'admin_avatars', 'admin_settings'];
+const READ_ONLY_ACTIONS = ['announcements', 'admin_seller', 'admin_blocked', 'admin_insights', 'version', 'finder_boot', 'admin_boot', 'suggest_places', 'link_preview', 'check_dup', 'meet_slots', 'my_finds', 'my_payouts', 'profile', 'get_find', 'price_guide', 'admin_finds', 'admin_get_find', 'admin_lookup', 'admin_finders', 'admin_payouts', 'admin_scoreboard', 'admin_rates', 'admin_alerts', 'admin_avail', 'admin_price_guide', 'admin_avatars', 'admin_settings'];
 function needsLock_(a, body) {
   if (READ_ONLY_ACTIONS.indexOf(a) >= 0) return false;
   if (a === 'admin_push' && body && body.enable === undefined) return false;   // just reading the phone-alert status
@@ -2273,6 +2307,7 @@ function doPost(e) {
         case 'admin_remove_announcement': return json(adminRemoveNews_(c, body));
         case 'admin_finds': return json(adminFinds_(body));
         case 'admin_get_find': return json(adminGetFind_(c, body));
+        case 'admin_lookup': return json(adminLookup_(body));
         case 'admin_set_status': return json(adminSetStatus_(c, body));
         case 'admin_bulk_status': return json(adminBulkStatus_(c, body));
         case 'admin_neg_pay': return json(adminNegPay_(c, body));
@@ -2334,7 +2369,7 @@ function doPost(e) {
       case 'set_prefs': return json(setPrefs_(c, body));
       case 'email_send_code': return json(emailSendCode_(c));
       case 'email_verify': return json(emailVerify_(c, body));
-      case 'check_dup': { const d = checkDup_(body.url); return json(d.ok ? { ok: true, duplicate: d.duplicate, mine: !!(sendIdSeen_(c, body) || (d.duplicate && d._hit && d._hit['Finder ID'] === c.id && d._hit['Status'] !== 'Rejected')), site: d.site } : d); }
+      case 'check_dup': { const d = checkDup_(body.url); if (d.ok && d.duplicate && !body.sendId && !(d._hit['Finder ID'] === c.id && d._hit['Status'] !== 'Rejected')) logCheck_(c, d); return json(d.ok ? { ok: true, duplicate: d.duplicate, mine: !!(sendIdSeen_(c, body) || (d.duplicate && d._hit && d._hit['Finder ID'] === c.id && d._hit['Status'] !== 'Rejected')), site: d.site } : d); }
       case 'submit': return json(submit_(c, body));
       case 'my_finds': return json(myFinds_(c));
       case 'set_username': return json(setUsername_(c, body));

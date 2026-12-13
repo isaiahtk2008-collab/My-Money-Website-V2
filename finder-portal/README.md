@@ -283,3 +283,6 @@ Paste the new script, run `setupTabs` (adds 2 columns at the far right of Finds:
 - Finders see "Passed" instead of "Rejected". On My leads, passed leads sit in a collapsed "Closed" list with their reason. Your side still says Rejected.
 - A passed lead shows its reason as a chip with a short "next time" tip (custom reasons get no tip). The Closed list holds passed leads from the last 3 days; older ones stay under the Passed tile and in history. The reason chips and their tips are yours to edit under Settings > Rejection reasons and tips (add up to 12, change, move, remove, reset to defaults). They are saved in Finder Settings (`reasons_json`) and feed your Decision chips and the finders' tips; leads already passed keep the reason they were saved with. The pay-per-negotiation setting has a +/- stepper in 5 cent steps.
 - Home tiles are now Accepted, In negotiation, Bought, Pending. When a link's asking price is above the price target, the send form says it may get passed.
+
+## Link lookup (admin only)
+Paste a listing link into the bar at the top of your Finder site, or into Search Anything on the dashboard, to see every time it came in, from whom and when. Link checks that stop a scout are now recorded too (from the day this is deployed). To switch on: paste the new script and redeploy a New version. No new tabs or columns.
