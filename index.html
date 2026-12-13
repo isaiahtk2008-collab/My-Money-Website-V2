@@ -4548,8 +4548,24 @@ function palSearch(q,D,raw){
 function palEntries(q){return palSearch(q,store.D,store.base||store.raw).list}
 function openPalette(){
   S.palIdx=0;openOverlay(`<div class="palbox" role="dialog" aria-modal="true" aria-label="Search"><input id="palq" type="text" placeholder="Search anything: price, CPU, GPU, notes, buyer, place, date, or type a command" autocomplete="off" spellcheck="false" data-focus><div class="palres" id="palres" role="listbox"></div></div>`,'pal');
-  const inp=$('#palq');inp.focus();paint();inp.addEventListener('input',()=>{S.palIdx=0;paint()});
+  const inp=$('#palq');let lk=null,lkQ='';inp.focus();paint();inp.addEventListener('input',()=>{S.palIdx=0;paint()});
+  function lkPaint(q){
+    const box=$('#palres');window._pal=[];window._palDid=null;
+    if(lk&&lkQ===q){if(lk.parentNode!==box){box.textContent='';box.append(lk)}return}
+    lkQ=q;const slot=lk=document.createElement('div');slot.style.padding='0 12px';slot.textContent='Looking the link up...';box.textContent='';box.append(slot);
+    /* typing or pasting settles first, so the script is asked once */
+    setTimeout(async()=>{if(lk!==slot||!slot.isConnected)return;
+      try{await loadFinderApp();const FA=window.FinderApp;FA.host(true);
+        for(let i=0;i<6&&!FA.isAdmin();i++)await new Promise(r=>setTimeout(r,500));
+        if(lk!==slot)return;
+        slot.textContent='';slot.append(FA.lookup(q,id=>{closeOverlay();go('finders');FA.openLead(id)}))
+      }catch(e){if(lk===slot){slot.textContent='Could not load the Finder lookup. Check your connection and try again.';lkQ=''}}
+    },600);
+  }
   function paint(){
+    const q=inp.value.trim();
+    if(!window.mmGuest&&/^(https?:\/\/\S{8,}|((www|m)\.)?(facebook|kijiji|craigslist)\.(com|ca)\/\S+)$|facebook\.com\/share\//i.test(q))return lkPaint(q);
+    lk=null;lkQ='';
     let r;try{r={...palSearch(inp.value,store.D,store.base||store.raw)}}catch(e){console.error(e);r={list:cmdList().filter(c=>c.t.toLowerCase().includes(inp.value.trim().toLowerCase())),did:null,corrected:false}}
     const list=r.list.slice(0,60);window._pal=list;window._palDid=r.did?r.did.q:null;let g='',h='';
     if(r.did)h+=`<div class="pdym" role="status">Did you mean: <button type="button" data-act="palfix" data-fix="${esc(r.did.q)}">${esc(r.did.q)}</button><small>${r.corrected?'Showing results for it. ':''}Press Tab to use it.</small></div>`;

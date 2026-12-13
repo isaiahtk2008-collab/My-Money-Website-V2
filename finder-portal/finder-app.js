@@ -481,7 +481,7 @@ function signOut(expired) {
   if (!expired && S.role === 'admin') { SAVE.ops = []; lsSet(SAVE_KEY, null); }
   if (S.role === 'admin') setPending(null);
   if (S.token && !expired) api('logout');
-  S.role = null; S.token = ''; S.name = ''; S.finderId = ''; S.asFinder = ''; S.openFind = null; S.welcome = null; S.brief = false;
+  S.role = null; S.lkQ = ''; S.token = ''; S.name = ''; S.finderId = ''; S.asFinder = ''; S.openFind = null; S.welcome = null; S.brief = false;
   store('fp.role', null); store('fp.token', null); store('fp.name', null); store('fp.fid', null);
   render(expired ? 'Your session ended. Please sign in again.' : '');
 }
@@ -3474,6 +3474,7 @@ function draw(notice) {
   if (HOST.classList.contains('fp-embed')) app.append(h('div', { class: 'fpbar' }, bar, h('div', { class: 'fpwho' }, ...$('#who').childNodes)), content);
   else app.append(bar, content);
   const adminView = S.role === 'admin' && !acting;
+  if (adminView && !S.openFind && !HOST.classList.contains('fp-embed')) app.insertBefore(lookupBar(), content);
   countNews();
   countPrices();
   guard(S.openFind ? 'lead' : S.tab, () => {
@@ -3495,6 +3496,51 @@ function draw(notice) {
     else if (S.tab === 'prices') return priceTargets(content);
   });
   if (!S.openFind && (S.tab === 'profile' || S.tab === 'look') && !HOST.classList.contains('fp-embed')) app.append(appearance());
+}
+
+/* ---------- admin link lookup (used by the search bar here and by Search Anything on the dashboard) ---------- */
+const LINK_RE = /^\s*((https?:\/\/)\S+|((www|m)\.)?(facebook|kijiji|craigslist|ebay|offerup)\.(com|ca)\/\S+)|facebook\.com\/share\//i;
+const isLink = q => LINK_RE.test(String(q || ''));
+const LK_CSS = '.lk{display:flex;flex-direction:column;gap:10px;margin:10px 0;text-align:left;font-size:14px;overflow-wrap:anywhere}.lk-c{border:1px solid var(--p-line,var(--line,#2a303b));border-radius:14px;padding:12px 14px}.lk-m{color:var(--p-mute,var(--muted,#8fa0b3));font-size:12.5px}.lk-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}.lk-g b{display:block;font-size:20px}.lk-r{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--p-line,var(--line,#2a303b))}.lk-r:first-of-type{border-top:0}.lk-a{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.lk-a>*{min-height:40px;padding:8px 14px;border-radius:10px;border:1px solid var(--p-line,var(--line,#2a303b));background:transparent;color:inherit;font:inherit;font-weight:600;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}';
+const LK_KIND = { saved: 'Lead saved', blocked: 'Blocked on Send', resend: 'Own resend', checked: 'Stopped at link check' };
+function lookupView(q, onOpen) {
+  let url = String(q || '').trim();
+  if (!/^https?:\/\//i.test(url) && !/\s/.test(url)) url = 'https://' + url;
+  const body = h('div', { class: 'lk', 'aria-live': 'polite' }, h('div', { class: 'lk-m' }, 'Looking the link up...'));
+  const root = h('div', null, h('style', null, LK_CSS), body);
+  const say = t => { body.textContent = ''; body.append(h('div', { class: 'lk-c' }, t)); };
+  if (!(S.role === 'admin' && S.token && !S.asFinder)) { say('Sign in to Finders as admin to look up lead links.'); return root; }
+  api('admin_lookup', { url: url }, true).then(j => {
+    if (!j.ok) { say(j.error === 'unknown' ? 'Update the finder script (paste the new one and deploy a New version) to use link lookup.' : j.message || 'Could not look that link up. Check your connection and try again.'); return; }
+    body.textContent = '';
+    if (!j.events.length) { say('No scout has sent this ' + j.site + ' link.'); return; }
+    const n = k => j.events.filter(e => e.kind === k).length, sends = n('saved') + n('blocked') + n('resend');
+    const people = new Set(j.events.map(e => e.finderId)).size, one = j.events[0];
+    const stat = (v, t) => h('div', { class: 'lk-c' }, h('b', null, String(v)), h('span', { class: 'lk-m' }, t));
+    body.append(h('div', null, h('b', null, 'First: ' + one.name), h('div', { class: 'lk-m' }, fmt(one.at))),
+      h('div', { class: 'lk-g' }, stat(sends, 'Times sent'), stat(people, people === 1 ? 'Person' : 'People'), stat(n('saved'), 'Saved'), stat(n('blocked'), 'Blocked'), stat(n('resend'), 'Resends'), stat(n('checked'), 'Stopped at check')),
+      h('div', { class: 'lk-c' }, h('b', null, 'Every time it came in'), ...j.events.map(e => h('div', { class: 'lk-r' }, h('span', null, e.name, h('div', { class: 'lk-m' }, fmt(e.at))), h('span', null, LK_KIND[e.kind])))));
+    j.finds.forEach(f => {
+      const v = verdictFor(f);
+      const rows = [['Status', f['Status'] + (f['Rejection Reason'] ? ' (' + f['Rejection Reason'] + ')' : '')], ['Sent by', f['Finder Name']], ['Type', f['Listing Type']], ['Asking', money(f['Asking Price'])], ['Reduced to', money(f['Purchase Price'])], ['Price guide', v ? v.text : ''],
+        ['Seller', f['Bought From']], ['Contact', f['Phone Number / Email']], ['Meetup', f['Meetup At'] ? fmt(f['Meetup At']) : ''], ['Bought', f['Purchased'] === 'yes' ? 'Yes' + (f['Final Buy Price'] ? ' for ' + money(f['Final Buy Price']) : '') : 'No'], ['Pay', money(f['Pay Amount']) + (f['Paid At'] ? ' (paid)' : '')]].filter(x => x[1]);
+      const text = () => [url, 'First sent by ' + one.name + ', ' + fmt(one.at)].concat(j.events.map(e => fmt(e.at) + ' | ' + e.name + ' | ' + LK_KIND[e.kind])).join('\n');
+      body.append(h('div', { class: 'lk-c' }, h('b', null, title(f)), ...rows.map(([k, x]) => h('div', { class: 'lk-r' }, h('span', { class: 'lk-m' }, k), h('span', null, x))),
+        h('div', { class: 'lk-a' }, h('button', { type: 'button', onclick: () => onOpen(f['Find ID']) }, 'Open lead'),
+          /^https:\/\//i.test(f['Listing URL']) ? h('a', { href: f['Listing URL'], target: '_blank', rel: 'noopener noreferrer' }, 'Open listing') : null,
+          h('button', { type: 'button', onclick: e => { const b = e.currentTarget; navigator.clipboard.writeText(text()).then(() => { b.textContent = 'Copied'; }, () => { b.textContent = 'Could not copy'; }); } }, 'Copy proof summary'))));
+    });
+  }).catch(() => say('Could not look that link up. Check your connection and try again.'));
+  return root;
+}
+function openLead(id) { S.tab = 'queue'; S.openFind = id; if (HOST) render(); }
+function lookupBar() {
+  const out = h('div');
+  const run = () => { out.textContent = ''; const q = S.lkQ.trim(); if (!q) return; out.append(isLink(q) ? lookupView(q, openLead) : msg('err', 'Paste the full listing link.')); };
+  const box = h('input', { type: 'search', class: 'lk-in', placeholder: 'Paste a listing link to look it up', 'aria-label': 'Look up a listing link', autocomplete: 'off', value: S.lkQ || '', oninput: e => { S.lkQ = e.target.value; if (!S.lkQ.trim()) out.textContent = ''; }, onpaste: () => setTimeout(() => { S.lkQ = box.value; run(); }) });
+  const form = h('form', { role: 'search', style: 'display:flex;gap:8px', onsubmit: e => { e.preventDefault(); S.lkQ = box.value; run(); } }, box, h('button', { type: 'submit', class: 'btn pri' }, 'Look up'));
+  if (S.lkQ) run();
+  return h('div', { class: 'lk-bar', style: 'margin:0 0 12px;min-width:0' }, form, out);
 }
 
 let HOST = null;
@@ -3530,5 +3576,5 @@ function host(embed) {
   if (S.token) { seedFromSaved(); setTimeout(() => { prefetch(); pump(); drawOutbox(); startWarm(); }, 400); }
   return HOST;
 }
-window.FinderApp = { sync: syncDock, host: host, parse: parseListingText, ocr: ocrImage, ocrMany: ocrImages, clean: cleanShot, column: listingColumn, top: startAtTitle, match: matchPurchase, isAdmin: () => S.role === 'admin' && !!S.token && !S.asFinder };
+window.FinderApp = { isLink: isLink, lookup: lookupView, openLead: openLead, sync: syncDock, host: host, parse: parseListingText, ocr: ocrImage, ocrMany: ocrImages, clean: cleanShot, column: listingColumn, top: startAtTitle, match: matchPurchase, isAdmin: () => S.role === 'admin' && !!S.token && !S.asFinder };
 })();
