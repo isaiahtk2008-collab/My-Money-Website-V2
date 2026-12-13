@@ -38,7 +38,7 @@ try:
         # another finder already sent this link: the server refuses it as a duplicate
         for i in range(1):
             tab('Home'); tab('Send a lead'); clear(); 
-            pg.locator('#url').evaluate("(e, v) => { e.value = v }", LINK); pg.locator('#qn').fill('Dup phone'); pg.check('#db'); pg.click('button[type=submit]'); time.sleep(2.5)
+            pg.locator('#url').evaluate("(e, v) => { e.value = v }", LINK); pg.locator('#qn').fill('Dup phone'); pg.check('#noprice'); pg.check('#db'); pg.click('button[type=submit]'); time.sleep(2.5)
         check('banner gives the duplicate reason', 'Duplicate: someone already sent this listing' in pg.inner_text('#outbox'), pg.inner_text('#outbox'))
         tab('Drafts'); card = pg.locator('.card', has_text='Dup phone')
         check('the draft shows the reason', 'Not sent. Duplicate' in card.inner_text(), card.inner_text())

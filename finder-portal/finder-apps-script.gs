@@ -690,6 +690,7 @@ function submit_(c, body) {
   DETAIL_FIELDS.forEach(k => { o[k] = clean_(body[FIELD_KEY[k]], k === 'Quick Note' ? 400 : 200); });
   const asking = clean_(body.askingPrice, 20).replace(/[$,\s]/g, '');
   if (asking && !/^\d+(\.\d{1,2})?$/.test(asking)) return { ok: false, error: 'invalid', message: 'Enter the asking price as a number.' };
+  if (!asking && body.noPrice !== true) return { ok: false, error: 'invalid', message: 'Enter the asking price, or tick "No price listed". Reload the page if you do not see that box.' };
   let price = '', meetAt = '';
   if (pre) {
     const dt = DEVICE_TYPES.indexOf(clean_(body.deviceType, 20)) >= 0 ? clean_(body.deviceType, 20) : '';
@@ -727,7 +728,7 @@ function submit_(c, body) {
     'Listing Type': type, 'Status': 'Pending', 'Asking Price': asking, 'Dealbreakers Confirmed': 'yes', 'Purchase Price': price, 'Meetup At': meetAt, 'Travel Minutes': travelMin, 'Over 45 Min Flag': far && far.over ? 'yes' : '', 'Reopened Count': '0', 'Row ID': id };
   DETAIL_FIELDS.concat(['Device Type']).forEach(k => { row[k] = o[k]; });
   appendObj_(TAB.finds, row);
-  log_(c, id, c.id, 'submitted', '', type + ' | ' + (o['Model'] || d._p.site) + (asking ? ' | $' + asking : ''), '');
+  log_(c, id, c.id, 'submitted', '', type + ' | ' + (o['Model'] || d._p.site) + (asking ? ' | $' + asking : ' | no price listed'), '');
   if (far && far.over) log_(c, id, c.id, 'flag_far', '', far.minutes + ' min from ' + far.origin, 'more than ' + far.limit + ' minutes away');
   // Flag for YOU only (never blocks, never shown to the finder): negotiated more than the allowed amount below asking.
   if (pre && asking && parseFloat(asking) - parseFloat(price) > parseFloat(getSetting_('max_below_asking', '150')))
