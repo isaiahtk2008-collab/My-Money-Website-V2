@@ -285,4 +285,7 @@ Paste the new script, run `setupTabs` (adds 2 columns at the far right of Finds:
 - Home tiles are now Accepted, In negotiation, Bought, Pending. When a link's asking price is above the price target, the send form says it may get passed.
 
 ## Link lookup (admin only)
-Paste a listing link into the bar at the top of your Finder site, or into Search Anything on the dashboard, to see every time it came in, from whom and when. Link checks that stop a scout are now recorded too (from the day this is deployed). To switch on: paste the new script and redeploy a New version. No new tabs or columns.
+Paste a listing link into the search at the top of your Finder site, or into Search Anything on the dashboard, to see every time it came in, from whom and when. Link checks that stop a scout are now recorded too (from the day this is deployed). To switch on: paste the new script and redeploy a New version. No new tabs or columns.
+
+## Search anything (admin only)
+The bar at the top of your Finder site (or `/`, or Ctrl/Cmd+K) searches leads, finders, sellers, the price guide, announcements and tabs. Only the website changed: no script paste or redeploy.
