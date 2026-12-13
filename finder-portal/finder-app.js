@@ -481,7 +481,7 @@ function signOut(expired) {
   if (!expired && S.role === 'admin') { SAVE.ops = []; lsSet(SAVE_KEY, null); }
   if (S.role === 'admin') setPending(null);
   if (S.token && !expired) api('logout');
-  S.role = null; S.lkQ = ''; S.token = ''; S.name = ''; S.finderId = ''; S.asFinder = ''; S.openFind = null; S.welcome = null; S.brief = false;
+  S.role = null; closeSearch(); S.pgFind = ''; S.token = ''; S.name = ''; S.finderId = ''; S.asFinder = ''; S.openFind = null; S.welcome = null; S.brief = false;
   store('fp.role', null); store('fp.token', null); store('fp.name', null); store('fp.fid', null);
   render(expired ? 'Your session ended. Please sign in again.' : '');
 }
@@ -1586,6 +1586,7 @@ async function guideEditor(box) {
       h('button', { type: 'button', class: 'btn pri', onclick: async e => { const btn = e.currentTarget; btn.disabled = true; try { await send({}); } finally { btn.disabled = false; } } }, 'Save price guide'),
       sureBtn('Back to built-in guide', 'Really reset?', 'bad', async () => { const r = await send({ reset: true }); if (r.ok) guideEditor(box); })), out);
   clean = snapshot();
+  if (S.pgFind) { find.value = S.pgFind; S.pgFind = ''; arrange(); find.scrollIntoView({ block: 'center' }); }
 }
 function checklistPanel(j, reload, items, outcomes) {
   const f = j.find; if (f['Status'] !== 'Accepted' || !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(f['Meetup At'] || '')) return null;
@@ -3474,7 +3475,7 @@ function draw(notice) {
   if (HOST.classList.contains('fp-embed')) app.append(h('div', { class: 'fpbar' }, bar, h('div', { class: 'fpwho' }, ...$('#who').childNodes)), content);
   else app.append(bar, content);
   const adminView = S.role === 'admin' && !acting;
-  if (adminView && !S.openFind && !HOST.classList.contains('fp-embed')) app.insertBefore(lookupBar(), content);
+  if (adminView && !S.openFind && !HOST.classList.contains('fp-embed')) app.insertBefore(searchBar(), content);
   countNews();
   countPrices();
   guard(S.openFind ? 'lead' : S.tab, () => {
@@ -3534,13 +3535,131 @@ function lookupView(q, onOpen) {
   return root;
 }
 function openLead(id) { S.tab = 'queue'; S.openFind = id; if (HOST) render(); }
-function lookupBar() {
-  const out = h('div');
-  const run = () => { out.textContent = ''; const q = S.lkQ.trim(); if (!q) return; out.append(isLink(q) ? lookupView(q, openLead) : msg('err', 'Paste the full listing link.')); };
-  const box = h('input', { type: 'search', class: 'lk-in', placeholder: 'Paste a listing link to look it up', 'aria-label': 'Look up a listing link', autocomplete: 'off', value: S.lkQ || '', oninput: e => { S.lkQ = e.target.value; if (!S.lkQ.trim()) out.textContent = ''; }, onpaste: () => setTimeout(() => { S.lkQ = box.value; run(); }) });
-  const form = h('form', { role: 'search', style: 'display:flex;gap:8px', onsubmit: e => { e.preventDefault(); S.lkQ = box.value; run(); } }, box, h('button', { type: 'submit', class: 'btn pri' }, 'Look up'));
-  if (S.lkQ) run();
-  return h('div', { class: 'lk-bar', style: 'margin:0 0 12px;min-width:0' }, form, out);
+/* ---------- search everything (your side of the Finder site): leads, finders, sellers, price guide, announcements, tabs, or paste a listing link ---------- */
+const FS_CSS = '.fs-open{display:flex;width:100%;align-items:center;justify-content:space-between;gap:10px;min-height:46px;margin:0 0 12px;padding:8px 14px;border:1px solid var(--p-line);border-radius:14px;background:var(--p-card);color:var(--p-mute);font:inherit;text-align:left;cursor:text}.fs-open kbd{border:1px solid var(--p-line);border-radius:6px;padding:0 7px;font-size:12px}.fs-back{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.55);display:flex;justify-content:center;align-items:flex-start;padding:8vh 12px 12px}.fs-box{width:min(640px,100%);max-height:80vh;max-height:80dvh;display:flex;flex-direction:column;background:var(--p-card);color:var(--p-text);border:1px solid var(--p-line);border-radius:18px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.45)}.fs-top{display:flex;border-bottom:1px solid var(--p-line)}.fs-top input{flex:1;min-width:0;border:0!important;outline:0!important;background:transparent!important;color:inherit;font:inherit;font-size:16px;padding:16px;margin:0}.fs-top button{border:0;background:transparent;color:var(--p-mute);font:inherit;padding:0 16px;cursor:pointer}.fs-res{overflow:auto;padding:6px}.fs-res h4{margin:10px 10px 4px;font-size:11.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--p-mute)}.fs-r{display:flex;width:100%;justify-content:space-between;align-items:center;gap:10px;min-height:44px;padding:8px 10px;border:0;border-radius:10px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;overflow-wrap:anywhere}.fs-r[aria-selected=true]{background:color-mix(in srgb,var(--p-acc) 22%,transparent)}.fs-r small{display:block;color:var(--p-mute);font-size:12.5px}.fs-r em{font-style:normal;white-space:nowrap}.fs-n{padding:10px;color:var(--p-mute);font-size:13px}';
+const fsNorm = t => String(t == null ? '' : t).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[$,]/g, '');
+const fsWords = t => fsNorm(t).match(/[a-z0-9]+(?:\.[0-9]+)?/g) || [];
+function fsDoc(g, title, sub, amt, run, parts) {
+  const text = fsNorm(parts.concat(title, sub).filter(x => x != null && x !== '').join(' '));
+  return { g: g, t: title || 'Untitled', s: sub || '', amt: amt || '', run: run, text: text + ' ' + text.replace(/(\d)\s+(gb|tb)\b/g, '$1$2'), toks: fsWords(text), name: fsNorm(title) };
+}
+function fsScore(d, words) {
+  let sc = 0;
+  for (const w of words) {
+    let s = d.toks.indexOf(w) >= 0 ? 4 : d.toks.some(t => t.indexOf(w) === 0) ? 3 : d.text.indexOf(w) >= 0 ? 1.5 : 0;
+    if (!s) return null;
+    sc += s + (d.name.indexOf(w) >= 0 ? 2 : 0);
+  }
+  return sc;
+}
+// Spelling help: the closest known word (one letter off, or two for long words) with the same first letter.
+function fsEdit(a, b) {
+  let prev = Array.from({ length: b.length + 1 }, (x, i) => i);
+  for (let i = 1; i <= a.length; i++) { const cur = [i]; for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = cur; }
+  return prev[b.length];
+}
+function fsFix(w, vocab) {
+  if (w.length < 3 || /^[\d.]+$/.test(w)) return w;
+  let best = w, bd = (w.length >= 6 ? 2 : 1) + 1;
+  for (const k of vocab) { if (k.indexOf(w) >= 0) return w; if (k[0] !== w[0] || Math.abs(k.length - w.length) > 2) continue; const d = fsEdit(w, k); if (d < bd) { bd = d; best = k; } }
+  return best;
+}
+function fsCommands() {
+  const go = t => () => goTab(t);
+  return [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['board', 'Scoreboard'], ['guide', 'Price guide'], ['news', 'Announcements'], ['finders', 'Finders'], ['settings', 'Settings'], ['look', 'Appearance']].map(([k, t]) => fsDoc('Go to', t, '', '', go(k), []))
+    .concat(['Pending', 'In negotiation', 'Accepted', 'Rejected', 'All'].map(st => fsDoc('Go to', st + ' leads', 'Queue', '', () => { S.filter = st; goTab('queue'); }, ['show'])))
+    .concat(fsDoc('Go to', 'Sign out', '', '', () => signOut(false), ['log out']));
+}
+function fsDocs(f, fd, pg, nw, search) {
+  const docs = [], sellers = new Map();
+  (f && f.ok ? f.finds : []).forEach(x => {
+    docs.push(fsDoc('Leads', title(x), [x['Finder Name'], x['Status'], x['Submitted At'] ? fmt(x['Submitted At']) : ''].filter(Boolean).join(' · '), money(x['Purchase Price'] || x['Asking Price']), () => openLead(x['Find ID']),
+      Object.keys(x).map(k => x[k]).concat(x['Purchased'] === 'yes' ? 'bought' : '', x['Paid At'] ? 'paid' : '')));
+    const key = fsNorm(x['Phone Number / Email']).replace(/[\s().-]/g, '') || fsNorm(x['Bought From']).trim();
+    if (!key) return;
+    const e = sellers.get(key) || { name: x['Bought From'], contact: x['Phone Number / Email'], n: 0, models: [] };
+    e.n++; e.models.push(x['Model']); if (!e.name) e.name = x['Bought From']; sellers.set(key, e);
+  });
+  sellers.forEach(e => docs.push(fsDoc('Sellers', e.name || e.contact, [e.name ? e.contact : '', e.n + (e.n === 1 ? ' lead' : ' leads')].filter(Boolean).join(' · '), '', () => search(e.contact || e.name), ['seller', e.contact].concat(e.models))));
+  (fd && fd.ok ? fd.finders : []).forEach(x => docs.push(fsDoc('Finders', nm(x.name, x.username), x.leads + (x.leads === 1 ? ' lead' : ' leads') + (x.unpaid ? ' · ' + x.unpaid + ' unpaid' : ''), '', () => goTab('finders'), ['finder scout', x.finderId, x.email, x.phone])));
+  if (pg && pg.ok) ((pg.guide && pg.guide.items) || DEFAULT_GUIDE.items).forEach(it => docs.push(fsDoc('Price guide', it.n, 'Target', cadR(it.lo, it.hi), () => { S.pgFind = it.n; goTab('guide'); }, ['price model'].concat(it.a || []))));
+  (nw && nw.ok ? nw.items : []).forEach(x => docs.push(fsDoc('Announcements', x.title, fmt(x.at), '', () => goTab('news'), [x.message])));
+  return docs;
+}
+let FS = null;
+function closeSearch() { if (FS) { FS.remove(); FS = null; } }
+function openSearch(start) {
+  if (!(S.role === 'admin' && S.token && !S.asFinder)) return;
+  closeSearch();
+  let docs = [], loaded = false, sel = 0, shown = [], did = '', linkQ = '', note = '', linkT = null;
+  const cmds = fsCommands(), res = h('div', { class: 'fs-res', role: 'listbox' });
+  const input = h('input', { type: 'text', placeholder: 'Search anything: model, finder, seller, price, or paste a link', 'aria-label': 'Search everything', autocomplete: 'off', value: start || '', oninput: () => { sel = 0; paint(); } });
+  const back = h('div', { class: 'fs-back', onclick: e => { if (e.target === back) closeSearch(); } }, h('div', { class: 'fs-box', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Search' }, h('div', { class: 'fs-top' }, input, h('button', { type: 'button', onclick: closeSearch }, 'Close')), res));
+  const run = d => { closeSearch(); d.run(); };
+  const useFix = () => { input.value = did; sel = 0; paint(); input.focus(); };
+  const mark = () => res.querySelectorAll('.fs-r').forEach((b, i) => { b.setAttribute('aria-selected', String(i === sel)); if (i === sel) b.scrollIntoView({ block: 'nearest' }); });
+  function paint() {
+    const q = input.value.trim();
+    clearTimeout(linkT);
+    if (isLink(q)) {
+      shown = []; did = '';
+      if (linkQ === q) return;
+      linkQ = q; res.textContent = ''; res.append(h('div', { class: 'fs-n' }, 'Looking the link up...'));
+      // typing or pasting settles first, so the script is asked once
+      linkT = setTimeout(() => { res.textContent = ''; res.append(lookupView(q, id => { closeSearch(); openLead(id); })); }, 500);
+      return;
+    }
+    linkQ = ''; did = '';
+    let words = fsNorm(q).split(/\s+/).filter(Boolean);
+    const match = w => {
+      const out = [];
+      ['Go to', 'Leads', 'Finders', 'Sellers', 'Price guide', 'Announcements'].forEach(g => {
+        const found = (g === 'Go to' ? cmds : docs.filter(d => d.g === g)).map(d => ({ d: d, s: fsScore(d, w) })).filter(x => x.s !== null);
+        if (w.length) found.sort((a, b) => b.s - a.s);
+        found.slice(0, g === 'Go to' ? 20 : 12).forEach(x => out.push(x.d));
+      });
+      return out;
+    };
+    shown = words.length ? match(words) : cmds;
+    if (!shown.length && loaded) {
+      const vocab = new Set(); docs.concat(cmds).forEach(d => d.toks.forEach(t => vocab.add(t)));
+      const fixed = words.map(w => fsFix(w, vocab));
+      if (fixed.join(' ') !== words.join(' ')) { shown = match(fixed); if (shown.length) did = fixed.join(' '); }
+    }
+    res.textContent = '';
+    if (did) res.append(h('div', { class: 'fs-n' }, 'Showing results for ', h('button', { type: 'button', class: 'fs-r', style: 'display:inline;width:auto;text-decoration:underline', onclick: useFix }, did)));
+    let group = '';
+    shown.forEach((d, i) => {
+      if (d.g !== group) { group = d.g; res.append(h('h4', null, group)); }
+      res.append(h('button', { type: 'button', class: 'fs-r', role: 'option', 'aria-selected': String(i === sel), onclick: () => run(d) }, h('span', null, d.t, d.s ? h('small', null, d.s) : null), d.amt ? h('em', null, d.amt) : null));
+    });
+    if (!loaded) res.append(h('div', { class: 'fs-n' }, 'Loading your leads...'));
+    else if (!shown.length) res.append(h('div', { class: 'fs-n' }, 'No matches. Try a model, finder, seller, phone number or price.'));
+    else if (note) res.append(h('div', { class: 'fs-n' }, note));
+  }
+  back.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.preventDefault(); closeSearch(); }
+    else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && shown.length) { e.preventDefault(); sel = (sel + (e.key === 'ArrowDown' ? 1 : shown.length - 1)) % shown.length; mark(); }
+    else if (e.key === 'Enter' && e.target === input && shown[sel]) { e.preventDefault(); run(shown[sel]); }
+    else if (e.key === 'Tab' && !e.shiftKey && did && e.target === input) { e.preventDefault(); useFix(); }
+  });
+  FS = back; ROOT.append(back); input.focus(); paint();
+  const get = (a, d) => api(a, d).catch(() => null);
+  Promise.all([get('admin_finds', { status: '' }), get('admin_finders'), get('price_guide'), get('announcements')]).then(([f, fd, pg, nw]) => {
+    if (FS !== back) return;
+    docs = fsDocs(f, fd, pg, nw, v => openSearch(v)); loaded = true;
+    note = !f || !f.ok ? 'Leads could not be loaded. Check your connection.' : f.more ? 'Searching your newest ' + f.finds.length + ' of ' + f.total + ' leads. Paste a link to check all of them.' : '';
+    paint();
+  });
+}
+// "/" or Ctrl/Cmd+K opens the search, as on the My Money site (never while you are typing in a box).
+function searchKey(e) {
+  if (FS || !HOST || HOST.classList.contains('fp-embed') || !(S.role === 'admin' && S.token && !S.asFinder)) return;
+  const el = e.composedPath()[0], typing = el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable);
+  if (((e.ctrlKey || e.metaKey) && String(e.key).toLowerCase() === 'k') || (e.key === '/' && !typing && !e.ctrlKey && !e.metaKey)) { e.preventDefault(); openSearch(); }
+}
+function searchBar() {
+  return h('button', { type: 'button', class: 'fs-open', 'aria-haspopup': 'dialog', onclick: () => openSearch() }, h('span', null, 'Search anything or paste a listing link'), h('kbd', null, '/'));
 }
 
 let HOST = null;
@@ -3563,10 +3682,11 @@ function host(embed) {
     e.preventDefault();
   }, { passive: false });
   ROOT = HOST.attachShadow({ mode: 'open' });
-  ROOT.addEventListener('keydown', e => { if (DOCK_KEYS) DOCK_KEYS(e); });
+  ROOT.addEventListener('keydown', e => { searchKey(e); if (DOCK_KEYS) DOCK_KEYS(e); });
+  document.addEventListener('keydown', searchKey);
   wideMQ.addEventListener('change', () => { if (S.role === 'admin' && !S.asFinder && S.tab === 'queue' && !S.openFind) render(); });
   addEventListener('resize', syncDock);
-  ROOT.append(h('style', null, CSS), h('header', { class: 'top' }, h('b', null, 'Finder Portal'), h('span', { id: 'who', class: 'mute' })), h('div', { id: 'outbox', class: 'wrap', style: 'padding-bottom:0' }), h('div', { id: 'crash', class: 'wrap', style: 'padding-bottom:0' }), h('main', { class: 'wrap', id: 'app' }));
+  ROOT.append(h('style', null, CSS + FS_CSS), h('header', { class: 'top' }, h('b', null, 'Finder Portal'), h('span', { id: 'who', class: 'mute' })), h('div', { id: 'outbox', class: 'wrap', style: 'padding-bottom:0' }), h('div', { id: 'crash', class: 'wrap', style: 'padding-bottom:0' }), h('main', { class: 'wrap', id: 'app' }));
   if (!HOST.classList.contains('fp-embed')) applyLook();
   const kept = store('fp.token') ? null : keptAdmin();
   if (kept) { store('fp.role', 'admin'); store('fp.token', kept.token); store('fp.name', kept.name); store('fp.fid', ''); }
