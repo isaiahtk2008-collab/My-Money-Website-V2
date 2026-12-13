@@ -424,7 +424,8 @@ async function checkChanged() {
 function startWarm() {
   if (WARM) return;
   scheduleCheck();
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && S.token) { WARM_MS = 30000; QUIET = 0; checkChanged(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && S.token) { WARM_MS = 30000; QUIET = 0; checkChanged(); pump(); recheckDrafts(); } });
+  addEventListener('online', () => { if (S.token) { pump(); recheckDrafts(); } });
 }
 // Tells the page around the portal how many leads are waiting for review (admin only). Only the number is kept, never lead details.
 function setPending(n) {
@@ -1881,7 +1882,7 @@ function who() { return S.asFinder || S.finderId || 'me'; }
 function lsGet(k, d) { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } }
 function lsSet(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
 const outKey = () => 'fp.outbox.' + who(), recentKey = () => 'fp.recent.' + who(), curKey = () => 'fp.cur.' + who();
-const OUT = { run: false, sent: 0, fixed: 0, why: [] };
+const OUT = { run: false, sent: 0, fixed: 0, why: [], ids: [] };
 // Links whose send was cut off by a bad connection. The server may have saved them anyway, so a later "Duplicate" for the same link means it arrived, not that the scout sent it twice. Kept on this device so it survives drafts and reloads.
 const maybeKey = () => 'fp.maybe.' + who();
 const linkKey = u => String(u || '').trim().toLowerCase();
@@ -1905,7 +1906,7 @@ function drawOutbox() {
   const bits = [];
   if (left) bits.push(msg('warn', 'Sending ' + left + ' lead' + (left === 1 ? '' : 's') + ' in the background. You can keep going.'));
   if (OUT.sent && !left) bits.push(msg('good', OUT.sent + ' lead' + (OUT.sent === 1 ? '' : 's') + ' sent.'));
-  if (OUT.fixed) bits.push(h('div', { class: 'msg err', role: 'alert' }, OUT.fixed + ' lead' + (OUT.fixed === 1 ? ' needs' : 's need') + ' fixing. ', OUT.why.slice(-OUT.fixed).map(x => h('div', null, x)), h('button', { class: 'btn', type: 'button', onclick: () => { OUT.fixed = 0; OUT.why = []; S.tab = 'drafts'; S.openFind = null; render(); } }, 'Open Drafts')));
+  if (OUT.fixed) bits.push(h('div', { class: 'msg err', role: 'alert' }, OUT.fixed + ' lead' + (OUT.fixed === 1 ? ' needs' : 's need') + ' fixing. ', OUT.why.slice(-OUT.fixed).map(x => h('div', null, x)), h('button', { class: 'btn', type: 'button', onclick: () => { OUT.fixed = 0; OUT.why = []; OUT.ids = []; S.tab = 'drafts'; S.openFind = null; render(); } }, 'Open Drafts')));
   bits.forEach(b => el.append(b));
 }
 function enqueue(item) { const a = lsGet(outKey(), []); a.push(item); lsSet(outKey(), a); drawOutbox(); pump(); }
@@ -1951,9 +1952,35 @@ async function pump() {
       }
       clearMaybe(it.body.url);
       const d = Object.assign({}, it.snap, { id: it.id, savedAt: new Date().toISOString(), err: whyNotSent(j) });
-      saveDrafts([d].concat(loadDrafts().filter(x => x.id !== it.id))); lsSet(outKey(), rest()); OUT.fixed++; OUT.why.push(String(it.label || 'Lead').slice(0, 60) + ': ' + d.err); drawOutbox();
+      saveDrafts([d].concat(loadDrafts().filter(x => x.id !== it.id))); lsSet(outKey(), rest()); OUT.fixed++; OUT.ids.push(it.id); OUT.why.push(String(it.label || 'Lead').slice(0, 60) + ': ' + d.err); drawOutbox();
     }
-  } finally { OUT.run = false; drawOutbox(); }
+  } finally { OUT.run = false; drawOutbox(); if (loadDrafts().some(unconfirmed)) setTimeout(recheckDrafts, 8000); }
+}
+// The server often saves a lead and only the answer is lost. Those drafts are asked about again later, and cleared once the lead turns out to be in My leads. Nothing is re-sent.
+const unconfirmed = d => !!d && (d.err === whyNotSent({ error: 'network' }) || d.err === whyNotSent({ error: 'not-json' }));
+let RECHECK = false;
+async function recheckDrafts() {
+  if (RECHECK || OUT.run || !S.token || document.hidden) return;
+  RECHECK = true;
+  const tok = S.token, key = draftKey(), found = [];
+  try {
+    for (const d of loadDrafts().filter(unconfirmed)) {
+      const url = String((d.vals || {}).url || '').trim(); if (!url) continue;
+      // The fixed sendId only tells the script this is a follow-up (not a scout trying someone else's link), so "mine" means the link really is in this scout's leads.
+      const c = await api('check_dup', { url: url, sendId: 'recheck' }, true);
+      if (S.token !== tok || draftKey() !== key) return;
+      if (!c || (!c.ok && c.error === 'network')) break;
+      if (!c.ok || !c.mine) continue;
+      const now = loadDrafts().find(x => x.id === d.id);
+      if (!now || !unconfirmed(now) || linkKey((now.vals || {}).url) !== linkKey(url)) continue;     // edited while we were asking
+      if ((lsGet(curKey(), null) || {}).id === d.id) { if (S.tab === 'send') continue; lsSet(curKey(), null); }   // never pull the form from under a finger
+      saveDrafts(loadDrafts().filter(x => x.id !== d.id)); clearMaybe(url); found.push(d.id);
+    }
+  } finally { RECHECK = false; }
+  if (!found.length) return;
+  found.forEach(id => { const i = OUT.ids.indexOf(id); if (i >= 0) { OUT.ids.splice(i, 1); OUT.why.splice(i, 1); OUT.fixed--; } });
+  OUT.sent += found.length; clearCache(AFFECTS.submit); drawOutbox();
+  if (S.tab === 'drafts') render(); else countDrafts();
 }
 
 /* drafts: kept on this device only (nothing is sent until the lead is submitted) */
@@ -2065,6 +2092,13 @@ function sendForm() {
     dupBox.textContent = '';   // a newer check (paste + change both fire) owns the box: no doubled messages
     if (!j.ok) { if (j.error === 'bad-url') badLink = { url: asked, why: whyNotSent(j) }; dupBox.append(msg('err', whyNotSent(j))); return; }
     dupState = j.duplicate && !j.mine;
+    if (j.mine && unconfirmed({ err: lastErr })) {
+      // The "not sent" draft on screen did arrive: drop it and its red warning, and give a clean form.
+      clearTimeout(saveT); if (curId) saveDrafts(loadDrafts().filter(x => x.id !== curId));
+      clearMaybe(asked); lsSet(curKey(), null); S.draft = null; SHOWN = ''; render();
+      const nb = $('#app'); if (nb) nb.prepend(msg('good', 'Good news: that lead did arrive. It is in My leads, so there is nothing more to do.'));
+      return;
+    }
     dupBox.append(j.mine ? msg('good', 'You already sent this link. It is in My leads, so there is nothing more to do.') : j.duplicate ? msg('err', whyNotSent({ error: 'duplicate' })) : msg('good', 'Not submitted yet (' + j.site + ').'));
   }
   /* Fill it in for me: three ways to get the details without typing (the link itself, pasted text, a screenshot). Only empty boxes are filled, and filled boxes are marked so the finder can check them. */
@@ -3482,7 +3516,7 @@ function draw(notice) {
     if (S.openFind) return findDetail(content, adminView);
     else if (S.tab === 'home') content.append(homeScreen());
     else if (S.tab === 'send') content.append(sendForm());
-    else if (S.tab === 'drafts') return draftsScreen(content);
+    else if (S.tab === 'drafts') { setTimeout(recheckDrafts, 0); return draftsScreen(content); }
     else if (S.tab === 'mine') return myLeads(content);
     else if (S.tab === 'profile') return profile(content);
     else if (S.tab === 'queue') return queue(content);
@@ -3693,7 +3727,7 @@ function host(embed) {
   const role = store('fp.role'), tok = store('fp.token');
   if (role && tok) { S.role = role; S.token = tok; S.name = store('fp.name') || ''; S.finderId = store('fp.fid') || ''; S.tab = role === 'admin' ? 'queue' : shared() ? 'send' : 'home'; }
   render();
-  if (S.token) { seedFromSaved(); setTimeout(() => { prefetch(); pump(); drawOutbox(); startWarm(); }, 400); }
+  if (S.token) { seedFromSaved(); setTimeout(() => { prefetch(); pump(); drawOutbox(); startWarm(); recheckDrafts(); }, 400); }
   return HOST;
 }
 window.FinderApp = { isLink: isLink, lookup: lookupView, openLead: openLead, sync: syncDock, host: host, parse: parseListingText, ocr: ocrImage, ocrMany: ocrImages, clean: cleanShot, column: listingColumn, top: startAtTitle, match: matchPurchase, isAdmin: () => S.role === 'admin' && !!S.token && !S.asFinder };
