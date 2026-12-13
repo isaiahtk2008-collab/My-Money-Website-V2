@@ -82,7 +82,8 @@ test('Ryzen monitor photo with glare: "with Radeon Graphics" is not part of the 
 test('the same photos read from the full frame alone never produce a WRONG value (blank is allowed)', () => {
   for (const [k, e] of Object.entries(REAL)) {
     const r = J(T.scOcrParse([{ n: 1, text: textOf(e, 'full'), conf: 80, words: [] }]));
-    if (r.fields.gpu2) assert.fail(k + ': invented gpu2 ' + r.fields.gpu2.value);
+    // the ROG screens really do list Intel Iris Xe beside the RTX 3060; before December 2026 the "(R)" spelling was not read at all
+    if (r.fields.gpu2 && !(k.startsWith('rog_') && r.fields.gpu2.value === 'Intel Iris Xe Graphics')) assert.fail(k + ': invented gpu2 ' + r.fields.gpu2.value);
     if (r.fields.cpu) assert.ok(!/with\s+radeon/i.test(r.fields.cpu.value), k + ': cpu keeps the integrated-graphics tail');
   }
 });
