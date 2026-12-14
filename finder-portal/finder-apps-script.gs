@@ -695,7 +695,8 @@ function checkDup_(url) {
     if (real) { p = parseListingX_(real); keys.push(p.key); }
   }
   // A lead that only EXPIRED (you never looked at it) does not block the link; a lead you rejected does.
-  const hit = readTab_(TAB.finds).rows.find(r => keys.indexOf(r['Dup Key']) >= 0 && !(r['Status'] === 'Rejected' && /^Expired/.test(r['Rejection Reason'])));
+  const same = r => { if (keys.indexOf(r['Dup Key']) >= 0) return true; const q = parseListingX_(r['Listing URL']); return q.ok && keys.indexOf(q.key) >= 0; };
+  const hit = readTab_(TAB.finds).rows.find(r => same(r) && !(r['Status'] === 'Rejected' && /^Expired/.test(r['Rejection Reason'])));
   return { ok: true, duplicate: !!hit, site: p.site, _hit: hit || null, _p: p };
 }
 // Every send from the app carries its own ID (sendId). When an answer is lost on the way back, the app sends the same lead again with the SAME id.
@@ -970,6 +971,7 @@ function adminSetStatus_(c, body) {
   const from = r['Status'];
   if (from === to) return { ok: true, unchanged: true };
   if (r['Purchased'] === 'yes' && to !== 'Accepted') return { ok: false, error: 'invalid', message: 'This lead is marked as bought. Undo the purchase first.' };
+  if (hasPay_(r) && to !== 'Accepted') return { ok: false, error: 'invalid', message: 'Pay is recorded for this lead. Remove it first.' };
   const reason = clean_(body.reason, 300);
   const undo = body.undo === true, reopen = !undo && from === 'Rejected' && to !== 'Rejected';
   if (to === 'Accepted' && body.force !== true && !undo) { const cl = clashFor_(r); if (cl) return { ok: false, error: 'clash', message: cl }; }
@@ -1065,7 +1067,7 @@ function adminSetActive_(c, body) {
   return { ok: true, active: to };
 }
 // Leads that were bought but not yet paid out. A finder with any of these cannot be deleted, so no money owed can ever lose its owner.
-function unpaidCount_(finderId, finds) { return finds.filter(r => r['Finder ID'] === finderId && r['Purchased'] === 'yes' && !r['Paid At']).length; }
+function unpaidCount_(finderId, finds) { return finds.filter(r => r['Finder ID'] === finderId && hasPay_(r) && !r['Paid At']).length; }
 // Deletes ONE deactivated finder (their account row and picture). Their leads, notes, comments and the whole history are kept, so everything stays provable.
 function adminDeleteFinder_(c, body) {
   const id = clean_(body.finderId, 40);
@@ -1193,6 +1195,11 @@ function adminMarkPurchased_(c, body) {
   if (clean_(body.finalPrice, 20)) { finalPrice = money_(body.finalPrice, 100000); if (finalPrice === null) return { ok: false, error: 'invalid', message: 'Enter the price you paid as a number.' }; }
   let override = '';
   if (clean_(body.overrideAmount, 20)) { override = money_(body.overrideAmount, 1000); if (override === null) return { ok: false, error: 'invalid', message: 'Enter the pay override as a number (0 to 1000).' }; }
+  if (hasPay_(r)) {
+    setCells_(TAB.finds, r._row, { 'Purchased': 'yes', 'Purchase Date': date, 'Final Buy Price': finalPrice });
+    log_(c, r['Find ID'], r['Finder ID'], 'purchased', '', '$' + r['Pay Amount'] + ' (recorded when accepted)', '');
+    return { ok: true, pay: parseFloat(r['Pay Amount']) || 0, tier: r['Pay Tier'] };
+  }
   // An optional tier (used when you confirm a matched purchase) wins over the lead's own listing type. Anything unknown is ignored.
   const key = LISTING_TYPES[clean_(body.tier, 20)] ? clean_(body.tier, 20) : tierKey_(r['Listing Type']);
   const auto = rateFor_(key, nowIso_());
@@ -1202,6 +1209,30 @@ function adminMarkPurchased_(c, body) {
   log_(c, r['Find ID'], r['Finder ID'], 'purchased', '', '$' + pay + ' earned (' + (override !== '' ? 'override' : LISTING_TYPES[key]) + ')', override !== '' ? 'standard pay was $' + auto + (reason ? '; ' + reason : '') : reason);
   if (finalPrice !== '') log_(c, r['Find ID'], r['Finder ID'], 'buy_price_recorded', '', '$' + finalPrice, '');
   return { ok: true, pay: pay, tier: key };
+}
+/* ---------- pay on accept: you may pay a scout for an accepted link before (or without) buying the device ---------- */
+const hasPay_ = r => r['Purchased'] === 'yes' || String(r['Pay Amount'] || '') !== '';
+function adminPayAccepted_(c, body) {
+  const r = findRow_(body.findId);
+  if (!r) return { ok: false, error: 'not-found' };
+  if (r['Status'] !== 'Accepted') return { ok: false, error: 'invalid', message: 'Accept the lead first.' };
+  if (hasPay_(r)) return { ok: false, error: 'invalid', message: 'Pay is already recorded for this lead.' };
+  let override = '';
+  if (clean_(body.amount, 20)) { override = money_(body.amount, 1000); if (override === null) return { ok: false, error: 'invalid', message: 'Enter the pay as a number (0 to 1000).' }; }
+  const key = tierKey_(r['Listing Type']), pay = override !== '' ? parseFloat(override) : rateFor_(key, nowIso_()), paid = body.paid === true;
+  setCells_(TAB.finds, r._row, { 'Pay Tier': key, 'Pay Override CAD': override, 'Pay Amount': String(pay), 'Paid At': paid ? nowIso_() : '', 'Pay Ref': paid ? clean_(body.ref, 60) : '' });
+  log_(c, r['Find ID'], r['Finder ID'], paid ? 'paid' : 'pay_added', '', '$' + pay, 'paid for an accepted link');
+  if (paid) notifyFinder_(r['Finder ID'], 'You got paid', 'A lead you found was marked paid. Open the portal to see your earnings.');
+  return { ok: true, pay: pay };
+}
+// Take back pay recorded on accept, while it is still unpaid and the device has not been bought.
+function adminPayRemove_(c, body) {
+  const r = findRow_(body.findId);
+  if (!r || r['Purchased'] === 'yes' || !hasPay_(r)) return { ok: false, error: 'not-found' };
+  if (r['Paid At']) return { ok: false, error: 'invalid', message: 'Already paid. Undo the payment first.' };
+  setCells_(TAB.finds, r._row, { 'Pay Tier': '', 'Pay Override CAD': '', 'Pay Amount': '' });
+  log_(c, r['Find ID'], r['Finder ID'], 'pay_removed', '$' + r['Pay Amount'], '', '');
+  return { ok: true };
 }
 /* ---------- purchase matching: a Bought form with a listing link finds the finder lead for that same listing ---------- */
 // Nothing is paid here. A match only flags the lead "awaiting"; you confirm it (and pick the pay category) on the Finders screen.
@@ -1215,8 +1246,11 @@ function adminPurchaseMatch_(c, body) {
   const keys = [p.key];
   if (p.key.indexOf('fbs:') === 0) { const real = resolveShareCached_(p.url); if (real) { const q = parseListingX_(real); if (q.ok) keys.push(q.key); } }
   // Expired leads count too: you may well buy something a finder sent days ago.
-  const hit = readTab_(TAB.finds).rows.find(r => keys.indexOf(r['Dup Key']) >= 0);
-  if (!hit) return { ok: true, matched: false };
+  const byKey = () => readTab_(TAB.finds).rows.find(r => keys.indexOf(r['Dup Key']) >= 0);
+  let hit = byKey();
+  // A lead saved under its share link is converted now, in case Facebook did not answer when it was sent.
+  if (!hit && p.key.indexOf('fb:') === 0 && repairShareLinks_(12, keys)) hit = byKey();
+  if (!hit) return p.key.indexOf('fb:') === 0 ? possibleMatch_(c, body, p) : { ok: true, matched: false };
   if (hit['Purchased'] === 'yes') return { ok: true, matched: false, already: true };
   const price = clean_(body.price, 20) ? money_(body.price, 100000) : '';
   const date = /^\d{4}-\d{2}-\d{2}$/.test(clean_(body.date, 10)) ? clean_(body.date, 10) : nowIso_().slice(0, 10);
@@ -1226,17 +1260,87 @@ function adminPurchaseMatch_(c, body) {
   log_(c, hit['Find ID'], hit['Finder ID'], 'purchase_matched', hit['Status'], info.device + (info.price !== '' ? ' for $' + info.price : ''), 'matched by listing link; waiting for your confirmation');
   return { ok: true, matched: true, findId: hit['Find ID'], suggest: info.suggest };
 }
+// PREVENTION, second chance: leads still saved under a share link get their real listing key. Newest first, a few at a time.
+// Stops early once one of the wanted keys turns up. Only the Dup Key changes; the link the finder sent is kept as it is.
+function repairShareLinks_(limit, want) {
+  const rows = readTab_(TAB.finds).rows, since = Date.now() - 30 * 86400000;
+  let tried = 0, fixed = 0;
+  for (let i = rows.length - 1; i >= 0 && tried < limit; i--) {
+    const r = rows[i];
+    if (r['Purchased'] === 'yes' || Date.parse(r['Submitted At']) < since) continue;
+    if (!unreadKey_(r['Dup Key'])) continue;
+    const s = parseListingX_(r['Listing URL']);
+    if (!s.ok || s.key.indexOf('fbs:') !== 0) continue;
+    tried++;
+    const real = resolveShareCached_(s.url), q = real ? parseListingX_(real) : null;
+    if (!q || !q.ok) continue;
+    setCells_(TAB.finds, r._row, { 'Dup Key': q.key });
+    r['Dup Key'] = q.key; fixed++;
+    if (want && want.indexOf(q.key) >= 0) break;
+  }
+  return fixed;
+}
+// BACKUP, only when no link matches: offer the leads that look like the same device. Nothing is accepted or paid until you pick one.
+const VARIANTS = ['ultra', 'edge', 'plus', 'pro', 'max', 'xl', 'fe', 'flip', 'fold', 'mini', 'air', 'neo'];
+function deviceWords_(s) {
+  const t = String(s || '').toLowerCase().replace(/(\d)\+/g, '$1 plus ').replace(/sm-[a-z0-9]+/g, ' ').replace(/\d+\s*(gb|tb)\b/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
+  const w = t ? t.split(' ') : [];
+  return { words: w, model: w.filter(x => /^([a-z]{1,3}\d{1,4}|\d{1,2})$/.test(x))[0] || '', variants: VARIANTS.filter(v => w.indexOf(v) >= 0).join(' ') };
+}
+function likeness_(device, price, seller, r, now) {
+  const a = deviceWords_(device), b = deviceWords_(r['Model']);
+  if (!a.words.length || !b.words.length || a.variants !== b.variants) return 0;
+  const both = a.words.filter((x, i) => x.length > 1 && a.words.indexOf(x) === i && b.words.indexOf(x) >= 0).length;
+  if (a.model ? b.words.indexOf(a.model) < 0 || !both : both < 2) return 0;
+  let score = 10 + both;
+  const paid = parseFloat(price), asked = parseFloat(r['Purchase Price'] || r['Asking Price']);
+  if (paid > 0 && asked > 0) {
+    const over = asked - paid;
+    if (over < -50 || over > 250) return 0;                  // you do not pay far above the asking price, or haggle away more than this
+    score += 8 - Math.min(8, Math.abs(over) / 25);
+  }
+  const who = String(seller || '').trim().toLowerCase(), them = String(r['Bought From'] || '').trim().toLowerCase();
+  if (who && them && (who.indexOf(them) === 0 || them.indexOf(who) === 0)) score += 10;
+  if (r['Status'] === 'In negotiation' || r['Status'] === 'Accepted') score += 6;
+  if (r['Status'] === 'Rejected') score -= 6;
+  return score - Math.min(10, (now - Date.parse(r['Submitted At'])) / 86400000 / 2);
+}
+// Only a lead still saved under a share link can be the same listing as a link that did not match. A lead with its own item link is provably another listing.
+const unreadKey_ = k => /^(fbs:|url:facebook\.com\/share\/)/.test(k);
+function possibleMatch_(c, body, p) {
+  const none = { ok: true, matched: false };
+  const device = clean_(body.device, 120);
+  const price = clean_(body.price, 20) ? money_(body.price, 100000) : '';
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(clean_(body.date, 10)) ? clean_(body.date, 10) : nowIso_().slice(0, 10);
+  const pid = sha256_(p.key + '|' + date + '|' + device).slice(0, 12), rows = readTab_(TAB.finds).rows;
+  if (rows.some(r => matchInfo_(r).pid === pid && r['Match State'])) return none;          // already offered or answered
+  const now = Date.now();
+  const top = rows.filter(r => r['Purchased'] !== 'yes' && unreadKey_(r['Dup Key']) && (r['Match State'] === '' || r['Match State'] === 'dismissed') && now - Date.parse(r['Submitted At']) < 30 * 86400000)
+    .map(r => ({ r: r, s: likeness_(device, price, body.seller, r, now) })).filter(x => x.s > 0).sort((a, b) => b.s - a.s).slice(0, 3);
+  top.forEach(x => {
+    const info = { pid: pid, device: device, price: price === null ? '' : price, date: date, seller: clean_(body.seller, 80), was: x.r['Status'], suggest: tierKey_(x.r['Listing Type']), at: nowIso_() };
+    setCells_(TAB.finds, x.r._row, { 'Match State': 'possible', 'Match Info': JSON.stringify(info) });
+    log_(c, x.r['Find ID'], x.r['Finder ID'], 'purchase_maybe', x.r['Status'], device, 'link did not match; looks like the same device');
+  });
+  return { ok: true, matched: false, possible: top.length };
+}
+// Every other lead offered for the same purchase.
+function siblings_(r) {
+  const pid = matchInfo_(r).pid;
+  return pid ? readTab_(TAB.finds).rows.filter(x => x['Find ID'] !== r['Find ID'] && x['Match State'] === 'possible' && matchInfo_(x).pid === pid) : [];
+}
+const isWaiting_ = r => r && (r['Match State'] === 'awaiting' || r['Match State'] === 'possible');
 function adminMatches_() {
   if (!matchReady_()) return { ok: true, matches: [], rates: {} };
   const now = nowIso_(), rates = {}; Object.keys(LISTING_TYPES).forEach(k => { rates[k] = rateFor_(k, now); });
-  const rows = readTab_(TAB.finds).rows.filter(r => r['Match State'] === 'awaiting');
-  return { ok: true, rates: rates, types: LISTING_TYPES, matches: rows.map(r => { const i = matchInfo_(r); return { findId: r['Find ID'], finderName: r['Finder Name'], model: r['Model'] || '', site: r['Source Site'], status: r['Status'], listingType: r['Listing Type'], submittedAt: r['Submitted At'], device: i.device || '', price: i.price === undefined ? '' : i.price, date: i.date || '', seller: i.seller || '', was: i.was || r['Status'], suggest: i.suggest || tierKey_(r['Listing Type']), at: i.at || '' }; }) };
+  const rows = readTab_(TAB.finds).rows.filter(r => isWaiting_(r));
+  return { ok: true, rates: rates, types: LISTING_TYPES, matches: rows.map(r => { const i = matchInfo_(r); return { findId: r['Find ID'], possible: r['Match State'] === 'possible', group: i.pid || '', paidPay: hasPay_(r) ? parseFloat(r['Pay Amount']) || 0 : null, link: r['Listing URL'], asking: r['Asking Price'] || '', finderName: r['Finder Name'], model: r['Model'] || '', site: r['Source Site'], status: r['Status'], listingType: r['Listing Type'], submittedAt: r['Submitted At'], device: i.device || '', price: i.price === undefined ? '' : i.price, date: i.date || '', seller: i.seller || '', was: i.was || r['Status'], suggest: i.suggest || tierKey_(r['Listing Type']), at: i.at || '' }; }) };
 }
 // Confirm: the lead is accepted (a rejected one is reopened, and that is logged), marked as bought at your tier, and the match is closed.
 function adminMatchConfirm_(c, body) {
   if (!matchReady_()) return { ok: false, error: 'needs-setup', message: 'Run setupTabs in the finder script once.' };
   const r = findRow_(body.findId);
-  if (!r || r['Match State'] !== 'awaiting') return { ok: false, error: 'not-found', message: 'That match is not waiting any more.' };
+  if (!isWaiting_(r)) return { ok: false, error: 'not-found', message: 'That match is not waiting any more.' };
   const info = matchInfo_(r), tier = LISTING_TYPES[clean_(body.tier, 20)] ? clean_(body.tier, 20) : (info.suggest || tierKey_(r['Listing Type']));
   const date = /^\d{4}-\d{2}-\d{2}$/.test(info.date || '') ? info.date : nowIso_().slice(0, 10);
   const from = r['Status'];
@@ -1246,6 +1350,7 @@ function adminMatchConfirm_(c, body) {
   }
   const m = adminMarkPurchased_(c, { findId: r['Find ID'], finalPrice: info.price === undefined || info.price === '' ? '' : String(info.price), date: date, tier: tier, reason: 'Matched purchase' });
   if (!m.ok) return m;
+  siblings_(findRow_(r['Find ID'])).forEach(x => setCells_(TAB.finds, x._row, { 'Match State': '', 'Match Info': '' }));
   const fresh = findRow_(r['Find ID']);
   setCells_(TAB.finds, fresh._row, { 'Match State': 'confirmed' });
   log_(c, r['Find ID'], r['Finder ID'], 'match_confirmed', from, '$' + m.pay + ' (' + LISTING_TYPES[tier] + ')', from === 'Accepted' ? '' : 'was ' + from + ', moved to payout');
@@ -1253,7 +1358,9 @@ function adminMatchConfirm_(c, body) {
 }
 function adminMatchDismiss_(c, body) {
   const r = findRow_(body.findId);
-  if (!r || r['Match State'] !== 'awaiting') return { ok: false, error: 'not-found', message: 'That match is not waiting any more.' };
+  if (!isWaiting_(r)) return { ok: false, error: 'not-found', message: 'That match is not waiting any more.' };
+  // "None of these" closes every lead offered for that purchase.
+  siblings_(r).forEach(x => setCells_(TAB.finds, x._row, { 'Match State': 'dismissed' }));
   setCells_(TAB.finds, r._row, { 'Match State': 'dismissed' });
   log_(c, r['Find ID'], r['Finder ID'], 'match_dismissed', '', '', 'you said the purchase is not from this finder');
   return { ok: true };
@@ -1274,7 +1381,7 @@ function adminMarkPaid_(c, body) {
   let n = 0, total = 0;
   ids.forEach(id => {
     const r = all.find(x => x['Find ID'] === id);
-    if (!r || r['Purchased'] !== 'yes' || r['Paid At']) return;
+    if (!r || !hasPay_(r) || r['Paid At']) return;
     setCells_(TAB.finds, r._row, { 'Paid At': nowIso_(), 'Pay Ref': clean_(body.ref, 60) });
     log_(c, r['Find ID'], r['Finder ID'], 'paid', '', '$' + r['Pay Amount'], clean_(body.note, 200));
     n++; total += parseFloat(r['Pay Amount']) || 0;
@@ -1290,7 +1397,7 @@ function adminUnpaid_(c, body) {
   return { ok: true };
 }
 function payRow_(r) {
-  return { findId: r['Find ID'], title: r['Model'] || ('Link from ' + r['Source Site']), type: r['Listing Type'], date: r['Purchase Date'], amount: parseFloat(r['Pay Amount']) || 0, paidAt: r['Paid At'], ref: r['Pay Ref'] || '', finderId: r['Finder ID'], finderName: r['Finder Name'] };
+  return { findId: r['Find ID'], title: r['Model'] || ('Link from ' + r['Source Site']), type: r['Listing Type'], bought: r['Purchased'] === 'yes', date: r['Purchase Date'] || String(r['Paid At'] || r['Submitted At']).slice(0, 10), amount: parseFloat(r['Pay Amount']) || 0, paidAt: r['Paid At'], ref: r['Pay Ref'] || '', finderId: r['Finder ID'], finderName: r['Finder Name'] };
 }
 function sumPay_(list) {
   const c = v => Math.round(v * 100), earned = list.reduce((a, x) => a + c(x.amount), 0), paid = list.filter(x => x.paidAt).reduce((a, x) => a + c(x.amount), 0);
@@ -1319,7 +1426,7 @@ function myBoard_(c, rows) {
 }
 function myPayouts_(c) {
   const mine = readTab_(TAB.finds).rows.filter(r => r['Finder ID'] === c.id);
-  const list = mine.filter(r => r['Purchased'] === 'yes').map(payRow_).sort((a, b) => (a.date < b.date ? 1 : -1));
+  const list = mine.filter(hasPay_).map(payRow_).sort((a, b) => (a.date < b.date ? 1 : -1));
   const all = readTab_(TAB.finds).rows, st = statsFor_(mine);
   const now = nowIso_(), rates = {};
   Object.keys(DEFAULT_RATES).forEach(k => { rates[k] = rateFor_(k, now); });             // today's pay, for the briefing screen
@@ -1330,7 +1437,7 @@ function adminPayouts_() {
   const finders = readTab_(TAB.finders).rows;
   const out = finders.map(f => {
     const mine = rows.filter(r => r['Finder ID'] === f['Finder ID']);
-    const list = mine.filter(r => r['Purchased'] === 'yes').map(payRow_).sort((a, b) => (a.date < b.date ? 1 : -1));
+    const list = mine.filter(hasPay_).map(payRow_).sort((a, b) => (a.date < b.date ? 1 : -1));
     return { finderId: f['Finder ID'], name: f['Name'], username: f['Username'] || '', items: list, totals: sumPay_(list), neg: negTotals_(mine), stats: statsFor_(mine) };
   });
   return { ok: true, finders: out };
@@ -1744,14 +1851,41 @@ function metaOf_(html, names) {
   }
   return '';
 }
-// A Facebook share link (facebook.com/share/...) redirects to the real listing. Only the redirect target is read, and only if it is a real Marketplace link.
+// A Facebook share link (facebook.com/share/...) stands for a real listing. Facebook answers different visitors differently, so it is asked a few ways:
+// by the redirect it sends (also a sign-in redirect that carries the listing in "next"), or by the address the page names for itself.
+// Only a real Marketplace listing link is ever accepted.
+const SHARE_UAS = ['facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)', PREVIEW_UA, ''];
+function itemLink_(s) {
+  let t = String(s || '').replace(/\\\//g, '/').replace(/&amp;/g, '&');
+  for (let i = 0; i < 2; i++) { try { t = decodeURIComponent(t); } catch (e) { break; } }
+  const m = /^(?:https:\/\/(?:www\.|m\.|web\.)?facebook\.com)?\/(?:login\/?(?:\.php)?\?(?:[^#]*&)?next=https:\/\/(?:www\.|m\.|web\.)?facebook\.com\/)?(?:marketplace\/item|commerce\/listing)\/(\d+)/i.exec(t)
+    || /[?&]next=https:\/\/(?:www\.|m\.|web\.)?facebook\.com\/(?:marketplace\/item|commerce\/listing)\/(\d+)/i.exec(t);
+  return m ? 'https://www.facebook.com/marketplace/item/' + m[1] + '/' : '';
+}
+function shareTry_(u, ua) {
+  let at = u;
+  for (let hop = 0; hop < 3; hop++) {
+    const opts = { muteHttpExceptions: true, followRedirects: false, headers: { 'Accept-Language': 'en-CA,en;q=0.9' } };
+    if (ua) opts.headers['User-Agent'] = ua;
+    const r = UrlFetchApp.fetch(at, opts);
+    const h = r.getHeaders ? r.getHeaders() : {}, loc = String(h['Location'] || h['location'] || '');
+    if (loc) {
+      const found = itemLink_(loc);
+      if (found) return found;
+      if (!/^https:\/\/(?:www\.|m\.|web\.)?facebook\.com\/share\//i.test(loc)) return '';
+      at = loc; continue;
+    }
+    const html = String((r.getContentText && r.getContentText()) || '').slice(0, 300000);
+    const c = /<link[^>]+rel=["']canonical["'][^>]*href=["']([^"']+)["']/i.exec(html);
+    return itemLink_(metaOf_(html, ['og:url'])) || itemLink_(c && c[1]);
+  }
+  return '';
+}
 function resolveShare_(u) {
-  try {
-    const r = UrlFetchApp.fetch(u, { muteHttpExceptions: true, followRedirects: false, headers: { 'User-Agent': PREVIEW_UA } });
-    const h = r.getHeaders ? r.getHeaders() : {}, loc = h['Location'] || h['location'] || '';
-    const pl = parseListingX_(String(loc).split('?')[0]);
-    return pl.ok && pl.site === 'Facebook' ? pl.url : '';
-  } catch (e) { return ''; }
+  for (let i = 0; i < SHARE_UAS.length; i++) {
+    try { const real = shareTry_(u, SHARE_UAS[i]); if (real) return real; } catch (e) { }
+  }
+  return '';
 }
 // One look-up per share link, remembered (also when it fails), so the duplicate check and the send do not both wait on Facebook.
 function resolveShareCached_(u) {
@@ -1793,6 +1927,34 @@ function testLinkPreview() {
   const TEST_URL = 'https://www.facebook.com/marketplace/item/PASTE_A_REAL_ITEM_ID_HERE/';
   const out = linkPreview_({ id: 'test' }, { url: TEST_URL });
   Logger.log(JSON.stringify(out, null, 2));
+}
+// RUN THIS YOURSELF to see whether Facebook gives this script the real link behind a share link. Put a share link below, run, open View > Logs.
+function testShareLink() {
+  const SHARE_URL = 'https://www.facebook.com/share/1ACirEjQRv/';
+  SHARE_UAS.forEach((ua, i) => { let out = ''; try { out = shareTry_(SHARE_URL, ua); } catch (e) { out = 'error: ' + e.message; } Logger.log('way ' + (i + 1) + ': ' + (out || 'no listing link')); });
+}
+// RUN THIS YOURSELF once: checks the Bought entries of the last 14 days that have a listing link, and puts anything that looks like a finder lead
+// under "Purchases to confirm". Nothing is accepted or paid. It only reads the Bought tabs.
+function recheckPurchaseLinks() {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  let checked = 0, found = 0;
+  try {
+    const since = Date.now() - 14 * 86400000;
+    ['Form Responses - Bought', 'Form Responses - PCs', 'Bought Access - Form'].forEach(name => {
+      let t; try { t = readTab_(name); } catch (e) { return; }
+      t.rows.forEach(r => {
+        const get = (...ks) => { for (let i = 0; i < ks.length; i++) { const h = Object.keys(r).find(k => k.trim().toLowerCase() === ks[i]); if (h && String(r[h]).trim()) return String(r[h]).trim(); } return ''; };
+        const link = get('listing link'), at = Date.parse(get('timestamp'));
+        if (!link || !(at >= since)) return;
+        const d = new Date(at), date = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+        const out = adminPurchaseMatch_({ role: 'admin', actor: 'admin', actorId: 'admin', actingAs: '' }, { link: link, device: get('pc model', 'phone model', 'model'), price: get('purchase price', 'purchased price').replace(/[$,]/g, ''), date: date, seller: get('bought from') });
+        checked++; if (out.matched || out.possible) found++;
+      });
+    });
+    bumpVer_(['all', 'g']);
+  } finally { try { lock.releaseLock(); } catch (x) { } }
+  log2_('RECHECK: ' + checked + ' purchases with a link, ' + found + ' waiting for you on the Finders screen.');
 }
 function suggestPlaces_(c, body) {
   if (!rateOk_(c.id, 'places', 60, 60)) return TOO_FAST;
@@ -2081,6 +2243,7 @@ function hourlyJob_() {
     notifyFinder_(r['Finder ID'], 'Lead update', 'One of your leads expired because nobody answered in time. Open the portal.');
     report.expired++;
   });
+  report.linked = repairShareLinks_(10);
   const hrs = parseFloat(p4_('reminder_hours')) || 0;
   if (hrs > 0) {
     const sent = {}; readCols_(TAB.history, ['Action', 'Find ID']).forEach(h => { if (h['Action'] === 'reminder_sent') sent[h['Find ID']] = 1; });
@@ -2100,7 +2263,7 @@ function hourlyJob_() {
 function hourlyJob() {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
-  try { const r = hourlyJob_(); if (r.expired || r.reminded) bumpVer_(['all', 'g']); log2_('HOURLY JOB: expired ' + r.expired + ', reminders sent ' + r.reminded); } finally { try { lock.releaseLock(); } catch (x) { } }
+  try { const r = hourlyJob_(); if (r.expired || r.reminded || r.linked) bumpVer_(['all', 'g']); log2_('HOURLY JOB: expired ' + r.expired + ', reminders sent ' + r.reminded); } finally { try { lock.releaseLock(); } catch (x) { } }
 }
 // Run this once. It adds the hourly timer (and does nothing if the timer already exists).
 function installTimer() {
@@ -2359,6 +2522,8 @@ function doPost(e) {
         case 'admin_reset_finder': return json(adminResetFinder_(c, body));
         case 'admin_set_active': return json(adminSetActive_(c, body));
         case 'admin_delete_finder': return json(adminDeleteFinder_(c, body));
+        case 'admin_pay_accepted': return json(adminPayAccepted_(c, body));
+        case 'admin_pay_remove': return json(adminPayRemove_(c, body));
         case 'admin_mark_purchased': return json(adminMarkPurchased_(c, body));
         case 'admin_purchase_match': return json(adminPurchaseMatch_(c, body));
         case 'admin_matches': return json(adminMatches_());
