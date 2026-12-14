@@ -1688,7 +1688,7 @@ function myPayouts_(c) {
   const now = nowIso_(), rates = {};
   Object.keys(DEFAULT_RATES).forEach(k => { rates[k] = rateFor_(k, now); });             // today's pay, for the briefing screen
   const me = findFinder_(c.id);
-  return { ok: true, payout: { open: openRequest_(me, mine), email: me ? me['Payout Req Email'] || me['Email'] || '' : '' }, rates: rates, items: list, totals: sumPay_(list), neg: negTotals_(mine), stats: st, level: gameOn_(me) ? levelFor_(deals_(mine)) : null, board: gameOn_(me) ? myBoard_(c, all) : { top: [], you: null, total: 0 }, game: gameOn_(me) ? game_(me, mine) : null };
+  return { ok: true, payout: { open: openRequest_(me, mine), email: me ? me['Payout Req Email'] || me['Email'] || '' : '' }, rates: rates, items: list, totals: sumPay_(list), neg: negTotals_(mine), stats: st, level: levelFor_(deals_(mine)), board: gameOn_(me) ? myBoard_(c, all) : { top: [], you: null, total: 0 }, game: gameOn_(me) ? game_(me, mine) : null };
 }
 function adminPayouts_() {
   const rows = readTab_(TAB.finds).rows;

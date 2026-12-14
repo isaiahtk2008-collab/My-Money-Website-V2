@@ -91,7 +91,7 @@ assert.equal(set({ points: { ...pts, lead: 8 } }).ok, true); assert.equal(my().g
 const off = (on, who = adm) => env.post({ action: 'admin_set_game_finder', token: who, finderId: lee.id, on });
 assert.equal(off(false, sam.token).ok, false, 'finders cannot switch it');
 assert.equal(off(false).ok, true);
-assert.equal(my().game, null); assert.equal(my().level, null); assert.ok(my().totals.earned > 0, 'money still shows');
+assert.equal(my().game, null); assert.ok(my().level.name, 'older copies of the site still get a level'); assert.ok(my().totals.earned > 0, 'money still shows');
 assert.equal(env.post({ action: 'set_goal', token: lee.token, name: 'a', amount: 50 }).ok, false);
 assert.ok(mine(sam).game, 'others keep it');
 assert.equal(off(true).ok, true); assert.ok(my().game);
