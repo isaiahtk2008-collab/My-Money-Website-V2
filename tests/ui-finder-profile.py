@@ -2,6 +2,8 @@
 # Add a profile picture (preview, save, 30 minute wait), remove it, and check the admin sees it.
 import json, subprocess, pathlib, time, struct, zlib, urllib.request
 from playwright.sync_api import sync_playwright
+import sys; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / 'helpers'))
+from finder_ui import sign_up, open_tab
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 def png(w, h):
     chunk = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d))
@@ -19,12 +21,10 @@ try:
     with sync_playwright() as p:
         b = p.chromium.launch(); pg = b.new_page(viewport={'width': 390, 'height': 800}); errs = []
         pg.on('pageerror', lambda e: errs.append(str(e)))
-        pg.goto(url); pg.wait_for_selector('#fid'); pg.get_by_role('tab', name='Sign up').click()
-        pg.fill('#fid', a['finderId']); pg.fill('#inv', a['inviteCode']); pg.fill('#un', 'NadiaY'); pg.fill('#pw', 'my-own-password-1'); pg.check('#cons')
-        pg.get_by_role('button', name='Sign up').click(); time.sleep(1.5)
+        pg.goto(url); sign_up(pg, a, 'NadiaY'); time.sleep(1.5)
         main = lambda: pg.evaluate(SH + ".querySelector('main').innerText")
         imgs = lambda sel: pg.evaluate(SH + f".querySelectorAll('{sel} .ava img').length")
-        pg.get_by_role('button', name='Got it').click(); pg.get_by_role('tab', name='Profile').click(); time.sleep(1)
+        open_tab(pg, 'Profile'); time.sleep(1)
         pg.set_input_files('#picfile', files=[{'name': 'me.png', 'mimeType': 'image/png', 'buffer': png(900, 600)}]); time.sleep(0.8)
         check('a preview and countdown show before saving', imgs('.pic') == 1 and 'Saving this picture in' in main())
         time.sleep(21.5)
@@ -45,7 +45,7 @@ try:
         check('the draft survives a reload', 'Pixel 9 auto draft' in main())
         pg.get_by_role('tab', name='Send a lead').click(); time.sleep(0.8); pg.fill('#qn', ''); time.sleep(0.8)
         check('emptying the form removes the automatic draft', pg.get_by_role('tab', name='Drafts', exact=True).count() == 1)
-        pg.get_by_role('tab', name='Profile').click(); time.sleep(1.2)
+        open_tab(pg, 'Profile'); time.sleep(1.2)
         check('email saved by itself', val('email') == 'n@example.com', val('email'))
         pg.set_input_files('#picfile', files=[{'name': 'x.txt', 'mimeType': 'text/plain', 'buffer': b'no'}]); time.sleep(0.5)
         check('a non-picture is refused', 'could not be read' in main())

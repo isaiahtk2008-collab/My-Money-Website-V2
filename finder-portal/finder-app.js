@@ -8,7 +8,7 @@ const CSS = `:host{--p-bg:#0f1419;--p-card:#18202a;--p-line:#2a3542;--p-text:#e8
 .wrap{max-width:720px;margin:0 auto;padding:16px}
 header.top{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 16px;border-bottom:1px solid var(--p-line);background:var(--p-bg)}
 header.top b{font-size:17px}
-.tabs{display:flex;gap:6px;margin:14px 0;flex-wrap:wrap}
+.tabs{display:flex;gap:6px;margin:14px 0;flex-wrap:wrap}.tabs .tab.more{display:none}#outbox:empty,#crash:empty{display:none}
 .tab,.btn,.pill{border:1px solid var(--p-line);background:var(--p-card);color:var(--p-text);border-radius:999px;padding:9px 16px;font:inherit;cursor:pointer}
 .tab[aria-selected=true]{background:var(--p-acc);color:#fff;border-color:var(--p-acc)}
 .btn{border-radius:10px}.btn.pri{background:var(--p-acc);color:#fff;border-color:var(--p-acc)}.btn.bad{color:var(--p-bad)}.btn.ok{color:var(--p-ok)}
@@ -125,6 +125,13 @@ h2{font-size:22px;font-weight:600}h3{font-size:17px;font-weight:600}
 :host(:not(.fp-embed)) #app>.tabs .tab{border:0;background:transparent;flex:1 0 auto;min-width:76px;padding:8px 10px;font-size:13px;border-radius:14px;text-align:center}
 :host(:not(.fp-embed)) #app>.tabs .tab[aria-selected=true]{background:color-mix(in srgb,var(--p-acc) 22%,transparent);color:var(--p-text);font-weight:600}
 :host(:not(.fp-embed)) .wrap{padding-bottom:88px}
+:host(:not(.fp-embed)) #app>.tabs .tab.more{display:block}
+:host(:not(.fp-embed)) #app>.tabs:not(.open) .tab.sec{display:none}
+:host(:not(.fp-embed)) #app>.tabs .tab{flex:1 1 auto;min-width:0;padding:8px 6px;white-space:nowrap}
+:host(:not(.fp-embed)) #app>.tabs.open{flex-wrap:wrap}
+:host(:not(.fp-embed)) #app>.tabs.open .tab{flex:1 0 30%}
+:host(:not(.fp-embed)) #app>.tabs .tab.more.on{background:color-mix(in srgb,var(--p-acc) 22%,transparent);font-weight:600}
+:host(:not(.fp-embed)) #app>.tabs:not(.open):has(.sec[data-new]) .tab.more::after{content:' •';color:var(--p-acc)}
 :host(:not(.fp-embed)) .toast{bottom:calc(76px + env(safe-area-inset-bottom))}
 :host(:not(.fp-embed)) .bar{bottom:72px}
 .kv{grid-template-columns:104px 1fr}
@@ -292,7 +299,7 @@ function money(v) { return v === '' || v == null ? '' : '$' + v; }
 // Speed: screens that only read data are remembered for 2 minutes and quietly refreshed in the background every minute, so tabs open instantly and stay current. A change clears only the screens it affects (a new lead clears the lead lists, not Profile).
 const READS = ['announcements', 'link_preview', 'admin_seller', 'admin_blocked', 'admin_insights', 'suggest_places', 'price_guide', 'my_finds', 'my_payouts', 'profile', 'get_find', 'admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_alerts', 'admin_push', 'admin_rates', 'admin_matches', 'meet_slots', 'admin_avatars', 'admin_settings'];
 const FRESH_MS = 120000;
-const AFFECTS = { welcome_seen: ['profile', 'announcements'], news_seen: ['announcements'], report_read: [], change_password: [], set_username: [], set_avatar: [], set_prefs: [], email_send_code: [], email_verify: [], submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
+const AFFECTS = { welcome_seen: ['profile', 'announcements'], news_seen: ['announcements'], send_failed: [], report_read: [], change_password: [], set_username: [], set_avatar: [], set_prefs: [], email_send_code: [], email_verify: [], submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
 // Lead changes on your side clear only the lead screens. Before, an admin change wiped every saved screen (price guide, settings, pictures...), so the next tab or chip tap waited on the sheet.
 const LEAD_SCREENS = ['admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'admin_insights', 'admin_payouts', 'admin_matches', 'admin_alerts', 'my_finds', 'get_find', 'my_payouts', 'meet_slots'];
 ['admin_set_status', 'admin_mark_purchased', 'admin_unpurchase', 'admin_match_confirm', 'admin_match_dismiss', 'admin_neg_paid', 'admin_mark_paid', 'admin_unpaid', 'admin_purchase_match'].forEach(a => { AFFECTS[a] = LEAD_SCREENS; });
@@ -425,7 +432,7 @@ function startWarm() {
   if (WARM) return;
   scheduleCheck();
   document.addEventListener('visibilitychange', () => { if (!document.hidden && S.token) { WARM_MS = 30000; QUIET = 0; checkChanged(); pump(); recheckDrafts(); } });
-  addEventListener('online', () => { if (S.token) { pump(); recheckDrafts(); } });
+  addEventListener('online', () => { if (S.token) { pump(); recheckDrafts(); reportFailures(); } });
 }
 // Tells the page around the portal how many leads are waiting for review (admin only). Only the number is kept, never lead details.
 function setPending(n) {
@@ -478,6 +485,7 @@ function keptAdmin() { const k = lsGet(KEEP_KEY, null); if (k && k.token && k.ex
 function signOut(expired) {
   const kept = lsGet(KEEP_KEY, null);
   if (kept && S.role === 'admin' && kept.token === S.token) lsSet(KEEP_KEY, null);
+  if (keptFinder() && keptFinder().token === S.token) lsSet(KEEP_FINDER, null);
   CACHE.clear(); try { sessionStorage.removeItem(BOOT_KEY); localStorage.removeItem(BOOT_KEY); } catch (e) { } clearTimeout(WARM); WARM = null; S.ver = '';
   clearTimeout(SAVE.timer); SAVE.view = null;
   if (!expired && S.role === 'admin') { SAVE.ops = []; lsSet(SAVE_KEY, null); }
@@ -488,6 +496,8 @@ function signOut(expired) {
   render(expired ? 'Your session ended. Please sign in again.' : '');
 }
 const HINT_KEY = 'fp.hint';
+const KEEP_FINDER = 'fp.keepf';          // a scout who ticked "Keep me signed in": the session (never the password) until it ends or they sign out
+function keptFinder() { const k = lsGet(KEEP_FINDER, null); return k && k.token && k.fid && k.expires > Date.now() ? k : null; }
 function signInHint() { const x = lsGet(HINT_KEY, null); return x && typeof x === 'object' && (x.id || x.un) ? x : null; }
 function signedIn(role, j) {
   S.role = role; S.token = j.token; S.name = j.name || 'Admin'; S.finderId = j.finderId || '';
@@ -496,8 +506,9 @@ function signedIn(role, j) {
   if (role === 'admin') lsSet(KEEP_KEY, j.keep ? { token: j.token, name: S.name, expires: j.expires } : null);
   // Remember who signed in on this device (ID and username only, never the password) so the sign-in box can remind them.
   if (role === 'finder' && !j.adminActing && j.finderId) lsSet(HINT_KEY, { id: j.finderId, un: j.username || '' });
+  if (role === 'finder') lsSet(KEEP_FINDER, j.keep && !j.adminActing ? { token: j.token, name: S.name, fid: S.finderId, expires: j.expires } : null);
   render();
-  seedFromSaved(); setTimeout(() => { prefetch(); pump(); startWarm(); }, 400);
+  seedFromSaved(); setTimeout(() => { prefetch(); pump(); startWarm(); reportFailures(); }, 400);
 }
 function loading(box) { box.textContent = ''; for (let i = 0; i < 3; i++) box.append(h('div', { class: 'skel', 'aria-hidden': 'true' })); box.setAttribute('aria-busy', 'true'); setTimeout(() => box.removeAttribute('aria-busy'), 4000); }
 const ACCENTS = [['blue', '#1a73e8', 'Blue'], ['green', '#188a5b', 'Green'], ['purple', '#7c4dff', 'Purple'], ['orange', '#c25e00', 'Orange'], ['pink', '#d81b60', 'Pink']];
@@ -609,7 +620,7 @@ function briefing(box) {
     h('div', { class: 'card' }, h('h3', null, 'How to submit'), h('ol', null,
       h('li', null, 'Copy the listing link and check "Price targets".'),
       h('li', null, 'Open "Send a lead", paste the link and pick how far you got with the seller.'),
-      h('li', null, 'Press Send, then follow its status under your leads: Pending, In negotiation, Accepted or Rejected.'))),
+      h('li', null, 'Press Send, then follow its status under your leads: Pending, In negotiation, Accepted or Passed.'))),
     pay,
     h('div', { class: 'card' }, h('h3', null, 'Keep this for next time'), h('div', null, 'Finder ID: ', h('b', null, w.id || S.finderId)), w.un ? h('div', null, 'Username: ', h('b', null, w.un)) : null, h('div', { class: 'mute' }, 'Sign in with either one and the password you just chose.')),
     h('p', { style: 'text-align:center' }, h('b', null, 'Good luck, and happy hunting!')),
@@ -699,7 +710,7 @@ function countPrices() {
   const got = (j) => { if (S.role === 'admin' && !S.asFinder) { if (j && j.ok) labelGuideTab(j); return; }
     const t = $$('.tab').find(x => /^Price targets/.test(x.textContent)); if (!t || !j || !j.ok) return;
     const seen = lsGet(seenPriceKey(), []), n = (j.changes || []).filter(x => seen.indexOf(x.id) < 0).length;
-    t.textContent = 'Price targets' + (n && S.tab !== 'prices' ? ' (' + n + ' new)' : ''); };
+    t.textContent = 'Price targets' + (n && S.tab !== 'prices' ? ' (' + n + ' new)' : ''); t.toggleAttribute('data-new', !!n && S.tab !== 'prices'); };
   if (S.role !== 'finder' && !(S.role === 'admin' && !S.asFinder)) return;
   const c = peek('price_guide'); if (c) return got(c);
   api('price_guide').then(got).catch(() => { });
@@ -825,7 +836,7 @@ function countNews() {
   if (S.role !== 'finder') return;
   const got = (j) => { const t = $$('.tab').find(x => /^Announcements/.test(x.textContent)); if (!t || !j || !j.ok) return;
     const n = j.items.filter(x => !isPast(x)).length;
-    t.textContent = 'Announcements' + (n ? ' (' + n + ' new)' : ''); };
+    t.textContent = 'Announcements' + (n ? ' (' + n + ' new)' : ''); t.toggleAttribute('data-new', !!n); };
   const c = peek('announcements'); if (c) return got(c);
   api('announcements').then(got).catch(() => { });
 }
@@ -913,7 +924,8 @@ function renderAuth(notice) {
       const hint = signInHint();
       f.append(...[hint ? h('div', { class: 'msg good' }, 'Last signed in on this device as ', h('b', null, hint.un || hint.id), hint.un ? ' (Finder ID ' + hint.id + ')' : '', '. ', h('button', { class: 'btn', type: 'button', onclick: () => { lsSet(HINT_KEY, null); draw(); } }, 'Not me')) : null,
         h('label', { for: 'fid' }, 'Finder ID or username'), h('input', { id: 'fid', autocomplete: 'username', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', required: true, value: hint ? (hint.un || hint.id) : '' }),
-        h('label', { for: 'pw' }, 'Password'), h('input', { id: 'pw', type: 'password', autocomplete: 'current-password', required: true })].filter(Boolean));
+        h('label', { for: 'pw' }, 'Password'), h('input', { id: 'pw', type: 'password', autocomplete: 'current-password', required: true }),
+        h('label', { class: 'opt' }, h('input', { type: 'checkbox', id: 'keep' }), h('span', null, 'Keep me signed in on this device (only on your own, locked phone or computer)'))].filter(Boolean));
     } else if (mode === 'invite') {
       box.append(tabs, signUp());
       return;
@@ -928,7 +940,7 @@ function renderAuth(notice) {
       let j;
       try {
         const v = id => ($('#' + id, f) || { value: '' }).value;
-        if (mode === 'login') j = await api('login', { finderId: v('fid').trim(), password: v('pw') });
+        if (mode === 'login') { const keep = $('#keep', f).checked; j = await api('login', { finderId: v('fid').trim(), password: v('pw') }); if (j && j.ok) j.keep = keep; }
         else { const keep = $('#keep', f).checked; j = await api('admin_login', { password: v('pw'), keep: keep }); if (j && j.ok) j.keep = keep; }
       } catch (e) { j = { ok: false, message: 'Could not sign in. Check your connection and try again.' }; }
       btn.disabled = false;
@@ -1962,9 +1974,19 @@ async function pump() {
       }
       clearMaybe(it.body.url);
       const d = Object.assign({}, it.snap, { id: it.id, savedAt: new Date().toISOString(), err: whyNotSent(j) });
-      saveDrafts([d].concat(loadDrafts().filter(x => x.id !== it.id))); lsSet(outKey(), rest()); OUT.fixed++; OUT.ids.push(it.id); OUT.why.push(String(it.label || 'Lead').slice(0, 60) + ': ' + d.err); drawOutbox();
+      saveDrafts([d].concat(loadDrafts().filter(x => x.id !== it.id))); lsSet(outKey(), rest()); countDrafts(); noteFailure(j, it); OUT.fixed++; OUT.ids.push(it.id); OUT.why.push(String(it.label || 'Lead').slice(0, 60) + ': ' + d.err); drawOutbox();
     }
   } finally { OUT.run = false; drawOutbox(); if (loadDrafts().some(unconfirmed)) setTimeout(recheckDrafts, 8000); }
+}
+// Why a send failed is kept until it can be told to the script (often there is no connection at that moment).
+const failKey = () => 'fp.fails.' + who();
+function noteFailure(j, it) { lsSet(failKey(), lsGet(failKey(), []).concat({ reason: String((j && j.error) || 'unknown'), wasAway: document.hidden, tries: it.tries || 1 }).slice(-10)); setTimeout(reportFailures, 5000); }
+async function reportFailures() {
+  if (!S.token || S.role !== 'finder' || document.hidden) return;
+  const a = lsGet(failKey(), []); if (!a.length) return;
+  lsSet(failKey(), a.slice(1));
+  const r = await api('send_failed', a[0]).catch(() => null);
+  if (r && r.error === 'network') lsSet(failKey(), [a[0]].concat(lsGet(failKey(), []))); else if (a.length > 1) setTimeout(reportFailures, 2000);
 }
 // The server often saves a lead and only the answer is lost. Those drafts are asked about again later, and cleared once the lead turns out to be in My leads. Nothing is re-sent.
 const unconfirmed = d => !!d && (d.err === whyNotSent({ error: 'network' }) || d.err === whyNotSent({ error: 'not-json' }));
@@ -1979,7 +2001,7 @@ async function recheckDrafts() {
       // The fixed sendId only tells the script this is a follow-up (not a scout trying someone else's link), so "mine" means the link really is in this scout's leads.
       const c = await api('check_dup', { url: url, sendId: 'recheck' }, true);
       if (S.token !== tok || draftKey() !== key) return;
-      if (!c || (!c.ok && c.error === 'network')) break;
+      if (!c || (!c.ok && (c.error === 'network' || c.error === 'slow-down'))) break;
       if (!c.ok || !c.mine) continue;
       const now = loadDrafts().find(x => x.id === d.id);
       if (!now || !unconfirmed(now) || linkKey((now.vals || {}).url) !== linkKey(url)) continue;     // edited while we were asking
@@ -2594,7 +2616,7 @@ async function myLeads(box) {
     note.hidden = !note.textContent;
     // Passed (rejected) leads sit in a collapsed Closed section so the list a finder sees first is about what is still alive.
     const card = f => h('div', { class: 'card click', tabindex: '0', role: 'button', onclick: () => { S.openFind = f['Find ID']; render(); }, onkeydown: e => { if (e.key === 'Enter') { S.openFind = f['Find ID']; render(); } } },
-      h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, title(f)), pill(f['Status'])), h('div', { class: 'mute' }, money(f['Asking Price']) + ' - ' + f['Listing Type'] + ' - ' + fmt(f['Submitted At'])),
+      h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, title(f)), pill(f['Status'])), h('div', { class: 'mute' }, [f['Asking Price'] ? money(f['Asking Price']) : '', f['Listing Type'], fmt(f['Submitted At'])].filter(Boolean).join(' - ')),
       negPill(f) ? h('div', { style: 'margin-top:6px' }, negPill(f)) : null,
       f['Status'] === 'Rejected' && f['Rejection Reason'] ? h('div', { style: 'margin-top:6px' }, h('span', { class: 'chipr' }, f['Rejection Reason']), tipFor(f['Rejection Reason']) ? h('div', { class: 'mute', style: 'margin-top:4px' }, tipFor(f['Rejection Reason'])) : null) : null);
     const recent = f => (Date.now() - new Date(f['Submitted At']).getTime()) < CLOSED_DAYS * 86400000;
@@ -3255,7 +3277,7 @@ async function finders(box) {
   box.textContent = '';
   if (!j.ok) { box.append(msg('err', 'Could not load.')); return; }
   const out = h('div');
-  if (S.flash) { box.append(msg('good', S.flash)); S.flash = ''; }
+  if (S.flash) { const was = S.flash; box.append(msg('good', was)); setTimeout(() => { if (S.flash === was) S.flash = ''; }, 4000); }   // a redraw right after must not swallow it
   const name = h('input', { id: 'nf', maxlength: '60', placeholder: 'Name or nickname' });
   box.append(h('div', { class: 'card' }, h('h3', null, 'Add a finder'), name, h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn pri', onclick: async () => {
     const r = await api('admin_add_finder', { name: name.value });
@@ -3374,12 +3396,14 @@ function reasonsEditor(box, current) {
     h('h3', null, 'What the finder sees'), prev, h('div', { style: 'margin-top:10px' }, save), out);
   draw(); box.append(card);
 }
+const SETTINGS_SAVED = 'Settings saved. Finders pick them up within a minute or two.';
 async function adminSettings(box) {
   loading(box);
   const j = await api('admin_settings', undefined, true);
   box.textContent = '';
   if (!j.ok) { box.append(msg('err', j.error === 'unknown' ? 'Settings turn on after the finder script is updated.' : j.message || 'Could not load.')); return; }
   const inputs = {}, out = h('div', { 'aria-live': 'polite' });
+  if (Date.now() - (S.savedAt || 0) < 6000) out.append(msg('good', SETTINGS_SAVED));   // the screen redraws after a save; keep the answer visible
   let shown = j.settings;
   SETTING_GROUPS.forEach(([name, rows]) => {
     const card = h('div', { class: 'card' }, h('h3', null, name));
@@ -3411,7 +3435,7 @@ async function adminSettings(box) {
     const r = await api('admin_set_settings', { settings: changed });
     save.disabled = false; out.textContent = '';
     if (!r.ok) { out.append(msg('err', r.message || 'Could not save.')); return; }
-    shown = r.settings; out.append(msg('good', 'Settings saved. Finders pick them up within a minute or two.'));
+    shown = r.settings; S.savedAt = Date.now(); out.append(msg('good', SETTINGS_SAVED));
   } }, 'Save settings');
   box.append(h('div', { class: 'card' }, save, out));
 }
@@ -3514,6 +3538,12 @@ function draw(notice) {
   const nDrafts = (S.role === 'finder' || acting) ? loadDrafts().length : 0;
   const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['board', 'Scoreboard'], ['guide', 'Price guide'], ['news', 'Announcements'], ['finders', 'Finders'], ['settings', 'Settings'], ['look', 'Appearance']] : [['home', 'Home'], ['send', 'Send a lead'], ['drafts', 'Drafts' + (nDrafts ? ' (' + nDrafts + ')' : '')], ['mine', 'My leads'], ['prices', 'Price targets'], ['earn', 'Earnings'], ['news', 'Announcements'], ['profile', 'Profile']];
   const bar = h('div', { class: 'tabs', role: 'tablist', onkeydown: e => { if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; const t = $$('.tab', bar), i = t.indexOf(e.target); if (i < 0) return; e.preventDefault(); t[(i + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : t.length - 1)) % t.length].focus(); } }, tabsFor.map(([k, t]) => h('button', { class: 'tab', role: 'tab', 'aria-selected': String(S.tab === k && !S.openFind), onclick: () => { S.tab = k; S.openFind = null; render(); } }, t)));
+  // Phones show four tabs and "More"; wider screens show them all.
+  if (S.role === 'finder' || acting) {
+    const extra = ['prices', 'earn', 'news', 'profile'];
+    $$('.tab', bar).forEach((b, i) => { if (extra.indexOf(tabsFor[i][0]) >= 0) b.classList.add('sec'); });
+    bar.append(h('button', { class: 'tab more' + (extra.indexOf(S.tab) >= 0 ? ' on' : ''), type: 'button', 'aria-expanded': 'false', onclick: e => e.currentTarget.setAttribute('aria-expanded', String(bar.classList.toggle('open'))) }, 'More'));
+  }
   if (acting) app.append(msg('warn', 'You are acting as a finder. Everything you do is recorded as "admin acting as ' + S.asFinder + '".'), h('button', { class: 'btn', onclick: () => { S.asFinder = ''; S.tab = 'queue'; S.openFind = null; render(); } }, 'Back to admin'));
   if (S.role === 'finder' || acting) app.append(finderNotices());
   if (HOST.classList.contains('fp-embed')) app.append(h('div', { class: 'fpbar' }, bar, h('div', { class: 'fpwho' }, ...$('#who').childNodes)), content);
@@ -3734,10 +3764,12 @@ function host(embed) {
   if (!HOST.classList.contains('fp-embed')) applyLook();
   const kept = store('fp.token') ? null : keptAdmin();
   if (kept) { store('fp.role', 'admin'); store('fp.token', kept.token); store('fp.name', kept.name); store('fp.fid', ''); }
+  const mine = store('fp.token') ? null : keptFinder();
+  if (mine) { store('fp.role', 'finder'); store('fp.token', mine.token); store('fp.name', mine.name); store('fp.fid', mine.fid); }
   const role = store('fp.role'), tok = store('fp.token');
   if (role && tok) { S.role = role; S.token = tok; S.name = store('fp.name') || ''; S.finderId = store('fp.fid') || ''; S.tab = role === 'admin' ? 'queue' : shared() ? 'send' : 'home'; }
   render();
-  if (S.token) { seedFromSaved(); setTimeout(() => { prefetch(); pump(); drawOutbox(); startWarm(); recheckDrafts(); }, 400); }
+  if (S.token) { seedFromSaved(); setTimeout(() => { prefetch(); pump(); drawOutbox(); startWarm(); recheckDrafts(); reportFailures(); }, 400); }
   return HOST;
 }
 window.FinderApp = { isLink: isLink, lookup: lookupView, openLead: openLead, sync: syncDock, host: host, parse: parseListingText, ocr: ocrImage, ocrMany: ocrImages, clean: cleanShot, column: listingColumn, top: startAtTitle, match: matchPurchase, isAdmin: () => S.role === 'admin' && !!S.token && !S.asFinder };

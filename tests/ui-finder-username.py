@@ -2,6 +2,8 @@
 # Sign up with a username, change it in Profile (the header, profile and sign-in reminder must update at once), sign out, sign in with @name, CAPITALS and the Finder ID.
 import json, subprocess, pathlib, time, urllib.request
 from playwright.sync_api import sync_playwright
+import sys; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / 'helpers'))
+from finder_ui import sign_up, open_tab
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 srv = subprocess.Popen(['node', 'tests/helpers/finder-ui-seed.mjs'], cwd=ROOT, stdout=subprocess.PIPE, text=True)
 info = json.loads(srv.stdout.readline()); port = info['port']; url = f"http://localhost:{port}/?api=/api"
@@ -15,16 +17,14 @@ try:
     with sync_playwright() as p:
         b = p.chromium.launch(); pg = b.new_page(viewport={'width': 390, 'height': 800}); errs = []
         pg.on('pageerror', lambda e: errs.append(str(e)))
-        pg.goto(url); pg.wait_for_selector('#fid'); pg.get_by_role('tab', name='Sign up').click()
-        pg.fill('#fid', a['finderId']); pg.fill('#inv', a['inviteCode']); pg.fill('#un', 'NadiaY'); pg.fill('#pw', 'my-own-password-1'); pg.check('#cons')
-        pg.get_by_role('button', name='Sign up').click(); time.sleep(1.5)
+        pg.goto(url); sign_up(pg, a, 'NadiaY'); time.sleep(1.5)
         who = lambda: pg.evaluate(SH + ".querySelector('#who').innerText")
         main = lambda: pg.evaluate(SH + ".querySelector('main').innerText")
         check('header shows the username after sign-up', who().startswith('NadiaY'), who())
-        pg.get_by_role('tab', name='Profile').click(); time.sleep(1)
+        open_tab(pg, 'Profile'); time.sleep(1)
         pg.fill('#uname', 'nadia.y'); pg.get_by_role('button', name='Save username').click(); time.sleep(1.2)
         check('header updates at once after a change', who().startswith('nadia.y'), who())
-        check('profile and sign-up card show the new name, with a saved message', 'Username saved: nadia.y' in main() and 'Username: nadia.y' in main() and 'NadiaY' not in main(), main()[:300])
+        check('profile shows the new name, with a saved message', 'Username saved: nadia.y' in main() and 'NadiaY' not in main(), main()[:300])
         pg.get_by_role('button', name='Sign out').click(); time.sleep(1)
         check('sign-in reminder shows the new name', 'Last signed in on this device as nadia.y' in main(), main()[:300])
         for w in ['@nadia.y', 'NADIA.Y', ' nadia.y ', a['finderId']]:

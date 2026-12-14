@@ -17,7 +17,7 @@ try:
         pg.get_by_role('tab', name='Settings').click(); time.sleep(1)
         check('countdown starts at 20', pg.input_value('#set_undo_seconds') == '20')
         pg.fill('#set_undo_seconds', '45'); pg.fill('#set_announcement', 'Hello team'); pg.get_by_role('button', name='Save settings').click(); time.sleep(1.2)
-        check('saved', 'Settings saved' in main(), main()[-300:])
+        check('saved', 'Settings saved' in main(), main())
         pg.screenshot(path='/tmp/settings.png', full_page=True)
         pg.get_by_role('tab', name='Finders').click(); time.sleep(1.2); pg.get_by_role('button', name='Open as this finder').first.click(); time.sleep(1.2)
         check('finder sees the announcement', 'Hello team' in main(), main()[:300])

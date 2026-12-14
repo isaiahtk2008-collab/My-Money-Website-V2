@@ -19,7 +19,7 @@ try:
         for name, size in (('phone', (390, 800)), ('desktop', (1280, 900))):
             pg = b.new_page(viewport={'width': size[0], 'height': size[1]}); pg.on('pageerror', lambda e: errs.append(str(e)))
             pg.add_init_script("sessionStorage.setItem('fp.role','finder');sessionStorage.setItem('fp.token','%s');sessionStorage.setItem('fp.name','Da_Tester_Boiii');sessionStorage.setItem('fp.fid','%s')" % (info['token'], info['fid']))
-            pg.goto(url); pg.wait_for_selector('#hl'); pg.wait_for_selector('.h-tiles .tile'); pg.wait_for_selector('.h-money .h-sums'); time.sleep(1.5)
+            pg.goto(url); pg.wait_for_selector('#hl'); pg.wait_for_selector('.h-tiles .tile'); pg.wait_for_selector('.h-money .led-bal'); time.sleep(1.5)
             check(name + ': home is the first screen', pg.get_by_role('tab', name='Home').get_attribute('aria-selected') == 'true')
             check(name + ': four tallies', pg.locator('.h-tiles .tile').count() == 4)
             check(name + ': no card is left loading or failed', pg.locator('.home .skel').count() == 0 and 'Could not load' not in pg.locator('.home').inner_text())
@@ -34,7 +34,7 @@ try:
             check(name + ': a second link starts a fresh form', pg.input_value('#url') == B and pg.input_value('#qn') == '')
             pg.get_by_role('tab', name='Drafts').click(); time.sleep(0.5)
             check(name + ': the unfinished lead is kept under Drafts', 'First unfinished phone' in pg.locator('main').inner_text())
-            pg.get_by_role('tab', name='Home').click(); pg.wait_for_selector('.h-tiles .tile'); pg.locator('.h-tiles .tile').nth(1).click(); pg.wait_for_selector('.tiles.mine')
+            pg.get_by_role('tab', name='Home').click(); pg.wait_for_selector('.h-tiles .tile'); pg.locator('.h-tiles .tile').filter(has_text='Pending').click(); pg.wait_for_selector('.tiles.mine')
             check(name + ': a tally opens My leads with that filter', pg.locator('[data-key=k-Pending]').get_attribute('aria-pressed') == 'true')
             pg.get_by_role('tab', name='Home').click(); pg.wait_for_selector('.h-leads .h-row'); pg.locator('.h-leads .h-row').first.click()
             pg.wait_for_selector('[aria-label=Progress]'); check(name + ': a recent lead opens', True)

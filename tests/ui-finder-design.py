@@ -2,6 +2,8 @@
 # Checks the Phase 3 design: bottom bar on phones, side rail on desktop, appearance settings, queue tiles, no page errors.
 import json, os, subprocess, pathlib, time, re
 from playwright.sync_api import sync_playwright
+import sys; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / 'helpers'))
+from finder_ui import sign_up, open_tab
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails, passed = [], 0
 def check(n, c, x=''):
@@ -32,7 +34,7 @@ try:
         pg = b.new_page(viewport={'width': 390, 'height': 800}); pg.on('pageerror', lambda e: errs.append(str(e)))
         login(pg, 'finder', info['token']); pg.goto(url); to_send(pg)
         t = box(pg, '.tabs'); check('phone: tabs are a bar at the bottom', t and t['y'] + t['h'] > 780 and t['w'] > 380, t)
-        pg.get_by_role('tab', name=re.compile('Profile')).click(); poll(lambda: pg.evaluate("!!%s.querySelector('.sw')" % SH))
+        open_tab(pg, re.compile('Profile')); poll(lambda: pg.evaluate("!!%s.querySelector('.sw')" % SH))
         check('profile has appearance settings', pg.evaluate("!!%s.querySelector('.sw')" % SH))
         pg.evaluate("%s.querySelectorAll('.sw')[2].click()" % SH); time.sleep(0.3)
         check('accent choice is applied', pg.evaluate("%s.host.getAttribute('data-acc')" % SH) == 'purple')
@@ -47,7 +49,7 @@ try:
         check('my leads: six count tiles', poll(lambda: pg.evaluate("%s.querySelectorAll('.tile').length" % SH) == 6))
         check('my leads: three date buttons', pg.evaluate("%s.querySelectorAll('.ranges .slot').length" % SH) == 3)
         pg.evaluate("%s.querySelector('[data-key=k-Rejected]').click()" % SH)
-        check('my leads: tile filters the list', pg.evaluate("(s => [...s.querySelectorAll('.card .st')].every(x => x.textContent === 'Rejected') && s.querySelectorAll('.card .st').length === +s.querySelector('[data-key=k-Rejected] b').textContent)(%s)" % SH))
+        check('my leads: tile filters the list', pg.evaluate("(s => [...s.querySelectorAll('.card .st')].every(x => x.textContent === 'Passed') && s.querySelectorAll('.card .st').length === +s.querySelector('[data-key=k-Rejected] b').textContent)(%s)" % SH))
         pg.evaluate("%s.querySelector('[data-key=k-all]').click()" % SH)
         pg.evaluate("%s.querySelector('[data-key=r-today]').click()" % SH)
         check('my leads: date button changes the counts', pg.evaluate("%s.querySelector('[data-key=k-all] b').textContent" % SH) == '2')

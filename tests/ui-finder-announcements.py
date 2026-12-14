@@ -1,7 +1,10 @@
 # Run with: python3 tests/ui-finder-announcements.py   (needs playwright + chromium). Local mock sheet only.
 # New announcements show only on Home; "Got it" moves them to Past announcements.
+import re
 import json, subprocess, pathlib, time, urllib.request
 from playwright.sync_api import sync_playwright
+import sys; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / 'helpers'))
+from finder_ui import sign_up, open_tab
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails, passed = [], 0
 def check(n, c, x=''):
@@ -19,7 +22,7 @@ try:
         b = p.chromium.launch(); pg = b.new_page(viewport={'width': 390, 'height': 800}); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
         pg.add_init_script("sessionStorage.setItem('fp.role','finder');sessionStorage.setItem('fp.token','%s');sessionStorage.setItem('fp.name','Sam');sessionStorage.setItem('fp.fid','%s')" % (info['token'], info['fid']))
         text = lambda: pg.locator('main').inner_text()
-        tab = lambda n: pg.locator('[role=tab]', has_text=n).click()
+        tab = lambda n: open_tab(pg, re.compile(n))
         pg.goto(base + '/?api=/api'); pg.wait_for_selector('.hello'); time.sleep(1.5)
         check('home shows welcome, both posts and the banner', all(x in text() for x in ('Welcome to the team', 'Meetup rules', 'New targets', 'Banner line here')), text())
         for n in ('Send a lead', 'My leads', 'Price targets', 'Earnings', 'Profile', 'Announcements'):

@@ -37,7 +37,8 @@ try:
             if pg.evaluate("%s.querySelectorAll('.gb').length" % SH): found = True; break
         check('a school day shows unavailable time as a gray line', found)
         bands = pg.evaluate("[...%s.querySelectorAll('.band')].map(b => [b.querySelector('.bl').textContent, !!b.querySelector('.gb')])" % SH)
-        check('gray line covers the school hours', any(g and ' to ' in a for a, g in bands) and bands[0][1], bands)
+        mins = lambda t: (int(t.split(':')[0]) % 12 + (12 if 'PM' in t else 0)) * 60 + int(t.split(':')[1][:2])
+        check('gray line covers the school hours', any(g and mins(a.split(' to ')[0]) <= 8 * 60 and mins(a.split(' to ')[1]) >= 15 * 60 + 30 for a, g in bands), bands)
         check('open stretches still have time buttons', pg.evaluate("%s.querySelectorAll('.band .slot').length" % SH) > 3)
         check('no reason is shown for unavailable time', 'school' not in pg.evaluate("%s.querySelector('.cal').parentNode.innerText" % SH).lower())
         pg.evaluate("%s.querySelector('.band .slot').click()" % SH); time.sleep(0.2)
