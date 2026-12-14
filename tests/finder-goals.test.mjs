@@ -83,6 +83,8 @@ assert.equal(my().game.points, 66);
 assert.equal(my().level.bought, 1, 'paid without buying still counts');
 env.post({ action: 'admin_mark_paid', token: adm, findIds: [lid] });
 assert.equal(my().game.points, 76);
+assert.deepEqual(JSON.parse(JSON.stringify(my().game.recent.map(x => x.value).sort((a, b) => a - b))), [1, 5, 10, 10, 50], 'recent points match the total');
+assert.equal(my().game.levels.length, 4);
 const pts = env.post({ action: 'admin_settings', token: adm }).game.points;
 assert.ok(pts.delivered > pts.negotiated && pts.negotiated > pts.lead);
 assert.equal(set({ points: { ...pts, negotiated: 1 } }).ok, false);

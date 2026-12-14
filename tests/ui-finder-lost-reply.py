@@ -2,6 +2,8 @@
 # The script saves a lead but the answer never reaches the phone. The false "not sent" draft must clear itself once the answer can be read again.
 import json, subprocess, pathlib, time, sys
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / 'helpers'))
+from finder_ui import open_tab
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
 def check(n, c, x=''):
@@ -23,7 +25,7 @@ try:
             route.continue_()
         pg.route('**/api', handle)
         pg.goto(url); pg.wait_for_selector('#hl')
-        def tab(n): pg.get_by_role('tab', name=n).first.click(); time.sleep(0.8)
+        def tab(n): open_tab(pg, n); time.sleep(0.8)
         def send(n, link):
             tab('Send a lead')
             pg.locator('#url').evaluate('(e, v) => { e.value = v }', link); pg.fill('#qn', n); pg.check('#noprice'); pg.check('#db'); pg.click('button[type=submit]')

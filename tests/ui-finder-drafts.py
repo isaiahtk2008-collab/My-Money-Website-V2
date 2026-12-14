@@ -2,6 +2,8 @@
 # Checks that a saved draft can be opened and edited, and that a lead that is not accepted says why.
 import json, subprocess, sys, pathlib, time
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / 'helpers'))
+from finder_ui import open_tab
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails, passed = [], 0
 def check(n, c, x=''):
@@ -19,7 +21,7 @@ try:
         pg.on('pageerror', lambda e: errs.append(str(e)))
         pg.add_init_script("sessionStorage.setItem('fp.role','finder');sessionStorage.setItem('fp.token','%s');sessionStorage.setItem('fp.name','Sam');sessionStorage.setItem('fp.fid','%s')" % (info['token'], info['fid']))
         pg.goto(url); pg.wait_for_selector('#hl')
-        def tab(n): pg.get_by_role('tab', name=n).first.click(); time.sleep(0.6)
+        def tab(n): open_tab(pg, n); time.sleep(0.6)
         def clear():
             if pg.get_by_role('button', name='Clear form').count(): pg.get_by_role('button', name='Clear form').click(); time.sleep(0.4)
         def save(name):
