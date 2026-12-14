@@ -24,7 +24,7 @@ const TAB_HEADERS = {
   'Finder Announcements': ['Announcement ID', 'Posted At', 'Title', 'Message', 'Important', 'Removed At'],
   'Finder Avatars': ['Finder ID', 'Image', 'Changed At'],
   'Finder Price Guide': ['Model Name', 'Low ($)', 'High ($)', 'Item Type', 'Match Words', 'Note', 'Low Priority'],
-  'Finders': ['Finder ID', 'Name', 'Password Hash', 'Salt', 'Active', 'Created At', 'Consent Given', 'Consent At', 'Consent Note', 'Email', 'Push On', 'Email On', 'Last Login', 'Failed Attempts', 'Locked Until', 'Row ID', 'Push Topic', 'Username', 'Username Changed At', 'Email Verified', 'Email Code', 'Invite Code', 'Password Changed At', 'Welcomed At', 'Phone', 'News Seen'],
+  'Finders': ['Finder ID', 'Name', 'Password Hash', 'Salt', 'Active', 'Created At', 'Consent Given', 'Consent At', 'Consent Note', 'Email', 'Push On', 'Email On', 'Last Login', 'Failed Attempts', 'Locked Until', 'Row ID', 'Push Topic', 'Username', 'Username Changed At', 'Email Verified', 'Email Code', 'Invite Code', 'Password Changed At', 'Welcomed At', 'Phone', 'News Seen', 'Payout Req At', 'Payout Req Email'],
   'Finds': ['Find ID', 'Submitted At', 'Finder ID', 'Finder Name', 'Listing URL', 'Dup Key', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Model', 'Asking Price', 'Purchase Price', 'Meetup At', 'Bought From', 'Phone Number / Email', 'Meetup Location / Address', 'Color', 'Condition', 'Storage (GB)', 'Original Box', 'Case', 'Charger', 'Screen Condition', 'RAM', 'CPU (and specs)', 'GPU 1 (and specs)', 'GPU 2 (and specs)', 'Storage (SSD, HDD or NVME)', 'Screen Size, Hertz', 'Specs', 'Connection Type', 'Included Accessories', 'Quick Note', 'Dealbreakers Confirmed', 'Travel Minutes', 'Over 45 Min Flag', 'Rejection Reason', 'Reopened Count', 'Purchased', 'Purchase Date', 'Final Buy Price', 'Pay Tier', 'Pay Amount', 'Pay Override CAD', 'Paid At', 'Row ID', 'Meetup Checklist', 'Meetup Outcome', 'Calendar Event ID', 'Pay Ref', 'Neg Pay', 'Neg Paid At', 'Match State', 'Match Info'],
   'Finder Notes': ['Note ID', 'Find ID', 'Created At', 'Author Role', 'Author ID', 'Visibility', 'Text', 'Supersedes Note ID', 'Hidden'],
   'Finder History': ['Event ID', 'Timestamp', 'Find ID', 'Finder ID', 'Actor Role', 'Actor ID', 'Acting As', 'Action', 'Old Value', 'New Value', 'Reason'],
@@ -1015,6 +1015,7 @@ function adminNegPaid_(c, body) {
   const ids = (Array.isArray(body.findIds) ? body.findIds : [body.findId]).map(x => clean_(x, 40)).filter(Boolean).slice(0, 100);
   const paid = body.paid !== false;
   let n = 0, total = 0;
+  const paidFor = new Set();
   ids.forEach(id => {
     const r = readTab_(TAB.finds).rows.find(x => x['Find ID'] === id);
     if (!r || !r['Neg Pay']) return;
@@ -1022,8 +1023,10 @@ function adminNegPaid_(c, body) {
     if (!paid && !r['Neg Paid At']) return;
     setCells_(TAB.finds, r._row, { 'Neg Paid At': paid ? nowIso_() : '' });
     log_(c, r['Find ID'], r['Finder ID'], paid ? 'neg_paid' : 'neg_unpaid', '', '$' + r['Neg Pay'], clean_(body.note, 200));
+    if (paid) paidFor.add(r['Finder ID']);
     n++; total += parseFloat(r['Neg Pay']) || 0;
   });
+  paidFor.forEach(payoutPaid_);
   return { ok: true, marked: n, total: Math.round(total * 100) / 100 };
 }
 function negTotals_(rows) {
@@ -1222,7 +1225,7 @@ function adminPayAccepted_(c, body) {
   const key = tierKey_(r['Listing Type']), pay = override !== '' ? parseFloat(override) : rateFor_(key, nowIso_()), paid = body.paid === true;
   setCells_(TAB.finds, r._row, { 'Pay Tier': key, 'Pay Override CAD': override, 'Pay Amount': String(pay), 'Paid At': paid ? nowIso_() : '', 'Pay Ref': paid ? clean_(body.ref, 60) : '' });
   log_(c, r['Find ID'], r['Finder ID'], paid ? 'paid' : 'pay_added', '', '$' + pay, 'paid for an accepted link');
-  if (paid) notifyFinder_(r['Finder ID'], 'You got paid', 'A lead you found was marked paid. Open the portal to see your earnings.');
+  if (paid) { const f = findFinder_(r['Finder ID']); if (!f || !f['Payout Req At']) notifyFinder_(r['Finder ID'], 'You got paid', 'A lead you found was marked paid. Open the portal to see your earnings.'); else payoutPaid_(r['Finder ID']); }
   return { ok: true, pay: pay };
 }
 // Take back pay recorded on accept, while it is still unpaid and the device has not been bought.
@@ -1379,14 +1382,18 @@ function adminMarkPaid_(c, body) {
   const ids = (Array.isArray(body.findIds) ? body.findIds : [body.findId]).map(x => clean_(x, 40)).filter(Boolean).slice(0, 200);
   const all = readTab_(TAB.finds).rows;
   let n = 0, total = 0;
+  const paidFor = new Set();
   ids.forEach(id => {
     const r = all.find(x => x['Find ID'] === id);
     if (!r || !hasPay_(r) || r['Paid At']) return;
     setCells_(TAB.finds, r._row, { 'Paid At': nowIso_(), 'Pay Ref': clean_(body.ref, 60) });
     log_(c, r['Find ID'], r['Finder ID'], 'paid', '', '$' + r['Pay Amount'], clean_(body.note, 200));
     n++; total += parseFloat(r['Pay Amount']) || 0;
-    notifyFinder_(r['Finder ID'], 'You got paid', 'A lead you found was marked paid. Open the portal to see your earnings.');
+    paidFor.add(r['Finder ID']);
+    const f = findFinder_(r['Finder ID']);
+    if (!f || !f['Payout Req At']) notifyFinder_(r['Finder ID'], 'You got paid', 'A lead you found was marked paid. Open the portal to see your earnings.');
   });
+  paidFor.forEach(payoutPaid_);
   return { ok: true, marked: n, total: total };
 }
 function adminUnpaid_(c, body) {
@@ -1424,13 +1431,59 @@ function myBoard_(c, rows) {
   const at = ids.indexOf(c.id);
   return { top: top, you: at >= 0 ? { rank: at + 1, bought: counts[c.id] } : null, total: ids.length };
 }
+// Payout requests. A request is only a note to you: it never moves money and never changes what is owed.
+// It stays open until ANY payment to that finder is recorded after it (or nothing is owed), so no payment path has to remember to close it.
+function owing_(mine) { return Math.round((sumPay_(mine.filter(hasPay_).map(payRow_)).owing + negTotals_(mine).owing) * 100) / 100; }
+function openRequest_(f, mine) {
+  const at = f ? String(f['Payout Req At'] || '') : '';
+  if (!at) return null;
+  if (mine.some(r => String(r['Paid At'] || '') >= at || String(r['Neg Paid At'] || '') >= at)) return null;
+  const amount = owing_(mine);
+  return amount > 0 ? { at: at, email: f['Payout Req Email'] || '', amount: amount } : null;
+}
+// Payout emails go to the address the scout confirmed for this request. Sent after the lock is released; a mail failure never undoes a request or a payment.
+function payMail_(to, subject, text) {
+  if (!to) return;
+  const send = () => { try { MailApp.sendEmail(to, subject, text); } catch (e) { log2_('PAYOUT EMAIL FAILED: ' + ((e && e.message) || e)); } };
+  if (DEFER_) DEFER_.push(send); else send();
+}
+// Called after any payment is recorded. Once a requested payout leaves nothing owing, the scout gets ONE "sent" email and the request is cleared.
+function payoutPaid_(finderId) {
+  const f = findFinder_(finderId), at = f ? String(f['Payout Req At'] || '') : '';
+  if (!at) return false;
+  const mine = readTab_(TAB.finds).rows.filter(r => r['Finder ID'] === finderId);
+  if (owing_(mine) > 0) return false;
+  const cents = mine.reduce((a, r) => a + (String(r['Paid At'] || '') >= at ? Math.round((parseFloat(r['Pay Amount']) || 0) * 100) : 0) + (String(r['Neg Paid At'] || '') >= at ? Math.round((parseFloat(r['Neg Pay']) || 0) * 100) : 0), 0);
+  if (!cents) return false;
+  setCells_(TAB.finders, f._row, { 'Payout Req At': '' });
+  payMail_(f['Payout Req Email'], 'Your payout has been sent', 'Hi ' + f['Name'] + ',\n\nYour payout of $' + (cents / 100).toFixed(2) + ' has been sent by e-Transfer to this email address.\n\nThank you for scouting.');
+  return true;
+}
+function payoutRequest_(c, body) {
+  const email = clean_(body.email, 120);
+  if (!/^[A-Za-z0-9][^@\s,;<>"]*@[^@\s,;<>"]+\.[A-Za-z]{2,}$/.test(email)) return { ok: false, error: 'invalid', message: 'Enter a valid email address.' };
+  const f = findFinder_(c.id);
+  if (!f) return { ok: false, error: 'not-found' };
+  const mine = readTab_(TAB.finds).rows.filter(r => r['Finder ID'] === c.id);
+  const open = openRequest_(f, mine);
+  if (open) return { ok: true, already: true, request: open };          // a double tap or a resend never makes a second request
+  const amount = owing_(mine);
+  if (!(amount > 0)) return { ok: false, error: 'invalid', message: 'There is nothing to pay out right now.' };
+  const at = nowIso_();
+  setCells_(TAB.finders, f._row, { 'Payout Req At': at, 'Payout Req Email': email });
+  log_(c, '', c.id, 'payout_requested', '', '$' + amount.toFixed(2), email);
+  payMail_(email, 'We got your payout request', 'Hi ' + f['Name'] + ',\n\nWe got your request for $' + amount.toFixed(2) + '. Expect your money in 1 to 7 days by e-Transfer to this email address.\n\nIf you did not ask for this, reply to this email.');
+  notifyAdmin_('Payout requested', f['Name'] + ' asked for $' + amount.toFixed(2) + '. Open Payouts for the email.');
+  return { ok: true, request: { at: at, email: email, amount: amount } };
+}
 function myPayouts_(c) {
   const mine = readTab_(TAB.finds).rows.filter(r => r['Finder ID'] === c.id);
   const list = mine.filter(hasPay_).map(payRow_).sort((a, b) => (a.date < b.date ? 1 : -1));
   const all = readTab_(TAB.finds).rows, st = statsFor_(mine);
   const now = nowIso_(), rates = {};
   Object.keys(DEFAULT_RATES).forEach(k => { rates[k] = rateFor_(k, now); });             // today's pay, for the briefing screen
-  return { ok: true, rates: rates, items: list, totals: sumPay_(list), neg: negTotals_(mine), stats: st, level: levelFor_(st.bought), board: myBoard_(c, all) };
+  const me = findFinder_(c.id);
+  return { ok: true, payout: { open: openRequest_(me, mine), email: me ? me['Payout Req Email'] || me['Email'] || '' : '' }, rates: rates, items: list, totals: sumPay_(list), neg: negTotals_(mine), stats: st, level: levelFor_(st.bought), board: myBoard_(c, all) };
 }
 function adminPayouts_() {
   const rows = readTab_(TAB.finds).rows;
@@ -1438,7 +1491,7 @@ function adminPayouts_() {
   const out = finders.map(f => {
     const mine = rows.filter(r => r['Finder ID'] === f['Finder ID']);
     const list = mine.filter(hasPay_).map(payRow_).sort((a, b) => (a.date < b.date ? 1 : -1));
-    return { finderId: f['Finder ID'], name: f['Name'], username: f['Username'] || '', items: list, totals: sumPay_(list), neg: negTotals_(mine), stats: statsFor_(mine) };
+    return { finderId: f['Finder ID'], name: f['Name'], username: f['Username'] || '', request: openRequest_(f, mine), items: list, totals: sumPay_(list), neg: negTotals_(mine), stats: statsFor_(mine) };
   });
   return { ok: true, finders: out };
 }
@@ -2317,7 +2370,7 @@ function needsLock_(a, body) {
 let DEFER_ = null;
 // "Has anything changed?" counters. Every request that changes the sheet bumps them, so the site can ask one tiny question every 30 seconds instead of re-reading whole screens.
 // fp.v.all moves on every change (for you); fp.v.g moves on changes everyone depends on (rates, price guide, schedule, new leads); fp.v.f.<id> moves when one finder's own data changes.
-const GLOBAL_WRITES = ['add_feedback', 'admin_feedback_done', 'add_comment', 'admin_remove_comment', 'admin_post_announcement', 'admin_remove_announcement', 'admin_set_settings', 'admin_set_reasons', 'submit', 'admin_bulk_status', 'admin_block_seller', 'admin_unblock_seller', 'admin_set_rate', 'admin_set_price_guide', 'admin_price_decide', 'admin_set_avail', 'admin_add_rule', 'admin_remove_rule', 'admin_set_status', 'admin_neg_pay', 'admin_neg_paid', 'admin_mark_purchased', 'admin_unpurchase', 'admin_delete_finder'];
+const GLOBAL_WRITES = ['add_feedback', 'admin_feedback_done', 'add_comment', 'admin_remove_comment', 'admin_post_announcement', 'admin_remove_announcement', 'admin_set_settings', 'admin_set_reasons', 'submit', 'admin_bulk_status', 'admin_block_seller', 'admin_unblock_seller', 'admin_set_rate', 'admin_set_price_guide', 'admin_price_decide', 'admin_set_avail', 'admin_add_rule', 'admin_remove_rule', 'admin_set_status', 'admin_neg_pay', 'admin_neg_paid', 'admin_mark_paid', 'admin_unpaid', 'admin_mark_purchased', 'admin_unpurchase', 'admin_delete_finder'];
 const NO_BUMP = ['login', 'admin_login', 'logout', 'ping', 'version'];
 let VER_ = null;
 function verStamp_() { return Date.now().toString(36) + randCode_(2); }
@@ -2583,6 +2636,7 @@ function doPost(e) {
       case 'send_failed': return json(sendFailed_(c, body));
       case 'report_read': return json(reportRead_(c, body));
       case 'my_payouts': return json(myPayouts_(c));
+      case 'payout_request': return json(payoutRequest_(c, body));
       case 'meet_slots': return json(meetSlots_(c, body));
       case 'get_find': return json(getFind_(c, body));
       case 'add_note': return json(addNote_(c, body, false));

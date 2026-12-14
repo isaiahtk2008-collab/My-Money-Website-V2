@@ -252,7 +252,7 @@ h2{font-size:22px;font-weight:600}h3{font-size:17px;font-weight:600}
 .h-go{display:flex;flex-wrap:wrap;gap:10px}.h-go>input{flex:1 1 220px;width:auto;min-width:0}.h-go>.btn{flex:1 0 auto}
 .h-send{border-color:var(--p-acc)}.h-drafts{margin-top:10px}
 .h-tiles{grid-template-columns:repeat(4,minmax(0,1fr))}.h-tiles .tile{padding:12px 10px}.h-tiles .tile span{white-space:nowrap}
-.led-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.led-bal{font-size:30px;line-height:1.2;color:var(--p-ok)}.led-bal.zero{color:var(--p-mute)}.led-rows{border-top:1px solid var(--p-line);margin-top:12px;padding-top:4px}.led-row{display:flex;justify-content:space-between;gap:10px;padding:6px 0}.led-row.tot{font-weight:700;border-top:1px solid var(--p-line)}.led-pill{font-size:12px;border-radius:999px;padding:2px 9px;border:1px solid var(--p-line);color:var(--p-mute)}.led-pill.owe{color:var(--p-warn);border-color:var(--p-warn)}.led-pill.flip{color:var(--p-ok);border-color:var(--p-ok)}.led-pill.nego{color:var(--p-acc);border-color:var(--p-acc)}@media (max-width:500px){.led-top{flex-direction:column-reverse;align-items:center;text-align:center}.led-bal{font-size:36px}}.h-sums{display:flex;flex-wrap:wrap;gap:28px}.h-sums b{font-size:30px;line-height:1.2}.h-owed{color:var(--p-ok)}
+.led-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.led-bal{font-size:30px;line-height:1.2;color:var(--p-ok)}.led-bal.zero{color:var(--p-mute)}.led-rows{border-top:1px solid var(--p-line);margin-top:12px;padding-top:4px}.led-row{display:flex;justify-content:space-between;gap:10px;padding:6px 0}.led-row.tot{font-weight:700;border-top:1px solid var(--p-line)}.led-pill{font-size:12px;border-radius:999px;padding:2px 9px;border:1px solid var(--p-line);color:var(--p-mute)}.led-pill.owe{color:var(--p-warn);border-color:var(--p-warn)}.led-pill.flip{color:var(--p-ok);border-color:var(--p-ok)}.led-pill.nego{color:var(--p-acc);border-color:var(--p-acc)}@media (max-width:500px){.led-top{flex-direction:column-reverse;align-items:center;text-align:center}.led-bal{font-size:36px}}.h-sums{display:flex;flex-wrap:wrap;gap:28px}.h-sums b{font-size:30px;line-height:1.2}.h-owed{color:var(--p-ok)}.pay-ask{display:flex;flex-direction:column;gap:8px;margin-top:12px}.pay-ask:empty{display:none}.pay-ask .btn{min-height:46px}.pay-reqs{border-color:var(--p-warn)}.pop-back{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;padding:16px}.pop-box{width:min(380px,100%);max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);overflow:auto;background:var(--p-card);color:var(--p-text);border:1px solid var(--p-line);border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:12px;overflow-wrap:anywhere}.pop-box h3,.pop-box p{margin:0}.pop-box form{display:flex;flex-direction:column;gap:10px}.pop-box label{margin:0}.pop-box .btn{min-height:46px}.pop-item+.pop-item{border-top:1px solid var(--p-line);padding-top:8px;margin-top:8px}
 .h-row{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;min-height:var(--p-tap);padding:9px 0;border:0;border-top:1px solid var(--p-line);background:transparent;color:inherit;font:inherit;text-align:left}
 button.h-row{cursor:pointer}.h-row>span:first-child{min-width:0;overflow-wrap:anywhere}.h-row b,.h-row .mute{display:block}.h-row>.st{white-space:nowrap}
 .h-clip{white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
@@ -299,7 +299,7 @@ function money(v) { return v === '' || v == null ? '' : '$' + v; }
 // Speed: screens that only read data are remembered for 2 minutes and quietly refreshed in the background every minute, so tabs open instantly and stay current. A change clears only the screens it affects (a new lead clears the lead lists, not Profile).
 const READS = ['announcements', 'link_preview', 'admin_seller', 'admin_blocked', 'admin_insights', 'suggest_places', 'price_guide', 'my_finds', 'my_payouts', 'profile', 'get_find', 'admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_alerts', 'admin_push', 'admin_rates', 'admin_matches', 'meet_slots', 'admin_avatars', 'admin_settings'];
 const FRESH_MS = 120000;
-const AFFECTS = { welcome_seen: ['profile', 'announcements'], news_seen: ['announcements'], send_failed: [], report_read: [], change_password: [], set_username: [], set_avatar: [], set_prefs: [], email_send_code: [], email_verify: [], submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
+const AFFECTS = { welcome_seen: ['profile', 'announcements'], news_seen: ['announcements'], send_failed: [], payout_request: ['my_payouts', 'admin_payouts'], report_read: [], change_password: [], set_username: [], set_avatar: [], set_prefs: [], email_send_code: [], email_verify: [], submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
 // Lead changes on your side clear only the lead screens. Before, an admin change wiped every saved screen (price guide, settings, pictures...), so the next tab or chip tap waited on the sheet.
 const LEAD_SCREENS = ['admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'admin_insights', 'admin_payouts', 'admin_matches', 'admin_alerts', 'my_finds', 'get_find', 'my_payouts', 'meet_slots'];
 ['admin_set_status', 'admin_mark_purchased', 'admin_unpurchase', 'admin_match_confirm', 'admin_match_dismiss', 'admin_pay_accepted', 'admin_pay_remove', 'admin_neg_paid', 'admin_mark_paid', 'admin_unpaid', 'admin_purchase_match'].forEach(a => { AFFECTS[a] = LEAD_SCREENS; });
@@ -1221,6 +1221,69 @@ function statement(j) {
   L.push('', 'NOT PAID YET'); j.items.filter(x => !x.paidAt).forEach(x => L.push(x.date + '  ' + cad(x.amount) + '  ' + x.title));
   download('payout-statement-' + today() + '.txt', L.join('\r\n'), 'text/plain');
 }
+// A centred pop-up inside the portal. Escape or a tap outside closes it, and Tab stays inside.
+function popUp(titleText, ...kids) {
+  const before = ROOT.activeElement;
+  const close = () => { back.remove(); if (before && before.isConnected) before.focus(); };
+  const box = h('div', { class: 'pop-box', role: 'dialog', 'aria-modal': 'true', 'aria-label': titleText }, h('h3', null, titleText), ...kids);
+  const back = h('div', { class: 'pop-back', onclick: e => { if (e.target === back && !back.busy) close(); }, onkeydown: e => {
+    if (e.key === 'Escape') { e.stopPropagation(); if (!back.busy) close(); return; }
+    if (e.key !== 'Tab') return;
+    const t = [...box.querySelectorAll('button,input')].filter(x => !x.disabled), i = t.indexOf(ROOT.activeElement);
+    if (!t.length) return;
+    if (e.shiftKey && i <= 0) { e.preventDefault(); t[t.length - 1].focus(); } else if (!e.shiftKey && i === t.length - 1) { e.preventDefault(); t[0].focus(); }
+  } }, box);
+  ROOT.append(back);
+  const first = box.querySelector('input,button'); if (first) first.focus();
+  return { close: close, back: back, box: box };
+}
+// The scout's "Request payout" button, or what they were told after pressing it.
+function payoutAsk(j) {
+  const wrap = h('div', { class: 'pay-ask' });
+  const asked = r => { wrap.textContent = ''; wrap.append(h('button', { type: 'button', class: 'btn', disabled: 'disabled' }, 'Payout requested: ' + cad(r.amount)), h('div', { class: 'mute' }, 'Expect your money in 1 to 7 days at ' + r.email + '.')); };
+  if (j.payout.open) { asked(j.payout.open); return wrap; }
+  const owing = payBalance(j).owing;
+  if (!(owing > 0)) return wrap;
+  wrap.append(h('button', { type: 'button', class: 'btn pri', onclick: () => {
+    const email = h('input', { type: 'email', id: 'payem', maxlength: '120', autocomplete: 'email', value: j.payout.email || '' }), err = h('div', { 'aria-live': 'polite' });
+    const go = h('button', { type: 'submit', class: 'btn pri' }, 'Yes, send it here'), no = h('button', { type: 'button', class: 'btn', onclick: () => p.close() }, 'Cancel');
+    const form = h('form', { novalidate: 'novalidate', onsubmit: async e => {
+      e.preventDefault(); err.textContent = '';
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(email.value.trim())) { err.append(msg('err', 'Enter a valid email address.')); email.focus(); return; }
+      go.disabled = no.disabled = true; p.back.busy = true; go.textContent = 'Sending...';
+      let r; try { r = await api('payout_request', { email: email.value.trim() }); } catch (x) { r = null; }
+      go.disabled = no.disabled = false; p.back.busy = false; go.textContent = 'Yes, send it here';
+      if (!r || !r.ok) { err.append(msg('err', (r && r.message) || 'Could not send. Check your connection and try again.')); return; }
+      p.close(); asked(r.request);
+      const done = popUp('Request sent', h('p', null, 'Expect your money in 1 to 7 days. We are emailing you a confirmation.'), h('div', { class: 'mute' }, cad(r.request.amount) + ' to ' + r.request.email), h('button', { type: 'button', class: 'btn pri', onclick: () => done.close() }, 'Got it'));
+    } }, h('label', { for: 'payem' }, 'Email'), email, err, go, no);
+    const p = popUp('Confirm your email', h('div', { class: 'mute' }, 'Your ' + cad(owing) + ' e-Transfer will be sent here.'), form);
+  } }, 'Request payout'));
+  return wrap;
+}
+// Your side: pop up once for each new payout request. It also stays on the Payouts screen until paid.
+const PAY_SEEN = 'fp.payseen';
+function paySeen() { try { return JSON.parse(localStorage.getItem(PAY_SEEN) || '[]'); } catch (e) { return []; } }
+let PAY_POP = null;
+async function checkPayRequests() {
+  const tok = S.token;
+  let j; try { j = await api('admin_payouts'); } catch (e) { return; }
+  if (!j || !j.ok || S.token !== tok || S.role !== 'admin' || S.asFinder) return;
+  if (PAY_POP && PAY_POP.back.isConnected) return;
+  const a = ROOT.activeElement; if (FS || (a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.type !== 'checkbox')) return;
+  const seen = paySeen(), fresh = j.finders.filter(f => f.request && seen.indexOf(f.finderId + '|' + f.request.at) < 0);
+  if (!fresh.length) return;
+  const mark = () => { try { localStorage.setItem(PAY_SEEN, JSON.stringify(paySeen().concat(fresh.map(f => f.finderId + '|' + f.request.at)).slice(-200))); } catch (e) { } };
+  PAY_POP = popUp(fresh.length === 1 ? 'Payout requested' : fresh.length + ' payout requests',
+    h('div', { class: 'pop-list' }, fresh.map(f => h('div', { class: 'pop-item' },
+      h('div', { class: 'led-row' }, h('span', { class: 'mute' }, 'Scout'), h('b', null, nm(f.name, f.username))),
+      h('div', { class: 'led-row' }, h('span', { class: 'mute' }, 'Amount'), h('b', { style: 'color:var(--p-ok)' }, cad(f.request.amount))),
+      h('div', { class: 'led-row' }, h('span', { class: 'mute' }, 'Email'), h('b', null, f.request.email))))),
+    h('button', { type: 'button', class: 'btn pri', onclick: () => { mark(); PAY_POP.close(); S.tab = 'payouts'; S.openFind = null; render(); } }, 'View in Payouts'),
+    h('button', { type: 'button', class: 'btn', onclick: () => { mark(); PAY_POP.close(); } }, 'Later'));
+  // Escape or a tap outside counts as "Later" too.
+  const watch = new MutationObserver(() => { if (!PAY_POP.back.isConnected) { mark(); watch.disconnect(); } }); watch.observe(ROOT, { childList: true });
+}
 async function earnings(box) {
   loading(box);
   const j = await api('my_payouts');
@@ -1233,7 +1296,9 @@ async function earnings(box) {
     bd.total ? h('div', { style: 'margin-top:10px' }, h('b', null, 'Leaderboard'), h('div', { class: 'mute' }, 'Other finders are anonymous. Ranked by deals bought.'),
       bd.top.map(x => h('div', { class: 'tl', style: x.you ? 'font-weight:700' : '' }, '#' + x.rank + ' ' + (x.you ? 'You' : 'Finder') + ' - ' + x.bought + ' bought')),
       bd.you && bd.you.rank > 5 ? h('div', { class: 'tl', style: 'font-weight:700' }, '#' + bd.you.rank + ' You - ' + bd.you.bought + ' bought') : null) : null);
-  box.append(ledgerCard(j, s.bought), payScheme(), lvCard, h('div', { class: 'card' }, h('h3', null, 'Your numbers'), h('div', { class: 'mute' }, s.sent + ' sent - ' + s.accepted + ' accepted - ' + s.rejected + ' rejected - ' + s.pending + ' waiting - ' + s.bought + ' bought')),
+  const card = ledgerCard(j, s.bought);
+  if (j.payout) card.append(payoutAsk(j));
+  box.append(card, payScheme(), lvCard, h('div', { class: 'card' }, h('h3', null, 'Your numbers'), h('div', { class: 'mute' }, s.sent + ' sent - ' + s.accepted + ' accepted - ' + s.rejected + ' rejected - ' + s.pending + ' waiting - ' + s.bought + ' bought')),
     h('div', { class: 'row between' }, h('h3', { class: 'grow' }, 'Your leads that earned'), h('button', { class: 'btn', onclick: () => exportPay('my-payouts.csv', j.items, false) }, 'Export CSV'), h('button', { class: 'btn', onclick: () => statement(j) }, 'Statement')),
     leadEarnings(j, x => { S.openFind = x.findId; render(); }));
 }
@@ -1260,6 +1325,11 @@ async function payouts(box) {
       const x = await api('admin_set_settings', { settings: { neg_pay_cents: String(Math.round(d * 100)) } }); note.textContent = x.ok ? 'Saved.' : (x.message || 'Could not save.'); if (x.ok) setTimeout(() => render(), 600);
     } }, 'Save'), note), h('div', { class: 'mute' }, 'Paid once per lead, when it first goes In negotiation. New negotiations only.'));
   }
+  const asks = j.finders.filter(f => f.request);
+  if (asks.length) box.append(h('div', { class: 'card pay-reqs' }, h('h3', null, 'Payout requests (' + asks.length + ')'), ...asks.map(f => h('div', { class: 'pop-item' },
+    h('div', { class: 'row between' }, h('span', { class: 'grow' }, h('b', null, nm(f.name, f.username)), h('div', { class: 'mute' }, f.request.email + ' · ' + fmt(f.request.at))), h('b', { class: 'led-bal' }, cad(f.request.amount))),
+    h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: e => { const b = e.currentTarget; navigator.clipboard.writeText(f.request.email).then(() => { b.textContent = 'Copied'; }, () => { b.textContent = 'Could not copy'; }); } }, 'Copy email')))),
+    h('div', { class: 'mute' }, 'Send the e-Transfer, then use the Pay balance button on their card below. That closes the request.')));
   box.append(rateCard);
   const all = [].concat(...j.finders.map(f => f.items));
   box.append(h('div', { class: 'row', style: 'justify-content:space-between;align-items:center' }, h('h3', null, 'By finder'), h('button', { class: 'btn', onclick: () => exportPay('all-payouts.csv', all, true) }, 'Export everything (CSV)')));
@@ -3578,6 +3648,7 @@ function draw(notice) {
   else app.append(bar, content);
   const adminView = S.role === 'admin' && !acting;
   if (adminView && !S.openFind && !HOST.classList.contains('fp-embed')) app.insertBefore(searchBar(), content);
+  if (adminView) checkPayRequests();
   countNews();
   countPrices();
   guard(S.openFind ? 'lead' : S.tab, () => {
