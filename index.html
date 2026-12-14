@@ -8277,7 +8277,7 @@ async function lkFlush(){
     const keep=[];let hits=0;
     for(const e of q){
       try{const r=await FA.match(e);
-        if(r&&r.ok){if(r.matched&&!r.again)hits++}
+        if(r&&r.ok){if((r.matched&&!r.again)||r.possible)hits++}
         else if(r&&(r.error==='not-admin'||r.error==='needs-setup'||r.error==='network'||r.error==='not-json'))keep.push(e)}
       catch(x){keep.push(e)}}
     W(LK_KEY,keep.filter(e=>Date.now()-(e.ts||0)<14*864e5));

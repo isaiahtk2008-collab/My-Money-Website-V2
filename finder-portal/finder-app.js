@@ -302,7 +302,7 @@ const FRESH_MS = 120000;
 const AFFECTS = { welcome_seen: ['profile', 'announcements'], news_seen: ['announcements'], send_failed: [], report_read: [], change_password: [], set_username: [], set_avatar: [], set_prefs: [], email_send_code: [], email_verify: [], submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
 // Lead changes on your side clear only the lead screens. Before, an admin change wiped every saved screen (price guide, settings, pictures...), so the next tab or chip tap waited on the sheet.
 const LEAD_SCREENS = ['admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'admin_insights', 'admin_payouts', 'admin_matches', 'admin_alerts', 'my_finds', 'get_find', 'my_payouts', 'meet_slots'];
-['admin_set_status', 'admin_mark_purchased', 'admin_unpurchase', 'admin_match_confirm', 'admin_match_dismiss', 'admin_neg_paid', 'admin_mark_paid', 'admin_unpaid', 'admin_purchase_match'].forEach(a => { AFFECTS[a] = LEAD_SCREENS; });
+['admin_set_status', 'admin_mark_purchased', 'admin_unpurchase', 'admin_match_confirm', 'admin_match_dismiss', 'admin_pay_accepted', 'admin_pay_remove', 'admin_neg_paid', 'admin_mark_paid', 'admin_unpaid', 'admin_purchase_match'].forEach(a => { AFFECTS[a] = LEAD_SCREENS; });
 const CACHE = new Map();
 function cacheKey(action, data) { return [action, JSON.stringify(data || {}), S.token, S.asFinder].join('|'); }
 let CGEN = 0;
@@ -1098,8 +1098,8 @@ function findFields(f) {
   ['Color', 'Condition', 'Storage (GB)', 'Original Box', 'Case', 'Charger', 'Screen Condition', 'RAM', 'CPU (and specs)', 'GPU 1 (and specs)', 'GPU 2 (and specs)', 'Storage (SSD, HDD or NVME)', 'Screen Size, Hertz',
     'Specs', 'Connection Type', 'Included Accessories'].forEach(k => L.push([k, f[k]]));
   L.push(['Quick note', f['Quick Note']], ['Meetup time', fmtMeet(f['Meetup At'])], ['Bought from', f['Bought From']], ['Seller phone / email', f['Phone Number / Email']], ['Meetup place / address', f['Meetup Location / Address']], ['Far away', f['Over 45 Min Flag'] === 'yes' ? 'Yes - more than 45 minutes from the usual spot, higher chance of rejection' : ''], ['Drive time (admin)', f['Travel Minutes'] ? f['Travel Minutes'] + ' min each way' : ''],
-    ['Reason', f['Rejection Reason']], ['Bought', f['Purchased'] === 'yes' ? 'Yes, ' + f['Purchase Date'] : ''], ['Pay earned', f['Purchased'] === 'yes' ? money(f['Pay Amount']) : ''],
-    ['Paid', f['Purchased'] === 'yes' ? (f['Paid At'] ? fmt(f['Paid At']) : 'Not yet') : ''], ['You paid (admin)', f['Final Buy Price'] ? money(f['Final Buy Price']) : ''],
+    ['Reason', f['Rejection Reason']], ['Bought', f['Purchased'] === 'yes' ? 'Yes, ' + f['Purchase Date'] : ''], ['Pay earned', f['Purchased'] === 'yes' || f['Pay Amount'] ? money(f['Pay Amount']) : ''],
+    ['Paid', f['Purchased'] === 'yes' || f['Pay Amount'] ? (f['Paid At'] ? fmt(f['Paid At']) : 'Not yet') : ''], ['You paid (admin)', f['Final Buy Price'] ? money(f['Final Buy Price']) : ''],
     ['Pay tier (admin)', f['Pay Tier'] ? f['Pay Tier'] + (f['Pay Override CAD'] ? ' - overridden' : '') : ''], ['Sent', fmt(f['Submitted At'])]);
   return kv(L);
 }
@@ -1174,7 +1174,7 @@ function payList(items, onOpen) {
   if (!items.length) w.append(h('p', { class: 'mute' }, 'Nothing earned yet. You earn pay when the deal goes through.'));
   items.forEach(x => w.append(h('div', { class: 'card' + (onOpen ? ' click' : ''), onclick: onOpen ? () => onOpen(x) : null },
     h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, x.title), h('b', null, cad(x.amount))),
-    h('div', { class: 'mute' }, x.type + ' - bought ' + x.date + ' - ' + (x.paidAt ? 'paid ' + fmt(x.paidAt) + (x.ref ? ' - ref ' + x.ref : '') : 'not paid yet')))));
+    h('div', { class: 'mute' }, x.type + (x.bought === false ? ' - accepted ' : ' - bought ') + x.date + ' - ' + (x.paidAt ? 'paid ' + fmt(x.paidAt) + (x.ref ? ' - ref ' + x.ref : '') : 'not paid yet')))));
   return w;
 }
 // One balance for both kinds of pay: finder fees on bought items plus negotiation pay. Owed is always earned minus paid.
@@ -1211,7 +1211,7 @@ function leadEarnings(j, onOpen) {
   return w;
 }
 function exportPay(name, items, withFinder) {
-  downloadCsv(name, (withFinder ? ['Finder'] : []).concat(['Date bought', 'Item', 'Listing type', 'Pay (CAD)', 'Paid on', 'e-Transfer ref']),
+  downloadCsv(name, (withFinder ? ['Finder'] : []).concat(['Date', 'Item', 'Listing type', 'Pay (CAD)', 'Paid on', 'e-Transfer ref']),
     items.map(x => (withFinder ? [x.finderName] : []).concat([x.date, x.title, x.type, x.amount, x.paidAt ? x.paidAt.slice(0, 10) : '', x.ref || ''])));
 }
 // A plain statement you can keep or print: what was earned, what has been paid and the e-Transfer reference.
@@ -1634,6 +1634,8 @@ function negPanel(j, reload) {
 function boughtPanel(j, reload) {
   const f = j.find, err = h('div');
   if (f['Status'] !== 'Accepted') return null;
+  const paidOnAccept = f['Purchased'] !== 'yes' && String(f['Pay Amount'] || '') !== '';
+  const act = async (action, data) => { const x = await api(action, Object.assign({ findId: f['Find ID'] }, data)); if (x.ok) reload(); else { err.textContent = ''; err.append(msg('err', x.message || 'Failed.')); } };
   if (f['Purchased'] === 'yes') {
     return h('div', { class: 'card' }, h('h3', null, 'Bought and pay'), h('div', null, 'Pay earned: ' + cad(f['Pay Amount']) + ' - ' + (f['Paid At'] ? 'paid ' + fmt(f['Paid At']) + (f['Pay Ref'] ? ' (ref ' + f['Pay Ref'] + ')' : '') : 'not paid yet')),
       h('div', { class: 'row', style: 'margin-top:8px' },
@@ -1643,12 +1645,24 @@ function boughtPanel(j, reload) {
         !f['Paid At'] ? sureBtn('Undo bought', 'Tap again to undo the purchase', 'bad', async () => { const x = await api('admin_unpurchase', { findId: f['Find ID'], reason: '' }); if (x.ok) reload(); else { err.textContent = ''; err.append(msg('err', x.message || 'Failed.')); } }) : null), err);
   }
   const fp = h('input', { id: 'fp', inputmode: 'decimal', placeholder: 'Optional' }), dt = h('input', { id: 'bd', type: 'date', value: today() }), ov = h('input', { id: 'ov', inputmode: 'decimal', placeholder: 'Leave empty for the standard pay' }), rs = h('input', { id: 'rs', maxlength: '300', placeholder: 'Optional' });
-  return h('div', { class: 'card' }, h('h3', null, 'Bought this one?'), h('div', { class: 'mute' }, 'Pay is only earned when you actually buy. It is set from the listing type and kept even if rates change later.'),
-    h('label', { for: 'fp' }, 'Price you paid ($)'), fp, h('label', { for: 'bd' }, 'Date bought'), dt, h('label', { for: 'ov' }, 'Pay override ($)'), ov, h('label', { for: 'rs' }, 'Override reason'), rs,
+  // Pay the scout for the accepted link itself. Buying later never pays a second time.
+  const amt = h('input', { id: 'payamt', inputmode: 'decimal', placeholder: 'Leave empty for the standard pay' }), ref = h('input', { id: 'payref', maxlength: '60', placeholder: 'Optional' });
+  const payCard = paidOnAccept
+    ? h('div', { class: 'card' }, h('h3', null, 'Scout pay'), h('div', null, cad(f['Pay Amount']) + ' - ' + (f['Paid At'] ? 'paid ' + fmt(f['Paid At']) + (f['Pay Ref'] ? ' (ref ' + f['Pay Ref'] + ')' : '') : 'on the balance, not paid yet')),
+      f['Paid At'] ? null : h('div', null, h('label', { for: 'payref' }, 'e-Transfer ref'), ref),
+      h('div', { class: 'row', style: 'margin-top:8px' }, ...(f['Paid At']
+        ? [sureBtn('Undo paid', 'Tap again to undo the payment', '', () => act('admin_unpaid', { reason: '' }))]
+        : [h('button', { class: 'btn ok', onclick: () => act('admin_mark_paid', { ref: ref.value }) }, 'Mark paid'), sureBtn('Remove pay', 'Tap again to remove the pay', 'bad', () => act('admin_pay_remove', {}))])), err)
+    : h('div', { class: 'card' }, h('h3', null, 'Pay the scout'), h('div', { class: 'mute' }, 'You can pay for this accepted link now, whether or not you buy the device. Send the money yourself; this records it.'),
+      h('label', { for: 'payamt' }, 'Amount ($)'), amt, h('label', { for: 'payref' }, 'e-Transfer ref'), ref,
+      h('div', { class: 'row', style: 'margin-top:10px' }, sureBtn('I paid them', 'Tap again to record as paid', 'ok', () => act('admin_pay_accepted', { amount: amt.value, ref: ref.value, paid: true })),
+        h('button', { class: 'btn', onclick: () => act('admin_pay_accepted', { amount: amt.value, paid: false }) }, 'Add to what I owe')), err);
+  const buyCard = h('div', { class: 'card' }, h('h3', null, 'Bought this one?'), h('div', { class: 'mute' }, paidOnAccept ? 'Pay is already recorded, so buying it adds nothing more.' : 'Pay is set from the listing type and kept even if rates change later.'),
+    h('label', { for: 'fp' }, 'Price you paid ($)'), fp, h('label', { for: 'bd' }, 'Date bought'), dt, ...(paidOnAccept ? [] : [h('label', { for: 'ov' }, 'Pay override ($)'), ov, h('label', { for: 'rs' }, 'Override reason'), rs]),
     h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn pri', onclick: async e => {
-      const btn = e.currentTarget; btn.disabled = true; const x = await api('admin_mark_purchased', { findId: f['Find ID'], finalPrice: fp.value, date: dt.value, overrideAmount: ov.value, reason: rs.value }); btn.disabled = false;
-      if (x.ok) reload(); else { err.textContent = ''; err.append(msg('err', x.message || 'Failed.')); }
-    } }, 'Mark as bought')), err);
+      const btn = e.currentTarget; btn.disabled = true; try { await act('admin_mark_purchased', { finalPrice: fp.value, date: dt.value, overrideAmount: ov.value, reason: rs.value }); } finally { btn.disabled = false; }
+    } }, 'Mark as bought')));
+  return h('div', null, payCard, buyCard);
 }
 
 /* ---------- finder screens ---------- */
@@ -3013,21 +3027,25 @@ async function matchesCard(slot) {
   slot.textContent = '';
   if (!r || !r.ok || !Array.isArray(r.matches) || !r.matches.length) return;
   const types = r.types || {}, rates = r.rates || {}, keys = Object.keys(types);
-  const box = h('div', { class: 'card matchcard' }, h('h3', null, 'Purchases to confirm (' + r.matches.length + ')'), h('div', { class: 'mute' }, 'A purchase you logged has the same listing link as a finder lead. Nothing is paid until you confirm.'));
+  const box = h('div', { class: 'card matchcard' }, h('h3', null, 'Purchases to confirm (' + r.matches.length + ')'), h('div', { class: 'mute' }, 'A purchase you logged matches a finder lead. Nothing is paid until you confirm.'));
   r.matches.forEach(m => {
     let tier = keys.indexOf(m.suggest) >= 0 ? m.suggest : keys[0];
     const err = h('div'), chips = h('div', { class: 'slots', role: 'group', 'aria-label': 'Pay category' }), go = h('button', { type: 'button', class: 'btn pri' });
     const draw = () => {
       chips.textContent = '';
       keys.forEach(k => chips.append(h('button', { type: 'button', class: 'slot', 'aria-pressed': String(tier === k), onclick: () => { tier = k; draw(); } }, cad(rates[k]) + ' ' + String(types[k]).replace(/^Sent - /, '').replace(/^Sent$/, 'link only') + (k === m.suggest ? ' (suggested)' : ''))));
-      go.textContent = 'Confirm ' + cad(rates[tier]) + ' payout';
+      chips.hidden = m.paidPay != null;
+      go.textContent = m.paidPay != null ? 'Mark as bought (pay already recorded)' : (m.possible ? 'This one: confirm ' : 'Confirm ') + cad(rates[tier]) + (m.possible ? '' : ' payout');
     };
     draw();
     go.onclick = async () => { go.disabled = true; err.textContent = ''; const x = await api('admin_match_confirm', { findId: m.findId, tier: tier }); if (x.ok) render(); else { go.disabled = false; err.append(msg('err', x.message || 'Could not confirm.')); } };
     const was = m.was === 'Rejected' ? h('div', { class: 'mute' }, 'This lead was rejected. Confirming moves it to the payout list; the history keeps that it was rejected first.') : null;
     box.append(h('div', { class: 'card' }, h('b', null, m.device || m.model || 'Purchase'), h('div', { class: 'mute' }, [m.price !== '' && m.price != null ? cad(m.price) : null, m.seller ? 'from ' + m.seller : null, m.date || null].filter(Boolean).join(' - ')),
+      m.possible ? msg('warn', 'Possible match: the link did not match. Check the listing before you confirm.') : null,
+      m.possible ? h('div', { class: 'mute' }, m.model + (m.asking ? ' - asking ' + cad(m.asking) : '')) : null,
+      m.possible && /^https:\/\//i.test(m.link || '') ? h('a', { href: m.link, target: '_blank', rel: 'noopener noreferrer' }, 'Open the listing') : null,
       h('div', { class: 'mute' }, 'Finder lead: ' + (m.finderName || 'finder') + ', ' + (m.listingType || '') + ', status ' + (m.status || '')), was, h('div', { style: 'margin-top:8px' }, chips),
-      h('div', { class: 'row', style: 'margin-top:8px' }, go, sureBtn('Not from this finder', 'Tap again to dismiss', '', async () => { const x = await api('admin_match_dismiss', { findId: m.findId }); if (x.ok) render(); else { err.textContent = ''; err.append(msg('err', x.message || 'Could not dismiss.')); } })), err));
+      h('div', { class: 'row', style: 'margin-top:8px' }, go, sureBtn(m.possible ? 'None of these' : 'Not from this finder', 'Tap again to dismiss', '', async () => { const x = await api('admin_match_dismiss', { findId: m.findId }); if (x.ok) render(); else { err.textContent = ''; err.append(msg('err', x.message || 'Could not dismiss.')); } })), err));
   });
   slot.append(box);
 }
