@@ -24,7 +24,7 @@ const TAB_HEADERS = {
   'Finder Announcements': ['Announcement ID', 'Posted At', 'Title', 'Message', 'Important', 'Removed At'],
   'Finder Avatars': ['Finder ID', 'Image', 'Changed At'],
   'Finder Price Guide': ['Model Name', 'Low ($)', 'High ($)', 'Item Type', 'Match Words', 'Note', 'Low Priority'],
-  'Finders': ['Finder ID', 'Name', 'Password Hash', 'Salt', 'Active', 'Created At', 'Consent Given', 'Consent At', 'Consent Note', 'Email', 'Push On', 'Email On', 'Last Login', 'Failed Attempts', 'Locked Until', 'Row ID', 'Push Topic', 'Username', 'Username Changed At', 'Email Verified', 'Email Code', 'Invite Code', 'Password Changed At', 'Welcomed At', 'Phone', 'News Seen', 'Payout Req At', 'Payout Req Email'],
+  'Finders': ['Finder ID', 'Name', 'Password Hash', 'Salt', 'Active', 'Created At', 'Consent Given', 'Consent At', 'Consent Note', 'Email', 'Push On', 'Email On', 'Last Login', 'Failed Attempts', 'Locked Until', 'Row ID', 'Push Topic', 'Username', 'Username Changed At', 'Email Verified', 'Email Code', 'Invite Code', 'Password Changed At', 'Welcomed At', 'Phone', 'News Seen', 'Payout Req At', 'Payout Req Email', 'Goal', 'Payday Seen'],
   'Finds': ['Find ID', 'Submitted At', 'Finder ID', 'Finder Name', 'Listing URL', 'Dup Key', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Model', 'Asking Price', 'Purchase Price', 'Meetup At', 'Bought From', 'Phone Number / Email', 'Meetup Location / Address', 'Color', 'Condition', 'Storage (GB)', 'Original Box', 'Case', 'Charger', 'Screen Condition', 'RAM', 'CPU (and specs)', 'GPU 1 (and specs)', 'GPU 2 (and specs)', 'Storage (SSD, HDD or NVME)', 'Screen Size, Hertz', 'Specs', 'Connection Type', 'Included Accessories', 'Quick Note', 'Dealbreakers Confirmed', 'Travel Minutes', 'Over 45 Min Flag', 'Rejection Reason', 'Reopened Count', 'Purchased', 'Purchase Date', 'Final Buy Price', 'Pay Tier', 'Pay Amount', 'Pay Override CAD', 'Paid At', 'Row ID', 'Meetup Checklist', 'Meetup Outcome', 'Calendar Event ID', 'Pay Ref', 'Neg Pay', 'Neg Paid At', 'Match State', 'Match Info'],
   'Finder Notes': ['Note ID', 'Find ID', 'Created At', 'Author Role', 'Author ID', 'Visibility', 'Text', 'Supersedes Note ID', 'Hidden'],
   'Finder History': ['Event ID', 'Timestamp', 'Find ID', 'Finder ID', 'Actor Role', 'Actor ID', 'Acting As', 'Action', 'Old Value', 'New Value', 'Reason'],
@@ -1414,12 +1414,154 @@ function statsFor_(rows) {
   return { sent: rows.length, pending: rows.filter(r => r['Status'] === 'Pending').length, accepted: rows.filter(r => r['Status'] === 'Accepted').length, rejected: rows.filter(r => r['Status'] === 'Rejected').length,
     bought: rows.filter(r => r['Purchased'] === 'yes').length };
 }
-// Levels are earned by deals that went through (bought leads). They only ever go up.
-const LEVELS = [{ name: 'Rookie', min: 0 }, { name: 'Scout', min: 1 }, { name: 'Pro', min: 5 }, { name: 'Elite', min: 15 }];
+// Levels are earned by deals that went through (bought leads). Names and thresholds are yours to change (Finder Settings tab, key levels_json).
+const DEFAULT_LEVELS = [{ name: 'Rookie', min: 0 }, { name: 'Scout', min: 1 }, { name: 'Hunter', min: 5 }, { name: 'Sharp Eye', min: 15 }];
+// Four names, lowest first. The first always starts at 0 and each one must need more than the one before.
+function cleanLevels_(list) {
+  if (!Array.isArray(list) || list.length !== DEFAULT_LEVELS.length) return null;
+  const out = list.map((x, i) => ({ name: clean_(x && x.name, 24), min: i === 0 ? 0 : Number(x && x.min) }));
+  const ok = out.every((x, i) => x.name && (i === 0 || (x.min % 1 === 0 && x.min > out[i - 1].min && x.min <= 100000)));
+  return ok ? out : null;
+}
+function levels_() {
+  const raw = getSetting_('levels_json', '');
+  if (raw) { try { const v = cleanLevels_(JSON.parse(raw)); if (v) return v; } catch (e) { } }
+  return DEFAULT_LEVELS.map(x => ({ name: x.name, min: x.min }));
+}
 function levelFor_(bought) {
-  let i = 0; LEVELS.forEach((l, k) => { if (bought >= l.min) i = k; });
-  const nx = LEVELS[i + 1];
-  return { name: LEVELS[i].name, index: i, bought: bought, next: nx ? nx.name : '', toNext: nx ? nx.min - bought : 0 };
+  const all = levels_(); let i = 0; all.forEach((l, k) => { if (bought >= l.min) i = k; });
+  const nx = all[i + 1];
+  return { name: all[i].name, index: i, bought: bought, min: all[i].min, next: nx ? nx.name : '', toNext: nx ? nx.min - bought : 0 };
+}
+
+/* ---------- money goals, weekly streak, weekly challenge and badges ---------- */
+const CHALLENGES = [
+  { id: 'send3', text: 'Send 3 leads this week', target: 3 },
+  { id: 'days2', text: 'Send leads on 2 different days', target: 2 },
+  { id: 'nego1', text: 'Send 1 lead you negotiated', target: 1 },
+  { id: 'send5', text: 'Send 5 leads this week', target: 5 }
+];
+function localDay_(iso) {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  try { return Utilities.formatDate(d, cfg_('timezone'), 'yyyy-MM-dd'); } catch (e) { return d.toISOString().slice(0, 10); }
+}
+// The Monday that starts the week a yyyy-MM-dd day is in.
+function mondayOf_(day) {
+  const d = new Date(day + 'T12:00:00Z');
+  d.setUTCDate(d.getUTCDate() - (d.getUTCDay() + 6) % 7);
+  return d.toISOString().slice(0, 10);
+}
+function weekBefore_(monday) { const d = new Date(monday + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - 7); return d.toISOString().slice(0, 10); }
+// Your own pick for one week, if you made one. It stops applying by itself when the week ends.
+function challengePick_(week) {
+  try { const v = JSON.parse(getSetting_('challenge_pick', '') || 'null'); return v && v.week === week ? v : null; } catch (e) { return null; }
+}
+function challengeFor_(week) {
+  const pick = challengePick_(week);
+  if (pick && pick.id === 'custom') return { id: 'custom', text: pick.text, target: pick.target, manual: true };
+  const chosen = pick && CHALLENGES.filter(x => x.id === pick.id)[0];
+  const n = Math.round(new Date(week + 'T12:00:00Z').getTime() / (7 * 86400000));      // rotates every Monday
+  const c = chosen || CHALLENGES[n % CHALLENGES.length];
+  return { id: c.id, text: c.text, target: c.target, manual: !!chosen };
+}
+function weekProgress_(challenge, rows) {
+  if (challenge.id === 'days2') { const days = {}; rows.forEach(r => { days[localDay_(r['Submitted At'])] = 1; }); return Object.keys(days).length; }
+  if (challenge.id === 'nego1') return rows.filter(r => r['Listing Type'] && r['Listing Type'] !== LISTING_TYPES.sent && r['Listing Type'] !== 'sent').length;
+  return rows.length;
+}
+// Weeks in a row with at least one lead. The week still in progress never breaks it.
+function streakFor_(rows, week) {
+  const had = {}; rows.forEach(r => { const d = localDay_(r['Submitted At']); if (d) had[mondayOf_(d)] = 1; });
+  let w = had[week] ? week : weekBefore_(week), n = 0;
+  while (had[w]) { n++; w = weekBefore_(w); }
+  return { weeks: n, sentThisWeek: !!had[week] };
+}
+// Money made = finder fees plus negotiation pay, paid or not.
+function made_(mine) { return Math.round((sumPay_(mine.filter(hasPay_).map(payRow_)).earned + negTotals_(mine).earned) * 100) / 100; }
+function goalOf_(f) { try { const g = JSON.parse((f && f['Goal']) || 'null'); return g && g.amount > 0 ? g : null; } catch (e) { return null; } }
+function goalView_(f, made) {
+  const g = goalOf_(f);
+  if (!g) return null;
+  const extra = g.extra || [];
+  const stones = [0.25, 0.5, 0.75, 1].map(q => Math.round(g.amount * q)).concat(extra).sort((a, b) => a - b).filter((v, i, all) => v > 0 && v !== all[i - 1]);
+  return { name: g.name, amount: g.amount, progress: Math.max(0, Math.round((made - g.base) * 100) / 100), extra: extra, stones: stones, seen: g.seen || 0 };
+}
+// The latest money you sent this finder, shown to them once as "Money just landed" (only if it is from the last 14 days).
+function payday_(f, mine) {
+  const ev = [];
+  mine.forEach(r => {
+    const what = r['Model'] || ('Link from ' + r['Source Site']);
+    if (r['Paid At'] && parseFloat(r['Pay Amount']) > 0) ev.push({ at: r['Paid At'], amount: parseFloat(r['Pay Amount']), title: what });
+    if (r['Neg Paid At'] && parseFloat(r['Neg Pay']) > 0) ev.push({ at: r['Neg Paid At'], amount: parseFloat(r['Neg Pay']), title: what });
+  });
+  if (!ev.length) return null;
+  ev.sort((a, b) => (a.at < b.at ? 1 : -1));
+  const last = new Date(ev[0].at).getTime();
+  if (!(Date.now() - last < 14 * 86400000) || String((f && f['Payday Seen']) || '') >= ev[0].at) return null;
+  const batch = ev.filter(e => last - new Date(e.at).getTime() < 10 * 60000);      // everything paid in the same go
+  return { at: ev[0].at, amount: Math.round(batch.reduce((a, e) => a + e.amount * 100, 0)) / 100, title: batch[0].title, count: batch.length };
+}
+function game_(f, mine) {
+  const week = mondayOf_(nowLocal_().date), ch = challengeFor_(week);
+  const thisWeek = mine.filter(r => { const d = localDay_(r['Submitted At']); return d && mondayOf_(d) === week; });
+  const made = made_(mine), bought = statsFor_(mine).bought, streak = streakFor_(mine, week);
+  const badges = [['1st', 'First buy', bought >= 1], ['10', 'Ten buys', bought >= 10], ['$100', 'Made', made >= 100], ['4w', 'Streak', streak.weeks >= 4], ['$500', 'Made', made >= 500], ['25', 'Buys', bought >= 25]]
+    .map(b => ({ mark: b[0], label: b[1], got: b[2] }));
+  return { made: made, goal: goalView_(f, made), payday: payday_(f, mine), streak: streak, badges: badges,
+    challenge: { text: ch.text, target: ch.target, done: Math.min(weekProgress_(ch, thisWeek), ch.target) } };
+}
+function setGoal_(c, body) {
+  const f = findFinder_(c.id);
+  if (!f) return { ok: false, error: 'not-found' };
+  if (body.clear === true) { setCells_(TAB.finders, f._row, { 'Goal': '' }); return myPayouts_(c); }
+  const bad = m => ({ ok: false, error: 'invalid', message: m });
+  const name = clean_(body.name, 40), amount = Number(body.amount);
+  if (!name) return bad('Say what you are saving for.');
+  if (!(amount % 1 === 0 && amount >= 10 && amount <= 100000)) return bad('Pick a goal from $10 to $100,000, in whole dollars.');
+  const extra = (Array.isArray(body.extra) ? body.extra : []).map(Number);
+  if (extra.length > 6 || !extra.every(v => v % 1 === 0 && v > 0 && v < amount)) return bad('Your own milestones must be whole dollars below the goal (up to 6).');
+  const old = goalOf_(f), made = made_(readTab_(TAB.finds).rows.filter(r => r['Finder ID'] === c.id));
+  // Editing a goal keeps its progress. A new one (or the next one after finishing) starts at $0.
+  const keep = old && body.fresh !== true;
+  const base = keep ? old.base : made;
+  const g = { name: name, amount: amount, extra: extra, base: base, seen: keep ? Math.min(old.seen || 0, Math.max(0, made - base), amount) : 0 };
+  setCells_(TAB.finders, f._row, { 'Goal': JSON.stringify(g) });
+  return myPayouts_(c);
+}
+// Remembers what has already been celebrated, so each pop-up shows once on every device.
+function gameSeen_(c, body) {
+  const f = findFinder_(c.id);
+  if (!f) return { ok: false, error: 'not-found' };
+  const g = goalOf_(f), stone = Number(body.stone);
+  if (g && stone > (g.seen || 0) && stone <= g.amount) { g.seen = stone; setCells_(TAB.finders, f._row, { 'Goal': JSON.stringify(g) }); }
+  const at = clean_(body.payday, 30);
+  if (/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(at) && at > String(f['Payday Seen'] || '')) setCells_(TAB.finders, f._row, { 'Payday Seen': at });
+  return { ok: true };
+}
+function gameAdmin_() {
+  const week = mondayOf_(nowLocal_().date);
+  return { levels: levels_(), week: week, challenge: challengeFor_(week), choices: CHALLENGES };
+}
+function adminSetGame_(c, body) {
+  const bad = m => ({ ok: false, error: 'invalid', message: m });
+  const week = mondayOf_(nowLocal_().date);
+  let lv = null, pick;
+  // Both parts are checked before either is saved.
+  if (body.levels !== undefined) { lv = cleanLevels_(body.levels); if (!lv) return bad('Give each level a name, and make each one need more buys than the one before.'); }
+  if (body.challenge !== undefined) {
+    const ch = body.challenge || {};
+    if (ch.id === 'auto') pick = '';
+    else if (ch.id === 'custom') {
+      const text = clean_(ch.text, 80), target = Number(ch.target);
+      if (!text || !(target % 1 === 0 && target >= 1 && target <= 50)) return bad('A custom challenge needs a short description and a number of leads from 1 to 50.');
+      pick = JSON.stringify({ week: week, id: 'custom', text: text, target: target });
+    } else if (CHALLENGES.some(x => x.id === ch.id)) pick = JSON.stringify({ week: week, id: ch.id });
+    else return bad('Unknown challenge.');
+  }
+  if (lv) setSetting_(c, 'levels_json', JSON.stringify(lv));
+  if (pick !== undefined) setSetting_(c, 'challenge_pick', pick);
+  return { ok: true, game: gameAdmin_() };
 }
 // Anonymous leaderboard: ranks and bought counts only. Other finders' names, pay and leads are never included.
 function myBoard_(c, rows) {
@@ -1483,7 +1625,7 @@ function myPayouts_(c) {
   const now = nowIso_(), rates = {};
   Object.keys(DEFAULT_RATES).forEach(k => { rates[k] = rateFor_(k, now); });             // today's pay, for the briefing screen
   const me = findFinder_(c.id);
-  return { ok: true, payout: { open: openRequest_(me, mine), email: me ? me['Payout Req Email'] || me['Email'] || '' : '' }, rates: rates, items: list, totals: sumPay_(list), neg: negTotals_(mine), stats: st, level: levelFor_(st.bought), board: myBoard_(c, all) };
+  return { ok: true, payout: { open: openRequest_(me, mine), email: me ? me['Payout Req Email'] || me['Email'] || '' : '' }, rates: rates, items: list, totals: sumPay_(list), neg: negTotals_(mine), stats: st, level: levelFor_(st.bought), board: myBoard_(c, all), game: game_(me, mine) };
 }
 function adminPayouts_() {
   const rows = readTab_(TAB.finds).rows;
@@ -2131,7 +2273,7 @@ function adminSetReasons_(c, body) {
   setSetting_(c, 'reasons_json', JSON.stringify(v));
   return { ok: true, reasons: reasons_() };
 }
-function adminSettings_() { const o = {}; Object.keys(ADMIN_SETTINGS).forEach(k => { o[k] = opt_(k); }); return { ok: true, settings: o, reasons: reasons_() }; }
+function adminSettings_() { const o = {}; Object.keys(ADMIN_SETTINGS).forEach(k => { o[k] = opt_(k); }); return { ok: true, settings: o, reasons: reasons_(), game: gameAdmin_() }; }
 function adminSetSettings_(c, body) {
   const want = body.settings && typeof body.settings === 'object' ? body.settings : {}, out = [];
   // Everything is checked first, so one bad box never leaves the settings half saved.
@@ -2370,7 +2512,7 @@ function needsLock_(a, body) {
 let DEFER_ = null;
 // "Has anything changed?" counters. Every request that changes the sheet bumps them, so the site can ask one tiny question every 30 seconds instead of re-reading whole screens.
 // fp.v.all moves on every change (for you); fp.v.g moves on changes everyone depends on (rates, price guide, schedule, new leads); fp.v.f.<id> moves when one finder's own data changes.
-const GLOBAL_WRITES = ['add_feedback', 'admin_feedback_done', 'add_comment', 'admin_remove_comment', 'admin_post_announcement', 'admin_remove_announcement', 'admin_set_settings', 'admin_set_reasons', 'submit', 'admin_bulk_status', 'admin_block_seller', 'admin_unblock_seller', 'admin_set_rate', 'admin_set_price_guide', 'admin_price_decide', 'admin_set_avail', 'admin_add_rule', 'admin_remove_rule', 'admin_set_status', 'admin_neg_pay', 'admin_neg_paid', 'admin_mark_paid', 'admin_unpaid', 'admin_mark_purchased', 'admin_unpurchase', 'admin_delete_finder'];
+const GLOBAL_WRITES = ['add_feedback', 'admin_feedback_done', 'add_comment', 'admin_remove_comment', 'admin_post_announcement', 'admin_remove_announcement', 'admin_set_settings', 'admin_set_reasons', 'admin_set_game', 'submit', 'admin_bulk_status', 'admin_block_seller', 'admin_unblock_seller', 'admin_set_rate', 'admin_set_price_guide', 'admin_price_decide', 'admin_set_avail', 'admin_add_rule', 'admin_remove_rule', 'admin_set_status', 'admin_neg_pay', 'admin_neg_paid', 'admin_mark_paid', 'admin_unpaid', 'admin_mark_purchased', 'admin_unpurchase', 'admin_delete_finder'];
 const NO_BUMP = ['login', 'admin_login', 'logout', 'ping', 'version'];
 let VER_ = null;
 function verStamp_() { return Date.now().toString(36) + randCode_(2); }
@@ -2591,6 +2733,7 @@ function doPost(e) {
         case 'admin_settings': return json(adminSettings_());
         case 'admin_set_settings': return json(adminSetSettings_(c, body));
         case 'admin_set_reasons': return json(adminSetReasons_(c, body));
+        case 'admin_set_game': return json(adminSetGame_(c, body));
         case 'admin_avatars': return json(adminAvatars_());
         case 'admin_clear_avatar': return json(adminClearAvatar_(c, body));
         case 'admin_set_username': return json(adminSetUsername_(c, body));
@@ -2637,6 +2780,8 @@ function doPost(e) {
       case 'report_read': return json(reportRead_(c, body));
       case 'my_payouts': return json(myPayouts_(c));
       case 'payout_request': return json(payoutRequest_(c, body));
+      case 'set_goal': return json(setGoal_(c, body));
+      case 'game_seen': return json(gameSeen_(c, body));
       case 'meet_slots': return json(meetSlots_(c, body));
       case 'get_find': return json(getFind_(c, body));
       case 'add_note': return json(addNote_(c, body, false));
