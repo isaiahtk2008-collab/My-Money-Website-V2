@@ -15,3 +15,20 @@ jobs:
         run: |
           set -e
           for f in tests/*.test.mjs; do echo "== $f"; node "$f"; done
+  finder-screen-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright && playwright install --with-deps chromium
+      - name: Run every finder screen test
+        run: |
+          fail=0
+          for f in tests/ui-finder*.py; do echo "== $f"; out=$(timeout 240 python3 "$f" 2>&1) || fail=1; echo "$out"; if echo "$out" | grep -q '^FAIL'; then fail=1; fi; done
+          exit $fail

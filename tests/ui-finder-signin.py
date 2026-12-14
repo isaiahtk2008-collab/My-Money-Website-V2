@@ -2,6 +2,8 @@
 # Checks: no stray "null"/"undefined" on any screen, signing in with @username, the sign-up reminder, the remembered name, no page errors.
 import json, subprocess, pathlib, re, time
 from playwright.sync_api import sync_playwright
+import sys; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / 'helpers'))
+from finder_ui import sign_up, open_tab
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails, passed = [], 0
 def check(n, c, x=''):
@@ -31,10 +33,10 @@ try:
         pg.add_init_script("sessionStorage.setItem('fp.role','finder');sessionStorage.setItem('fp.token','%s');sessionStorage.setItem('fp.name','Sam');sessionStorage.setItem('fp.fid','%s')" % (info['token'], info['fid']))
         pg.goto(url); to_send(pg)
         for tab in ['Drafts', 'My leads', 'Earnings', 'Profile', 'Send a lead']:
-            pg.get_by_role('tab', name=re.compile(tab)).click(); time.sleep(0.6)
+            open_tab(pg, re.compile(tab)); time.sleep(0.6)
             t = text(pg)
             check('no stray null/undefined on ' + tab, not BAD.search(t), t[-200:])
-        pg.get_by_role('tab', name='Profile').click(); poll(lambda: 'Save username' in text(pg))
+        open_tab(pg, 'Profile'); poll(lambda: 'Save username' in text(pg))
         check('profile reminds how to sign in', 'To sign in, use your Finder ID' in text(pg), text(pg)[:300])
         check('profile does not end with the word null', not text(pg).strip().endswith('null'))
         check('no page errors while browsing', not errs, errs)

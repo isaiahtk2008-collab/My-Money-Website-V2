@@ -2,6 +2,8 @@
 # Press Got it on one "device", then open a second, empty one: the announcement must not come back on Home.
 import json, subprocess, pathlib, sys
 from playwright.sync_api import sync_playwright
+import sys; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / 'helpers'))
+from finder_ui import sign_up, open_tab
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 srv = subprocess.Popen(['node', 'tests/helpers/finder-ui-seed.mjs'], cwd=ROOT, stdout=subprocess.PIPE, text=True)
 info = json.loads(srv.stdout.readline()); base = f"http://localhost:{info['port']}"

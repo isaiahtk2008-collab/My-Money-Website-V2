@@ -139,12 +139,13 @@ t('unknown Finder ID and wrong password give the same generic answer', () => {
   assert.deepEqual([a.error, a.message], [b.error, b.message]);
 });
 
-t('global throttle pauses every login after too many wrong attempts anywhere', () => {
+t('global throttle pauses guessing at unknown names, not real scouts', () => {
   const { env, mk } = setup();
   const f = mk('Sam');
   for (let i = 0; i < 30; i++) env.post({ action: 'login', finderId: 'FND-' + i, password: 'x'.repeat(12) });
-  const r = env.post({ action: 'login', finderId: f.id, password: 'my-own-password-1' });
-  assert.equal(r.error, 'busy');
+  assert.equal(env.post({ action: 'login', finderId: 'FND-99', password: 'x'.repeat(12) }).error, 'busy');
+  assert.equal(env.post({ action: 'login', finderId: f.id, password: 'my-own-password-1' }).ok, true);
+  assert.equal(env.post({ action: 'login', finderId: f.id, password: 'correct-horse-battery' }).ok, false); // admin password is not tried during a pause
 });
 
 t('no token, bad token, deactivated finder: all refused', () => {
@@ -1219,7 +1220,9 @@ t('wrong finder logins can no longer lock YOU out of admin sign-in; admin has it
   for (let i = 0; i < 40; i++) env.post({ action: 'login', finderId: 'FND-' + i, password: 'x'.repeat(12) });
   assert.equal(env.post({ action: 'admin_login', password: 'correct-horse-battery' }).ok, true);
   for (let i = 0; i < 10; i++) env.post({ action: 'admin_login', password: 'wrong-' + i });
-  assert.equal(env.post({ action: 'admin_login', password: 'correct-horse-battery' }).error, 'busy');
+  assert.equal(env.post({ action: 'admin_login', password: 'wrong-again' }).error, 'busy');
+  assert.equal(env.post({ action: 'admin_login', password: 'short-one' }).error, 'busy');
+  assert.equal(env.post({ action: 'admin_login', password: 'correct-horse-battery' }).ok, true); // long, correct: still gets in
 });
 t('passwords: 6+ characters, no easy ones', () => {
   const { env, adm } = setup();

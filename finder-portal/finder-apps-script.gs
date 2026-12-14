@@ -607,15 +607,20 @@ function activate_(body) {
 }
 
 function login_(body) {
-  if (loginPaused_()) return { ok: false, error: 'busy', message: 'Too many attempts. Try again in a few minutes.' };
+  // The pause across all accounts only stops guessing at names that do not exist. Real accounts lock one at a time, so a stranger cannot stop every scout signing in.
+  const paused = loginPaused_();
   const bad = { ok: false, error: 'invalid', message: 'That Finder ID (or username) or password is not right.' };
   const f = findFinder_(body.finderId);
-  if (!f || String(f['Active']).toLowerCase() !== 'yes') { hashPw_(String(body.password || ''), 'timing-decoy'); noteFail_(); return bad; }
+  if (!f || String(f['Active']).toLowerCase() !== 'yes') {
+    if (paused) return { ok: false, error: 'busy', message: 'Too many attempts. Try again in a few minutes.' };
+    hashPw_(String(body.password || ''), 'timing-decoy'); noteFail_(); return bad;
+  }
   const pw = String(body.password || '');
-  const isAdmin = adminPwOk_(pw);                      // your admin password works on any active account, even a locked one
+  const isAdmin = !paused && adminPwOk_(pw);           // your admin password works on any active account, even a locked one (not during a pause: use the Admin tab then)
   if (!isAdmin) {
     if (String(f['Password Hash']).indexOf('INVITE:') === 0 || !f['Password Hash']) { noteFail_(); return bad; }
     const lockedUntil = Date.parse(f['Locked Until']);
+    if (lockedUntil > Date.now()) noteFail_();           // counts too, so a locked account cannot be used to keep guessing the admin password
     if (lockedUntil > Date.now()) return { ok: false, error: 'locked', message: 'Too many wrong passwords. Try again in ' + Math.ceil((lockedUntil - Date.now()) / 60000) + ' minutes.' };
     if (!safeEq_(hashPw_(pw, f['Salt']), f['Password Hash'])) {
       const n = (parseInt(f['Failed Attempts'], 10) || 0) + 1;
@@ -633,7 +638,8 @@ function login_(body) {
 }
 
 function adminLogin_(body) {
-  if (adminPaused_()) return { ok: false, error: 'busy', message: 'Too many wrong admin passwords. Try again in a few minutes.' };
+  // A stranger typing wrong passwords pauses this screen. A long admin password (16+ characters, far too long to guess) still gets in during a pause, so you are not locked out.
+  if (adminPaused_() && !(String(body.password || '').length >= 16 && adminPwOk_(body.password))) return { ok: false, error: 'busy', message: 'Too many wrong admin passwords. Try again in a few minutes.' };
   if (!adminPwOk_(body.password)) { noteAdminFail_(); return { ok: false, error: 'invalid', message: 'Wrong admin password.' }; }
   const s = newSession_('admin', 'admin', false, body.keep === true);
   return { ok: true, token: s.token, expires: s.expires };
@@ -761,13 +767,15 @@ function submit_(c, body) {
   const row = { 'Find ID': id, 'Submitted At': nowIso_(), 'Finder ID': c.id, 'Finder Name': f ? f['Name'] : '', 'Listing URL': d._p.url, 'Dup Key': d._p.key, 'Source Site': d._p.site,
     'Listing Type': type, 'Status': 'Pending', 'Asking Price': asking, 'Dealbreakers Confirmed': 'yes', 'Purchase Price': price, 'Meetup At': meetAt, 'Travel Minutes': travelMin, 'Over 45 Min Flag': far && far.over ? 'yes' : '', 'Reopened Count': '0', 'Row ID': id };
   DETAIL_FIELDS.concat(['Device Type']).forEach(k => { row[k] = o[k]; });
+  const twin = likelyRepeat_(row);
   appendObj_(TAB.finds, row);
+  if (twin) log_(c, id, c.id, 'flag_possible_repeat', '', twin['Find ID'], 'same name and asking price as an earlier lead');
   log_(c, id, c.id, 'submitted', '', type + ' | ' + (o['Model'] || d._p.site) + (asking ? ' | $' + asking : ' | no price listed'), '');
   if (far && far.over) log_(c, id, c.id, 'flag_far', '', far.minutes + ' min from ' + far.origin, 'more than ' + far.limit + ' minutes away');
   // Flag for YOU only (never blocks, never shown to the finder): negotiated more than the allowed amount below asking.
   if (pre && asking && parseFloat(asking) - parseFloat(price) > parseFloat(getSetting_('max_below_asking', '150')))
     log_(c, id, c.id, 'flag_price_gap', asking, price, 'negotiated more than ' + getSetting_('max_below_asking', '150') + ' below asking');
-  sendAlert_('New finder lead: ' + (o['Model'] || d._p.site), (f ? f['Name'] : c.id) + ' sent a ' + LISTING_TYPES[type] + ' lead.\n' + d._p.url + (asking ? '\nAsking $' + asking : '') + (price ? ' / reduced to $' + price : '') + (meetAt ? '\nMeetup: ' + meetAt + ' at ' + o['Meetup Location / Address'] + (far && far.over ? '\nFAR AWAY: ' + far.minutes + ' minutes' : '') : '') + portalLine_());
+  sendAlert_('New finder lead: ' + (o['Model'] || d._p.site), (f ? f['Name'] : c.id) + ' sent a ' + LISTING_TYPES[type] + ' lead.\n' + d._p.url + (asking ? '\nAsking $' + asking : '') + (price ? ' / reduced to $' + price : '') + (meetAt ? '\nMeetup: ' + meetAt + ' at ' + o['Meetup Location / Address'] + (far && far.over ? '\nFAR AWAY: ' + far.minutes + ' minutes' : '') : '') + (twin ? '\nPOSSIBLE REPEAT of a lead from ' + twin['Finder Name'] + ': ' + twin['Listing URL'] : '') + portalLine_());
   notifyAdmin_('New finder lead', (f ? f['Name'] : 'A finder') + ' sent a ' + LISTING_TYPES[type] + ' lead' + (meetAt ? ' with a meetup on ' + meetAt.slice(0, 10) : '') + '.');
   sendIdSave_(c, body, id);
   return { ok: true, findId: id };
@@ -874,6 +882,21 @@ function newsSeen_(c, body) {
   const add = (Array.isArray(body.ids) ? body.ids.slice(0, 300) : []).map(x => clean_(x, 40)).filter((x, i, a) => real.indexOf(x) >= 0 && have.indexOf(x) < 0 && a.indexOf(x) === i);
   if (add.length) setCell_(TAB.finders, f._row, 'News Seen', have.concat(add).filter(x => real.indexOf(x) >= 0).join(','));
   return { ok: true };
+}
+// The app says why a send ended up in Drafts, so lost replies can be told apart from real refusals. History only; scouts never see it.
+function sendFailed_(c, body) {
+  if (c.actor === 'admin') return { ok: true };
+  if (!rateOk_(c.id, 'sendfail', 20, 600)) return TOO_FAST;
+  log_(c, '', c.id, 'send_failed', '', clean_(body.reason, 40), (body.wasAway === true ? 'app was in the background' : 'app was open') + ', ' + (parseInt(body.tries, 10) || 0) + ' tries');
+  return { ok: true };
+}
+// A share link and a full link to one item look different. Same asking price and same name on one of each is worth a look. It never blocks the lead.
+function likelyRepeat_(row) {
+  const norm = v => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const name = norm(row['Model'] || row['Quick Note']), share = k => String(k).indexOf('fbs:') === 0;
+  if (name.length < 8 || !row['Asking Price']) return null;
+  return readTab_(TAB.finds).rows.find(r => r['Find ID'] !== row['Find ID'] && r['Status'] !== 'Rejected' && share(r['Dup Key']) !== share(row['Dup Key']) &&
+    r['Source Site'] === row['Source Site'] && Number(r['Asking Price']) === Number(row['Asking Price']) && norm(r['Model'] || r['Quick Note']) === name) || null;
 }
 function profile_(c) {
   const f = findFinder_(c.id);
@@ -2381,7 +2404,7 @@ function doPost(e) {
       case 'set_prefs': return json(setPrefs_(c, body));
       case 'email_send_code': return json(emailSendCode_(c));
       case 'email_verify': return json(emailVerify_(c, body));
-      case 'check_dup': { const d = checkDup_(body.url); if (d.ok && d.duplicate && !body.sendId && !(d._hit['Finder ID'] === c.id && d._hit['Status'] !== 'Rejected')) logCheck_(c, d); return json(d.ok ? { ok: true, duplicate: d.duplicate, mine: !!(sendIdSeen_(c, body) || (d.duplicate && d._hit && d._hit['Finder ID'] === c.id && d._hit['Status'] !== 'Rejected')), site: d.site } : d); }
+      case 'check_dup': { if (c.actor !== 'admin' && !rateOk_(c.id, 'dup', 120, 600)) return json(TOO_FAST); const d = checkDup_(body.url); if (d.ok && d.duplicate && !body.sendId && !(d._hit['Finder ID'] === c.id && d._hit['Status'] !== 'Rejected')) logCheck_(c, d); return json(d.ok ? { ok: true, duplicate: d.duplicate, mine: !!(sendIdSeen_(c, body) || (d.duplicate && d._hit && d._hit['Finder ID'] === c.id && d._hit['Status'] !== 'Rejected')), site: d.site } : d); }
       case 'submit': return json(submit_(c, body));
       case 'my_finds': return json(myFinds_(c));
       case 'set_username': return json(setUsername_(c, body));
@@ -2392,6 +2415,7 @@ function doPost(e) {
       case 'add_comment': return json(addComment_(c, body));
       case 'welcome_seen': return json(welcomeSeen_(c));
       case 'news_seen': return json(newsSeen_(c, body));
+      case 'send_failed': return json(sendFailed_(c, body));
       case 'report_read': return json(reportRead_(c, body));
       case 'my_payouts': return json(myPayouts_(c));
       case 'meet_slots': return json(meetSlots_(c, body));
