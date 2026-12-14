@@ -249,7 +249,7 @@ h2{font-size:22px;font-weight:600}h3{font-size:17px;font-weight:600}
 .home h2{overflow-wrap:anywhere}
 .h-grid{display:flex;flex-direction:column}.h-col{display:contents}
 .h-send{order:1}.h-tally{order:2}.h-money{order:3}.h-leads{order:4}.h-game{order:4}.h-prices{order:5}
-.ring{width:200px;height:200px;margin:4px auto 10px;border-radius:50%;background:conic-gradient(var(--p-ok) calc(var(--pct)*1%),var(--p-line) 0);display:flex;align-items:center;justify-content:center}.ring>div{width:172px;height:172px;border-radius:50%;background:var(--p-card);display:flex;flex-direction:column;align-items:center;justify-content:center}.ring b{font-size:32px}.goal-line{text-align:center}.stones{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:10px 0}.stones:empty{margin:0}.stone{border:1px solid var(--p-line);border-radius:999px;padding:4px 11px;background:transparent;color:var(--p-mute);font:inherit}.stone.hit{border-color:var(--p-ok);color:var(--p-ok)}.goal-btns{justify-content:center;margin-bottom:14px}.goal-set{width:100%;margin-top:10px}.party{font-size:56px;font-weight:800;color:var(--p-ok);text-align:center;animation:party .5s ease-out}@keyframes party{from{transform:scale(.7);opacity:0}}@media (prefers-reduced-motion:reduce){.party{animation:none}}.gbar{height:10px;border-radius:5px;background:var(--p-line);margin:8px 0;overflow:hidden}.gbar i{display:block;height:100%;background:var(--p-ok)}.g-gap{margin-top:12px}.badges{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.badge{border:1px solid var(--p-line);border-radius:12px;padding:10px 4px;text-align:center;color:var(--p-mute);display:flex;flex-direction:column}.badge b{font-size:18px}.badge.got{border-color:var(--p-ok);color:var(--p-ok)}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.ring{width:200px;height:200px;margin:4px auto 10px;border-radius:50%;background:conic-gradient(var(--p-ok) calc(var(--pct)*1%),var(--p-line) 0);display:flex;align-items:center;justify-content:center}.ring>div{width:172px;height:172px;border-radius:50%;background:var(--p-card);display:flex;flex-direction:column;align-items:center;justify-content:center}.ring b{font-size:32px}.goal-line{text-align:center}.stones{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:10px 0}.stones:empty{margin:0}.stone{border:1px solid var(--p-line);border-radius:999px;padding:4px 11px;background:transparent;color:var(--p-mute);font:inherit}.stone.hit{border-color:var(--p-ok);color:var(--p-ok)}.goal-btns{justify-content:center;margin-bottom:14px}.goal-set{width:100%;margin-top:10px}.party{font-size:56px;font-weight:800;color:var(--p-ok);text-align:center;animation:party .5s ease-out}@keyframes party{from{transform:scale(.7);opacity:0}}@media (prefers-reduced-motion:reduce){.party{animation:none}}.points{display:flex;align-items:baseline;gap:8px}.points b{font-size:34px;color:var(--p-ok)}.ways summary{cursor:pointer;min-height:var(--p-tap);display:flex;align-items:center}.gbar{height:10px;border-radius:5px;background:var(--p-line);margin:8px 0;overflow:hidden}.gbar i{display:block;height:100%;background:var(--p-ok)}.g-gap{margin-top:12px}.badges{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.badge{border:1px solid var(--p-line);border-radius:12px;padding:10px 4px;text-align:center;color:var(--p-mute);display:flex;flex-direction:column}.badge b{font-size:18px}.badge.got{border-color:var(--p-ok);color:var(--p-ok)}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .h-go{display:flex;flex-wrap:wrap;gap:10px}.h-go>input{flex:1 1 220px;width:auto;min-width:0}.h-go>.btn{flex:1 0 auto}
 .h-send{border-color:var(--p-acc)}.h-drafts{margin-top:10px}
 .h-tiles{grid-template-columns:repeat(4,minmax(0,1fr))}.h-tiles .tile{padding:12px 10px}.h-tiles .tile span{white-space:nowrap}
@@ -788,7 +788,7 @@ function payScheme() {
     if (!j || !j.ok || !j.rates) { rows.append(h('div', { class: 'mute' }, 'Pay rates are not available right now.')); return; }
     rows.append(...[['sent', 'You send a listing'], ['negotiated', 'You also negotiate a lower price'], ['delivered', 'You negotiate and the seller delivers']].map(([k, t]) => h('div', { class: 'row between', style: 'margin-top:8px' }, h('span', { class: 'grow' }, t), h('b', null, cad(j.rates[k])))));
   }).catch(() => { rows.textContent = ''; rows.append(h('div', { class: 'mute' }, 'Pay rates are not available right now.')); });
-  return h('div', { class: 'card pay' }, h('h3', null, 'Pay scheme'), h('div', { class: 'mute' }, 'CAD per lead. You are paid only when the device is actually bought.'), rows);
+  return h('div', { class: 'card pay' }, h('h3', null, 'Pay scheme'), h('div', { class: 'mute' }, 'CAD per lead. You are paid when your lead is bought, or when it is accepted for pay.'), rows);
 }
 const seenKey = () => 'fp.news.' + (S.finderId || 'me');
 // Announcements you pressed "Got it" on. New ones show on Home; these show under Past announcements.
@@ -1199,6 +1199,7 @@ function moneyHome(j) {
   const ask = j.payout ? payoutAsk(j) : null;
   if (!g) return [owed, ledgerRows(b, (j.stats || {}).bought || 0, true), ask];
   celebrate(j);
+  if (g.visitDue && !S.asFinder) { g.visitDue = false; api('game_seen', { visit: true }).catch(() => { }); }
   const goal = g.goal;
   if (!goal) return [owed, ask, h('button', { type: 'button', class: 'btn goal-set', onclick: () => goalEditor(null) }, 'Set a goal')];
   const done = goal.progress >= goal.amount, pct = Math.min(100, Math.floor(100 * goal.progress / goal.amount));
@@ -1257,9 +1258,11 @@ function gameCards(j) {
   const span = lv.next ? (lv.bought - lv.min) + lv.toNext : 1;
   const bar = (now, max, label) => h('div', { class: 'gbar', role: 'progressbar', 'aria-label': label, 'aria-valuemin': '0', 'aria-valuemax': String(max), 'aria-valuenow': String(now) }, h('i', { style: 'width:' + Math.round(100 * now / max) + '%' }));
   return [
-    h('div', { class: 'row between' }, h('b', { class: 'grow' }, 'Level ' + (lv.index + 1) + ': ' + lv.name), h('span', { class: 'mute' }, lv.bought + ' bought')),
+    h('div', { class: 'points' }, h('b', null, String(g.points)), h('span', { class: 'mute' }, 'points')),
+    h('details', { class: 'ways' }, h('summary', null, 'How to earn points'), g.ways.map(w => h('div', { class: 'led-row' }, h('span', null, w.label), h('b', null, '+' + w.value)))),
+    h('div', { class: 'row between g-gap' }, h('b', { class: 'grow' }, 'Level ' + (lv.index + 1) + ': ' + lv.name), h('span', { class: 'mute' }, lv.bought + ' paid')),
     bar(lv.next ? lv.bought - lv.min : 1, span, 'Level progress'),
-    h('div', { class: 'mute' }, lv.next ? lv.toNext + ' more bought deal' + (lv.toNext === 1 ? '' : 's') + ' to reach ' + lv.next + '.' : 'Top level reached.'),
+    h('div', { class: 'mute' }, lv.next ? lv.toNext + ' more paid deal' + (lv.toNext === 1 ? '' : 's') + ' to reach ' + lv.next + '.' : 'Top level reached.'),
     h('div', { class: 'row between g-gap' }, h('b', { class: 'grow' }, s.weeks ? s.weeks + ' week streak' : 'Start a streak'), h('span', { class: 'mute' }, s.sentThisWeek ? 'This week counted' : 'Send 1 lead this week')),
     h('div', { class: 'row between g-gap' }, h('b', { class: 'grow' }, "This week's challenge"), h('span', null, c.done + ' of ' + c.target)),
     h('div', { class: 'mute' }, c.text + (c.done >= c.target ? ' - done!' : '')),
@@ -1268,6 +1271,19 @@ function gameCards(j) {
   ];
 }
 // Your side: this week's challenge (rotates by itself unless you pick one) and the level names.
+function pointsEditor(box, game) {
+  if (!game || !game.points) return;
+  const out = h('div', { 'aria-live': 'polite' }), inputs = {};
+  const rows = game.kinds.map(k => { inputs[k.id] = h('input', { value: String(game.points[k.id]), inputmode: 'numeric', maxlength: '4', 'aria-label': 'Points: ' + k.label, style: 'flex:0 0 80px' }); return h('div', { class: 'row', style: 'align-items:center;margin-top:8px' }, h('span', { class: 'grow' }, k.label), inputs[k.id]); });
+  const save = h('button', { type: 'button', class: 'btn pri', onclick: async () => {
+    out.textContent = ''; save.disabled = true;
+    const points = {}; Object.keys(inputs).forEach(k => { points[k] = Number(inputs[k].value.trim() || NaN); });
+    let r; try { r = await api('admin_set_game', { points: points }); } catch (e) { r = null; }
+    save.disabled = false;
+    out.append(r && r.ok ? msg('good', 'Points saved. Totals update to match, including past work.') : msg('err', (r && r.message) || 'Could not save.'));
+  } }, 'Save points');
+  box.append(h('div', { class: 'card' }, h('h3', null, 'Points'), h('div', { class: 'mute' }, 'Only the first 10 links a day earn sending points.'), rows, h('div', { style: 'margin-top:10px' }, save), out));
+}
 function gameEditor(box, game) {
   if (!game) return;
   const out = h('div', { 'aria-live': 'polite' }), cur = game.challenge;
@@ -1290,7 +1306,7 @@ function gameEditor(box, game) {
   b1.addEventListener('click', save(() => ({ challenge: { id: pick.value, text: text.value.trim(), target: Number(target.value) } }), () => b1));
   b2.addEventListener('click', save(() => ({ levels: names.map(n => ({ name: n.name.value.trim(), min: Number(n.min.value) })) }), () => b2));
   box.append(h('div', { class: 'card' }, h('h3', null, 'Weekly challenge'), now, h('label', { for: 'gch' }, "This week's challenge"), pick, own, h('div', { style: 'margin-top:10px' }, b1),
-    h('h3', { style: 'margin-top:18px' }, 'Level names'), h('div', { class: 'mute' }, 'Name and bought deals needed.'), names.map(n => h('div', { class: 'row', style: 'margin-top:8px' }, n.name, n.min)), h('div', { style: 'margin-top:10px' }, b2), out));
+    h('h3', { style: 'margin-top:18px' }, 'Level names'), h('div', { class: 'mute' }, 'Name and paid deals needed.'), names.map(n => h('div', { class: 'row', style: 'margin-top:8px' }, n.name, n.min)), h('div', { style: 'margin-top:10px' }, b2), out));
 }
 
 function ledgerCard(j, bought) {
@@ -1393,10 +1409,10 @@ async function earnings(box) {
   box.textContent = '';
   if (!j.ok) { box.append(msg('err', 'Could not load.')); return; }
   const s = j.stats, lv = j.level, bd = j.board;
-  const lvCard = h('div', { class: 'card' }, h('div', { class: 'row between' }, h('h3', { class: 'grow' }, 'Level: ' + lv.name), h('span', { class: 'mute' }, lv.bought + ' bought')),
+  const lvCard = !lv ? null : h('div', { class: 'card' }, h('div', { class: 'row between' }, h('h3', { class: 'grow' }, 'Level: ' + lv.name), h('span', { class: 'mute' }, lv.bought + ' paid')),
     h('div', { class: 'bars' }, h('div', { class: 'br', style: 'grid-template-columns:1fr' }, h('span', { class: 'tr', role: 'progressbar', 'aria-valuenow': String(lv.bought) }, h('i', { style: 'width:' + (lv.next ? Math.round(100 * lv.bought / (lv.bought + lv.toNext)) : 100) + '%' })))),
-    h('div', { class: 'mute' }, lv.next ? lv.toNext + ' more bought deal' + (lv.toNext === 1 ? '' : 's') + ' to reach ' + lv.next + '.' : 'Top level reached.'),
-    bd.total ? h('div', { style: 'margin-top:10px' }, h('b', null, 'Leaderboard'), h('div', { class: 'mute' }, 'Other finders are anonymous. Ranked by deals bought.'),
+    h('div', { class: 'mute' }, lv.next ? lv.toNext + ' more paid deal' + (lv.toNext === 1 ? '' : 's') + ' to reach ' + lv.next + '.' : 'Top level reached.'),
+    bd.total ? h('div', { style: 'margin-top:10px' }, h('b', null, 'Leaderboard'), h('div', { class: 'mute' }, 'Other finders are anonymous. Ranked by paid deals.'),
       bd.top.map(x => h('div', { class: 'tl', style: x.you ? 'font-weight:700' : '' }, '#' + x.rank + ' ' + (x.you ? 'You' : 'Finder') + ' - ' + x.bought + ' bought')),
       bd.you && bd.you.rank > 5 ? h('div', { class: 'tl', style: 'font-weight:700' }, '#' + bd.you.rank + ' You - ' + bd.you.bought + ' bought') : null) : null);
   const card = ledgerCard(j, s.bought);
@@ -3533,6 +3549,7 @@ async function finders(box) {
       removeSlot(f.finderId, () => sureBtn('Remove picture', 'Tap again: remove their picture', 'bad', async () => { const r = await api('admin_clear_avatar', { finderId: f.finderId }); if (r.ok) { clearCache(); render(); } else codeBox.append(msg('err', r.message || 'Failed.')); })),
       h('button', { class: 'btn', onclick: () => { S.asFinder = f.finderId; S.role = 'admin'; S.tab = 'home'; S.homeLink = S.link = ''; render(); } }, 'Open as this finder'),
       sureBtn(f.activated ? 'Reset password' : 'New invite code', f.activated ? 'Tap again: their password stops working' : 'Tap again: the old code stops working', '', async () => { const r = await api('admin_reset_finder', { finderId: f.finderId }); codeBox.textContent = ''; codeBox.append(r.ok ? h('div', { class: 'msg good' }, 'New invite code for ' + r.finderId + ': ', h('span', { class: 'code', style: 'font-size:18px' }, r.inviteCode), h('div', { class: 'mute' }, 'Give it to them; they use it under Sign up.')) : msg('err', r.message || 'Could not reset.')); if (r.ok) { S.flash = 'New invite code ready for ' + r.finderId + '.'; render(); } }),
+      f.gameOff === undefined ? null : h('button', { type: 'button', class: 'btn', onclick: async e => { e.currentTarget.disabled = true; const r = await api('admin_set_game_finder', { finderId: f.finderId, on: f.gameOff }); if (!r.ok) toast(r.message || 'Could not save.'); render(); } }, f.gameOff ? 'Turn gamification on (' + f.points + ' pts)' : 'Turn gamification off (' + f.points + ' pts)'),
       h('button', { class: 'btn ' + (f.active === 'yes' ? 'bad' : 'ok'), onclick: async () => { await api('admin_set_active', { finderId: f.finderId, active: f.active !== 'yes' }); render(); } }, f.active === 'yes' ? 'Deactivate' : 'Reactivate'),
       // Delete exists ONLY for deactivated finders (the script checks this again). Their leads and history stay in the sheet.
       f.active === 'yes' ? null : f.unpaid > 0 ? h('span', { class: 'mute' }, 'Cannot delete yet: ' + f.unpaid + ' unpaid lead' + (f.unpaid === 1 ? '' : 's')) :
@@ -3559,6 +3576,8 @@ const SETTING_GROUPS = [
     ['pause_message', 'text', 'Pause message (optional)'],
     ['daily_cap', 'int', 'Leads per finder in 24 hours'],
     ['max_open_meetups', 'int', 'Unanswered meetups per finder']]],
+  ['Gamification', [
+    ['gamification', 'yesno', 'Goals, points, levels and pop-ups for finders', 'Off hides all of it for everyone. Money owed and Request payout stay. To switch off one finder, open them on the Finders tab.']]],
   ['What finders see', [
     ['announcement', 'text', 'Announcement (optional)', 'Shown at the top of every finder screen. Empty hides it.'],
     ['pay_by_days', 'int', 'Pay window in days (optional)', 'Empty shows "to be confirmed".'],
@@ -3628,6 +3647,7 @@ async function adminSettings(box) {
   });
   reasonsEditor(box, j.reasons);
   gameEditor(box, j.game);
+  pointsEditor(box, j.game);
   const save = h('button', { type: 'button', class: 'btn pri', onclick: async () => {
     const changed = {};
     Object.keys(inputs).forEach(k => { const el = inputs[k], v = el.type === 'checkbox' ? el.checked : el.value.trim(); if (String(v) !== String(shown[k])) changed[k] = v; });
@@ -3644,7 +3664,7 @@ async function adminSettings(box) {
 // The one-time welcome message every finder gets.
 const WELCOME_LINES = ['Find phones, laptops and PCs.',
   'Send each listing under "Send a lead". If you negotiated with the seller, pick that option.',
-  'Follow your leads under "My leads". You are paid only when the device is actually bought; the pay scheme is under "Earnings".',
+  'Follow your leads under "My leads". You are paid when your lead is bought or accepted for pay; the pay scheme is under "Earnings".',
   'Check "Price targets" for what to pay, and "Announcements" for news.'];
 const welcomeBody = () => [h('p', null, 'Glad to have you. Here is your role in short:'), h('ul', null, WELCOME_LINES.map(t => h('li', null, t))), h('p', null, h('b', null, 'Good luck!'))];
 // "Got it" is remembered on this device the moment you tap it, so the welcome never comes back as new, even after a reload

@@ -54,12 +54,12 @@ assert.deepEqual(mine().game.challenge, { text: 'Send 4 phones', target: 4, done
 assert.equal(set({ challenge: { id: 'auto' } }).game.challenge.manual, false);
 
 // Levels
-assert.equal(mine().level.name, 'Rookie');
+assert.equal(mine().level.name, 'Scout', 'paid deals count');
 const lv = [['New', 0], ['Spotter', 1], ['Hunter', 3], ['Ace', 9]].map(([name, min]) => ({ name, min }));
 assert.equal(set({ levels: lv.map(x => ({ ...x, min: 0 })) }).ok, false);
 assert.equal(set({ levels: lv }).ok, true);
 assert.equal(env.post({ action: 'admin_settings', token: adm }).game.levels[2].name, 'Hunter');
-assert.equal(mine().level.name, 'New');
+assert.equal(mine().level.name, 'Spotter');
 
 // The pure date helpers: Monday weeks, and last week's lead keeps the streak alive.
 const at = day => ({ 'Submitted At': day + 'T16:00:00Z' });
@@ -67,3 +67,34 @@ assert.equal(env.ctx.mondayOf_('2026-12-20'), '2026-12-14');
 assert.equal(env.ctx.streakFor_([at('2026-12-02'), at('2026-12-09')], '2026-12-14').weeks, 2);
 assert.equal(env.ctx.streakFor_([at('2026-12-02')], '2026-12-14').weeks, 0);
 console.log('ok - goals, milestones, payday, streak, challenge and level names');
+
+// Points, paid devices counting toward ranks, and the on/off switches.
+const lee = join('Lee');
+const my = () => mine(lee);
+assert.equal(my().game.points, 0); assert.equal(my().game.visitDue, true);
+env.post({ action: 'game_seen', token: lee.token, visit: true }); env.post({ action: 'game_seen', token: lee.token, visit: true });
+assert.equal(my().game.points, 1, 'one visit point a day');
+assert.equal(env.post({ action: 'submit', token: lee.token, url: 'https://www.kijiji.ca/v-phone/x/4000001', listingType: 'sent', deviceType: 'Phone', noPrice: true, dealbreakersConfirmed: true, sendId: 'l1' }).ok, true);
+assert.equal(my().game.points, 6);
+const lid = env.post({ action: 'my_finds', token: lee.token }).finds[0]['Find ID'];
+env.post({ action: 'admin_set_status', token: adm, findId: lid, status: 'Accepted' });
+env.post({ action: 'admin_pay_accepted', token: adm, findId: lid });
+assert.equal(my().game.points, 66);
+assert.equal(my().level.bought, 1, 'paid without buying still counts');
+env.post({ action: 'admin_mark_paid', token: adm, findIds: [lid] });
+assert.equal(my().game.points, 76);
+const pts = env.post({ action: 'admin_settings', token: adm }).game.points;
+assert.ok(pts.delivered > pts.negotiated && pts.negotiated > pts.lead);
+assert.equal(set({ points: { ...pts, negotiated: 1 } }).ok, false);
+assert.equal(set({ points: { ...pts, lead: 8 } }).ok, true); assert.equal(my().game.points, 79);
+
+const off = (on, who = adm) => env.post({ action: 'admin_set_game_finder', token: who, finderId: lee.id, on });
+assert.equal(off(false, sam.token).ok, false, 'finders cannot switch it');
+assert.equal(off(false).ok, true);
+assert.equal(my().game, null); assert.equal(my().level, null); assert.ok(my().totals.earned > 0, 'money still shows');
+assert.equal(env.post({ action: 'set_goal', token: lee.token, name: 'a', amount: 50 }).ok, false);
+assert.ok(mine(sam).game, 'others keep it');
+assert.equal(off(true).ok, true); assert.ok(my().game);
+assert.equal(env.post({ action: 'admin_set_settings', token: adm, settings: { gamification: false } }).ok, true);
+assert.equal(my().game, null); assert.equal(mine(sam).game, null);
+console.log('ok - points, paid-deal ranks and on/off switches');

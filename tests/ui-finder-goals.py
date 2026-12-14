@@ -31,7 +31,7 @@ try:
         sc.get_by_text('New headphones: $40 to go').wait_for()
         fid = earn(3000001); sc.reload()
         d = sc.get_by_role('dialog', name='Milestone hit!'); d.wait_for(); sc.screenshot(path='/tmp/g2.png'); d.get_by_role('button', name='Nice').click()
-        sc.get_by_text('New headphones: $30 to go').wait_for(); sc.screenshot(path='/tmp/g3.png', full_page=True)
+        sc.get_by_text('New headphones: $30 to go').wait_for(); sc.get_by_text('How to earn points').click(); sc.screenshot(path='/tmp/g3.png', full_page=True)
         post({'action': 'admin_mark_paid', 'token': adm, 'findIds': [fid]}); sc.reload()
         d = sc.get_by_role('dialog', name='Money just landed'); d.wait_for(); sc.screenshot(path='/tmp/g4.png'); d.get_by_role('button', name='Nice').click()
         sc.reload(); sc.get_by_text('New headphones: $30 to go').wait_for(); sc.wait_for_timeout(500); assert sc.get_by_role('dialog').count() == 0
@@ -42,6 +42,11 @@ try:
         ad.get_by_label("This week's challenge").select_option('custom'); ad.get_by_label('Challenge', exact=True).fill('Send 4 phones')
         ad.get_by_role('button', name='Save challenge').click(); ad.get_by_text('Saved.', exact=True).wait_for()
         ad.get_by_role('button', name='Save challenge').scroll_into_view_if_needed(); ad.screenshot(path='/tmp/g5.png')
+        ad.get_by_role('button', name='Save points').click(); ad.get_by_text('Points saved').wait_for()
+        ad.get_by_label('Goals, points, levels and pop-ups for finders').uncheck(); ad.get_by_role('button', name='Save settings').click(); ad.get_by_text('Settings saved').first.wait_for()
+        sc.reload(); sc.get_by_role('heading', name='Earnings').wait_for(); sc.wait_for_timeout(1000)
+        assert sc.get_by_role('button', name='Set a goal').count() == 0 and sc.get_by_role('heading', name='Your progress').is_visible() is False
+        sc.screenshot(path='/tmp/g6.png', full_page=True)
         assert not errors, errors
         print('ok - goals UI')
 finally:
