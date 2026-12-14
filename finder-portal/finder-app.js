@@ -3166,6 +3166,14 @@ async function queue(box) {
     grip.addEventListener('keydown', e => { const d = { ArrowLeft: 24, ArrowRight: -24 }[e.key]; if (d) { e.preventDefault(); e.stopPropagation(); keep(dock.offsetWidth + d); } });
   }
 
+  // The same pay and bought cards as the full lead page, for an accepted lead. Kept while its pay is unchanged, so a redraw never wipes a typed amount.
+  const payCards = new Map();
+  function payBox(f) {
+    if (f['Status'] !== 'Accepted') return null;
+    const k = [f['Find ID'], f['Purchased'], f['Pay Amount'], f['Paid At']].join('|');
+    if (!payCards.has(k)) payCards.set(k, h('div', { class: 'quickpay' }, boughtPanel({ find: f }, () => render())));
+    return payCards.get(k);
+  }
   function drawPanel() {
     const many = picked(), one = byId.get(Q.cur), targets = many.length ? many : one ? [one] : [];
     body.textContent = ''; foot.textContent = ''; foot.hidden = !targets.length;
@@ -3180,6 +3188,7 @@ async function queue(box) {
       body.append(h('div', { class: 'selhead' }, h('h2', { style: 'flex:1;min-width:0;margin:0;overflow-wrap:anywhere' }, title(one)), h('button', { type: 'button', class: 'selx', 'aria-label': 'Close details', title: 'Close details', onclick: () => { Q.cur = ''; Q.why = ''; draw(); } }, '×')));
       if (g) body.append(h('div', { class: 'meter' }, h('div', null, priceOf(one) ? h('b', null, '$' + priceOf(one) + ' ') : 'No price given. ', 'Guide for ' + g.n + ': ' + cadR(g.lo, g.hi)),
         v ? h('div', { class: 'track' }, h('i', { class: v.cls, style: 'width:' + Math.min(100, Math.round(v.p / g.hi * 80)) + '%' })) : null, v ? h('div', { class: 'verdict ' + v.cls }, v.text) : null));
+      const pay = payBox(one); if (pay) body.append(pay);
       body.append(kv([['Status', pill(one['Status'])], ['Asking', money(one['Asking Price'])], ['Reduced to', money(one['Purchase Price'])], ['Type', one['Listing Type']], ['Device', one['Device Type']], ['Condition', one['Condition']], ['Storage (GB)', one['Storage (GB)']],
         ['Finder', nm(one['Finder Name'], one['Username'])], ['Meetup time', fmtMeet(one['Meetup At'])], ['Meetup place', one['Meetup Location / Address']], ['Far away', one['Over 45 Min Flag'] === 'yes' ? 'Over 45 minutes' : ''], ['Quick note', one['Quick Note']], ['Reason', one['Rejection Reason']], ['Sent', fmt(one['Submitted At'])]]));
       const offer = v ? Math.floor(Math.min(v.p, v.g.lo)) : 0;
@@ -3223,6 +3232,7 @@ async function queue(box) {
     const offer = v ? Math.floor(Math.min(v.p, v.g.lo)) : 0;
     item.append(h('div', { class: 'qbody' },
       g ? h('div', { class: 'mute' }, 'Guide for ' + g.n + ': ' + cadR(g.lo, g.hi)) : null,
+      payBox(f),
       kv([['Status', pill(f['Status'])], ['Type', f['Listing Type']], ['Condition', f['Condition']], ['Storage (GB)', f['Storage (GB)']], ['Meetup time', fmtMeet(f['Meetup At'])], ['Meetup place', f['Meetup Location / Address']], ['Far away', f['Over 45 Min Flag'] === 'yes' ? 'Over 45 minutes' : ''], ['Quick note', f['Quick Note']], ['Reason', f['Rejection Reason']]]),
       h('div', { class: 'dockacts' }, url ? h('a', { class: 'btn pri', href: url, target: '_blank', rel: 'noopener noreferrer' }, 'Open listing ↗') : null,
         h('button', { type: 'button', class: 'btn', onclick: () => open(id) }, 'Notes and history'),
