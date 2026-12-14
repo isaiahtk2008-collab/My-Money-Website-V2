@@ -248,7 +248,8 @@ h2{font-size:22px;font-weight:600}h3{font-size:17px;font-weight:600}
 /* ---- finder home: one column on phones, two on wide screens ---- */
 .home h2{overflow-wrap:anywhere}
 .h-grid{display:flex;flex-direction:column}.h-col{display:contents}
-.h-send{order:1}.h-tally{order:2}.h-money{order:3}.h-leads{order:4}.h-prices{order:5}
+.h-send{order:1}.h-tally{order:2}.h-money{order:3}.h-leads{order:4}.h-game{order:4}.h-prices{order:5}
+.ring{width:200px;height:200px;margin:4px auto 10px;border-radius:50%;background:conic-gradient(var(--p-ok) calc(var(--pct)*1%),var(--p-line) 0);display:flex;align-items:center;justify-content:center}.ring>div{width:172px;height:172px;border-radius:50%;background:var(--p-card);display:flex;flex-direction:column;align-items:center;justify-content:center}.ring b{font-size:32px}.goal-line{text-align:center}.stones{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:10px 0}.stones:empty{margin:0}.stone{border:1px solid var(--p-line);border-radius:999px;padding:4px 11px;background:transparent;color:var(--p-mute);font:inherit}.stone.hit{border-color:var(--p-ok);color:var(--p-ok)}.goal-btns{justify-content:center;margin-bottom:14px}.goal-set{width:100%;margin-top:10px}.party{font-size:56px;font-weight:800;color:var(--p-ok);text-align:center;animation:party .5s ease-out}@keyframes party{from{transform:scale(.7);opacity:0}}@media (prefers-reduced-motion:reduce){.party{animation:none}}.points{display:flex;align-items:baseline;gap:8px}.points b{font-size:34px;color:var(--p-ok)}.ways summary{cursor:pointer;min-height:var(--p-tap);display:flex;align-items:center}.gbar{height:10px;border-radius:5px;background:var(--p-line);margin:8px 0;overflow:hidden}.gbar i{display:block;height:100%;background:var(--p-ok)}.g-gap{margin-top:12px}.badges{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.badge{border:1px solid var(--p-line);border-radius:12px;padding:10px 4px;text-align:center;color:var(--p-mute);display:flex;flex-direction:column}.badge b{font-size:18px}.badge.got{border-color:var(--p-ok);color:var(--p-ok)}
 .h-go{display:flex;flex-wrap:wrap;gap:10px}.h-go>input{flex:1 1 220px;width:auto;min-width:0}.h-go>.btn{flex:1 0 auto}
 .h-send{border-color:var(--p-acc)}.h-drafts{margin-top:10px}
 .h-tiles{grid-template-columns:repeat(4,minmax(0,1fr))}.h-tiles .tile{padding:12px 10px}.h-tiles .tile span{white-space:nowrap}
@@ -299,7 +300,7 @@ function money(v) { return v === '' || v == null ? '' : '$' + v; }
 // Speed: screens that only read data are remembered for 2 minutes and quietly refreshed in the background every minute, so tabs open instantly and stay current. A change clears only the screens it affects (a new lead clears the lead lists, not Profile).
 const READS = ['announcements', 'link_preview', 'admin_seller', 'admin_blocked', 'admin_insights', 'suggest_places', 'price_guide', 'my_finds', 'my_payouts', 'profile', 'get_find', 'admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_alerts', 'admin_push', 'admin_rates', 'admin_matches', 'meet_slots', 'admin_avatars', 'admin_settings'];
 const FRESH_MS = 120000;
-const AFFECTS = { welcome_seen: ['profile', 'announcements'], news_seen: ['announcements'], send_failed: [], payout_request: ['my_payouts', 'admin_payouts'], report_read: [], change_password: [], set_username: [], set_avatar: [], set_prefs: [], email_send_code: [], email_verify: [], submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
+const AFFECTS = { welcome_seen: ['profile', 'announcements'], news_seen: ['announcements'], send_failed: [], payout_request: ['my_payouts', 'admin_payouts'], set_goal: ['my_payouts'], game_seen: ['my_payouts'], report_read: [], change_password: [], set_username: [], set_avatar: [], set_prefs: [], email_send_code: [], email_verify: [], submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
 // Lead changes on your side clear only the lead screens. Before, an admin change wiped every saved screen (price guide, settings, pictures...), so the next tab or chip tap waited on the sheet.
 const LEAD_SCREENS = ['admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'admin_insights', 'admin_payouts', 'admin_matches', 'admin_alerts', 'my_finds', 'get_find', 'my_payouts', 'meet_slots'];
 ['admin_set_status', 'admin_mark_purchased', 'admin_unpurchase', 'admin_match_confirm', 'admin_match_dismiss', 'admin_pay_accepted', 'admin_pay_remove', 'admin_neg_paid', 'admin_mark_paid', 'admin_unpaid', 'admin_purchase_match'].forEach(a => { AFFECTS[a] = LEAD_SCREENS; });
@@ -685,9 +686,8 @@ function homeScreen() {
     draw();
     return [ranges, tiles];
   });
-  const earned = homeCard('h-money', 'Earnings', 'Details', 'earn', 'my_payouts', j => { const b = payBalance(j); return [h('div', { class: 'led-top' },
-    h('div', null, h('div', { class: 'mute' }, b.owing > 0 ? "You're owed" : 'Your balance'), h('b', { class: 'led-bal' + (b.owing > 0 ? '' : ' zero') }, cad(b.owing)), h('div', { class: 'mute' }, cad(b.earned) + ' earned · ' + cad(b.paid) + ' paid')),
-    b.owing > 0 ? h('span', { class: 'led-pill owe' }, 'Pending payout') : null), ledgerRows(b, (j.stats || {}).bought || 0, true)]; });
+  const progress = homeCard('h-game', 'Your progress', '', '', 'my_payouts', j => j.game ? gameCards(j) : (card => { card.style.display = 'none'; return null; })(progress));
+  const earned = homeCard('h-money', 'Earnings', 'Details', 'earn', 'my_payouts', j => moneyHome(j));
   const recent = homeCard('h-leads', 'Recent leads', 'See all', 'mine', 'my_finds', j => j.finds.length ? j.finds.slice().sort((a, b) => new Date(b['Submitted At']) - new Date(a['Submitted At'])).slice(0, 3).map(f => {
     const state = f['Purchased'] === 'yes' ? 'Bought' : f['Status'];
     return h('button', { type: 'button', class: 'h-row', onclick: () => { S.openFind = f['Find ID']; render(); scrollTo(scrollX, 0); } },
@@ -700,7 +700,7 @@ function homeScreen() {
       h('span', { class: 'st In-negotiation' }, x.oldLo === null ? 'New' : 'Updated'))).concat(list.length > 3 ? h('div', { class: 'mute' }, 'and ' + (list.length - 3) + ' more') : []);
   });
   return h('div', { class: 'home' }, h('h2', null, 'Welcome back, ' + (S.asFinder || S.name)), h('p', { class: 'mute' }, 'Here is where your leads stand.'),
-    h('div', { class: 'h-grid' }, h('div', { class: 'h-col' }, emailPrompt(), send, tallies, recent), h('div', { class: 'h-col' }, earned, targets)));
+    h('div', { class: 'h-grid' }, h('div', { class: 'h-col' }, emailPrompt(), send, tallies, recent), h('div', { class: 'h-col' }, earned, progress, targets)));
 }
 
 /* ---------- price targets ---------- */
@@ -788,7 +788,7 @@ function payScheme() {
     if (!j || !j.ok || !j.rates) { rows.append(h('div', { class: 'mute' }, 'Pay rates are not available right now.')); return; }
     rows.append(...[['sent', 'You send a listing'], ['negotiated', 'You also negotiate a lower price'], ['delivered', 'You negotiate and the seller delivers']].map(([k, t]) => h('div', { class: 'row between', style: 'margin-top:8px' }, h('span', { class: 'grow' }, t), h('b', null, cad(j.rates[k])))));
   }).catch(() => { rows.textContent = ''; rows.append(h('div', { class: 'mute' }, 'Pay rates are not available right now.')); });
-  return h('div', { class: 'card pay' }, h('h3', null, 'Pay scheme'), h('div', { class: 'mute' }, 'CAD per lead. You are paid only when the device is actually bought.'), rows);
+  return h('div', { class: 'card pay' }, h('h3', null, 'Pay scheme'), h('div', { class: 'mute' }, 'CAD per lead. You are paid when your lead is bought, or when it is accepted for pay.'), rows);
 }
 const seenKey = () => 'fp.news.' + (S.finderId || 'me');
 // Announcements you pressed "Got it" on. New ones show on Home; these show under Past announcements.
@@ -1190,6 +1190,125 @@ function ledgerRows(b, bought, you) {
     h('div', { class: 'led-row tot' }, h('span', null, 'Total earned'), h('span', null, cad(b.earned))),
     h('div', { class: 'led-row mute' }, h('span', null, you ? 'Already paid to you' : 'Paid out'), h('span', null, '−' + cad(b.paid))));
 }
+// The money card: goal ring first, the amount owed and Request payout always right under it.
+function moneyHome(j) {
+  const b = payBalance(j), g = j.game;
+  const owed = h('div', { class: 'led-top' },
+    h('div', null, h('div', { class: 'mute' }, b.owing > 0 ? "You're owed" : 'Your balance'), h('b', { class: 'led-bal' + (b.owing > 0 ? '' : ' zero') }, cad(b.owing)), h('div', { class: 'mute' }, cad(b.earned) + ' earned · ' + cad(b.paid) + ' paid')),
+    b.owing > 0 ? h('span', { class: 'led-pill owe' }, 'Pending payout') : null);
+  const ask = j.payout ? payoutAsk(j) : null;
+  if (!g) return [owed, ledgerRows(b, (j.stats || {}).bought || 0, true), ask];
+  celebrate(j);
+  if (g.visitDue && !S.asFinder) { g.visitDue = false; api('game_seen', { visit: true }).catch(() => { }); }
+  const goal = g.goal;
+  if (!goal) return [owed, ask, h('button', { type: 'button', class: 'btn goal-set', onclick: () => goalEditor(null) }, 'Set a goal')];
+  const done = goal.progress >= goal.amount, pct = Math.min(100, Math.floor(100 * goal.progress / goal.amount));
+  return [
+    h('div', { class: 'ring', style: '--pct:' + pct, role: 'progressbar', 'aria-label': 'Goal progress', 'aria-valuemin': '0', 'aria-valuemax': String(goal.amount), 'aria-valuenow': String(Math.min(goal.amount, goal.progress)) },
+      h('div', null, h('b', null, cad(goal.progress)), h('span', { class: 'mute' }, 'of ' + cad(goal.amount)))),
+    h('div', { class: 'goal-line' }, h('b', null, done ? goal.name + ': goal reached!' : goal.name + ': ' + cad(goal.amount - goal.progress) + ' to go')),
+    h('div', { class: 'stones' }, goal.stones.map(v => h('span', { class: 'stone' + (goal.progress >= v ? ' hit' : '') }, cad(v), goal.progress >= v ? h('span', { class: 'sr' }, ' reached') : null))),
+    h('div', { class: 'row goal-btns' }, done ? h('button', { type: 'button', class: 'btn pri', onclick: () => goalEditor(null, true) }, 'Start a new goal') : null, h('button', { type: 'button', class: 'btn', onclick: () => goalEditor(goal) }, 'Edit goal')),
+    owed, ask];
+}
+function redraw() { render(); }
+function goalEditor(goal, fresh) {
+  if (S.asFinder) { toast('Goals can only be changed by the finder.'); return; }
+  const name = h('input', { id: 'gname', maxlength: '40', value: goal ? goal.name : '', placeholder: 'New headphones' });
+  const amt = h('input', { id: 'gamt', inputmode: 'numeric', maxlength: '6', value: String(goal ? goal.amount : 100) });
+  const step = d => () => { amt.value = String(Math.max(10, (parseInt(amt.value, 10) || 0) + d)); };
+  let extra = goal ? goal.extra.slice() : [];
+  const list = h('div', { class: 'stones' }), mine = h('input', { id: 'gmine', inputmode: 'numeric', maxlength: '6', placeholder: 'e.g. 60' }), err = h('div', { 'aria-live': 'polite' });
+  const draw = () => list.replaceChildren(...extra.map(v => h('button', { type: 'button', class: 'stone', 'aria-label': 'Remove milestone ' + cad(v), onclick: () => { extra = extra.filter(x => x !== v); draw(); } }, cad(v) + ' ×')));
+  const add = () => { const v = parseInt(mine.value, 10); err.textContent = ''; if (!(v > 0 && v < parseInt(amt.value, 10)) || extra.length >= 6) { err.append(msg('err', 'Pick a whole number below your goal (up to 6).')); return; } if (extra.indexOf(v) < 0) extra = extra.concat(v).sort((a, b) => a - b); mine.value = ''; draw(); };
+  const send = async (body) => {
+    err.textContent = ''; save.disabled = true; p.back.busy = true;
+    let r; try { r = await api('set_goal', body); } catch (e) { r = null; }
+    save.disabled = false; p.back.busy = false;
+    if (!r || !r.ok) { err.append(msg('err', (r && r.message) || (r && r.error === 'unknown' ? 'Goals turn on after the finder script is updated.' : 'Could not save. Try again.'))); return; }
+    p.close(); redraw();
+  };
+  const save = h('button', { type: 'submit', class: 'btn pri' }, goal ? 'Save goal' : 'Start my goal');
+  const form = h('form', { novalidate: 'novalidate', onsubmit: e => { e.preventDefault(); send({ name: name.value.trim(), amount: Number(amt.value), extra: extra.filter(v => v < Number(amt.value)), fresh: !!fresh }); } },
+    h('label', { for: 'gname' }, 'What are you saving for?'), name,
+    h('label', { for: 'gamt' }, 'How much? ($)'), h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', 'aria-label': 'Lower by $25', onclick: step(-25) }, '−'), amt, h('button', { type: 'button', class: 'btn', 'aria-label': 'Raise by $25', onclick: step(25) }, '+')),
+    h('div', { class: 'mute' }, 'Milestones at each quarter are added for you.' + (goal ? '' : ' The ring starts at $0 and counts money you make from today.')),
+    h('label', { for: 'gmine' }, 'Your own milestone ($, optional)'), h('div', { class: 'row' }, mine, h('button', { type: 'button', class: 'btn', onclick: add }, 'Add')), list, err, save,
+    goal ? h('button', { type: 'button', class: 'btn', onclick: () => send({ clear: true }) }, 'Remove goal') : null,
+    h('button', { type: 'button', class: 'btn', onclick: () => p.close() }, 'Cancel'));
+  draw();
+  const p = popUp(goal ? 'Edit your goal' : 'Set your goal', form);
+}
+// "Money just landed" after a payment, then the milestone pop-up. Each shows once; never during your preview of a finder.
+let PARTY = null;
+function celebrate(j) {
+  if (S.asFinder || !j.game || (PARTY && PARTY.back.isConnected)) return;
+  const g = j.game, goal = g.goal;
+  const hit = goal ? goal.stones.filter(v => goal.progress >= v && v > goal.seen).pop() : null;
+  const show = (title, big, lines, seen) => {
+    api('game_seen', seen).catch(() => { });
+    PARTY = popUp(title, h('div', { class: 'party' }, big), ...lines.map(t => h('p', null, t)), h('button', { type: 'button', class: 'btn pri', onclick: () => PARTY.close() }, 'Nice'));
+  };
+  if (g.payday) { const d = g.payday; g.payday = null; show('Money just landed', '+' + cad(d.amount), [d.count > 1 ? d.count + ' payments, sent by e-Transfer.' : d.title + '. Sent by e-Transfer.'], { payday: d.at }); }
+  else if (hit) { goal.seen = hit; show(hit >= goal.amount ? 'Goal reached!' : 'Milestone hit!', cad(hit), [hit >= goal.amount ? 'You did it: ' + goal.name + '.' : 'On the way to ' + goal.name + '.'], { stone: hit }); }
+}
+// Level, weekly streak, this week's challenge and badges.
+function gameCards(j) {
+  const g = j.game, lv = j.level, s = g.streak, c = g.challenge;
+  const span = lv.next ? (lv.bought - lv.min) + lv.toNext : 1;
+  const bar = (now, max, label) => h('div', { class: 'gbar', role: 'progressbar', 'aria-label': label, 'aria-valuemin': '0', 'aria-valuemax': String(max), 'aria-valuenow': String(now) }, h('i', { style: 'width:' + Math.round(100 * now / max) + '%' }));
+  return [
+    h('div', { class: 'points' }, h('b', null, String(g.points)), h('span', { class: 'mute' }, 'points')),
+    h('details', { class: 'ways' }, h('summary', null, 'How to earn points'), g.ways.map(w => h('div', { class: 'led-row' }, h('span', null, w.label), h('b', null, '+' + w.value)))),
+    h('div', { class: 'row between g-gap' }, h('b', { class: 'grow' }, 'Level ' + (lv.index + 1) + ': ' + lv.name), h('span', { class: 'mute' }, lv.bought + ' paid')),
+    bar(lv.next ? lv.bought - lv.min : 1, span, 'Level progress'),
+    h('div', { class: 'mute' }, lv.next ? lv.toNext + ' more paid deal' + (lv.toNext === 1 ? '' : 's') + ' to reach ' + lv.next + '.' : 'Top level reached.'),
+    h('div', { class: 'row between g-gap' }, h('b', { class: 'grow' }, s.weeks ? s.weeks + ' week streak' : 'Start a streak'), h('span', { class: 'mute' }, s.sentThisWeek ? 'This week counted' : 'Send 1 lead this week')),
+    h('div', { class: 'row between g-gap' }, h('b', { class: 'grow' }, "This week's challenge"), h('span', null, c.done + ' of ' + c.target)),
+    h('div', { class: 'mute' }, c.text + (c.done >= c.target ? ' - done!' : '')),
+    bar(c.done, c.target, 'Challenge progress'),
+    h('div', { class: 'badges g-gap' }, g.badges.map(b => h('div', { class: 'badge' + (b.got ? ' got' : '') }, h('b', null, b.mark), h('span', null, b.label), h('span', { class: 'sr' }, b.got ? ', earned' : ', not yet earned'))))
+  ];
+}
+// Your side: this week's challenge (rotates by itself unless you pick one) and the level names.
+function pointsEditor(box, game) {
+  if (!game || !game.points) return;
+  const out = h('div', { 'aria-live': 'polite' }), inputs = {};
+  const rows = game.kinds.map(k => { inputs[k.id] = h('input', { value: String(game.points[k.id]), inputmode: 'numeric', maxlength: '4', 'aria-label': 'Points: ' + k.label, style: 'flex:0 0 80px' }); return h('div', { class: 'row', style: 'align-items:center;margin-top:8px' }, h('span', { class: 'grow' }, k.label), inputs[k.id]); });
+  const save = h('button', { type: 'button', class: 'btn pri', onclick: async () => {
+    out.textContent = ''; save.disabled = true;
+    const points = {}; Object.keys(inputs).forEach(k => { points[k] = Number(inputs[k].value.trim() || NaN); });
+    let r; try { r = await api('admin_set_game', { points: points }); } catch (e) { r = null; }
+    save.disabled = false;
+    out.append(r && r.ok ? msg('good', 'Points saved. Totals update to match, including past work.') : msg('err', (r && r.message) || 'Could not save.'));
+  } }, 'Save points');
+  box.append(h('div', { class: 'card' }, h('h3', null, 'Points'), h('div', { class: 'mute' }, 'Only the first 10 links a day earn sending points.'), rows, h('div', { style: 'margin-top:10px' }, save), out));
+}
+function gameEditor(box, game) {
+  if (!game) return;
+  const out = h('div', { 'aria-live': 'polite' }), cur = game.challenge;
+  const pick = h('select', { id: 'gch' }, h('option', { value: 'auto' }, 'Automatic (rotates every Monday)'), game.choices.map(x => h('option', { value: x.id }, x.text)), h('option', { value: 'custom' }, 'Write my own'));
+  pick.value = cur.manual ? cur.id : 'auto';
+  const text = h('input', { id: 'gtext', maxlength: '80', value: cur.id === 'custom' ? cur.text : '' }), target = h('input', { id: 'gtarget', inputmode: 'numeric', maxlength: '2', value: String(cur.id === 'custom' ? cur.target : 3) });
+  const own = h('div', null, h('label', { for: 'gtext' }, 'Challenge'), text, h('label', { for: 'gtarget' }, 'How many leads this week'), target);
+  const showOwn = () => { own.style.display = pick.value === 'custom' ? '' : 'none'; };
+  pick.addEventListener('change', showOwn); showOwn();
+  const names = game.levels.map((l, i) => ({ name: h('input', { value: l.name, maxlength: '24', 'aria-label': 'Level ' + (i + 1) + ' name' }), min: h('input', { value: String(l.min), inputmode: 'numeric', maxlength: '6', 'aria-label': 'Level ' + (i + 1) + ' buys needed', disabled: i === 0, style: 'flex:0 0 80px' }) }));
+  const nowText = c => 'This week: ' + c.text + '. A pick of your own lasts until Sunday.', now = h('div', { class: 'mute' }, nowText(cur));
+  const save = (body, button) => async () => {
+    out.textContent = ''; button().disabled = true;
+    let r; try { r = await api('admin_set_game', body()); } catch (e) { r = null; }
+    button().disabled = false;
+    if (r && r.ok && r.game) now.textContent = nowText(r.game.challenge);
+    out.append(r && r.ok ? msg('good', 'Saved.') : msg('err', (r && r.message) || 'Could not save.'));
+  };
+  const b1 = h('button', { type: 'button', class: 'btn pri' }, 'Save challenge'), b2 = h('button', { type: 'button', class: 'btn pri' }, 'Save levels');
+  b1.addEventListener('click', save(() => ({ challenge: { id: pick.value, text: text.value.trim(), target: Number(target.value) } }), () => b1));
+  b2.addEventListener('click', save(() => ({ levels: names.map(n => ({ name: n.name.value.trim(), min: Number(n.min.value) })) }), () => b2));
+  box.append(h('div', { class: 'card' }, h('h3', null, 'Weekly challenge'), now, h('label', { for: 'gch' }, "This week's challenge"), pick, own, h('div', { style: 'margin-top:10px' }, b1),
+    h('h3', { style: 'margin-top:18px' }, 'Level names'), h('div', { class: 'mute' }, 'Name and paid deals needed.'), names.map(n => h('div', { class: 'row', style: 'margin-top:8px' }, n.name, n.min)), h('div', { style: 'margin-top:10px' }, b2), out));
+}
+
 function ledgerCard(j, bought) {
   const b = payBalance(j);
   return h('div', { class: 'card' }, h('div', { class: 'led-top' },
@@ -1290,10 +1409,10 @@ async function earnings(box) {
   box.textContent = '';
   if (!j.ok) { box.append(msg('err', 'Could not load.')); return; }
   const s = j.stats, lv = j.level, bd = j.board;
-  const lvCard = h('div', { class: 'card' }, h('div', { class: 'row between' }, h('h3', { class: 'grow' }, 'Level: ' + lv.name), h('span', { class: 'mute' }, lv.bought + ' bought')),
+  const lvCard = j.game === null ? null : h('div', { class: 'card' }, h('div', { class: 'row between' }, h('h3', { class: 'grow' }, 'Level: ' + lv.name), h('span', { class: 'mute' }, lv.bought + ' paid')),
     h('div', { class: 'bars' }, h('div', { class: 'br', style: 'grid-template-columns:1fr' }, h('span', { class: 'tr', role: 'progressbar', 'aria-valuenow': String(lv.bought) }, h('i', { style: 'width:' + (lv.next ? Math.round(100 * lv.bought / (lv.bought + lv.toNext)) : 100) + '%' })))),
-    h('div', { class: 'mute' }, lv.next ? lv.toNext + ' more bought deal' + (lv.toNext === 1 ? '' : 's') + ' to reach ' + lv.next + '.' : 'Top level reached.'),
-    bd.total ? h('div', { style: 'margin-top:10px' }, h('b', null, 'Leaderboard'), h('div', { class: 'mute' }, 'Other finders are anonymous. Ranked by deals bought.'),
+    h('div', { class: 'mute' }, lv.next ? lv.toNext + ' more paid deal' + (lv.toNext === 1 ? '' : 's') + ' to reach ' + lv.next + '.' : 'Top level reached.'),
+    bd.total ? h('div', { style: 'margin-top:10px' }, h('b', null, 'Leaderboard'), h('div', { class: 'mute' }, 'Other finders are anonymous. Ranked by paid deals.'),
       bd.top.map(x => h('div', { class: 'tl', style: x.you ? 'font-weight:700' : '' }, '#' + x.rank + ' ' + (x.you ? 'You' : 'Finder') + ' - ' + x.bought + ' bought')),
       bd.you && bd.you.rank > 5 ? h('div', { class: 'tl', style: 'font-weight:700' }, '#' + bd.you.rank + ' You - ' + bd.you.bought + ' bought') : null) : null);
   const card = ledgerCard(j, s.bought);
@@ -3430,6 +3549,7 @@ async function finders(box) {
       removeSlot(f.finderId, () => sureBtn('Remove picture', 'Tap again: remove their picture', 'bad', async () => { const r = await api('admin_clear_avatar', { finderId: f.finderId }); if (r.ok) { clearCache(); render(); } else codeBox.append(msg('err', r.message || 'Failed.')); })),
       h('button', { class: 'btn', onclick: () => { S.asFinder = f.finderId; S.role = 'admin'; S.tab = 'home'; S.homeLink = S.link = ''; render(); } }, 'Open as this finder'),
       sureBtn(f.activated ? 'Reset password' : 'New invite code', f.activated ? 'Tap again: their password stops working' : 'Tap again: the old code stops working', '', async () => { const r = await api('admin_reset_finder', { finderId: f.finderId }); codeBox.textContent = ''; codeBox.append(r.ok ? h('div', { class: 'msg good' }, 'New invite code for ' + r.finderId + ': ', h('span', { class: 'code', style: 'font-size:18px' }, r.inviteCode), h('div', { class: 'mute' }, 'Give it to them; they use it under Sign up.')) : msg('err', r.message || 'Could not reset.')); if (r.ok) { S.flash = 'New invite code ready for ' + r.finderId + '.'; render(); } }),
+      f.gameOff === undefined ? null : h('button', { type: 'button', class: 'btn', onclick: async e => { e.currentTarget.disabled = true; const r = await api('admin_set_game_finder', { finderId: f.finderId, on: f.gameOff }); if (!r.ok) toast(r.message || 'Could not save.'); render(); } }, f.gameOff ? 'Turn gamification on (' + f.points + ' pts)' : 'Turn gamification off (' + f.points + ' pts)'),
       h('button', { class: 'btn ' + (f.active === 'yes' ? 'bad' : 'ok'), onclick: async () => { await api('admin_set_active', { finderId: f.finderId, active: f.active !== 'yes' }); render(); } }, f.active === 'yes' ? 'Deactivate' : 'Reactivate'),
       // Delete exists ONLY for deactivated finders (the script checks this again). Their leads and history stay in the sheet.
       f.active === 'yes' ? null : f.unpaid > 0 ? h('span', { class: 'mute' }, 'Cannot delete yet: ' + f.unpaid + ' unpaid lead' + (f.unpaid === 1 ? '' : 's')) :
@@ -3456,6 +3576,8 @@ const SETTING_GROUPS = [
     ['pause_message', 'text', 'Pause message (optional)'],
     ['daily_cap', 'int', 'Leads per finder in 24 hours'],
     ['max_open_meetups', 'int', 'Unanswered meetups per finder']]],
+  ['Gamification', [
+    ['gamification', 'yesno', 'Goals, points, levels and pop-ups for finders', 'Off hides all of it for everyone. Money owed and Request payout stay. To switch off one finder, open them on the Finders tab.']]],
   ['What finders see', [
     ['announcement', 'text', 'Announcement (optional)', 'Shown at the top of every finder screen. Empty hides it.'],
     ['pay_by_days', 'int', 'Pay window in days (optional)', 'Empty shows "to be confirmed".'],
@@ -3524,6 +3646,8 @@ async function adminSettings(box) {
     box.append(card);
   });
   reasonsEditor(box, j.reasons);
+  gameEditor(box, j.game);
+  pointsEditor(box, j.game);
   const save = h('button', { type: 'button', class: 'btn pri', onclick: async () => {
     const changed = {};
     Object.keys(inputs).forEach(k => { const el = inputs[k], v = el.type === 'checkbox' ? el.checked : el.value.trim(); if (String(v) !== String(shown[k])) changed[k] = v; });
@@ -3540,7 +3664,7 @@ async function adminSettings(box) {
 // The one-time welcome message every finder gets.
 const WELCOME_LINES = ['Find phones, laptops and PCs.',
   'Send each listing under "Send a lead". If you negotiated with the seller, pick that option.',
-  'Follow your leads under "My leads". You are paid only when the device is actually bought; the pay scheme is under "Earnings".',
+  'Follow your leads under "My leads". You are paid when your lead is bought or accepted for pay; the pay scheme is under "Earnings".',
   'Check "Price targets" for what to pay, and "Announcements" for news.'];
 const welcomeBody = () => [h('p', null, 'Glad to have you. Here is your role in short:'), h('ul', null, WELCOME_LINES.map(t => h('li', null, t))), h('p', null, h('b', null, 'Good luck!'))];
 // "Got it" is remembered on this device the moment you tap it, so the welcome never comes back as new, even after a reload

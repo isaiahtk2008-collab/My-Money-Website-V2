@@ -41,7 +41,7 @@ try:
         ad.reload(); ad.wait_for_timeout(3000); assert ad.get_by_role('dialog').count() == 0, 'pop-up came back'
         ad.get_by_role('tab', name='Payouts').click(); ad.get_by_role('button', name='Pay $').click(); ad.get_by_role('button', name='Tap again').click()
         ad.get_by_text('Payout requests (1)').wait_for(state='detached')
-        sc.reload(); earn(sc); sc.wait_for_timeout(3000)
+        sc.reload(); sc.get_by_role('dialog', name='Money just landed').get_by_role('button', name='Nice').click(); earn(sc); sc.wait_for_timeout(3000)
         assert sc.get_by_role('button', name='Payout requested').count() == 0 and sc.get_by_role('button', name='Request payout').count() == 0
         assert not errors, errors
         print('ok - request, pop-up once, pay closes it')

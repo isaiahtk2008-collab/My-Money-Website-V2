@@ -289,3 +289,10 @@ Paste a listing link into the search at the top of your Finder site, or into Sea
 
 ## Search anything (admin only)
 The bar at the top of your Finder site (or `/`, or Ctrl/Cmd+K) searches leads, finders, sellers, the price guide, announcements and tabs. Only the website changed: no script paste or redeploy.
+
+## Money goals, levels and challenges
+- Home shows each finder's goal ring (they set the name, amount and extra milestones), then what they are owed and Request payout. "Money just landed" pops up once after you pay them.
+- Levels (bought deals), a weekly lead streak, a challenge that rotates every Monday, and badges. Under Settings you can pick or write this week's challenge and rename the levels.
+- Saved in two new columns on the Finders tab (`Goal`, `Payday Seen`, added by themselves) and Finder Settings rows. To switch on: paste the new script and redeploy a New version.
+- Points (visit, links sent, negotiation, accepted, paid, payout) are worked out from the sheet and editable under Settings. Levels and deal badges count paid or bought leads.
+- Gamification can be switched off for everyone (Settings) or one finder (Finders tab). Only you can do either.
