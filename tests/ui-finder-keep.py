@@ -27,7 +27,7 @@ try:
         check('phone bar shows four tabs and More', len(shown()) == 5, [t.inner_text() for t in shown()])
         check('nothing spills sideways', pg.evaluate('document.documentElement.scrollWidth') <= 375)
         box = pg.locator('.tab.more').bounding_box(); check('More is fully on screen', box['x'] + box['width'] <= 375, box)
-        pg.locator('.tab.more').click(); check('More reveals the rest', len(shown()) == 9, [t.inner_text() for t in shown()])
+        pg.locator('.tab.more').click(); check('More reveals the rest', len(shown()) == 10, [t.inner_text() for t in shown()])
         pg.screenshot(path='/tmp/more.png'); pg.locator('.tab.more').click(); pg.screenshot(path='/tmp/phone.png')
         pg.get_by_role('button', name='Sign out').click(); pg.wait_for_selector('#fid'); pg.close()
         pg = open_page(); time.sleep(1.5); check('signing out forgets the device', pg.locator('#fid').count() == 1)

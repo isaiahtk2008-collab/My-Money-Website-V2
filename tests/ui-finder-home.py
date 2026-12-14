@@ -1,8 +1,11 @@
+import sys
 # Run with: python3 tests/ui-finder-home.py   (needs playwright + chromium). Local mock sheet only.
 # Checks the finder Home screen on phone and desktop: cards, tallies, link hand-off to the lead form, unfinished typing, shared links.
 import json, os, subprocess, pathlib, time
 from urllib.parse import quote
 from playwright.sync_api import sync_playwright
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / 'helpers'))
+from finder_ui import open_tab
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails, passed = [], 0
 def check(n, c, x=''):
@@ -32,7 +35,7 @@ try:
             pg.fill('#qn', 'First unfinished phone'); time.sleep(0.8)
             pg.get_by_role('tab', name='Home').click(); pg.fill('#hl', B); pg.press('#hl', 'Enter'); pg.wait_for_selector('#url'); time.sleep(0.8)
             check(name + ': a second link starts a fresh form', pg.input_value('#url') == B and pg.input_value('#qn') == '')
-            pg.get_by_role('tab', name='Drafts').click(); time.sleep(0.5)
+            open_tab(pg, 'Drafts'); time.sleep(0.5)
             check(name + ': the unfinished lead is kept under Drafts', 'First unfinished phone' in pg.locator('main').inner_text())
             pg.get_by_role('tab', name='Home').click(); pg.wait_for_selector('.h-tiles .tile'); pg.locator('.h-tiles .tile').filter(has_text='Pending').click(); pg.wait_for_selector('.tiles.mine')
             check(name + ': a tally opens My leads with that filter', pg.locator('[data-key=k-Pending]').get_attribute('aria-pressed') == 'true')

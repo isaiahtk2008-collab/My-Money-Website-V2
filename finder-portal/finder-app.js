@@ -249,7 +249,7 @@ h2{font-size:22px;font-weight:600}h3{font-size:17px;font-weight:600}
 .home h2{overflow-wrap:anywhere}
 .h-grid{display:flex;flex-direction:column}.h-col{display:contents}
 .h-send{order:1}.h-tally{order:2}.h-money{order:3}.h-leads{order:4}.h-game{order:4}.h-prices{order:5}
-.ring{width:200px;height:200px;margin:4px auto 10px;border-radius:50%;background:conic-gradient(var(--p-ok) calc(var(--pct)*1%),var(--p-line) 0);display:flex;align-items:center;justify-content:center}.ring>div{width:172px;height:172px;border-radius:50%;background:var(--p-card);display:flex;flex-direction:column;align-items:center;justify-content:center}.ring b{font-size:32px}.goal-line{text-align:center}.stones{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:10px 0}.stones:empty{margin:0}.stone{border:1px solid var(--p-line);border-radius:999px;padding:4px 11px;background:transparent;color:var(--p-mute);font:inherit}.stone.hit{border-color:var(--p-ok);color:var(--p-ok)}.goal-btns{justify-content:center;margin-bottom:14px}.goal-set{width:100%;margin-top:10px}.party{font-size:56px;font-weight:800;color:var(--p-ok);text-align:center;animation:party .5s ease-out}@keyframes party{from{transform:scale(.7);opacity:0}}@media (prefers-reduced-motion:reduce){.party{animation:none}}.points{display:flex;align-items:baseline;gap:8px}.points b{font-size:34px;color:var(--p-ok)}.ways summary{cursor:pointer;min-height:var(--p-tap);display:flex;align-items:center}.gbar{height:10px;border-radius:5px;background:var(--p-line);margin:8px 0;overflow:hidden}.gbar i{display:block;height:100%;background:var(--p-ok)}.g-gap{margin-top:12px}.badges{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.badge{border:1px solid var(--p-line);border-radius:12px;padding:10px 4px;text-align:center;color:var(--p-mute);display:flex;flex-direction:column}.badge b{font-size:18px}.badge.got{border-color:var(--p-ok);color:var(--p-ok)}
+.ring{width:200px;height:200px;margin:4px auto 10px;border-radius:50%;background:conic-gradient(var(--p-ok) calc(var(--pct)*1%),var(--p-line) 0);display:flex;align-items:center;justify-content:center}.ring>div{width:172px;height:172px;border-radius:50%;background:var(--p-card);display:flex;flex-direction:column;align-items:center;justify-content:center}.ring b{font-size:32px}.goal-line{text-align:center}.stones{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:10px 0}.stones:empty{margin:0}.stone{border:1px solid var(--p-line);border-radius:999px;padding:4px 11px;background:transparent;color:var(--p-mute);font:inherit}.stone.hit{border-color:var(--p-ok);color:var(--p-ok)}.goal-btns{justify-content:center;margin-bottom:14px}.goal-set{width:100%;margin-top:10px}.party{font-size:56px;font-weight:800;color:var(--p-ok);text-align:center;animation:party .5s ease-out}@keyframes party{from{transform:scale(.7);opacity:0}}@media (prefers-reduced-motion:reduce){.party{animation:none}}.points{display:flex;align-items:baseline;gap:8px}.points b{font-size:34px;color:var(--p-ok)}.rw-nav{margin-bottom:12px}.rw-nav .slot{flex:1;min-height:44px}.gbar{height:10px;border-radius:5px;background:var(--p-line);margin:8px 0;overflow:hidden}.gbar i{display:block;height:100%;background:var(--p-ok)}.g-gap{margin-top:12px}.badges{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.badge{border:1px solid var(--p-line);border-radius:12px;padding:10px 4px;text-align:center;color:var(--p-mute);display:flex;flex-direction:column}.badge b{font-size:18px}.badge.got{border-color:var(--p-ok);color:var(--p-ok)}
 .h-go{display:flex;flex-wrap:wrap;gap:10px}.h-go>input{flex:1 1 220px;width:auto;min-width:0}.h-go>.btn{flex:1 0 auto}
 .h-send{border-color:var(--p-acc)}.h-drafts{margin-top:10px}
 .h-tiles{grid-template-columns:repeat(4,minmax(0,1fr))}.h-tiles .tile{padding:12px 10px}.h-tiles .tile span{white-space:nowrap}
@@ -686,7 +686,7 @@ function homeScreen() {
     draw();
     return [ranges, tiles];
   });
-  const progress = homeCard('h-game', 'Your progress', '', '', 'my_payouts', j => j.game ? gameCards(j) : (card => { card.style.display = 'none'; return null; })(progress));
+  const progress = homeCard('h-game', 'Rewards', 'Open', 'rewards', 'my_payouts', j => j.game ? rewardsSummary(j) : (card => { card.style.display = 'none'; return null; })(progress));
   const earned = homeCard('h-money', 'Earnings', 'Details', 'earn', 'my_payouts', j => moneyHome(j));
   const recent = homeCard('h-leads', 'Recent leads', 'See all', 'mine', 'my_finds', j => j.finds.length ? j.finds.slice().sort((a, b) => new Date(b['Submitted At']) - new Date(a['Submitted At'])).slice(0, 3).map(f => {
     const state = f['Purchased'] === 'yes' ? 'Bought' : f['Status'];
@@ -1190,26 +1190,84 @@ function ledgerRows(b, bought, you) {
     h('div', { class: 'led-row tot' }, h('span', null, 'Total earned'), h('span', null, cad(b.earned))),
     h('div', { class: 'led-row mute' }, h('span', null, you ? 'Already paid to you' : 'Paid out'), h('span', null, '−' + cad(b.paid))));
 }
-// The money card: goal ring first, the amount owed and Request payout always right under it.
+// The money card on Home: what you are owed and Request payout.
 function moneyHome(j) {
-  const b = payBalance(j), g = j.game;
+  const b = payBalance(j);
   const owed = h('div', { class: 'led-top' },
     h('div', null, h('div', { class: 'mute' }, b.owing > 0 ? "You're owed" : 'Your balance'), h('b', { class: 'led-bal' + (b.owing > 0 ? '' : ' zero') }, cad(b.owing)), h('div', { class: 'mute' }, cad(b.earned) + ' earned · ' + cad(b.paid) + ' paid')),
     b.owing > 0 ? h('span', { class: 'led-pill owe' }, 'Pending payout') : null);
-  const ask = j.payout ? payoutAsk(j) : null;
-  if (!g) return [owed, ledgerRows(b, (j.stats || {}).bought || 0, true), ask];
+  return [owed, j.game ? null : ledgerRows(b, (j.stats || {}).bought || 0, true), j.payout ? payoutAsk(j) : null];
+}
+// Pop-ups and the once-a-day visit point, from Home or Rewards.
+function gameTick(j) {
   celebrate(j);
-  if (g.visitDue && !S.asFinder) { g.visitDue = false; api('game_seen', { visit: true }).catch(() => { }); }
-  const goal = g.goal;
-  if (!goal) return [owed, ask, h('button', { type: 'button', class: 'btn goal-set', onclick: () => goalEditor(null) }, 'Set a goal')];
+  if (j.game.visitDue && !S.asFinder) { j.game.visitDue = false; api('game_seen', { visit: true }).catch(() => { }); }
+}
+function meter(now, max, label) { return h('div', { class: 'gbar', role: 'progressbar', 'aria-label': label, 'aria-valuemin': '0', 'aria-valuemax': String(max), 'aria-valuenow': String(now) }, h('i', { style: 'width:' + Math.min(100, Math.round(100 * now / max)) + '%' })); }
+function rewardsSummary(j) {
+  gameTick(j);
+  const g = j.game, goal = g.goal, lv = j.level;
+  return [h('div', null, h('b', null, g.points + ' points'), h('span', { class: 'mute' }, ' · ' + lv.name)),
+    goal ? [h('div', { class: 'mute g-gap' }, goal.progress >= goal.amount ? goal.name + ': goal reached!' : goal.name + ': ' + cad(goal.amount - goal.progress) + ' to go'), meter(Math.min(goal.progress, goal.amount), goal.amount, 'Goal progress')] : h('div', { class: 'mute g-gap' }, 'Set a money goal in Rewards.')].flat();
+}
+function goalView(goal) {
+  if (!goal) return h('div', { class: 'card' }, h('h3', null, 'No goal yet'), h('div', { class: 'mute' }, 'Pick something to save for and watch it fill up.'), h('button', { type: 'button', class: 'btn pri goal-set', onclick: () => goalEditor(null) }, 'Set a goal'));
   const done = goal.progress >= goal.amount, pct = Math.min(100, Math.floor(100 * goal.progress / goal.amount));
-  return [
+  return h('div', { class: 'card' },
     h('div', { class: 'ring', style: '--pct:' + pct, role: 'progressbar', 'aria-label': 'Goal progress', 'aria-valuemin': '0', 'aria-valuemax': String(goal.amount), 'aria-valuenow': String(Math.min(goal.amount, goal.progress)) },
       h('div', null, h('b', null, cad(goal.progress)), h('span', { class: 'mute' }, 'of ' + cad(goal.amount)))),
     h('div', { class: 'goal-line' }, h('b', null, done ? goal.name + ': goal reached!' : goal.name + ': ' + cad(goal.amount - goal.progress) + ' to go')),
     h('div', { class: 'stones' }, goal.stones.map(v => h('span', { class: 'stone' + (goal.progress >= v ? ' hit' : '') }, cad(v), goal.progress >= v ? h('span', { class: 'sr' }, ' reached') : null))),
-    h('div', { class: 'row goal-btns' }, done ? h('button', { type: 'button', class: 'btn pri', onclick: () => goalEditor(null, true) }, 'Start a new goal') : null, h('button', { type: 'button', class: 'btn', onclick: () => goalEditor(goal) }, 'Edit goal')),
-    owed, ask];
+    h('div', { class: 'row goal-btns' }, done ? h('button', { type: 'button', class: 'btn pri', onclick: () => goalEditor(null, true) }, 'Start a new goal') : null, h('button', { type: 'button', class: 'btn', onclick: () => goalEditor(goal) }, 'Edit goal')));
+}
+const REWARD_PARTS = [['overview', 'Overview'], ['goal', 'Goal'], ['points', 'Points'], ['badges', 'Badges']];
+async function rewards(box) {
+  loading(box);
+  const j = await api('my_payouts');
+  box.textContent = '';
+  if (!j.ok) { box.append(msg('err', 'Could not load.')); return; }
+  if (!j.game) { box.append(h('p', { class: 'mute' }, 'Rewards are switched off right now.')); return; }
+  gameTick(j);
+  const g = j.game, lv = j.level, s = g.streak, c = g.challenge, body = h('div'), nav = h('div', { class: 'ranges rw-nav', role: 'group', 'aria-label': 'Rewards sections' });
+  const level = () => h('div', null, h('b', null, 'Level ' + (lv.index + 1) + ': ' + lv.name), meter(lv.next ? lv.bought - lv.min : 1, lv.next ? (lv.bought - lv.min) + lv.toNext : 1, 'Level progress'),
+    h('div', { class: 'mute' }, lv.next ? lv.toNext + ' more paid deal' + (lv.toNext === 1 ? '' : 's') + ' to reach ' + lv.next + '.' : 'Top level reached.'));
+  const list = rows => rows.map(w => h('div', { class: 'led-row' }, h('span', null, w.label), h('b', null, '+' + w.value)));
+  const total = () => h('div', { class: 'points' }, h('b', null, String(g.points)), h('span', { class: 'mute' }, 'points'));
+  const views = {
+    overview: () => [h('div', { class: 'card' }, total(), level()),
+      h('div', { class: 'card' }, h('div', { class: 'row between' }, h('h3', { class: 'grow' }, g.goal ? g.goal.name : 'Money goal'), h('button', { type: 'button', class: 'btn', onclick: () => g.goal ? pick('goal') : goalEditor(null) }, g.goal ? 'View goal' : 'Set a goal')),
+        g.goal ? [h('div', { class: 'mute' }, cad(g.goal.progress) + ' of ' + cad(g.goal.amount)), meter(Math.min(g.goal.progress, g.goal.amount), g.goal.amount, 'Goal progress')] : null),
+      h('div', { class: 'card' }, h('div', { class: 'row between' }, h('b', { class: 'grow' }, "This week's challenge"), h('span', null, c.done + ' of ' + c.target)), h('div', { class: 'mute' }, c.text + (c.done >= c.target ? ' - done!' : '')), meter(c.done, c.target, 'Challenge progress'),
+        h('div', { class: 'row between g-gap' }, h('b', { class: 'grow' }, s.weeks ? s.weeks + ' week streak' : 'Start a streak'), h('span', { class: 'mute' }, s.sentThisWeek ? 'This week counted' : 'Send 1 lead this week')))],
+    goal: () => [goalView(g.goal)],
+    points: () => [h('div', { class: 'card' }, total(), h('h3', null, 'Ways to earn'), list(g.ways)),
+      g.recent && h('div', { class: 'card' }, h('h3', null, 'Recent points'), g.recent.length ? list(g.recent) : h('div', { class: 'mute' }, 'Nothing yet. Send your first lead.'))],
+    badges: () => {
+      const bd = j.board;
+      return [h('div', { class: 'card' }, h('div', { class: 'badges' }, g.badges.map(b => h('div', { class: 'badge' + (b.got ? ' got' : '') }, h('b', null, b.mark), h('span', null, b.label), h('span', { class: 'sr' }, b.got ? ', earned' : ', not yet earned'))))),
+        g.levels && h('div', { class: 'card' }, h('h3', null, 'Levels'), g.levels.map((l, i) => h('div', { class: 'led-row' }, h('span', null, l.name), h('b', null, i === lv.index ? 'You' : i < lv.index ? 'Done' : l.min + ' deals')))),
+        bd.total ? h('div', { class: 'card' }, h('h3', null, 'Leaderboard'), h('div', { class: 'mute' }, 'Other finders are anonymous. Ranked by paid deals.'),
+          bd.top.map(x => h('div', { class: 'tl', style: x.you ? 'font-weight:700' : '' }, '#' + x.rank + ' ' + (x.you ? 'You' : 'Finder') + ' - ' + x.bought + ' paid')),
+          bd.you && bd.you.rank > 5 ? h('div', { class: 'tl', style: 'font-weight:700' }, '#' + bd.you.rank + ' You - ' + bd.you.bought + ' paid') : null) : null];
+    }
+  };
+  function pick(id) {
+    S.rw = id;
+    nav.replaceChildren(...REWARD_PARTS.map(([k, t]) => h('button', { type: 'button', class: 'slot', 'aria-pressed': String(k === id), onclick: () => { pick(k); nav.children[REWARD_PARTS.findIndex(x => x[0] === k)].focus(); } }, t)));
+    body.replaceChildren(...[].concat(views[id]()).filter(Boolean));
+  }
+  box.append(h('h2', null, 'Rewards'), nav, body);
+  pick(views[S.rw] ? S.rw : 'overview');
+}
+// The Rewards tab only shows while gamification is on for this finder; Drafts takes its place otherwise.
+function gameTab(bar) {
+  const set = on => {
+    const r = $$('.tab', bar).find(x => x.textContent === 'Rewards'), d = $$('.tab', bar).find(x => /^Drafts/.test(x.textContent));
+    if (r) r.style.display = on ? '' : 'none';
+    if (d) d.classList.toggle('sec', on);
+  };
+  set(S.gameOn !== false);
+  api('my_payouts').then(j => { if (j && j.ok) { S.gameOn = !!j.game; set(S.gameOn); } }).catch(() => { });
 }
 function redraw() { render(); }
 function goalEditor(goal, fresh) {
@@ -1251,24 +1309,6 @@ function celebrate(j) {
   };
   if (g.payday) { const d = g.payday; g.payday = null; show('Money just landed', '+' + cad(d.amount), [d.count > 1 ? d.count + ' payments, sent by e-Transfer.' : d.title + '. Sent by e-Transfer.'], { payday: d.at }); }
   else if (hit) { goal.seen = hit; show(hit >= goal.amount ? 'Goal reached!' : 'Milestone hit!', cad(hit), [hit >= goal.amount ? 'You did it: ' + goal.name + '.' : 'On the way to ' + goal.name + '.'], { stone: hit }); }
-}
-// Level, weekly streak, this week's challenge and badges.
-function gameCards(j) {
-  const g = j.game, lv = j.level, s = g.streak, c = g.challenge;
-  const span = lv.next ? (lv.bought - lv.min) + lv.toNext : 1;
-  const bar = (now, max, label) => h('div', { class: 'gbar', role: 'progressbar', 'aria-label': label, 'aria-valuemin': '0', 'aria-valuemax': String(max), 'aria-valuenow': String(now) }, h('i', { style: 'width:' + Math.round(100 * now / max) + '%' }));
-  return [
-    h('div', { class: 'points' }, h('b', null, String(g.points)), h('span', { class: 'mute' }, 'points')),
-    h('details', { class: 'ways' }, h('summary', null, 'How to earn points'), g.ways.map(w => h('div', { class: 'led-row' }, h('span', null, w.label), h('b', null, '+' + w.value)))),
-    h('div', { class: 'row between g-gap' }, h('b', { class: 'grow' }, 'Level ' + (lv.index + 1) + ': ' + lv.name), h('span', { class: 'mute' }, lv.bought + ' paid')),
-    bar(lv.next ? lv.bought - lv.min : 1, span, 'Level progress'),
-    h('div', { class: 'mute' }, lv.next ? lv.toNext + ' more paid deal' + (lv.toNext === 1 ? '' : 's') + ' to reach ' + lv.next + '.' : 'Top level reached.'),
-    h('div', { class: 'row between g-gap' }, h('b', { class: 'grow' }, s.weeks ? s.weeks + ' week streak' : 'Start a streak'), h('span', { class: 'mute' }, s.sentThisWeek ? 'This week counted' : 'Send 1 lead this week')),
-    h('div', { class: 'row between g-gap' }, h('b', { class: 'grow' }, "This week's challenge"), h('span', null, c.done + ' of ' + c.target)),
-    h('div', { class: 'mute' }, c.text + (c.done >= c.target ? ' - done!' : '')),
-    bar(c.done, c.target, 'Challenge progress'),
-    h('div', { class: 'badges g-gap' }, g.badges.map(b => h('div', { class: 'badge' + (b.got ? ' got' : '') }, h('b', null, b.mark), h('span', null, b.label), h('span', { class: 'sr' }, b.got ? ', earned' : ', not yet earned'))))
-  ];
 }
 // Your side: this week's challenge (rotates by itself unless you pick one) and the level names.
 function pointsEditor(box, game) {
@@ -1409,7 +1449,7 @@ async function earnings(box) {
   box.textContent = '';
   if (!j.ok) { box.append(msg('err', 'Could not load.')); return; }
   const s = j.stats, lv = j.level, bd = j.board;
-  const lvCard = j.game === null ? null : h('div', { class: 'card' }, h('div', { class: 'row between' }, h('h3', { class: 'grow' }, 'Level: ' + lv.name), h('span', { class: 'mute' }, lv.bought + ' paid')),
+  const lvCard = j.game !== undefined ? null : h('div', { class: 'card' }, h('div', { class: 'row between' }, h('h3', { class: 'grow' }, 'Level: ' + lv.name), h('span', { class: 'mute' }, lv.bought + ' paid')),
     h('div', { class: 'bars' }, h('div', { class: 'br', style: 'grid-template-columns:1fr' }, h('span', { class: 'tr', role: 'progressbar', 'aria-valuenow': String(lv.bought) }, h('i', { style: 'width:' + (lv.next ? Math.round(100 * lv.bought / (lv.bought + lv.toNext)) : 100) + '%' })))),
     h('div', { class: 'mute' }, lv.next ? lv.toNext + ' more paid deal' + (lv.toNext === 1 ? '' : 's') + ' to reach ' + lv.next + '.' : 'Top level reached.'),
     bd.total ? h('div', { style: 'margin-top:10px' }, h('b', null, 'Leaderboard'), h('div', { class: 'mute' }, 'Other finders are anonymous. Ranked by paid deals.'),
@@ -1417,7 +1457,7 @@ async function earnings(box) {
       bd.you && bd.you.rank > 5 ? h('div', { class: 'tl', style: 'font-weight:700' }, '#' + bd.you.rank + ' You - ' + bd.you.bought + ' bought') : null) : null);
   const card = ledgerCard(j, s.bought);
   if (j.payout) card.append(payoutAsk(j));
-  box.append(card, payScheme(), lvCard, h('div', { class: 'card' }, h('h3', null, 'Your numbers'), h('div', { class: 'mute' }, s.sent + ' sent - ' + s.accepted + ' accepted - ' + s.rejected + ' rejected - ' + s.pending + ' waiting - ' + s.bought + ' bought')),
+  box.append(card, payScheme(), lvCard || '', h('div', { class: 'card' }, h('h3', null, 'Your numbers'), h('div', { class: 'mute' }, s.sent + ' sent - ' + s.accepted + ' accepted - ' + s.rejected + ' rejected - ' + s.pending + ' waiting - ' + s.bought + ' bought')),
     h('div', { class: 'row between' }, h('h3', { class: 'grow' }, 'Your leads that earned'), h('button', { class: 'btn', onclick: () => exportPay('my-payouts.csv', j.items, false) }, 'Export CSV'), h('button', { class: 'btn', onclick: () => statement(j) }, 'Statement')),
     leadEarnings(j, x => { S.openFind = x.findId; render(); }));
 }
@@ -3758,16 +3798,16 @@ function draw(notice) {
   if (S.brief && S.role === 'finder') { briefing(app); return; }
   const content = h('div');
   const nDrafts = (S.role === 'finder' || acting) ? loadDrafts().length : 0;
-  const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['board', 'Scoreboard'], ['guide', 'Price guide'], ['news', 'Announcements'], ['finders', 'Finders'], ['settings', 'Settings'], ['look', 'Appearance']] : [['home', 'Home'], ['send', 'Send a lead'], ['drafts', 'Drafts' + (nDrafts ? ' (' + nDrafts + ')' : '')], ['mine', 'My leads'], ['prices', 'Price targets'], ['earn', 'Earnings'], ['news', 'Announcements'], ['profile', 'Profile']];
+  const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['board', 'Scoreboard'], ['guide', 'Price guide'], ['news', 'Announcements'], ['finders', 'Finders'], ['settings', 'Settings'], ['look', 'Appearance']] : [['home', 'Home'], ['send', 'Send a lead'], ['rewards', 'Rewards'], ['mine', 'My leads'], ['drafts', 'Drafts' + (nDrafts ? ' (' + nDrafts + ')' : '')], ['prices', 'Price targets'], ['earn', 'Earnings'], ['news', 'Announcements'], ['profile', 'Profile']];
   const bar = h('div', { class: 'tabs', role: 'tablist', onkeydown: e => { if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; const t = $$('.tab', bar), i = t.indexOf(e.target); if (i < 0) return; e.preventDefault(); t[(i + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : t.length - 1)) % t.length].focus(); } }, tabsFor.map(([k, t]) => h('button', { class: 'tab', role: 'tab', 'aria-selected': String(S.tab === k && !S.openFind), onclick: () => { S.tab = k; S.openFind = null; render(); } }, t)));
   // Phones show four tabs and "More"; wider screens show them all.
   if (S.role === 'finder' || acting) {
-    const extra = ['prices', 'earn', 'news', 'profile'];
+    const extra = ['drafts', 'prices', 'earn', 'news', 'profile'];
     $$('.tab', bar).forEach((b, i) => { if (extra.indexOf(tabsFor[i][0]) >= 0) b.classList.add('sec'); });
     bar.append(h('button', { class: 'tab more' + (extra.indexOf(S.tab) >= 0 ? ' on' : ''), type: 'button', 'aria-expanded': 'false', onclick: e => e.currentTarget.setAttribute('aria-expanded', String(bar.classList.toggle('open'))) }, 'More'));
   }
   if (acting) app.append(msg('warn', 'You are acting as a finder. Everything you do is recorded as "admin acting as ' + S.asFinder + '".'), h('button', { class: 'btn', onclick: () => { S.asFinder = ''; S.tab = 'queue'; S.openFind = null; render(); } }, 'Back to admin'));
-  if (S.role === 'finder' || acting) app.append(finderNotices());
+  if (S.role === 'finder' || acting) { gameTab(bar); app.append(finderNotices()); }
   if (HOST.classList.contains('fp-embed')) app.append(h('div', { class: 'fpbar' }, bar, h('div', { class: 'fpwho' }, ...$('#who').childNodes)), content);
   else app.append(bar, content);
   const adminView = S.role === 'admin' && !acting;
@@ -3790,6 +3830,7 @@ function draw(notice) {
     else if (S.tab === 'board') return scoreboard(content);
     else if (S.tab === 'guide') return guideEditor(content);
     else if (S.tab === 'earn') return earnings(content);
+    else if (S.tab === 'rewards') return rewards(content);
     else if (S.tab === 'news') return news(content, adminView);
     else if (S.tab === 'prices') return priceTargets(content);
   });

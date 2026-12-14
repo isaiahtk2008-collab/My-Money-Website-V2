@@ -1472,6 +1472,23 @@ function pointsFor_(f, mine, values) {
   });
   return total + Object.keys(paidDays).length * v.payout;
 }
+// The last few things that earned points, newest first, for the Rewards tab.
+function recentPoints_(f, mine, v) {
+  const ev = [], perDay = {}, paid = {};
+  const add = (at, label, value) => { if (value > 0) ev.push({ at: String(at || ''), label: label, value: value }); };
+  mine.slice().sort((a, b) => (a['Submitted At'] < b['Submitted At'] ? -1 : 1)).forEach(r => {
+    const day = localDay_(r['Submitted At']), type = r['Listing Type'], what = r['Model'] || ('Link from ' + r['Source Site']), at = r['Submitted At'];
+    perDay[day] = (perDay[day] || 0) + 1;
+    if (perDay[day] <= POINT_LEADS_A_DAY) add(at, 'Sent: ' + what, type === LISTING_TYPES.delivered ? v.delivered : type === LISTING_TYPES.negotiated ? v.negotiated : v.lead);
+    if (r['Status'] === 'In negotiation' || r['Neg Pay']) add(at, 'In negotiation: ' + what, v.nego);
+    if (r['Status'] === 'Accepted') add(at, 'Accepted: ' + what, v.accepted);
+    if (isDeal_(r)) add(r['Paid At'] || r['Purchase Date'] || at, 'Bought or paid: ' + what, v.deal);
+    [r['Paid At'], r['Neg Paid At']].forEach(x => { if (x) paid[localDay_(x)] = x; });
+  });
+  Object.keys(paid).forEach(d => add(paid[d], 'Payout received', v.payout));
+  if (f && f['Visit Last']) add(f['Visit Last'], 'Daily visit', v.visit);
+  return ev.sort((a, b) => (a.at < b.at ? 1 : -1)).slice(0, 8).map(x => ({ label: x.label, value: x.value }));
+}
 // Gamification is on unless you switched it off for everyone or for this finder.
 function gameOn_(f) { return opt_('gamification') && !(f && f['Game Off'] === 'yes'); }
 function adminSetGameFinder_(c, body) {
@@ -1558,7 +1575,7 @@ function game_(f, mine) {
   const badges = [['1st', 'First deal', bought >= 1], ['10', 'Ten deals', bought >= 10], ['$100', 'Made', made >= 100], ['4w', 'Streak', streak.weeks >= 4], ['$500', 'Made', made >= 500], ['25', 'Deals', bought >= 25]]
     .map(b => ({ mark: b[0], label: b[1], got: b[2] }));
   const values = points_();
-  return { points: pointsFor_(f, mine, values), ways: POINT_KINDS.map(k => ({ label: k.label, value: values[k.id] })).filter(k => k.value > 0), visitDue: !!f && f['Visit Last'] !== nowLocal_().date,
+  return { points: pointsFor_(f, mine, values), ways: POINT_KINDS.map(k => ({ label: k.label, value: values[k.id] })).filter(k => k.value > 0), visitDue: !!f && f['Visit Last'] !== nowLocal_().date, recent: recentPoints_(f, mine, values), levels: levels_(),
     made: made, goal: goalView_(f, made), payday: payday_(f, mine), streak: streak, badges: badges,
     challenge: { text: ch.text, target: ch.target, done: Math.min(weekProgress_(ch, thisWeek), ch.target) } };
 }
