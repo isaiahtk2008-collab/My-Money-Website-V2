@@ -4,7 +4,10 @@
 // Keep "Execute as: Me" and "Who has access: Anyone". The /exec link stays the same.
 // The first time you deploy this version Google asks you to authorize it again (it calls Google to check your sign-in, and uses Calendar
 // for task reminders). Click Allow. To be sure the prompt appears, run authorizeCalendar from the editor once before deploying.
-// REPORT A BAD READ saves photos to your Google Drive: run authorizeDrive from the editor once, and Allow, BEFORE you deploy.
+// REPORT A BAD READ saves photos to your Google Drive, with access ONLY to files this script creates. BEFORE you deploy, do these once:
+// 1. In the editor press + next to Services, pick Drive API (version v3) and Add.
+// 2. Project Settings (gear) > tick 'Show "appsscript.json" manifest file', then add the "oauthScopes" list from apps-script-scopes.json to it.
+// 3. Run authorizeDrive from the editor and Allow.
 // SIGN-IN: every request except the status ping must carry a session token. The website gets one by sending your Google sign-in to this
 // script, which asks Google to verify it and only accepts GOOGLE_CLIENT_ID + ALLOWED_EMAIL below. No token = no data, no writes, no deletes.
 // HOW TO CHECK IT: sign in on the website, then open Log > Sheet connection and press Test.
@@ -1699,23 +1702,25 @@ function scanPhotos_(body) {
 /* ---------- Bad reads: photos the on-screen reader got wrong, kept so the reader can be improved ----------
    Photos go to a private folder in YOUR Google Drive ("My Money - OCR bad reads"). One row per report goes to the "Bad Reads" tab,
    which is created with the first report. No other tab is read or written. Guest links can never reach any of this.
-   Run authorizeDrive ONCE from the editor (pick it at the top, press Run, allow) before you deploy this version. */
+   Setup is at the top of this file. */
 const BAD_TAB = 'Bad Reads';
 const BAD_HEADER = ['ID', 'Reported At', 'Form', 'Status', 'Fields', 'Read As', 'Should Be', 'Note', 'Reader', 'Reader Text', 'Photos'];
 const BAD_FOLDER = 'My Money - OCR bad reads';
 const BAD_FOLDER_PROP = 'BAD_READ_FOLDER';
 const BAD_MAX_PHOTOS = 6;
 
-function badFolder_() {
+// Uses the Drive API service with the narrow "drive.file" permission: this script can only reach files it created itself.
+function badFolderId_() {
   const props = PropertiesService.getScriptProperties(), id = props.getProperty(BAD_FOLDER_PROP);
   if (id) {
-    try { const f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (err) { /* deleted by hand: make a new one */ }
+    try { if (!Drive.Files.get(id, { fields: 'id,trashed' }).trashed) return id; }
+    catch (err) { if (!/not found/i.test(String(err))) throw err; }   // deleted by hand: make a new one
   }
-  const made = DriveApp.createFolder(BAD_FOLDER);
-  props.setProperty(BAD_FOLDER_PROP, made.getId());
-  return made;
+  const made = Drive.Files.create({ name: BAD_FOLDER, mimeType: 'application/vnd.google-apps.folder' }, null, { fields: 'id' });
+  props.setProperty(BAD_FOLDER_PROP, made.id);
+  return made.id;
 }
-function authorizeDrive() { return badFolder_().getName(); }
+function authorizeDrive() { return badFolderId_(); }
 
 function badSheet_(ss, create) {
   let sh = ss.getSheetByName(BAD_TAB);
@@ -1747,13 +1752,14 @@ function badReadAdd_(body) {
   }
   const clip = (v, n) => tx_(String(v === undefined || v === null ? '' : v).slice(0, n));
   const lock = LockService.getScriptLock(), files = [];
-  const discard = () => files.forEach(f => { try { f.setTrashed(true); } catch (err) { /* left in the folder */ } });
+  const discard = () => files.forEach(f => { try { Drive.Files.update({ trashed: true }, f.id); } catch (err) { /* left in the folder */ } });
   let held = false;
   try {
-    const folder = badFolder_();
+    const folder = badFolderId_();
     imgs.forEach((im, i) => {
       const ext = im.mime === 'image/png' ? '.png' : im.mime === 'image/webp' ? '.webp' : '.jpg';
-      files.push(folder.createFile(Utilities.newBlob(Utilities.base64Decode(im.data), im.mime, id + '-' + (i + 1) + ext)));
+      const name = id + '-' + (i + 1) + ext;
+      files.push(Drive.Files.create({ name: name, parents: [folder] }, Utilities.newBlob(Utilities.base64Decode(im.data), im.mime, name), { fields: 'id,webViewLink' }));
     });
     lock.waitLock(20000); held = true;
     const sh = badSheet_(SpreadsheetApp.getActiveSpreadsheet(), true);
@@ -1761,7 +1767,7 @@ function badReadAdd_(body) {
     const last = sh.getLastRow();
     if (last > 1 && sh.getRange(2, 1, last - 1, 1).getValues().some(r => String(r[0]) === id)) { discard(); return { ok: true, dup: true }; }   // a retry of a report that already landed
     const row = [id, new Date().toISOString(), clip(body.form, 60), 'New', clip(body.fields, 500), clip(body.readAs, 3000), clip(body.shouldBe, 3000),
-      clip(body.note, 1000), clip(body.reader, 20), clip(body.text, 40000), files.map(f => f.getUrl()).join('\n')];
+      clip(body.note, 1000), clip(body.reader, 20), clip(body.text, 40000), files.map(f => f.webViewLink).join('\n')];
     const range = sh.getRange(last + 1, 1, 1, row.length);
     range.setNumberFormat('@');   // kept exactly as read: "24511" must not turn into a number
     range.setValues([row]);
@@ -1769,7 +1775,8 @@ function badReadAdd_(body) {
     return { ok: true };
   } catch (err) {
     discard();
-    return { ok: false, error: /permission|authori[sz]/i.test(String(err)) ? 'drive-auth' : String(err) };
+    const why = String(err);
+    return { ok: false, error: /Drive is not defined/i.test(why) ? 'drive-setup' : /permission|authori[sz]|insufficient|has not been used|is disabled/i.test(why) ? 'drive-auth' : why };
   } finally {
     if (held) lock.releaseLock();
   }

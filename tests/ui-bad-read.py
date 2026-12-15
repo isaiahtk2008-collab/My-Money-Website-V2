@@ -83,7 +83,7 @@ with sync_playwright() as p:
 
         reply['add'] = {'ok': False, 'error': 'tab not allowed: undefined'}
         page.click('[data-br=send]'); page.wait_for_selector('.br-err:not(:empty)')
-        check(tag + ' an old script says to update it', 'authorizeDrive' in page.inner_text('.br-err') and page.input_value('#br-note') == 'glare')
+        check(tag + ' an old script says to update it', 'setup steps' in page.inner_text('.br-err') and page.input_value('#br-note') == 'glare')
         reply['add'] = {'ok': True}
         page.click('[data-br=send]'); page.wait_for_selector('#br-box .br-ok')
         sent = adds(posts)[-1]

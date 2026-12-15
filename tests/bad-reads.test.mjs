@@ -25,16 +25,23 @@ function sheet(name, grid = []) {
 function load({ driveFails } = {}) {
   const sheets = [sheet('Expenses', [['Timestamp', 'Amount'], ['', 4.5]])];
   const props = {}, files = [], folders = [];
+  const Drive = { Files: {
+    create(meta, blob) {
+      if (driveFails) throw new Error(driveFails);
+      if (meta.mimeType === 'application/vnd.google-apps.folder') { folders.push(meta); return { id: 'F1' }; }
+      const f = { meta, blob, trashed: false, webViewLink: 'https://drive.google.com/file/d/' + files.length + '/view' }; f.id = 'P' + files.length; files.push(f); return { id: f.id, webViewLink: f.webViewLink };
+    },
+    get: () => ({ id: 'F1', trashed: false }),
+    update: (meta, id) => { files.find(f => f.id === id).trashed = meta.trashed; }
+  } };
   const ss = { getSheets: () => sheets, getNumSheets: () => sheets.length, getSheetByName: n => sheets.find(x => x.name === n) || null,
     insertSheet: n => { const s = sheet(n); sheets.push(s); return s; }, getSpreadsheetTimeZone: () => 'UTC' };
-  const folder = { getId: () => 'F1', getName: () => 'My Money - OCR bad reads', isTrashed: () => false,
-    createFile: b => { const f = { blob: b, trashed: false, setTrashed: v => { f.trashed = v; }, getUrl: () => 'https://drive.google.com/file/d/' + files.indexOf(f) + '/view' }; files.push(f); return f; } };
   const lock = { waits: 0, held: false, waitLock() { this.waits++; this.held = true; }, releaseLock() { this.held = false; } };
   const ctx = {
     console,
     ContentService: { MimeType: { JSON: 'JSON' }, createTextOutput: s => ({ text: s, setMimeType(m) { this.mime = m; return this; } }) },
     SpreadsheetApp: { getActiveSpreadsheet: () => ss, flush() {} },
-    DriveApp: { createFolder: () => { if (driveFails) throw new Error('You do not have permission to call DriveApp.createFolder'); folders.push(folder); return folder; }, getFolderById: () => folder },
+    ...(driveFails === 'missing' ? {} : { Drive }),
     LockService: { getScriptLock: () => lock },
     CacheService: { getScriptCache: () => ({ get: () => null, put() {} }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
@@ -66,7 +73,7 @@ t('a report saves the photo to the Drive folder and one row in Bad Reads only', 
   assert.ok(g[1][7].startsWith("'="), 'formula is neutralised');
   assert.equal(g[1][10], 'https://drive.google.com/file/d/0/view');
   assert.deepEqual(x.sheets[1].formats, ['@']);
-  assert.equal(x.files[0].blob.name, 'br12345678-1.jpg'); assert.equal(x.lock.held, false);
+  assert.equal(x.files[0].blob.name, 'br12345678-1.jpg'); assert.equal(x.files[0].meta.parents.join(), 'F1'); assert.equal(x.lock.held, false);
 });
 t('a retry of the same report adds no second row and bins the extra copy', () => {
   const x = load(); post(x.ctx, report()); const j = post(x.ctx, report());
@@ -90,8 +97,18 @@ t('bad input is refused before anything is written', () => {
   assert.equal(x.sheets.length, 1); assert.equal(x.files.length, 0);
 });
 t('Drive not yet allowed gives a clear error and writes no row', () => {
-  const x = load({ driveFails: true }); const j = post(x.ctx, report());
+  const x = load({ driveFails: 'Request had insufficient authentication scopes.' }); const j = post(x.ctx, report());
   assert.equal(j.error, 'drive-auth'); assert.equal(x.sheets.length, 1);
+});
+t('Drive API service not added says so', () => {
+  const x = load({ driveFails: 'missing' }); assert.equal(post(x.ctx, report()).error, 'drive-setup'); assert.equal(x.sheets.length, 1);
+});
+t('the permission list covers every Google service the script uses, with only the narrow Drive one', () => {
+  const scopes = JSON.parse(fs.readFileSync(path.join(here, '..', 'apps-script-scopes.json'), 'utf8')).oauthScopes.map(s => s.split('/auth/')[1]);
+  const need = { SpreadsheetApp: 'spreadsheets', CalendarApp: 'calendar', 'Tasks.': 'tasks', UrlFetchApp: 'script.external_request', ScriptApp: 'script.scriptapp', 'Drive.Files': 'drive.file' };
+  for (const [used, scope] of Object.entries(need)) { assert.ok(code.includes(used), used); assert.ok(scopes.includes(scope), scope); }
+  assert.ok(!scopes.includes('drive'));
+  assert.ok(!/\b(DriveApp|GmailApp|MailApp|DocumentApp|FormApp)\b/.test(code), 'a new service needs a new permission in apps-script-scopes.json');
 });
 t('a tab of the same name with other headers is left alone', () => {
   const x = load(); x.sheets.push(sheet('Bad Reads', [['mine'], ['keep']]));
