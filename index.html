@@ -8281,7 +8281,8 @@ async function lkFlush(){
         else if(r&&(r.error==='not-admin'||r.error==='needs-setup'||r.error==='network'||r.error==='not-json'))keep.push(e)}
       catch(x){keep.push(e)}}
     W(LK_KEY,keep.filter(e=>Date.now()-(e.ts||0)<14*864e5));
-    if(hits)toast(hits===1?'That purchase matches a finder lead. Open Finders to confirm the payout.':hits+' purchases match finder leads. Open Finders to confirm the payouts.');
+    let shown=false;if(hits&&FA.matchPop)try{shown=await FA.matchPop()}catch(x){}
+    if(hits&&!shown)toast(hits===1?'That purchase matches a finder lead. Open Finders to confirm the payout.':hits+' purchases match finder leads. Open Finders to confirm the payouts.');
   }catch(e){}finally{lkBusy=false}
 }
 window.addEventListener('load',()=>setTimeout(lkFlush,6000));
