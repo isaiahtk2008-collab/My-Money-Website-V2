@@ -4,6 +4,10 @@
 // Keep "Execute as: Me" and "Who has access: Anyone". The /exec link stays the same.
 // The first time you deploy this version Google asks you to authorize it again (it calls Google to check your sign-in, and uses Calendar
 // for task reminders). Click Allow. To be sure the prompt appears, run authorizeCalendar from the editor once before deploying.
+// REPORT A BAD READ saves photos to your Google Drive, with access ONLY to files this script creates. BEFORE you deploy, do these once:
+// 1. In the editor press + next to Services, pick Drive API (version v3) and Add.
+// 2. Project Settings (gear) > tick 'Show "appsscript.json" manifest file', then add the "oauthScopes" list from apps-script-scopes.json to it.
+// 3. Run authorizeDrive from the editor and Allow.
 // SIGN-IN: every request except the status ping must carry a session token. The website gets one by sending your Google sign-in to this
 // script, which asks Google to verify it and only accepts GOOGLE_CLIENT_ID + ALLOWED_EMAIL below. No token = no data, no writes, no deletes.
 // HOW TO CHECK IT: sign in on the website, then open Log > Sheet connection and press Test.
@@ -1104,7 +1108,7 @@ function plannerWrite_(sh, rows, before, changed) {
 // A plain GET only ever answers the harmless status ping below. It never returns sheet data and never needs a token, so it
 // cannot leak anything. Reading, checking and settings are POST requests that must carry a valid token (see doPost).
 function doGet(e) {
-  return json({ ok: true, service: 'my-money-entry', version: 3, read: true, edit: true, backfill: true, trade: true, settings: true, settingsSecret: !!SECRET, auth: 'session', guests: true });
+  return json({ ok: true, service: 'my-money-entry', version: 3, read: true, edit: true, backfill: true, trade: true, settings: true, settingsSecret: !!SECRET, auth: 'session', guests: true, badReads: true });
 }
 
 // The read-type answers. Only doPost calls this, and only after authOk_ passed.
@@ -1695,6 +1699,106 @@ function scanPhotos_(body) {
   return { ok: true, result: out, model: model, count: imgs.length };
 }
 
+/* ---------- Bad reads: photos the on-screen reader got wrong, kept so the reader can be improved ----------
+   Photos go to a private folder in YOUR Google Drive ("My Money - OCR bad reads"). One row per report goes to the "Bad Reads" tab,
+   which is created with the first report. No other tab is read or written. Guest links can never reach any of this.
+   Setup is at the top of this file. */
+const BAD_TAB = 'Bad Reads';
+const BAD_HEADER = ['ID', 'Reported At', 'Form', 'Status', 'Fields', 'Read As', 'Should Be', 'Note', 'Reader', 'Reader Text', 'Photos'];
+const BAD_FOLDER = 'My Money - OCR bad reads';
+const BAD_FOLDER_PROP = 'BAD_READ_FOLDER';
+const BAD_MAX_PHOTOS = 6;
+
+// Uses the Drive API service with the narrow "drive.file" permission: this script can only reach files it created itself.
+function badFolderId_() {
+  const props = PropertiesService.getScriptProperties(), id = props.getProperty(BAD_FOLDER_PROP);
+  if (id) {
+    try { if (!Drive.Files.get(id, { fields: 'id,trashed' }).trashed) return id; }
+    catch (err) { if (!/not found/i.test(String(err))) throw err; }   // deleted by hand: make a new one
+  }
+  const made = Drive.Files.create({ name: BAD_FOLDER, mimeType: 'application/vnd.google-apps.folder' }, null, { fields: 'id' });
+  props.setProperty(BAD_FOLDER_PROP, made.id);
+  return made.id;
+}
+function authorizeDrive() { return badFolderId_(); }
+
+function badSheet_(ss, create) {
+  let sh = ss.getSheetByName(BAD_TAB);
+  if (!sh) {
+    if (!create) return undefined;
+    sh = ss.insertSheet(BAD_TAB, ss.getNumSheets());
+    sh.getRange(1, 1, 1, BAD_HEADER.length).setValues([BAD_HEADER]);
+    sh.setFrozenRows(1);
+    return sh;
+  }
+  const have = sh.getRange(1, 1, 1, BAD_HEADER.length).getValues()[0];
+  for (let i = 0; i < BAD_HEADER.length; i++) if (String(have[i]) !== BAD_HEADER[i]) return null;   // someone else's tab with the same name: leave it alone
+  return sh;
+}
+
+// Saves the photos first (no lock, so a slow upload never holds up a save), then adds the one row under the script lock.
+function badReadAdd_(body) {
+  const id = String(body.id || '');
+  if (!/^[A-Za-z0-9_-]{6,40}$/.test(id)) return { ok: false, error: 'bad-id' };
+  const imgs = Array.isArray(body.images) ? body.images : [];
+  if (!imgs.length) return { ok: false, error: 'no-images' };
+  if (imgs.length > BAD_MAX_PHOTOS) return { ok: false, error: 'too-many-images' };
+  let total = 0;
+  for (let i = 0; i < imgs.length; i++) {
+    const im = imgs[i] || {}, data = String(im.data || '');
+    if (!/^image\/(jpeg|png|webp)$/.test(String(im.mime || '')) || !data.length || !/^[A-Za-z0-9+\/=]+$/.test(data)) return { ok: false, error: 'bad-image' };
+    total += data.length;
+    if (data.length > SCAN_MAX_IMAGE_B64 || total > SCAN_MAX_TOTAL_B64) return { ok: false, error: 'image-too-large' };
+  }
+  const clip = (v, n) => tx_(String(v === undefined || v === null ? '' : v).slice(0, n));
+  const lock = LockService.getScriptLock(), files = [];
+  const discard = () => files.forEach(f => { try { Drive.Files.update({ trashed: true }, f.id); } catch (err) { /* left in the folder */ } });
+  let held = false;
+  try {
+    const folder = badFolderId_();
+    imgs.forEach((im, i) => {
+      const ext = im.mime === 'image/png' ? '.png' : im.mime === 'image/webp' ? '.webp' : '.jpg';
+      const name = id + '-' + (i + 1) + ext;
+      files.push(Drive.Files.create({ name: name, parents: [folder] }, Utilities.newBlob(Utilities.base64Decode(im.data), im.mime, name), { fields: 'id,webViewLink' }));
+    });
+    lock.waitLock(20000); held = true;
+    const sh = badSheet_(SpreadsheetApp.getActiveSpreadsheet(), true);
+    if (!sh) { discard(); return { ok: false, error: 'bad-reads tab conflict' }; }
+    const last = sh.getLastRow();
+    if (last > 1 && sh.getRange(2, 1, last - 1, 1).getValues().some(r => String(r[0]) === id)) { discard(); return { ok: true, dup: true }; }   // a retry of a report that already landed
+    const row = [id, new Date().toISOString(), clip(body.form, 60), 'New', clip(body.fields, 500), clip(body.readAs, 3000), clip(body.shouldBe, 3000),
+      clip(body.note, 1000), clip(body.reader, 20), clip(body.text, 40000), files.map(f => f.webViewLink).join('\n')];
+    const range = sh.getRange(last + 1, 1, 1, row.length);
+    range.setNumberFormat('@');   // kept exactly as read: "24511" must not turn into a number
+    range.setValues([row]);
+    SpreadsheetApp.flush();
+    return { ok: true };
+  } catch (err) {
+    discard();
+    const why = String(err);
+    return { ok: false, error: /Drive is not defined/i.test(why) ? 'drive-setup' : /permission|authori[sz]|insufficient|has not been used|is disabled/i.test(why) ? 'drive-auth' : why };
+  } finally {
+    if (held) lock.releaseLock();
+  }
+}
+
+// Newest first, at most 50. Never creates the tab.
+function badReadList_(ss) {
+  const sh = badSheet_(ss, false);
+  if (sh === null) return { ok: false, error: 'bad-reads tab conflict' };
+  const out = [];
+  const last = sh ? sh.getLastRow() : 0;
+  if (last > 1) {
+    const from = Math.max(2, last - 49);
+    sh.getRange(from, 1, last - from + 1, BAD_HEADER.length).getValues().forEach(r => {
+      if (!String(r[0])) return;
+      out.unshift({ id: String(r[0]), at: r[1] instanceof Date ? r[1].toISOString() : String(r[1]), form: String(r[2]), status: String(r[3]), fields: String(r[4]),
+        readAs: String(r[5]), shouldBe: String(r[6]), note: String(r[7]), reader: String(r[8]), text: String(r[9]), photos: String(r[10]).split('\n').filter(Boolean) });
+    });
+  }
+  return { ok: true, reports: out };
+}
+
 function doPost(e) {
   const lock = LockService.getScriptLock();
   let held = false;    // true once this request holds the script lock
@@ -1726,6 +1830,10 @@ function doPost(e) {
     // Photo scan: owner only (a guest key never gets past the block above). It touches no sheet, so it takes NO script lock
     // (a slow AI answer must never hold up a save) and does not clear the read cache.
     if (body.action === 'scan_photos') return json(scanPhotos_(body));
+
+    // Bad reads: owner only, like the scan above. It takes the script lock itself, only for the one row it adds.
+    if (body.action === 'bad_read_add') return json(badReadAdd_(body));
+    if (body.action === 'bad_read_list') return json(badReadList_(SpreadsheetApp.getActiveSpreadsheet()));
 
     // Everything below behaves exactly as before: the script lock is taken first, then the request runs.
     lock.waitLock(20000); held = true;
