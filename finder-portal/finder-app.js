@@ -203,7 +203,7 @@ h2{font-size:22px;font-weight:600}h3{font-size:17px;font-weight:600}
 .qhead{display:flex;align-items:center;gap:12px;min-height:60px;padding:8px 14px;cursor:pointer}.qhead .selbox{flex:0 0 18px;width:18px;margin:0}.qhead .leadprice{font-size:14px}
 .qdot{flex:0 0 10px;height:10px;margin:0 4px;border-radius:50%;background:var(--p-mute)}.qdot.Pending{background:var(--p-warn)}.qdot.In-negotiation{background:var(--p-acc)}.qdot.Accepted{background:var(--p-ok)}.qdot.Rejected{background:var(--p-bad)}
 .qbody{display:flex;flex-direction:column;gap:10px;padding:0 14px 14px}.qbody .dockacts{margin:0}.qbody .dockacts .btn{min-height:44px}.qbody .qerr:empty{display:none}
-.verdict{font-size:12px;font-weight:700}.verdict.under{color:var(--p-ok)}.verdict.over{color:var(--p-bad)}
+.verdict{font-size:12px;font-weight:700}.verdict.under{color:var(--p-ok)}.verdict.over{color:var(--p-bad)}.verdict.none{color:var(--p-mute);font-weight:400}
 .keys{font-size:12px}
 .dock{position:fixed;top:0;right:0;bottom:0;width:var(--fp-w,360px);z-index:40;display:flex;flex-direction:column;background:var(--p-card);border-left:1px solid var(--p-line)}
 :host(.fp-embed) .dock{background:var(--surface,#161a21);border-left:var(--p-edge)}
@@ -3145,7 +3145,14 @@ function verdictFor(f) {
   const g = guideFor(f['Model']), p = priceOf(f);
   if (!g || !p) return null;
   if (p > g.hi) return { g: g, p: p, cls: 'over', text: '$' + Math.round(p - g.hi) + ' over guide' };
-  return { g: g, p: p, cls: 'under', text: p < g.lo ? '$' + Math.round(g.lo - p) + ' under guide' : 'Within guide' };
+  // Measured from the top of the guide, the same yardstick as "over guide", so every priced lead shows an amount.
+  const below = Math.round(g.hi - p);
+  return { g: g, p: p, cls: 'under', text: below > 0 ? '$' + below + ' under guide' : 'At guide' };
+}
+// The small line under a lead's price. A priced lead with no guide line to compare against says so quietly instead of showing nothing.
+function verdictLine(f, v) {
+  if (v) return h('div', { class: 'verdict ' + v.cls }, v.text);
+  return priceOf(f) ? h('div', { class: 'verdict none' }, 'No guide match') : null;
 }
 const safeUrl = u => (/^https?:\/\//i.test(u || '') ? u : '');
 /* Listing preview in the admin side panel. Read-only: it asks the script for the link's preview tags and never writes anything.
@@ -3601,7 +3608,7 @@ async function queue(box) {
       f['Status'] !== 'Accepted' ? h('input', { type: 'checkbox', class: 'selbox', checked: Q.sel.has(id), 'aria-label': 'Select ' + title(f), onclick: e => { e.stopPropagation(); Q.cur = id; toggle(id); }, ondblclick: e => e.stopPropagation() }) : h('span', { class: 'selgap' }),
       finderAvatar(f['Finder ID'], f['Finder Name']),
       h('div', { class: 'leadtext' }, h('b', null, title(f)), h('div', { class: 'mute' }, [f['Listing Type'], nm(f['Finder Name'], f['Username']), fmt(f['Submitted At'])].join(' · '))),
-      h('div', { class: 'leadprice' }, h('b', null, price), v ? h('div', { class: 'verdict ' + v.cls }, v.text) : null),
+      h('div', { class: 'leadprice' }, h('b', null, price), verdictLine(f, v)),
       pill(f['Status']));
   }
   function compactRow(f) {
@@ -3613,7 +3620,7 @@ async function queue(box) {
     const price = money(f['Asking Price']) + (f['Purchase Price'] ? ' > ' + money(f['Purchase Price']) : '');
     const head_ = h('div', { class: 'qhead lead', tabindex: '0', role: 'button', 'data-id': id, 'aria-expanded': Q.picking ? null : String(open_), onclick: tap, onkeydown: e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); tap(); } } },
       mark, finderAvatar(f['Finder ID'], f['Finder Name']), h('div', { class: 'leadtext' }, h('b', null, title(f)), h('div', { class: 'mute' }, [nm(f['Finder Name'], f['Username']), fmt(f['Submitted At'])].filter(Boolean).join(' · '))),
-      h('div', { class: 'leadprice' }, h('b', null, price), v ? h('div', { class: 'verdict ' + v.cls }, v.text) : null));
+      h('div', { class: 'leadprice' }, h('b', null, price), verdictLine(f, v)));
     const item = h('div', { class: 'qitem' + (open_ ? ' open' : '') }, head_);
     if (!open_) return item;
     const offer = v ? Math.floor(Math.min(v.p, v.g.lo)) : 0;
