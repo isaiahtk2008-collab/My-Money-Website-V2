@@ -1481,7 +1481,6 @@ function expAppend_(o) {
   const p = o.day.split('-').map(Number), when = new Date(p[0], p[1] - 1, p[2], 12);   // noon, so a time zone difference cannot move the date
   const val = { timestamp: new Date(), itempurchased: tx_(o.item), category: EXPENSE_CATEGORY, establishment: tx_(o.who), dateofpurchase: when, amount: o.cents / 100,
     paymentmethod: 'Interac', notes: tx_(o.notes), personalorbusinessexpense: 'Business', rowid: o.id };
-  const format = { timestamp: 'M/d/yyyy', dateofpurchase: 'M/d/yyyy', amount: '"$"#,##0.00' };
   const cols = Object.keys(val).map(k => ({ k: k, c: t.keys.indexOf(k) })).filter(x => x.c >= 0);
   const rows = expRows_();
   let target = 2;
@@ -1489,7 +1488,9 @@ function expAppend_(o) {
   const s = t.sheet;
   if (target > s.getMaxRows()) s.insertRowsAfter(s.getMaxRows(), target - s.getMaxRows() + 50);
   if (cols.some(x => { const cell = s.getRange(target, x.c + 1); return cell.getValue() !== '' || cell.getFormula() !== ''; })) return false;
-  cols.forEach(x => { const cell = s.getRange(target, x.c + 1); if (format[x.k]) cell.setNumberFormat(format[x.k]); cell.setValue(val[x.k]); });
+  // Values only, never a number format: your Expenses table has typed Date and Currency columns, and Google Sheets refuses to format those.
+  cols.forEach(x => s.getRange(target, x.c + 1).setValue(val[x.k]));
+  SpreadsheetApp.flush();      // if Sheets refuses the row, the error happens here (where it is handled), not later
   return true;
 }
 // Adds or takes away cents from one of this script's own rows. A row that reaches $0 is removed. A row you already deleted counts as done.
@@ -1543,7 +1544,9 @@ function expenseBook_(kind, sentOn) {
 function importNegPay_() {
   if (!opt_('log_expenses') || getSetting_('neg_import_done', '')) return { rows: 0, total: 0 };
   const c = { actor: 'system', actorId: 'setup', actingAs: '' };
-  const todo = readTab_(TAB.finds).rows.filter(r => cents_(r['Neg Pay']) > 0 && !r['Neg Expense ID']);
+  // A lead tagged by an import that stopped half way (tagged, but its row never reached Expenses) is imported again.
+  const there = new Set(expRows_().map(r => r.id));
+  const todo = readTab_(TAB.finds).rows.filter(r => cents_(r['Neg Pay']) > 0 && (!r['Neg Expense ID'] || (expTab_() && isImported_(r['Neg Expense ID']) && !there.has(r['Neg Expense ID']))));
   if (!todo.length) { setSetting_(c, 'neg_import_done', nowLocal_().date); return { rows: 0, total: 0 }; }
   if (!expTab_()) return { rows: 0, total: 0, note: EXPENSE_MISSING };
   const earned = {};
