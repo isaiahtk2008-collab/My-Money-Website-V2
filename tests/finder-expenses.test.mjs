@@ -145,4 +145,14 @@ t('Expenses tab without a Row ID column: payment records, warns, and nothing is 
   assert.equal(s.find(a)['Neg Expense ID'], ''); assert.equal(s.x.length, 2);
 });
 
+t('an import that stopped half way (leads tagged, no row) is finished on the next run, once', () => {
+  const s = setup(); s.nego(); const b = s.nego();
+  const g = s.env.grids['Finds'], h = g[0];
+  g.slice(1).forEach(r => { r[h.indexOf('Neg Expense ID')] = 'spihalfdone'; });
+  s.env.ctx.setupTabs();
+  assert.equal(s.sum(), 0.2); assert.match(s.find(b)['Neg Expense ID'], /^spi/); assert.notEqual(s.find(b)['Neg Expense ID'], 'spihalfdone');
+  s.env.ctx.setupTabs();
+  assert.equal(s.sum(), 0.2); s.mineUntouched();
+});
+
 console.log(passed + ' passed');

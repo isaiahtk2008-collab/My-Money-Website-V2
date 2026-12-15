@@ -38,7 +38,7 @@ export function makeEnv(opts = {}) {
           getValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => { const v = (grid[r - 1 + i] || [])[c - 1 + j]; return v === undefined ? '' : v; })),
           setValues: vals => { calls.n++; written.add(name); vals.forEach((row, i) => { while (grid.length < r + i) grid.push([]); row.forEach((v, j) => { grid[r - 1 + i][c - 1 + j] = v; }); }); },
           setValue: v => { calls.n++; written.add(name); while (grid.length < r) grid.push([]); grid[r - 1][c - 1] = v; },
-          setNumberFormat: () => { calls.n++; },
+          setNumberFormat: () => { calls.n++; if (name === 'Expenses') throw new Error("You can't set the number format of cells in a typed column."); },
           getValue: () => { const v = (grid[r - 1] || [])[c - 1]; return v === undefined ? '' : v; },
           getFormula: () => ''
         };
@@ -56,7 +56,7 @@ export function makeEnv(opts = {}) {
   const ctx = {
     console,
     ContentService: { MimeType: { JSON: 'JSON' }, createTextOutput: s => ({ text: s, setMimeType() { return this; } }) },
-    SpreadsheetApp: { openById: id => { calls.n++; if (id !== 'TEST-ID') throw new Error('wrong sheet'); return { getSheetByName: n => sheets[n] || null,
+    SpreadsheetApp: { flush: () => {}, openById: id => { calls.n++; if (id !== 'TEST-ID') throw new Error('wrong sheet'); return { getSheetByName: n => sheets[n] || null,
       insertSheet: n => { if (sheets[n] || sentinel[n]) throw new Error('exists'); grids[n] = []; sheets[n] = makeSheet(n, grids[n]); sheets[n].setFrozenRows = () => {}; return sheets[n]; } }; } },
     Maps: { DirectionFinder: { Mode: { DRIVING: 'DRIVING' } }, newDirectionFinder() {
       const st = {}; const f = { setOrigin(o) { st.o = o; return f; }, setDestination(d) { st.d = d; return f; }, setMode() { return f; }, setDepart(w) { st.w = w; return f; },
