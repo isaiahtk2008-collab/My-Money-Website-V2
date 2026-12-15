@@ -303,7 +303,7 @@ const FRESH_MS = 120000;
 const AFFECTS = { welcome_seen: ['profile', 'announcements'], news_seen: ['announcements'], send_failed: [], payout_request: ['my_payouts', 'admin_payouts'], set_goal: ['my_payouts'], game_seen: ['my_payouts'], report_read: [], change_password: [], set_username: [], set_avatar: [], set_prefs: [], email_send_code: [], email_verify: [], submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
 // Lead changes on your side clear only the lead screens. Before, an admin change wiped every saved screen (price guide, settings, pictures...), so the next tab or chip tap waited on the sheet.
 const LEAD_SCREENS = ['admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'admin_insights', 'admin_payouts', 'admin_matches', 'admin_alerts', 'my_finds', 'get_find', 'my_payouts', 'meet_slots'];
-['admin_set_status', 'admin_mark_purchased', 'admin_unpurchase', 'admin_match_confirm', 'admin_match_dismiss', 'admin_pay_accepted', 'admin_pay_remove', 'admin_neg_paid', 'admin_mark_paid', 'admin_unpaid', 'admin_purchase_match'].forEach(a => { AFFECTS[a] = LEAD_SCREENS; });
+['admin_set_status', 'admin_mark_purchased', 'admin_unpurchase', 'admin_match_confirm', 'admin_match_dismiss', 'admin_pay_accepted', 'admin_pay_remove', 'admin_neg_paid', 'admin_mark_paid', 'admin_unpaid', 'admin_purchase_match', 'admin_scout_extra'].forEach(a => { AFFECTS[a] = LEAD_SCREENS; });
 const CACHE = new Map();
 function cacheKey(action, data) { return [action, JSON.stringify(data || {}), S.token, S.asFinder].join('|'); }
 let CGEN = 0;
@@ -359,7 +359,7 @@ async function api(action, data, force) {
   const gen = CGEN;
   const j = await apiRaw(action, data);
   if (reading && j && j.ok) { if (gen === CGEN || force) CACHE.set(ck, { t: Date.now(), j: JSON.stringify(j) }); }
-  else if (!reading && action !== 'check_dup') { clearCache(AFFECTS[action]); if (AFFECTS[action] === LEAD_SCREENS && j && j.ok) setTimeout(warmAllLeads, 400); }
+  else if (!reading && action !== 'check_dup') { clearCache(AFFECTS[action]); if (AFFECTS[action] === LEAD_SCREENS && j && j.ok) setTimeout(warmAllLeads, 400); if (j && j.ok) expenseToast(j); }
   return j;
 }
 // What is already on this device for a screen, however old (never asks the server). Used for tab counts so switching tabs sends no extra requests.
@@ -538,13 +538,21 @@ function toast(text, undoLabel, onUndo) {
   ROOT.append(el); TOAST = { el: el, t: setTimeout(() => { el.remove(); TOAST = null; }, 8000) };
 }
 function msg(kind, text) { return h('div', { class: 'msg ' + kind, role: kind === 'err' ? 'alert' : 'status' }, text); }
+// Says when scout money goes into (or comes back out of) your Expenses tab. Calls made together are added up into one message.
+let EXP = { at: 0, inn: 0, out: 0, note: '' };
+function expenseToast(j) {
+  if (!j.expensed && !j.outOfExpenses && !j.expenseNote) return;
+  if (Date.now() - EXP.at > 5000) EXP = { at: 0, inn: 0, out: 0, note: '' };
+  EXP.at = Date.now(); EXP.inn += j.expensed || 0; EXP.out += j.outOfExpenses || 0; EXP.note = j.expenseNote || EXP.note;
+  toast([EXP.inn ? 'Added ' + cad(EXP.inn) + ' to Expenses.' : '', EXP.out ? 'Took ' + cad(EXP.out) + ' back out of Expenses: it now counts in the device cost.' : '', EXP.note].filter(Boolean).join(' '));
+}
 
 /* ---------- new finder sign-up (four steps), then the briefing ---------- */
 // Everything typed stays in memory only until "Create account"; the password is never saved on the device.
-const SIGN = { step: 1, fid: '', inv: '', un: '', unOff: false, photo: '', pw: '', pw2: '', em: '', cons: false };
-function signReset() { Object.assign(SIGN, { step: 1, fid: '', inv: '', un: '', unOff: false, photo: '', pw: '', pw2: '', em: '', cons: false }); }
+const SIGN = { step: 1, inv: '', un: '', unOff: false, photo: '', pw: '', pw2: '', em: '', cons: false };
+function signReset() { Object.assign(SIGN, { step: 1, inv: '', un: '', unOff: false, photo: '', pw: '', pw2: '', em: '', cons: false }); }
 function signProblem(n) {
-  if (n === 1) return !SIGN.fid.trim() || !SIGN.inv.trim() ? 'Enter both your Finder ID and your invite code.' : '';
+  if (n === 1) return !SIGN.inv.trim() ? 'Enter your invite code.' : '';
   if (n === 2) return SIGN.unOff ? '' : !/^[A-Za-z0-9._-]{3,20}$/.test(SIGN.un.trim().replace(/^@/, '')) ? 'Pick a username of 3 to 20 letters, numbers, dots, dashes or underscores.' : '';
   if (n === 4) return SIGN.pw.length < 6 ? 'Your password needs at least 6 characters.' : SIGN.pw !== SIGN.pw2 ? 'The two passwords do not match.' : !SIGN.cons ? 'Tick the consent box to continue.' : '';
   return '';
@@ -557,8 +565,8 @@ function signUp() {
     const field = (key, id, label, props) => [h('label', { for: id }, label), h('input', Object.assign({ id: id, value: SIGN[key], oninput: e => { SIGN[key] = e.target.value; } }, props))];
     const add = (...k) => f.append(...k.flat().filter(Boolean));
     const next = h('button', { class: 'btn pri', type: 'submit' }, n === 4 ? 'Create account' : n === 3 && !SIGN.photo ? 'Skip for now' : 'Continue');
-    if (n === 1) add(h('h3', null, 'Join the finder team'), h('p', { class: 'mute' }, 'Enter the Finder ID and invite code you were given.'),
-      field('fid', 'fid', 'Finder ID', { autocapitalize: 'characters', autocomplete: 'off' }), field('inv', 'inv', 'Invite code', { autocapitalize: 'characters', autocomplete: 'off' }));
+    if (n === 1) add(h('h3', null, 'Join the finder team'), h('p', { class: 'mute' }, 'Enter the invite code you were given.'),
+      field('inv', 'inv', 'Invite code', { autocapitalize: 'characters', autocomplete: 'off' }));
     if (n === 2) add(h('h3', null, 'Create your username'), h('p', { class: 'mute' }, SIGN.unOff ? 'Usernames are switched off right now. Press Continue.' : 'You can sign in with it. Isaiah still sees your real name.'),
       SIGN.unOff ? null : field('un', 'un', 'Username (3 to 20 letters or numbers)', { autocomplete: 'username', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', maxlength: '20' }));
     if (n === 3) {
@@ -585,7 +593,7 @@ function signUp() {
       if (n < 4) { SIGN.step++; draw(); return; }
       next.disabled = true; out.textContent = '';
       let j;
-      try { j = await api('activate', { finderId: SIGN.fid.trim(), inviteCode: SIGN.inv.trim(), password: SIGN.pw, email: SIGN.em.trim(), username: SIGN.unOff ? '' : SIGN.un.trim(), consent: SIGN.cons, consentText: CONSENT_TEXT }); }
+      try { j = await api('activate', { inviteCode: SIGN.inv.trim(), password: SIGN.pw, email: SIGN.em.trim(), username: SIGN.unOff ? '' : SIGN.un.trim(), consent: SIGN.cons, consentText: CONSENT_TEXT }); }
       catch (x) { j = { ok: false, message: 'Could not sign up. Check your connection and try again.' }; }
       next.disabled = false;
       if (!j || !j.ok) {
@@ -1490,28 +1498,59 @@ async function payouts(box) {
     h('div', { class: 'row between' }, h('span', { class: 'grow' }, h('b', null, nm(f.name, f.username)), h('div', { class: 'mute' }, f.request.email + ' · ' + fmt(f.request.at))), h('b', { class: 'led-bal' }, cad(f.request.amount))),
     h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: e => { const b = e.currentTarget; navigator.clipboard.writeText(f.request.email).then(() => { b.textContent = 'Copied'; }, () => { b.textContent = 'Could not copy'; }); } }, 'Copy email')))),
     h('div', { class: 'mute' }, 'Send the e-Transfer, then use the Pay balance button on their card below. That closes the request.')));
+  const ex = j.expenses;
+  if (ex) box.append(h('div', { class: 'card scout-month' }, h('h3', null, 'Scout money this month'),
+    ex.ready ? h('div', { class: 'led-rows' },
+      h('div', { class: 'led-row' }, h('span', null, 'In your Expenses'), h('span', null, cad(ex.expenses))),
+      h('div', { class: 'led-row' }, h('span', null, 'Finder fees paid, counted in device cost'), h('span', null, cad(ex.deviceCost))),
+      h('div', { class: 'led-row tot' }, h('span', null, 'Total'), h('span', null, cad(Math.round((ex.expenses + ex.deviceCost) * 100) / 100))))
+      : msg('warn', 'Nothing can be added: your Expenses tab needs the columns Item Purchased, Date of Purchase, Amount and Row ID.')));
   box.append(rateCard);
   const all = [].concat(...j.finders.map(f => f.items));
   box.append(h('div', { class: 'row', style: 'justify-content:space-between;align-items:center' }, h('h3', null, 'By finder'), h('button', { class: 'btn', onclick: () => exportPay('all-payouts.csv', all, true) }, 'Export everything (CSV)')));
   j.finders.forEach(f => {
     const owing = f.items.filter(x => !x.paidAt), b = payBalance(f), negIds = (f.neg && f.neg.owingIds) || [];
     const msgBox = h('div'), refIn = h('input', { maxlength: '60', placeholder: 'e-Transfer reference (optional)', 'aria-label': 'e-Transfer reference' });
+    // What this payment does to Expenses: new rows, pay already in there, and finder fees that stay in device cost.
+    const sp = ex && ex.ready ? f.split : null, already = sp ? Math.round((b.owing - sp.toExpense - sp.inCost) * 100) / 100 : 0;
+    const sentIn = sp && sp.toExpense > 0 ? h('input', { type: 'date', max: today(), 'aria-label': 'Date sent (optional)' }) : null;
+    const splitLine = sp && b.owing > 0 ? h('div', { class: 'mute split-line', style: 'margin-top:8px' }, [sp.toExpense > 0 ? 'Paying this adds ' + cad(sp.toExpense) + ' to Expenses.' : 'Paying this adds nothing new to Expenses.',
+      already > 0 ? cad(already) + ' is already in Expenses.' : '', sp.inCost > 0 ? cad(sp.inCost) + " is finder fees on devices you bought (in their cost)." : ''].filter(Boolean).join(' ')) : null;
     // One button pays the whole balance: finder fees and negotiation pay together.
     const payAll = async () => {
-      if (owing.length) { const x = await api('admin_mark_paid', { findIds: owing.map(o => o.findId), ref: refIn.value }); if (!x.ok) { msgBox.append(msg('err', x.message || 'Failed.')); return; } }
-      if (negIds.length) { const x = await api('admin_neg_paid', { findIds: negIds, note: refIn.value }); if (!x.ok) { msgBox.append(msg('err', x.message || 'Finder fees saved, negotiation pay failed.')); render(); return; } }
+      const sentOn = sentIn ? sentIn.value : '';
+      if (owing.length) { const x = await api('admin_mark_paid', { findIds: owing.map(o => o.findId), ref: refIn.value, sentOn: sentOn }); if (!x.ok) { msgBox.append(msg('err', x.message || 'Failed.')); return; } }
+      if (negIds.length) { const x = await api('admin_neg_paid', { findIds: negIds, note: refIn.value, sentOn: sentOn }); if (!x.ok) { msgBox.append(msg('err', x.message || 'Finder fees saved, negotiation pay failed.')); render(); return; } }
       render();
     };
     box.append(h('div', { class: 'card' }, h('div', { class: 'led-top' },
         h('span', { class: 'who' }, finderAvatar(f.finderId, f.name), h('span', null, h('b', null, nm(f.name, f.username)), h('div', { class: 'mute' }, f.finderId))),
         h('div', { style: 'text-align:right' }, h('div', { class: 'mute' }, 'Owed now'), h('b', { class: 'led-bal' + (b.owing > 0 ? '' : ' zero') }, cad(b.owing)))),
       ledgerRows(b, f.stats.bought, false),
-      b.owing > 0 ? refIn : null,
+      splitLine, b.owing > 0 ? refIn : null,
+      sentIn ? h('label', null, 'Date sent (optional)', sentIn) : null,
       h('div', { class: 'row', style: 'margin-top:8px' },
         b.owing > 0 ? sureBtn('Pay ' + cad(b.owing) + ' balance', 'Tap again: mark ' + cad(b.owing) + ' paid', 'ok', payAll) : null,
+        ex && ex.ready ? h('button', { type: 'button', class: 'btn', onclick: () => extraPopUp(f) }, 'Add bonus or extra') : null,
         f.items.length ? h('button', { class: 'btn', onclick: () => exportPay(f.name.replace(/[^\w-]+/g, '_') + '-payouts.csv', f.items, true) }, 'Export CSV') : null), msgBox,
       f.items.length ? payList(f.items, x => { S.openFind = x.findId; render(); }) : null));
   });
+}
+// Money you sent a finder outside the normal pay. It goes into Expenses and their history only; what they are owed does not change.
+function extraPopUp(f) {
+  const amt = h('input', { id: 'xamt', inputmode: 'decimal', maxlength: '10' }), why = h('input', { id: 'xwhy', maxlength: '120', placeholder: 'Gas money, holiday bonus...' });
+  const when = h('input', { id: 'xdate', type: 'date', max: today() }), out = h('div', { 'aria-live': 'polite' });
+  const sendId = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);       // the same form sent twice is added once
+  let pop = null;
+  const go = h('button', { type: 'button', class: 'btn ok', onclick: async () => {
+    go.disabled = true; out.textContent = '';
+    const x = await api('admin_scout_extra', { finderId: f.finderId, amount: amt.value, note: why.value, sentOn: when.value, sendId: sendId });
+    if (x.ok) { pop.close(); render(); return; }
+    go.disabled = false; out.append(msg('err', x.message || 'Could not add it.'));
+  } }, 'Add to Expenses');
+  pop = popUp('Bonus or extra for ' + nm(f.name, f.username), h('p', { class: 'mute' }, 'Send the money yourself; this records it in your Expenses.'),
+    h('label', { for: 'xamt' }, 'Amount ($)'), amt, h('label', { for: 'xwhy' }, 'What it was for'), why, h('label', { for: 'xdate' }, 'Date sent (optional)'), when, out, go,
+    h('button', { type: 'button', class: 'btn', onclick: () => pop.close() }, 'Cancel'));
 }
 async function schedule(box) {
   loading(box);
@@ -1858,6 +1897,7 @@ function negPanel(j, reload) {
   const run = async (action, data) => { const x = await api(action, Object.assign({ findId: f['Find ID'] }, data)); if (x.ok) reload(); else { err.textContent = ''; err.append(msg('err', x.message || 'Failed.')); } };
   return h('div', { class: 'card' }, h('h3', null, 'Negotiation pay'),
     h('div', null, cad(f['Neg Pay']) + ' - ' + (paid ? 'paid ' + fmt(f['Neg Paid At']) : 'not paid yet')),
+    f['Neg Expense ID'] ? h('div', { class: 'mute' }, 'Already in your Expenses.') : null,
     paid ? null : h('div', { class: 'row', style: 'margin-top:8px' }, amt, h('button', { class: 'btn', onclick: () => run('admin_neg_pay', { amount: amt.value }) }, 'Change amount')),
     h('div', { class: 'row', style: 'margin-top:8px' }, paid ? sureBtn('Undo paid', 'Tap again to undo the payment', '', () => run('admin_neg_paid', { paid: false })) : h('button', { class: 'btn ok', onclick: () => run('admin_neg_paid', { paid: true }) }, 'Mark paid')), err);
 }
@@ -3658,7 +3698,7 @@ async function finders(box) {
     const r = await api('admin_add_finder', { name: name.value });
     out.textContent = '';
     if (!r.ok) { out.append(msg('err', r.message || 'Could not add.')); return; }
-    out.append(h('div', { class: 'msg good' }, 'Give these to ' + r.name + '. The code also stays in the list below until they use it.', h('div', null, 'Finder ID: ', h('span', { class: 'code' }, r.finderId)), h('div', null, 'Invite code: ', h('span', { class: 'code' }, r.inviteCode))));
+    out.append(h('div', { class: 'msg good' }, 'Give this code to ' + r.name + '. It is all they need to sign up, and it stays in the list below until they use it.', h('div', null, 'Invite code: ', h('span', { class: 'code' }, r.inviteCode))));
     name.value = '';
     S.flash = 'Added ' + r.name + '. Their invite code is in the list below.'; render();
   } }, 'Create')), out));
@@ -3721,6 +3761,8 @@ async function finders(box) {
 
 /* ---------- admin settings ---------- */
 const SETTING_GROUPS = [
+  ['Money', [
+    ['log_expenses', 'yesno', 'Add scout money to my Expenses', "Negotiation pay, pay for accepted links you have not bought, and bonuses, added when you mark them paid. Finder fees on bought devices stay out: they are in the device cost."]]],
   ['Auto-save and limits', [
     ['undo_seconds', 'int', 'Auto-save countdown (seconds)', 'Time a finder has to cancel before a username or picture saves. 0 saves at once.'],
     ['username_wait_days', 'int', 'Days between username changes', '0 means no wait.'],

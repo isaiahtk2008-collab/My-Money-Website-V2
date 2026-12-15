@@ -1,6 +1,7 @@
 // Finder Portal script (Phase 1). This is its OWN Apps Script project (script.google.com > New project). It is NOT the dashboard script.
 // It opens your sheet by ID and can ONLY touch these nine tabs: Finders, Finds, Finder Notes, Finder History, Finder Rates, Finder Settings, Finder Availability, Finder Sellers, Finder Price Guide.
-// Every other tab (Expenses, Master Inventory, Owed, ...) is unreachable from this script: tab_() refuses any name that is not in TAB.
+// Every other tab (Master Inventory, Owed, ...) is unreachable from this script: tab_() refuses any name that is not in TAB.
+// The one exception is scout money in your Expenses tab (see "scout money in your Expenses tab" below): it adds rows there, and changes or removes only the rows it added itself.
 /* ================= EDIT THESE TWO LINES (the only parts you ever change) ================= */
 const SHEET_ID = 'PASTE-SHEET-ID';                                  // the long text in your sheet's link, between /d/ and /edit
 const ADMIN_PASSWORD_TO_SET = 'TYPE-YOUR-ADMIN-PASSWORD-HERE';       // 10+ characters. Used ONLY when you run setupAdminPassword. Erase it afterwards.
@@ -25,7 +26,7 @@ const TAB_HEADERS = {
   'Finder Avatars': ['Finder ID', 'Image', 'Changed At'],
   'Finder Price Guide': ['Model Name', 'Low ($)', 'High ($)', 'Item Type', 'Match Words', 'Note', 'Low Priority'],
   'Finders': ['Finder ID', 'Name', 'Password Hash', 'Salt', 'Active', 'Created At', 'Consent Given', 'Consent At', 'Consent Note', 'Email', 'Push On', 'Email On', 'Last Login', 'Failed Attempts', 'Locked Until', 'Row ID', 'Push Topic', 'Username', 'Username Changed At', 'Email Verified', 'Email Code', 'Invite Code', 'Password Changed At', 'Welcomed At', 'Phone', 'News Seen', 'Payout Req At', 'Payout Req Email', 'Goal', 'Payday Seen', 'Visit Days', 'Visit Last', 'Game Off'],
-  'Finds': ['Find ID', 'Submitted At', 'Finder ID', 'Finder Name', 'Listing URL', 'Dup Key', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Model', 'Asking Price', 'Purchase Price', 'Meetup At', 'Bought From', 'Phone Number / Email', 'Meetup Location / Address', 'Color', 'Condition', 'Storage (GB)', 'Original Box', 'Case', 'Charger', 'Screen Condition', 'RAM', 'CPU (and specs)', 'GPU 1 (and specs)', 'GPU 2 (and specs)', 'Storage (SSD, HDD or NVME)', 'Screen Size, Hertz', 'Specs', 'Connection Type', 'Included Accessories', 'Quick Note', 'Dealbreakers Confirmed', 'Travel Minutes', 'Over 45 Min Flag', 'Rejection Reason', 'Reopened Count', 'Purchased', 'Purchase Date', 'Final Buy Price', 'Pay Tier', 'Pay Amount', 'Pay Override CAD', 'Paid At', 'Row ID', 'Meetup Checklist', 'Meetup Outcome', 'Calendar Event ID', 'Pay Ref', 'Neg Pay', 'Neg Paid At', 'Match State', 'Match Info'],
+  'Finds': ['Find ID', 'Submitted At', 'Finder ID', 'Finder Name', 'Listing URL', 'Dup Key', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Model', 'Asking Price', 'Purchase Price', 'Meetup At', 'Bought From', 'Phone Number / Email', 'Meetup Location / Address', 'Color', 'Condition', 'Storage (GB)', 'Original Box', 'Case', 'Charger', 'Screen Condition', 'RAM', 'CPU (and specs)', 'GPU 1 (and specs)', 'GPU 2 (and specs)', 'Storage (SSD, HDD or NVME)', 'Screen Size, Hertz', 'Specs', 'Connection Type', 'Included Accessories', 'Quick Note', 'Dealbreakers Confirmed', 'Travel Minutes', 'Over 45 Min Flag', 'Rejection Reason', 'Reopened Count', 'Purchased', 'Purchase Date', 'Final Buy Price', 'Pay Tier', 'Pay Amount', 'Pay Override CAD', 'Paid At', 'Row ID', 'Meetup Checklist', 'Meetup Outcome', 'Calendar Event ID', 'Pay Ref', 'Neg Pay', 'Neg Paid At', 'Match State', 'Match Info', 'Neg Expense ID', 'Pay Expense ID'],
   'Finder Notes': ['Note ID', 'Find ID', 'Created At', 'Author Role', 'Author ID', 'Visibility', 'Text', 'Supersedes Note ID', 'Hidden'],
   'Finder History': ['Event ID', 'Timestamp', 'Find ID', 'Finder ID', 'Actor Role', 'Actor ID', 'Acting As', 'Action', 'Old Value', 'New Value', 'Reason'],
   'Finder Rates': ['Tier', 'Label', 'Amount CAD', 'Effective From', 'Set By', 'Row ID'],
@@ -58,7 +59,7 @@ const DETAIL_FIELDS = Object.keys(FIELD_KEY);
 const FIND_PUBLIC = ['Find ID', 'Submitted At', 'Listing URL', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Asking Price', 'Purchase Price', 'Meetup At', 'Over 45 Min Flag', 'Rejection Reason', 'Purchased', 'Purchase Date', 'Pay Amount', 'Paid At', 'Pay Ref', 'Neg Pay', 'Neg Paid At'].concat(DETAIL_FIELDS);
 const PUBLIC_ACTIONS = ['submitted', 'status_changed', 'status_undone', 'reopened', 'note_added', 'note_edited', 'consent', 'activated', 'purchased', 'purchase_undone', 'paid', 'unpaid', 'neg_pay_set', 'neg_pay_adjusted', 'neg_paid', 'neg_unpaid'];
 const DEFAULT_RATES = { sent: 10, negotiated: 15, delivered: 25 };       // CAD; change them in the Rates screen, never here
-const ADMIN_ONLY_FIELDS = ['Final Buy Price', 'Pay Tier', 'Pay Override CAD', 'Travel Minutes', 'Meetup Checklist', 'Meetup Outcome', 'Match State', 'Match Info'];
+const ADMIN_ONLY_FIELDS = ['Final Buy Price', 'Pay Tier', 'Pay Override CAD', 'Travel Minutes', 'Meetup Checklist', 'Meetup Outcome', 'Match State', 'Match Info', 'Neg Expense ID', 'Pay Expense ID'];
 
 /* ---------- small helpers ---------- */
 function hex_(bytes) { return bytes.map(b => ((b < 0 ? b + 256 : b) + 256).toString(16).slice(1)).join(''); }
@@ -579,12 +580,18 @@ function changePassword_(c, body) {
 }
 
 /* ---------- sign-in ---------- */
+// Sign-up needs the invite code only: the code itself says whose account it is. Each code works once (the saved copy is erased on use).
+function findByInvite_(code) {
+  const waiting = readTab_(TAB.finders).rows.filter(r => String(r['Active']).toLowerCase() === 'yes' && String(r['Password Hash']).indexOf('INVITE:') === 0);
+  const fits = r => safeEq_(hashPw_(code, r['Salt']), r['Password Hash'].slice(7));
+  // The saved copy of a code finds the row at once; codes made before copies were saved are checked against their hash.
+  return waiting.find(r => r['Invite Code'] === code && fits(r)) || waiting.find(r => !r['Invite Code'] && fits(r)) || null;
+}
 function activate_(body) {
   if (loginPaused_()) return { ok: false, error: 'busy', message: 'Too many attempts. Try again in a few minutes.' };
-  const f = findFinder_(body.finderId);
-  const bad = { ok: false, error: 'invalid', message: 'That Finder ID or invite code is not right.' };
-  if (!f || String(f['Active']).toLowerCase() !== 'yes' || String(f['Password Hash']).indexOf('INVITE:') !== 0) { noteFail_(); return bad; }
-  if (!safeEq_(hashPw_(String(body.inviteCode || '').trim().toUpperCase(), f['Salt']), f['Password Hash'].slice(7))) { noteFail_(); return bad; }
+  const code = String(body.inviteCode || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 40);
+  const f = code ? findByInvite_(code) : null;
+  if (!f) { noteFail_(); return { ok: false, error: 'invalid', message: 'That invite code is not right. Each code works once.' }; }
   const pw = String(body.password || '');
   const weak = pwProblem_(pw, f);
   if (weak) return { ok: false, error: 'weak', message: weak };
@@ -1007,7 +1014,9 @@ function adminNegPay_(c, body) {
   if (amt === null) return { ok: false, error: 'invalid', message: 'Enter the amount as a number (0 to 50).' };
   const to = Number(amt).toFixed(2);
   if (to === (r['Neg Pay'] ? Number(r['Neg Pay']).toFixed(2) : '')) return { ok: true, unchanged: true, negPay: to };
-  setCells_(TAB.finds, r._row, { 'Neg Pay': to });
+  // Pay that is already in Expenses (imported before it was paid) moves by the same difference.
+  if (r['Neg Expense ID'] && !expAdjust_(r['Neg Expense ID'], cents_(to) - cents_(r['Neg Pay']))) return { ok: false, error: 'invalid', message: 'Could not update the matching row in Expenses, so nothing was changed.' };
+  setCells_(TAB.finds, r._row, cents_(to) ? { 'Neg Pay': to } : { 'Neg Pay': to, 'Neg Expense ID': '' });
   log_(c, r['Find ID'], r['Finder ID'], 'neg_pay_adjusted', r['Neg Pay'] || '', '$' + to, clean_(body.reason, 200));
   return { ok: true, negPay: to };
 }
@@ -1015,19 +1024,28 @@ function adminNegPaid_(c, body) {
   const ids = (Array.isArray(body.findIds) ? body.findIds : [body.findId]).map(x => clean_(x, 40)).filter(Boolean).slice(0, 100);
   const paid = body.paid !== false;
   let n = 0, total = 0;
-  const paidFor = new Set();
+  const paidFor = new Set(), book = expenseBook_('neg', body.sentOn);
+  let note = '';
   ids.forEach(id => {
     const r = readTab_(TAB.finds).rows.find(x => x['Find ID'] === id);
     if (!r || !r['Neg Pay']) return;
     if (paid && r['Neg Paid At']) return;
     if (!paid && !r['Neg Paid At']) return;
-    setCells_(TAB.finds, r._row, { 'Neg Paid At': paid ? nowIso_() : '' });
+    const set = { 'Neg Paid At': paid ? nowIso_() : '' };
+    // Paying adds it to Expenses, unless it is already there (imported). Undoing takes back only what a payment added.
+    if (paid && !r['Neg Expense ID']) { const x = book.add(r['Finder ID'], cents_(r['Neg Pay'])); if (x) set['Neg Expense ID'] = x; }
+    if (!paid && r['Neg Expense ID'] && !isImported_(r['Neg Expense ID'])) {
+      if (expAdjust_(r['Neg Expense ID'], -cents_(r['Neg Pay']))) set['Neg Expense ID'] = '';
+      else note = EXPENSE_STUCK;
+    }
+    setCells_(TAB.finds, r._row, set);
     log_(c, r['Find ID'], r['Finder ID'], paid ? 'neg_paid' : 'neg_unpaid', '', '$' + r['Neg Pay'], clean_(body.note, 200));
     if (paid) paidFor.add(r['Finder ID']);
     n++; total += parseFloat(r['Neg Pay']) || 0;
   });
+  const exp = book.write(c);
   paidFor.forEach(payoutPaid_);
-  return { ok: true, marked: n, total: Math.round(total * 100) / 100 };
+  return { ok: true, marked: n, total: Math.round(total * 100) / 100, expensed: exp.added, expenseNote: exp.note || note };
 }
 function negTotals_(rows) {
   const c = v => Math.round((parseFloat(v) || 0) * 100), mine = rows.filter(r => r['Neg Pay']);
@@ -1201,9 +1219,16 @@ function adminMarkPurchased_(c, body) {
   let override = '';
   if (clean_(body.overrideAmount, 20)) { override = money_(body.overrideAmount, 1000); if (override === null) return { ok: false, error: 'invalid', message: 'Enter the pay override as a number (0 to 1000).' }; }
   if (hasPay_(r)) {
-    setCells_(TAB.finds, r._row, { 'Purchased': 'yes', 'Purchase Date': date, 'Final Buy Price': finalPrice });
-    log_(c, r['Find ID'], r['Finder ID'], 'purchased', '', '$' + r['Pay Amount'] + ' (recorded when accepted)', '');
-    return { ok: true, pay: parseFloat(r['Pay Amount']) || 0, tier: r['Pay Tier'] };
+    const set = { 'Purchased': 'yes', 'Purchase Date': date, 'Final Buy Price': finalPrice };
+    // The fee now belongs in the device's cost, so it comes back out of Expenses (otherwise it would count twice).
+    let moved = 0, note = '';
+    if (r['Pay Expense ID']) {
+      if (expAdjust_(r['Pay Expense ID'], -cents_(r['Pay Amount']))) { set['Pay Expense ID'] = ''; moved = parseFloat(r['Pay Amount']) || 0; }
+      else note = EXPENSE_STUCK;
+    }
+    setCells_(TAB.finds, r._row, set);
+    log_(c, r['Find ID'], r['Finder ID'], 'purchased', '', '$' + r['Pay Amount'] + ' (recorded when accepted)', moved ? 'taken out of Expenses; counts in the device cost' : '');
+    return { ok: true, pay: parseFloat(r['Pay Amount']) || 0, tier: r['Pay Tier'], outOfExpenses: moved, expenseNote: note };
   }
   // An optional tier (used when you confirm a matched purchase) wins over the lead's own listing type. Anything unknown is ignored.
   const key = LISTING_TYPES[clean_(body.tier, 20)] ? clean_(body.tier, 20) : tierKey_(r['Listing Type']);
@@ -1225,10 +1250,14 @@ function adminPayAccepted_(c, body) {
   let override = '';
   if (clean_(body.amount, 20)) { override = money_(body.amount, 1000); if (override === null) return { ok: false, error: 'invalid', message: 'Enter the pay as a number (0 to 1000).' }; }
   const key = tierKey_(r['Listing Type']), pay = override !== '' ? parseFloat(override) : rateFor_(key, nowIso_()), paid = body.paid === true;
-  setCells_(TAB.finds, r._row, { 'Pay Tier': key, 'Pay Override CAD': override, 'Pay Amount': String(pay), 'Paid At': paid ? nowIso_() : '', 'Pay Ref': paid ? clean_(body.ref, 60) : '' });
+  const set = { 'Pay Tier': key, 'Pay Override CAD': override, 'Pay Amount': String(pay), 'Paid At': paid ? nowIso_() : '', 'Pay Ref': paid ? clean_(body.ref, 60) : '' };
+  const book = expenseBook_('pay', body.sentOn);
+  if (paid) { const x = book.add(r['Finder ID'], cents_(pay)); if (x) set['Pay Expense ID'] = x; }
+  setCells_(TAB.finds, r._row, set);
   log_(c, r['Find ID'], r['Finder ID'], paid ? 'paid' : 'pay_added', '', '$' + pay, 'paid for an accepted link');
+  const exp = book.write(c);
   if (paid) { const f = findFinder_(r['Finder ID']); if (!f || !f['Payout Req At']) notifyFinder_(r['Finder ID'], 'You got paid', 'A lead you found was marked paid. Open the portal to see your earnings.'); else payoutPaid_(r['Finder ID']); }
-  return { ok: true, pay: pay };
+  return { ok: true, pay: pay, expensed: exp.added, expenseNote: exp.note };
 }
 // Take back pay recorded on accept, while it is still unpaid and the device has not been bought.
 function adminPayRemove_(c, body) {
@@ -1359,7 +1388,7 @@ function adminMatchConfirm_(c, body) {
   const fresh = findRow_(r['Find ID']);
   setCells_(TAB.finds, fresh._row, { 'Match State': 'confirmed' });
   log_(c, r['Find ID'], r['Finder ID'], 'match_confirmed', from, '$' + m.pay + ' (' + LISTING_TYPES[tier] + ')', from === 'Accepted' ? '' : 'was ' + from + ', moved to payout');
-  return { ok: true, pay: m.pay, tier: tier };
+  return { ok: true, pay: m.pay, tier: tier, outOfExpenses: m.outOfExpenses || 0, expenseNote: m.expenseNote || '' };
 }
 function adminMatchDismiss_(c, body) {
   const r = findRow_(body.findId);
@@ -1384,27 +1413,187 @@ function adminMarkPaid_(c, body) {
   const ids = (Array.isArray(body.findIds) ? body.findIds : [body.findId]).map(x => clean_(x, 40)).filter(Boolean).slice(0, 200);
   const all = readTab_(TAB.finds).rows;
   let n = 0, total = 0;
-  const paidFor = new Set();
+  const paidFor = new Set(), book = expenseBook_('pay', body.sentOn);
   ids.forEach(id => {
     const r = all.find(x => x['Find ID'] === id);
     if (!r || !hasPay_(r) || r['Paid At']) return;
-    setCells_(TAB.finds, r._row, { 'Paid At': nowIso_(), 'Pay Ref': clean_(body.ref, 60) });
+    const set = { 'Paid At': nowIso_(), 'Pay Ref': clean_(body.ref, 60) };
+    // A bought device's fee is already in that device's cost. Only pay for a lead you did not buy is an expense.
+    if (r['Purchased'] !== 'yes' && !r['Pay Expense ID']) { const x = book.add(r['Finder ID'], cents_(r['Pay Amount'])); if (x) set['Pay Expense ID'] = x; }
+    setCells_(TAB.finds, r._row, set);
     log_(c, r['Find ID'], r['Finder ID'], 'paid', '', '$' + r['Pay Amount'], clean_(body.note, 200));
     n++; total += parseFloat(r['Pay Amount']) || 0;
     paidFor.add(r['Finder ID']);
     const f = findFinder_(r['Finder ID']);
     if (!f || !f['Payout Req At']) notifyFinder_(r['Finder ID'], 'You got paid', 'A lead you found was marked paid. Open the portal to see your earnings.');
   });
+  const exp = book.write(c);
   paidFor.forEach(payoutPaid_);
-  return { ok: true, marked: n, total: total };
+  return { ok: true, marked: n, total: total, expensed: exp.added, expenseNote: exp.note };
 }
 function adminUnpaid_(c, body) {
   const r = findRow_(body.findId);
   if (!r || !r['Paid At']) return { ok: false, error: 'not-found' };
-  setCells_(TAB.finds, r._row, { 'Paid At': '', 'Pay Ref': '' });
+  const set = { 'Paid At': '', 'Pay Ref': '' };
+  let note = '';
+  if (r['Pay Expense ID']) { if (expAdjust_(r['Pay Expense ID'], -cents_(r['Pay Amount']))) set['Pay Expense ID'] = ''; else note = EXPENSE_STUCK; }
+  setCells_(TAB.finds, r._row, set);
   log_(c, r['Find ID'], r['Finder ID'], 'unpaid', '$' + r['Pay Amount'], '', clean_(body.reason, 300));
-  return { ok: true };
+  return { ok: true, expenseNote: note };
 }
+/* ---------- scout money in your Expenses tab ----------
+   What goes in: negotiation pay (always), pay for an accepted link you have not bought, and bonuses or extras you add.
+   What stays out: the finder's fee on a device you bought, because you already count it in that device's cost.
+   Safety: this adds rows, and only ever changes or removes a row it added itself (found by the Row ID saved on the lead). It never adds columns or touches your other rows. */
+const EXPENSE_TABS = ['Expenses ', 'Expenses'];
+const EXPENSE_CATEGORY = 'Scout Pay';
+const EXPENSE_STUCK = 'The matching row in your Expenses tab could not be updated. Check it on the dashboard.';
+const EXPENSE_MISSING = 'Recorded, but NOT added to Expenses. The Expenses tab needs the columns Item Purchased, Date of Purchase, Amount and Row ID.';
+// Row IDs: "sp" + letters and numbers for a payment, "spi..." for the one-time import of pay you already owed.
+const cents_ = v => Math.round((parseFloat(v) || 0) * 100);
+const isImported_ = id => String(id).indexOf('spi') === 0;
+const expKey_ = h => String(h).toLowerCase().replace(/[^a-z0-9]/g, '');
+const newExpId_ = imported => (imported ? 'spi' : 'spp') + Date.now().toString(36) + randCode_(5).toLowerCase();
+function expTab_() {
+  if (MEMO_.exp !== undefined) return MEMO_.exp;
+  if (!MEMO_.ss) MEMO_.ss = SpreadsheetApp.openById(SHEET_ID);
+  let s = null;
+  for (let i = 0; !s && i < EXPENSE_TABS.length; i++) s = MEMO_.ss.getSheetByName(EXPENSE_TABS[i]);
+  if (!s) return (MEMO_.exp = null);
+  const keys = s.getRange(1, 1, 1, Math.max(s.getLastColumn(), 1)).getValues()[0].map(expKey_);
+  const once = k => keys.filter(x => x === k).length === 1;
+  return (MEMO_.exp = ['itempurchased', 'dateofpurchase', 'amount', 'rowid'].every(once) ? { sheet: s, keys: keys } : null);
+}
+// Every row as { row, id, cents, day }.
+function expRows_() {
+  const t = expTab_();
+  if (!t) return [];
+  const last = t.sheet.getLastRow();
+  if (last < 2) return [];
+  const v = t.sheet.getRange(2, 1, last - 1, t.keys.length).getValues();
+  const at = k => t.keys.indexOf(k);
+  return v.map((r, i) => ({ row: i + 2, id: String(r[at('rowid')] || ''), cents: cents_(String(r[at('amount')]).replace(/[$,\s]/g, '')), day: r[at('dateofpurchase')], values: r }));
+}
+// Writes one new row at the next free line, the same way the dashboard adds an expense.
+function expAppend_(o) {
+  const t = expTab_();
+  if (!t) return false;
+  const p = o.day.split('-').map(Number), when = new Date(p[0], p[1] - 1, p[2], 12);   // noon, so a time zone difference cannot move the date
+  const val = { timestamp: new Date(), itempurchased: tx_(o.item), category: EXPENSE_CATEGORY, establishment: tx_(o.who), dateofpurchase: when, amount: o.cents / 100,
+    paymentmethod: 'Interac', notes: tx_(o.notes), personalorbusinessexpense: 'Business', rowid: o.id };
+  const format = { timestamp: 'M/d/yyyy', dateofpurchase: 'M/d/yyyy', amount: '"$"#,##0.00' };
+  const cols = Object.keys(val).map(k => ({ k: k, c: t.keys.indexOf(k) })).filter(x => x.c >= 0);
+  const rows = expRows_();
+  let target = 2;
+  for (let i = rows.length - 1; i >= 0; i--) if (cols.some(x => rows[i].values[x.c] !== '')) { target = rows[i].row + 1; break; }
+  const s = t.sheet;
+  if (target > s.getMaxRows()) s.insertRowsAfter(s.getMaxRows(), target - s.getMaxRows() + 50);
+  if (cols.some(x => { const cell = s.getRange(target, x.c + 1); return cell.getValue() !== '' || cell.getFormula() !== ''; })) return false;
+  cols.forEach(x => { const cell = s.getRange(target, x.c + 1); if (format[x.k]) cell.setNumberFormat(format[x.k]); cell.setValue(val[x.k]); });
+  return true;
+}
+// Adds or takes away cents from one of this script's own rows. A row that reaches $0 is removed. A row you already deleted counts as done.
+function expAdjust_(id, delta) {
+  if (String(id).indexOf('sp') !== 0) return false;
+  const t = expTab_();
+  if (!t) return false;
+  const hits = expRows_().filter(r => r.id === id);
+  if (!hits.length) return true;
+  if (hits.length > 1) return false;
+  const left = hits[0].cents + delta;
+  if (left > 0) t.sheet.getRange(hits[0].row, t.keys.indexOf('amount') + 1).setValue(left / 100);
+  else t.sheet.deleteRow(hits[0].row);
+  return true;
+}
+function sentDay_(v) {
+  const today = nowLocal_().date, d = clean_(v, 10);
+  return /^\d{4}-\d{2}-\d{2}$/.test(d) && d <= today && d >= '2025-01-01' ? d : today;
+}
+// Collects one payment per finder, so paying 40 leads makes one tidy row instead of 40.
+function expenseBook_(kind, sentOn) {
+  const on = opt_('log_expenses'), ready = on && !!expTab_(), groups = {};
+  let wanted = false;
+  return {
+    add: (finderId, cents) => {
+      if (!on || !(cents > 0)) return '';
+      wanted = true;
+      if (!ready) return '';
+      const g = groups[finderId] || (groups[finderId] = { id: newExpId_(false), cents: 0, n: 0 });
+      g.cents += cents; g.n++;
+      return g.id;
+    },
+    write: c => {
+      let added = 0, note = wanted && !ready ? EXPENSE_MISSING : '';
+      Object.keys(groups).forEach(fid => {
+        const g = groups[fid], f = findFinder_(fid), name = f ? f['Name'] : fid;
+        const what = kind === 'neg' ? 'negotiation pay' : 'accepted link pay';
+        let ok = false;
+        try { ok = expAppend_({ id: g.id, day: sentDay_(sentOn), cents: g.cents, who: name, item: 'Scout ' + what + ' - ' + name, notes: g.n + ' lead' + (g.n === 1 ? '' : 's') + ', added by the Finders site' }); } catch (e) { log2_('EXPENSE ROW FAILED: ' + ((e && e.message) || e)); }
+        if (ok) { added += g.cents; log_(c, '', fid, 'expense_added', '', '$' + (g.cents / 100).toFixed(2), what); return; }
+        note = EXPENSE_MISSING;
+        const col = kind === 'neg' ? 'Neg Expense ID' : 'Pay Expense ID';
+        readTab_(TAB.finds).rows.filter(r => r[col] === g.id).forEach(r => setCells_(TAB.finds, r._row, { [col]: '' }));
+      });
+      return { added: added / 100, note: note };
+    }
+  };
+}
+// One time import of negotiation pay that was already on the books: one row per finder per day it was earned, dated that day.
+// It runs once (setupTabs runs it). After that, negotiation pay goes in when you mark it paid.
+function importNegPay_() {
+  if (!opt_('log_expenses') || getSetting_('neg_import_done', '')) return { rows: 0, total: 0 };
+  const c = { actor: 'system', actorId: 'setup', actingAs: '' };
+  const todo = readTab_(TAB.finds).rows.filter(r => cents_(r['Neg Pay']) > 0 && !r['Neg Expense ID']);
+  if (!todo.length) { setSetting_(c, 'neg_import_done', nowLocal_().date); return { rows: 0, total: 0 }; }
+  if (!expTab_()) return { rows: 0, total: 0, note: EXPENSE_MISSING };
+  const earned = {};
+  readTab_(TAB.history).rows.forEach(h => { if (h['Action'] === 'neg_pay_set' && !earned[h['Find ID']]) earned[h['Find ID']] = h['Timestamp']; });
+  const groups = {};
+  todo.forEach(r => {
+    const day = localDay_(r['Neg Paid At'] || earned[r['Find ID']] || r['Submitted At']) || nowLocal_().date, key = r['Finder ID'] + '|' + day;
+    const g = groups[key] || (groups[key] = { finder: r['Finder ID'], day: day, cents: 0, leads: [] });
+    g.cents += cents_(r['Neg Pay']); g.leads.push(r);
+  });
+  let rows = 0, total = 0, failed = false;
+  Object.keys(groups).sort().forEach(key => {
+    const g = groups[key], f = findFinder_(g.finder), name = f ? f['Name'] : g.finder, id = newExpId_(true);
+    // The leads are marked first: if anything stops half way, a second run cannot add the same money twice.
+    g.leads.forEach(r => setCells_(TAB.finds, r._row, { 'Neg Expense ID': id }));
+    let ok = false;
+    try { ok = expAppend_({ id: id, day: g.day, cents: g.cents, who: name, item: 'Scout negotiation pay - ' + name, notes: g.leads.length + ' lead' + (g.leads.length === 1 ? '' : 's') + ', added by the Finders site' }); } catch (e) { log2_('EXPENSE ROW FAILED: ' + ((e && e.message) || e)); }
+    if (!ok) { failed = true; g.leads.forEach(r => setCells_(TAB.finds, r._row, { 'Neg Expense ID': '' })); return; }
+    rows++; total += g.cents;
+    log_(c, '', g.finder, 'expense_added', '', '$' + (g.cents / 100).toFixed(2), 'negotiation pay from ' + g.day);
+  });
+  if (!failed) setSetting_(c, 'neg_import_done', nowLocal_().date);
+  return { rows: rows, total: total / 100, note: failed ? EXPENSE_MISSING : '' };
+}
+// A bonus or anything else you send a finder. It is only written to Expenses and your history; it does not change what they are owed.
+function adminScoutExtra_(c, body) {
+  const f = findFinder_(clean_(body.finderId, 40));
+  if (!f) return { ok: false, error: 'not-found' };
+  if (!opt_('log_expenses')) return { ok: false, error: 'off', message: 'Adding scout money to Expenses is switched off in Settings.' };
+  const amt = money_(body.amount, 5000);
+  if (amt === null || !(cents_(amt) > 0)) return { ok: false, error: 'invalid', message: 'Enter the amount as a number (0.01 to 5000).' };
+  const why = clean_(body.note, 120), send = clean_(body.sendId, 40).replace(/[^A-Za-z0-9]/g, '').toLowerCase();
+  if (!why) return { ok: false, error: 'invalid', message: 'Say what it was for.' };
+  if (!expTab_()) return { ok: false, error: 'setup', message: EXPENSE_MISSING.replace('Recorded, but NOT', 'Not') };
+  const id = send ? 'spx' + send : newExpId_(false);
+  if (expRows_().some(r => r.id === id)) return { ok: true, already: true };      // a double tap or a resend never adds it twice
+  if (!expAppend_({ id: id, day: sentDay_(body.sentOn), cents: cents_(amt), who: f['Name'], item: 'Scout extra - ' + f['Name'], notes: why })) return { ok: false, error: 'server', message: 'Could not add it to Expenses. Nothing was saved.' };
+  log_(c, '', f['Finder ID'], 'expense_added', '', '$' + Number(amt).toFixed(2), 'extra: ' + why);
+  return { ok: true, expensed: Number(amt) };
+}
+// This month's scout money: what is in Expenses (read from the tab itself, so your own edits count) and the fees inside device costs.
+function scoutMonth_(finds) {
+  const month = nowLocal_().date.slice(0, 7);
+  const monthOf = v => { if (v instanceof Date) { try { return Utilities.formatDate(v, cfg_('timezone'), 'yyyy-MM'); } catch (e) { return v.toISOString().slice(0, 7); } } const m = /^(\d{1,2})\/\d{1,2}\/(\d{4})/.exec(String(v)); return m ? m[2] + '-' + ('0' + m[1]).slice(-2) : String(v).slice(0, 7); };
+  let inExp = 0;
+  try { expRows_().forEach(r => { if (r.id.indexOf('sp') === 0 && monthOf(r.day) === month) inExp += r.cents; }); } catch (e) { }
+  const inCost = finds.reduce((a, r) => a + (r['Purchased'] === 'yes' && !r['Pay Expense ID'] && r['Paid At'] && localDay_(r['Paid At']).slice(0, 7) === month ? cents_(r['Pay Amount']) : 0), 0);
+  return { month: month, expenses: inExp / 100, deviceCost: inCost / 100 };
+}
+
 function payRow_(r) {
   return { findId: r['Find ID'], title: r['Model'] || ('Link from ' + r['Source Site']), type: r['Listing Type'], bought: r['Purchased'] === 'yes', date: r['Purchase Date'] || String(r['Paid At'] || r['Submitted At']).slice(0, 10), amount: parseFloat(r['Pay Amount']) || 0, paidAt: r['Paid At'], ref: r['Pay Ref'] || '', finderId: r['Finder ID'], finderName: r['Finder Name'] };
 }
@@ -1713,9 +1902,12 @@ function adminPayouts_() {
   const out = finders.map(f => {
     const mine = rows.filter(r => r['Finder ID'] === f['Finder ID']);
     const list = mine.filter(hasPay_).map(payRow_).sort((a, b) => (a.date < b.date ? 1 : -1));
-    return { finderId: f['Finder ID'], name: f['Name'], username: f['Username'] || '', request: openRequest_(f, mine), items: list, totals: sumPay_(list), neg: negTotals_(mine), stats: statsFor_(mine) };
+    // What a payment would add to Expenses right now: everything owed except fees on devices you bought, and pay already in there.
+    const toExpense = mine.reduce((a, r) => a + (hasPay_(r) && !r['Paid At'] && r['Purchased'] !== 'yes' && !r['Pay Expense ID'] ? cents_(r['Pay Amount']) : 0) + (r['Neg Pay'] && !r['Neg Paid At'] && !r['Neg Expense ID'] ? cents_(r['Neg Pay']) : 0), 0);
+    const inCost = mine.reduce((a, r) => a + (r['Purchased'] === 'yes' && !r['Paid At'] && !r['Pay Expense ID'] ? cents_(r['Pay Amount']) : 0), 0);
+    return { finderId: f['Finder ID'], name: f['Name'], username: f['Username'] || '', request: openRequest_(f, mine), items: list, totals: sumPay_(list), neg: negTotals_(mine), stats: statsFor_(mine), split: { toExpense: toExpense / 100, inCost: inCost / 100 } };
   });
-  return { ok: true, finders: out };
+  return { ok: true, finders: out, expenses: opt_('log_expenses') ? Object.assign({ ready: !!expTab_() }, scoutMonth_(rows)) : null };
 }
 function adminScoreboard_(pay) {
   const p = (pay || adminPayouts_()).finders.map(f => ({ finderId: f.finderId, name: f.name, username: f.username, sent: f.stats.sent, accepted: f.stats.accepted, rejected: f.stats.rejected, bought: f.stats.bought,
@@ -2020,6 +2212,15 @@ function setupTabs() {
       report.push(name + ': added columns ' + missing.join(', '));
     }
   });
+  // Negotiation pay you already owed goes into Expenses now (once; a later run skips what is already there).
+  memoReset_();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const imp = importNegPay_();
+    if (imp.rows) { report.push('added $' + imp.total.toFixed(2) + ' of existing negotiation pay to Expenses (' + imp.rows + ' row' + (imp.rows === 1 ? '' : 's') + ')'); bumpVer_(['all', 'g']); }
+    if (imp.note) report.push(imp.note);
+  } finally { lock.releaseLock(); }
   log2_(report.length ? 'SETUP DONE:\n- ' + report.join('\n- ') : 'SETUP DONE: nothing to add, everything was already in place.');
   return { ok: true, report: report };
 }
@@ -2314,7 +2515,8 @@ const ADMIN_SETTINGS = {
   pay_by_days: { type: 'int', min: 0, max: 90, dflt: '', blank: true },
   show_leaderboard: { type: 'yesno', dflt: 'yes' },
   gamification: { type: 'yesno', dflt: 'yes' },
-  neg_pay_cents: { type: 'int', min: 0, max: 500, dflt: '10' }       // what a finder earns once when a lead first goes In negotiation (cents)
+  neg_pay_cents: { type: 'int', min: 0, max: 500, dflt: '10' },      // what a finder earns once when a lead first goes In negotiation (cents)
+  log_expenses: { type: 'yesno', dflt: 'yes' }                        // scout money you pay is added to your Expenses tab
 };
 function opt_(key) {
   const d = ADMIN_SETTINGS[key], v = String(getSetting_(key, d.dflt));
@@ -2593,7 +2795,7 @@ function needsLock_(a, body) {
 let DEFER_ = null;
 // "Has anything changed?" counters. Every request that changes the sheet bumps them, so the site can ask one tiny question every 30 seconds instead of re-reading whole screens.
 // fp.v.all moves on every change (for you); fp.v.g moves on changes everyone depends on (rates, price guide, schedule, new leads); fp.v.f.<id> moves when one finder's own data changes.
-const GLOBAL_WRITES = ['add_feedback', 'admin_feedback_done', 'add_comment', 'admin_remove_comment', 'admin_post_announcement', 'admin_remove_announcement', 'admin_set_settings', 'admin_set_reasons', 'admin_set_game', 'admin_set_game_finder', 'submit', 'admin_bulk_status', 'admin_block_seller', 'admin_unblock_seller', 'admin_set_rate', 'admin_set_price_guide', 'admin_price_decide', 'admin_set_avail', 'admin_add_rule', 'admin_remove_rule', 'admin_set_status', 'admin_neg_pay', 'admin_neg_paid', 'admin_mark_paid', 'admin_unpaid', 'admin_mark_purchased', 'admin_unpurchase', 'admin_delete_finder'];
+const GLOBAL_WRITES = ['add_feedback', 'admin_feedback_done', 'add_comment', 'admin_remove_comment', 'admin_post_announcement', 'admin_remove_announcement', 'admin_set_settings', 'admin_set_reasons', 'admin_set_game', 'admin_set_game_finder', 'submit', 'admin_bulk_status', 'admin_block_seller', 'admin_unblock_seller', 'admin_set_rate', 'admin_set_price_guide', 'admin_price_decide', 'admin_set_avail', 'admin_add_rule', 'admin_remove_rule', 'admin_set_status', 'admin_neg_pay', 'admin_neg_paid', 'admin_mark_paid', 'admin_scout_extra', 'admin_unpaid', 'admin_mark_purchased', 'admin_unpurchase', 'admin_delete_finder'];
 const NO_BUMP = ['login', 'admin_login', 'logout', 'ping', 'version'];
 let VER_ = null;
 function verStamp_() { return Date.now().toString(36) + randCode_(2); }
@@ -2807,6 +3009,7 @@ function doPost(e) {
         case 'admin_match_dismiss': return json(adminMatchDismiss_(c, body));
         case 'admin_unpurchase': return json(adminUnpurchase_(c, body));
         case 'admin_mark_paid': return json(adminMarkPaid_(c, body));
+        case 'admin_scout_extra': return json(adminScoutExtra_(c, body));
         case 'admin_unpaid': return json(adminUnpaid_(c, body));
         case 'admin_payouts': return json(adminPayouts_());
         case 'admin_scoreboard': return json(adminScoreboard_());

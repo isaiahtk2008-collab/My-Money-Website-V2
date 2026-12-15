@@ -20,7 +20,7 @@ A separate site and script for your finders (scouts). It does NOT change the das
 `node tests/finder-portal.test.mjs`
 
 ## Rules built in
-- Finders sign in with a Finder ID + their own password. You issue the ID and a one-time invite code. Your admin password works on any active account and every use is logged.
+- Scouts sign up with a one-time invite code you issue and choose their own password. They sign back in with their Finder ID (shown to them at sign-up and under Profile) or their username. Your admin password works on any active account and every use is logged.
 - Duplicate links are caught by listing ID (Facebook, Kijiji, Craigslist) or host+path. Finders only ever see "Already submitted."
 - Rejected links stay blocked; you can reopen one (logged, counted). A rejection reason is optional.
 - Finder History and Finder Notes are append-only. Edited notes keep the old text.
@@ -79,7 +79,7 @@ Paste the new script, run `setupTabs` (adds a Push Topic column at the far right
 
 ## Usernames and sign-up
 
-- "Sign up" is four steps: Finder ID and invite code, username (3 to 20 letters, numbers, dots, dashes or underscores), optional profile photo, then password (typed twice) with consent. A one-time briefing screen follows. Redeploy the script for the 6-character minimum and the briefing pay amounts.
+- "Sign up" is four steps: invite code (no Finder ID needed; redeploy the script), username (3 to 20 letters, numbers, dots, dashes or underscores), optional profile photo, then password (typed twice) with consent. A one-time briefing screen follows. Redeploy the script for the 6-character minimum and the briefing pay amounts.
 - A username is unique (any capitalisation), can never be someone's Finder ID, and can be used to sign in instead of the Finder ID. Finders can change it in Profile.
 - You always see the real name you typed, with the username next to it: `Sam (@skater22)`, in the queue, lead details, Finders list, payouts and scoreboard. Finders never see other finders' names or usernames.
 - You can clear any username from the Finders tab ("Clear username"). Every change is logged in Finder History (not visible to finders).
