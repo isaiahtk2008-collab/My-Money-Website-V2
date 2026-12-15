@@ -23,4 +23,14 @@ if (process.env.FINDER_SEED_TAKEN) {
 }
 // FINDER_SEED_SCHOOL=1 adds the standard school rule (weekdays 08:00 to 15:30, lunch free) so the times screen has unavailable stretches.
 if (process.env.FINDER_SEED_SCHOOL) env.grids['Finder Availability'].push(['r1', 'weekly', '1,2,3,4,5', '', '08:00', '15:30', '11:00-12:00', 'School', 'yes', '', 'r1']);
+// FINDER_SEED_MONEY=1: an Expenses tab with headers, two negotiations and one bought device owed (used by tests/ui-finder-expenses.py).
+if (process.env.FINDER_SEED_MONEY) {
+  const x = env.sentinel['Expenses'];
+  x.length = 0; x.push(['Timestamp', 'Item Purchased', 'Category', 'Establishment', 'Date of Purchase  ', 'Amount  ', '  Payment Method  ', 'Notes', 'Personal or Business Expense?', 'Row ID']);
+  for (let i = 0; i < 3; i++) {
+    const r = env.post({ action: 'submit', token: fin.token, url: 'https://www.kijiji.ca/v-phone/x/300000' + i, listingType: 'sent', noPrice: true, dealbreakersConfirmed: true, sendId: 'm' + i });
+    env.post({ action: 'admin_set_status', token: adm.token, findId: r.findId, status: i === 2 ? 'Accepted' : 'In negotiation' });
+    if (i === 2) env.post({ action: 'admin_mark_purchased', token: adm.token, findId: r.findId });
+  }
+}
 console.log(JSON.stringify({ port, token: fin.token, name: fin.name || 'Sam', fid: a.finderId, admin: adm.token }));

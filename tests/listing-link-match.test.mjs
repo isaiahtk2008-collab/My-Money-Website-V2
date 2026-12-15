@@ -100,13 +100,13 @@ const lead = (env, f, url, type = 'sent') => {
 const match = (env, adm, over = {}) => env.post({ action: 'admin_purchase_match', token: adm.token, link: 'https://www.facebook.com/marketplace/item/1234567890/', device: 'Acer Nitro AN515-57', price: '450', date: '2026-12-05', seller: 'Sample Seller', ...over });
 const find = (env, id) => { const g = env.grids['Finds']; const h = g[0]; const r = g.find(x => x[h.indexOf('Find ID')] === id); return Object.fromEntries(h.map((k, i) => [k, r[i] === undefined ? '' : r[i]])); };
 
-t('the Finds tab gains two admin-only columns, and setupTabs adds them to an older tab at the far right', () => {
-  assert.deepEqual(plain(HEADERS['Finds'].slice(-2)), ['Match State', 'Match Info']);
-  const env = makeEnv(); const g = env.grids['Finds']; g[0] = g[0].slice(0, -2);
+t('the Finds tab ends with the admin-only columns, and setupTabs adds them to an older tab at the far right', () => {
+  assert.deepEqual(plain(HEADERS['Finds'].slice(-4)), ['Match State', 'Match Info', 'Neg Expense ID', 'Pay Expense ID']);
+  const env = makeEnv(); const g = env.grids['Finds']; g[0] = g[0].slice(0, -4);
   const before = plain(g[0].slice());
   env.ctx.setupTabs();
   assert.deepEqual(plain(g[0].slice(0, before.length)), before, 'nothing moved');
-  assert.deepEqual(plain(g[0].slice(-2)), ['Match State', 'Match Info']);
+  assert.deepEqual(plain(g[0].slice(-4)), ['Match State', 'Match Info', 'Neg Expense ID', 'Pay Expense ID']);
 });
 
 t('a purchase whose link is the same listing flags the lead "awaiting"; nothing is accepted, bought or paid yet', () => {

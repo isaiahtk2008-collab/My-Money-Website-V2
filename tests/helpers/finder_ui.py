@@ -1,7 +1,7 @@
 # Shared steps for the finder screen tests.
 def sign_up(pg, a, username='', password='my-own-password-1'):
     pg.wait_for_selector('#fid'); pg.get_by_role('tab', name='Sign up').click()
-    pg.fill('#fid', a['finderId']); pg.fill('#inv', a['inviteCode']); pg.get_by_role('button', name='Continue').click()
+    pg.fill('#inv', a['inviteCode']); pg.get_by_role('button', name='Continue').click()
     pg.wait_for_selector('#un')
     if username: pg.fill('#un', username)
     pg.get_by_role('button', name='Continue').click()

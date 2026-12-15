@@ -38,7 +38,9 @@ export function makeEnv(opts = {}) {
           getValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => { const v = (grid[r - 1 + i] || [])[c - 1 + j]; return v === undefined ? '' : v; })),
           setValues: vals => { calls.n++; written.add(name); vals.forEach((row, i) => { while (grid.length < r + i) grid.push([]); row.forEach((v, j) => { grid[r - 1 + i][c - 1 + j] = v; }); }); },
           setValue: v => { calls.n++; written.add(name); while (grid.length < r) grid.push([]); grid[r - 1][c - 1] = v; },
-          setNumberFormat: () => { calls.n++; }
+          setNumberFormat: () => { calls.n++; },
+          getValue: () => { const v = (grid[r - 1] || [])[c - 1]; return v === undefined ? '' : v; },
+          getFormula: () => ''
         };
       }
     };
