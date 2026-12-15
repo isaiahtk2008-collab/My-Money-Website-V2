@@ -253,7 +253,7 @@ h2{font-size:22px;font-weight:600}h3{font-size:17px;font-weight:600}
 .h-go{display:flex;flex-wrap:wrap;gap:10px}.h-go>input{flex:1 1 220px;width:auto;min-width:0}.h-go>.btn{flex:1 0 auto}
 .h-send{border-color:var(--p-acc)}.h-drafts{margin-top:10px}
 .h-tiles{grid-template-columns:repeat(4,minmax(0,1fr))}.h-tiles .tile{padding:12px 10px}.h-tiles .tile span{white-space:nowrap}
-.led-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.led-bal{font-size:30px;line-height:1.2;color:var(--p-ok)}.led-bal.zero{color:var(--p-mute)}.led-rows{border-top:1px solid var(--p-line);margin-top:12px;padding-top:4px}.led-row{display:flex;justify-content:space-between;gap:10px;padding:6px 0}.led-row.tot{font-weight:700;border-top:1px solid var(--p-line)}.led-pill{font-size:12px;border-radius:999px;padding:2px 9px;border:1px solid var(--p-line);color:var(--p-mute)}.led-pill.owe{color:var(--p-warn);border-color:var(--p-warn)}.led-pill.flip{color:var(--p-ok);border-color:var(--p-ok)}.led-pill.nego{color:var(--p-acc);border-color:var(--p-acc)}@media (max-width:500px){.led-top{flex-direction:column-reverse;align-items:center;text-align:center}.led-bal{font-size:36px}}.h-sums{display:flex;flex-wrap:wrap;gap:28px}.h-sums b{font-size:30px;line-height:1.2}.h-owed{color:var(--p-ok)}.pay-ask{display:flex;flex-direction:column;gap:8px;margin-top:12px}.pay-ask:empty{display:none}.pay-ask .btn{min-height:46px}.pay-reqs{border-color:var(--p-warn)}.pop-back{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;padding:16px}.pop-box{width:min(380px,100%);max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);overflow:auto;background:var(--p-card);color:var(--p-text);border:1px solid var(--p-line);border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:12px;overflow-wrap:anywhere}.pop-box h3,.pop-box p{margin:0}.pop-box form{display:flex;flex-direction:column;gap:10px}.pop-box label{margin:0}.pop-box .btn{min-height:46px}.pop-item+.pop-item{border-top:1px solid var(--p-line);padding-top:8px;margin-top:8px}
+.led-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.led-bal{font-size:30px;line-height:1.2;color:var(--p-ok)}.led-bal.zero{color:var(--p-mute)}.led-rows{border-top:1px solid var(--p-line);margin-top:12px;padding-top:4px}.led-row{display:flex;justify-content:space-between;gap:10px;padding:6px 0}.led-row.tot{font-weight:700;border-top:1px solid var(--p-line)}.led-pill{font-size:12px;border-radius:999px;padding:2px 9px;border:1px solid var(--p-line);color:var(--p-mute)}.led-pill.owe{color:var(--p-warn);border-color:var(--p-warn)}.led-pill.flip{color:var(--p-ok);border-color:var(--p-ok)}.led-pill.nego{color:var(--p-acc);border-color:var(--p-acc)}@media (max-width:500px){.led-top{flex-direction:column-reverse;align-items:center;text-align:center}.led-bal{font-size:36px}}.h-sums{display:flex;flex-wrap:wrap;gap:28px}.h-sums b{font-size:30px;line-height:1.2}.h-owed{color:var(--p-ok)}.pay-ask{display:flex;flex-direction:column;gap:8px;margin-top:12px}.pay-ask:empty{display:none}.pay-ask .btn{min-height:46px}.pay-reqs{border-color:var(--p-warn)}.pop-back{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;padding:16px}.pop-box{width:min(380px,100%);max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);overflow:auto;background:var(--p-card);color:var(--p-text);border:1px solid var(--p-line);border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:12px;overflow-wrap:anywhere}.pop-box h3,.pop-box p{margin:0}.pop-box form{display:flex;flex-direction:column;gap:10px}.pop-box label{margin:0}.pop-box .btn{min-height:46px}.pop-box[tabindex]:focus{outline:none}.match-body{display:flex;flex-direction:column;gap:12px}.match-body .match-line{text-align:center}.match-body .match-warn{text-align:left;color:var(--p-warn)}.match-body .led-rows{margin-top:0;padding-bottom:4px;border-bottom:1px solid var(--p-line)}.match-body .match-tiers{flex-wrap:nowrap;margin:0}.match-body .match-tiers .slot{flex:1 1 0;min-width:0;white-space:normal;min-height:44px;padding:4px 6px}.match-body .match-one{display:flex;flex-direction:column;gap:10px}.match-body a.btn{display:flex;align-items:center;justify-content:center;text-decoration:none}.match-body .btn{width:100%;flex:none}.match-body button.btn.match-no{background:transparent;border-color:transparent;color:var(--p-mute);text-decoration:underline}.pop-item+.pop-item{border-top:1px solid var(--p-line);padding-top:8px;margin-top:8px}
 .h-row{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;min-height:var(--p-tap);padding:9px 0;border:0;border-top:1px solid var(--p-line);background:transparent;color:inherit;font:inherit;text-align:left}
 button.h-row{cursor:pointer}.h-row>span:first-child{min-width:0;overflow-wrap:anywhere}.h-row b,.h-row .mute{display:block}.h-row>.st{white-space:nowrap}
 .h-clip{white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
@@ -1381,18 +1381,19 @@ function statement(j) {
   download('payout-statement-' + today() + '.txt', L.join('\r\n'), 'text/plain');
 }
 // A centred pop-up inside the portal. Escape or a tap outside closes it, and Tab stays inside.
-function popUp(titleText, ...kids) {
-  const before = ROOT.activeElement;
+function popUp(titleText, ...kids) { return popUpIn(ROOT, titleText, ...kids); }
+function popUpIn(root, titleText, ...kids) {
+  const before = root.activeElement;
   const close = () => { back.remove(); if (before && before.isConnected) before.focus(); };
   const box = h('div', { class: 'pop-box', role: 'dialog', 'aria-modal': 'true', 'aria-label': titleText }, h('h3', null, titleText), ...kids);
   const back = h('div', { class: 'pop-back', onclick: e => { if (e.target === back && !back.busy) close(); }, onkeydown: e => {
     if (e.key === 'Escape') { e.stopPropagation(); if (!back.busy) close(); return; }
     if (e.key !== 'Tab') return;
-    const t = [...box.querySelectorAll('button,input')].filter(x => !x.disabled), i = t.indexOf(ROOT.activeElement);
+    const t = [...box.querySelectorAll('button,input')].filter(x => !x.disabled), i = t.indexOf(root.activeElement);
     if (!t.length) return;
     if (e.shiftKey && i <= 0) { e.preventDefault(); t[t.length - 1].focus(); } else if (!e.shiftKey && i === t.length - 1) { e.preventDefault(); t[0].focus(); }
   } }, box);
-  ROOT.append(back);
+  root.append(back);
   const first = box.querySelector('input,button'); if (first) first.focus();
   return { close: close, back: back, box: box };
 }
@@ -3278,6 +3279,123 @@ async function matchesCard(slot) {
   });
   slot.append(box);
 }
+// Pop-up for a new match, like the scout's "Money just landed". One per purchase. "Later" leaves it in Purchases to confirm on the Queue.
+const MATCH_SEEN = 'fp.matchseen';
+function matchSeen() { try { const a = JSON.parse(localStorage.getItem(MATCH_SEEN) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+const matchKey = m => [m.findId, m.possible ? m.group : '', m.date, m.price].join('|');
+let MATCH_POP = null, MATCH_JOB = Promise.resolve(false), MATCH_HOST = null;
+// On the dashboard the Finder tab is usually not on screen, so the pop-up gets its own layer on the page, in the same theme.
+function matchRoot() {
+  if (!HOST.classList.contains('fp-embed')) return ROOT;
+  if (!MATCH_HOST) {
+    MATCH_HOST = document.createElement('div');
+    MATCH_HOST.id = 'fp-match-layer';
+    MATCH_HOST.className = HOST.className;
+    MATCH_HOST.attachShadow({ mode: 'open' }).append(h('style', null, CSS));
+    MATCH_HOST.addEventListener('keydown', e => e.stopPropagation());   // keys pressed in the pop-up are not dashboard shortcuts
+  }
+  MATCH_HOST.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;margin:0;padding:0;z-index:99000';
+  if (!MATCH_HOST.isConnected) document.body.append(MATCH_HOST);
+  return MATCH_HOST.shadowRoot;
+}
+// Never over the dashboard's sign-in screen, and never for a guest.
+function matchAllowed() {
+  if (S.role !== 'admin' || !S.token || S.asFinder) return false;
+  if (!HOST.classList.contains('fp-embed')) return true;
+  if (window.mmGuest && window.mmGuest.active) return false;
+  return store('user_authenticated') === 'true';
+}
+// One check at a time: a second request waits its turn, so a purchase logged during the sign-in check is not missed.
+function matchPop() { return MATCH_JOB = MATCH_JOB.then(matchCheck, matchCheck); }
+async function matchCheck() {
+  if (!matchAllowed()) return false;
+  if (MATCH_POP && MATCH_POP.back.isConnected) return true;
+  const tok = S.token;
+  const unseen = x => x && x.ok && Array.isArray(x.matches) ? x.matches.filter(m => matchSeen().indexOf(matchKey(m)) < 0) : [];
+  let r = null, fresh = [];
+  try {
+    r = await api('admin_matches');
+    // The copy on this device can be old: ask the sheet again before showing money that may already be confirmed elsewhere.
+    if (unseen(r).length) r = await api('admin_matches', undefined, true);
+    fresh = unseen(r);
+  } catch (e) { fresh = []; }
+  if (!fresh.length || S.token !== tok || !matchAllowed()) return false;
+  // Possible matches offered for the same purchase are shown together, because "None of these" answers all of them.
+  const one = fresh[0], group = one.possible && one.group ? fresh.filter(m => m.possible && m.group === one.group) : [one];
+  showMatch(group, r.types || {}, r.rates || {});
+  return true;
+}
+function showMatch(group, types, rates) {
+  const one = group[0], keys = Object.keys(types), root = matchRoot();
+  try { localStorage.setItem(MATCH_SEEN, JSON.stringify(matchSeen().concat(group.map(matchKey)).slice(-200))); } catch (e) { }
+  const who = m => m.finderName || 'your finder';
+  const what = m => m.device || m.model || 'this purchase';
+  const paid = m => m.price !== '' && m.price != null ? cad(m.price) : null;
+  const tierOf = m => keys.indexOf(m.suggest) >= 0 ? m.suggest : keys[0];
+  const tierName = k => ({ sent: 'Link only', negotiated: 'Negotiated', delivered: 'Delivers' })[k] || String(types[k]);
+  const row = (a, b) => b ? h('div', { class: 'led-row' }, h('span', { class: 'mute' }, a), h('b', null, b)) : null;
+  const err = h('div', { 'aria-live': 'polite' }), body = h('div', { class: 'match-body' });
+  const born = Date.now(), ready = () => Date.now() - born > 500;   // a tap meant for the page underneath must not confirm money
+  let pop = null;
+  const close = () => pop.close();
+  const later = () => h('button', { type: 'button', class: 'btn', onclick: close }, 'Later');
+  const after = () => { if (HOST.isConnected && !S.openFind && (S.tab === 'queue' || S.tab === 'payouts')) render(); };
+  const confirmIt = async (m, tier, button) => {
+    if (!ready()) return;
+    err.textContent = ''; button.disabled = true; pop.back.busy = true;
+    let x; try { x = await api('admin_match_confirm', { findId: m.findId, tier: tier }); } catch (e) { x = null; }
+    button.disabled = false; pop.back.busy = false;
+    if (!x || !x.ok) { err.append(msg('err', (x && x.message) || 'Could not confirm. Check your connection and try again.')); return; }
+    const had = m.paidPay != null, done = h('button', { type: 'button', class: 'btn pri', onclick: close }, 'Done');
+    pop.box.setAttribute('aria-label', had ? 'Marked as bought' : 'Payout added');
+    pop.box.querySelector('h3').textContent = had ? 'Marked as bought' : 'Payout added';
+    body.replaceChildren(had ? h('p', { class: 'match-line' }, "Pay for this one was already recorded, so nothing was added.") : h('div', { class: 'party' }, '+' + cad(x.pay)),
+      had ? '' : h('p', { class: 'match-line' }, "Added to " + who(m) + "'s balance for the " + what(m) + '.'),
+      h('p', { class: 'match-line mute' }, 'The lead is now marked bought.'), done);
+    done.focus(); after();
+  };
+  const dismiss = async () => {
+    err.textContent = ''; pop.back.busy = true;
+    let x; try { x = await api('admin_match_dismiss', { findId: one.findId }); } catch (e) { x = null; }
+    pop.back.busy = false;
+    if (!x || !x.ok) { err.append(msg('err', (x && x.message) || 'Could not dismiss. Check your connection and try again.')); return; }
+    close(); after();
+  };
+  const rejected = m => m.was === 'Rejected' ? msg('warn', 'This lead was rejected. Confirming moves it to the payout list.') : '';
+  if (!one.possible) {
+    let tier = tierOf(one);
+    const had = one.paidPay != null, big = h('div', { class: 'party' }), chips = h('div', { class: 'slots match-tiers', role: 'group', 'aria-label': 'Pay category' });
+    const go = h('button', { type: 'button', class: 'btn pri', onclick: () => confirmIt(one, tier, go) });
+    const draw = () => {
+      big.textContent = cad(had ? one.paidPay : rates[tier]);
+      chips.replaceChildren(...keys.map(k => h('button', { type: 'button', class: 'slot', 'aria-pressed': String(k === tier), onclick: () => { tier = k; draw(); chips.children[keys.indexOf(k)].focus(); } }, cad(rates[k]) + ' ' + tierName(k))));
+      go.textContent = had ? 'Mark as bought' : 'Confirm ' + cad(rates[tier]) + ' payout';
+    };
+    draw();
+    body.append(big, h('p', { class: 'match-line' }, had ? 'already recorded for ' + who(one) : 'to ' + who(one) + ' for finding this one'),
+      h('div', { class: 'led-rows' }, row('Device', what(one)), row('You paid', paid(one)), row('Sent', one.submittedAt ? new Date(one.submittedAt).toLocaleDateString([], { month: 'short', day: 'numeric' }) : null)),
+      rejected(one), had ? '' : chips, err, go, later(),
+      sureBtn('Not from this finder', 'Tap again to dismiss', 'match-no', dismiss));
+  } else {
+    const many = group.length > 1;
+    body.append(h('p', { class: 'match-line match-warn' }, "The link didn't match, but " + (many ? 'these look' : 'this looks') + ' like the same device.'),
+      ...group.map(m => {
+        const tier = tierOf(m), had = m.paidPay != null;
+        const go = h('button', { type: 'button', class: 'btn pri', onclick: () => confirmIt(m, tier, go) }, had ? 'Yes, mark as bought' : 'Yes, confirm ' + cad(rates[tier]));
+        return h('div', { class: 'match-one' },
+          h('div', { class: 'led-rows' }, row('Scout', who(m)), row('Their lead', [m.model || m.device, m.asking ? 'asking ' + cad(m.asking) : null].filter(Boolean).join(', ')), row('You paid', paid(m)), row(had ? 'Pay already recorded' : 'Pay if confirmed', cad(had ? m.paidPay : rates[tier]))),
+          rejected(m),
+          /^https:\/\//i.test(m.link || '') ? h('a', { class: 'btn', href: m.link, target: '_blank', rel: 'noopener noreferrer' }, 'Open the listing') : null, go);
+      }), err, sureBtn('None of these', 'Tap again to dismiss', 'match-no', dismiss), later());
+  }
+  pop = popUpIn(root, one.possible ? 'Possible match' : 'Finder lead matched!', body);
+  MATCH_POP = pop;
+  // Focus the box, not a button: you may still be typing the next entry, and Enter must not confirm a payout.
+  pop.box.setAttribute('tabindex', '-1'); pop.box.focus();
+  // When this one is closed (any way), the next new match gets its turn.
+  const watch = new MutationObserver(() => { if (!pop.back.isConnected) { watch.disconnect(); if (MATCH_POP === pop) MATCH_POP = null; setTimeout(matchPop, 300); } });
+  watch.observe(root, { childList: true });
+}
 // Called by the dashboard after a Bought form is logged with a listing link. Only an admin session can do it; anything else returns quietly and the dashboard keeps the link to try again.
 async function matchPurchase(e) {
   if (S.role !== 'admin' || !S.token || S.asFinder) return { ok: false, error: 'not-admin' };
@@ -3812,7 +3930,7 @@ function draw(notice) {
   else app.append(bar, content);
   const adminView = S.role === 'admin' && !acting;
   if (adminView && !S.openFind && !HOST.classList.contains('fp-embed')) app.insertBefore(searchBar(), content);
-  if (adminView) checkPayRequests();
+  if (adminView) { checkPayRequests(); matchPop(); }
   countNews();
   countPrices();
   guard(S.openFind ? 'lead' : S.tab, () => {
@@ -4036,5 +4154,5 @@ function host(embed) {
   if (S.token) { seedFromSaved(); setTimeout(() => { prefetch(); pump(); drawOutbox(); startWarm(); recheckDrafts(); reportFailures(); }, 400); }
   return HOST;
 }
-window.FinderApp = { isLink: isLink, lookup: lookupView, openLead: openLead, sync: syncDock, host: host, parse: parseListingText, ocr: ocrImage, ocrMany: ocrImages, clean: cleanShot, column: listingColumn, top: startAtTitle, match: matchPurchase, isAdmin: () => S.role === 'admin' && !!S.token && !S.asFinder };
+window.FinderApp = { isLink: isLink, lookup: lookupView, openLead: openLead, sync: syncDock, host: host, parse: parseListingText, ocr: ocrImage, ocrMany: ocrImages, clean: cleanShot, column: listingColumn, top: startAtTitle, match: matchPurchase, matchPop: matchPop, isAdmin: () => S.role === 'admin' && !!S.token && !S.asFinder };
 })();
