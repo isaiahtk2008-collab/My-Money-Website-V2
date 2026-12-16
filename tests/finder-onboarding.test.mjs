@@ -113,8 +113,16 @@ await t('the username check needs a good invite code, and only says free or take
 await t('the setup tab adds the two new columns at the far right and leaves the rest alone', async () => {
   const s = setup();
   const heads = HEADERS['Finders'];
-  assert.equal(heads.slice(-3).join('|'), 'Tour Done|Tour Card Hidden|Theme');   // Theme was added after these two, still at the far right
+  assert.equal(heads.slice(-3).join('|'), 'Game Off|Tour Done|Tour Card Hidden');   // the Looks feature was removed, so the setup no longer asks for a Theme column (a Theme column already in a sheet is left alone)
   assert.equal(new Set(heads).size, heads.length);
+});
+
+await t('the Looks feature is gone: no picker, no admin Looks card, no save action', async () => {
+  const fs = await import('node:fs');
+  const app = fs.readFileSync(new URL('../finder-portal/finder-app.js', import.meta.url), 'utf8'), gs = fs.readFileSync(new URL('../finder-portal/finder-apps-script.gs', import.meta.url), 'utf8');
+  assert.ok(!/Choose a look|themePicker|applyPack|set_theme|themes_enabled/.test(app));
+  assert.ok(!/set_theme|setTheme_|themes_enabled|'Theme'/.test(gs));
+  assert.ok(/'Appearance'/.test(app));   // the older device-only Appearance card stays
 });
 
 console.log(passed + ' passed');
