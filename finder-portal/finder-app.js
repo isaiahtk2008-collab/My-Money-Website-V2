@@ -3416,7 +3416,7 @@ async function profile(box) {
     h('label', { for: 'email' }, 'Email (optional, saves by itself)'), email, h('label', { for: 'phone' }, 'Phone number (optional, only you and the admin can see it)'), phone, mailOut, mailSlot,
     h('h3', null, 'How it works'), h('div', { class: 'mute' }, 'Lost? The tour and quick answers are always here.'), h('div', { class: 'row', style: 'margin:8px 0' }, h('button', { type: 'button', class: 'btn', onclick: openHelp }, 'Open the guide')),
     passwordSection(j),
-    h('h3', null, 'Pay'), h('p', { class: 'mute' }, 'You are paid by e-transfer when a purchase goes through. Pay window: ' + (j.payByDays === 'TBD' ? 'to be confirmed' : j.payByDays + ' days') + '.')));
+    h('h3', null, 'Pay'), h('p', { class: 'mute' }, 'You are paid by e-transfer when a purchase goes through.' + (j.payByDays === 'TBD' || !j.payByDays ? '' : ' Pay window: ' + j.payByDays + ' days.'))));
 }
 
 /* ---------- admin screens ---------- */
@@ -4093,7 +4093,7 @@ const SETTING_GROUPS = [
     ['gamification', 'yesno', 'Goals, points, levels and pop-ups for finders', 'Off hides all of it for everyone. Money owed and Request payout stay. To switch off one finder, open them on the Finders tab.']]],
   ['What finders see', [
     ['announcement', 'text', 'Announcement (optional)', 'Shown at the top of every finder screen. Empty hides it.'],
-    ['pay_by_days', 'int', 'Pay window in days (optional)', 'Empty shows "to be confirmed".'],
+    ['pay_by_days', 'int', 'Pay window in days (optional)', 'Empty hides the pay window line.'],
     ['show_leaderboard', 'yesno', 'Show the anonymous leaderboard'],
     ['neg_pay_cents', 'int', 'Pay per negotiation (cents)', 'Paid once per lead, when it first goes In negotiation. 10 means $0.10, 0 turns it off. A new amount applies to new negotiations only; past ones keep the amount they were set at.']]]
 ];
