@@ -2353,7 +2353,7 @@ function who() { return S.asFinder || S.finderId || 'me'; }
 function lsGet(k, d) { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } }
 function lsSet(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
 const outKey = () => 'fp.outbox.' + who(), recentKey = () => 'fp.recent.' + who(), curKey = () => 'fp.cur.' + who();
-const OUT = { run: false, sent: 0, fixed: 0, why: [], ids: [], dups: [] };
+const OUT = { run: false, sent: 0, again: 0, fixed: 0, why: [], ids: [], dups: [] };
 // Links whose send was cut off by a bad connection. The server may have saved them anyway, so a later "Duplicate" for the same link means it arrived, not that the scout sent it twice. Kept on this device so it survives drafts and reloads.
 const maybeKey = () => 'fp.maybe.' + who();
 const linkKey = u => String(u || '').trim().toLowerCase();
@@ -2377,6 +2377,7 @@ function drawOutbox() {
   const bits = [];
   if (left) bits.push(msg('warn', 'Sending ' + left + ' lead' + (left === 1 ? '' : 's') + ' in the background. You can keep going.'));
   if (OUT.sent && !left) bits.push(msg('good', OUT.sent + ' lead' + (OUT.sent === 1 ? '' : 's') + ' sent.'));
+  if (OUT.again && !left) bits.push(h('div', { class: 'msg warn', role: 'status' }, OUT.again + ' link' + (OUT.again === 1 ? ' was' : 's were') + ' already in My leads, so nothing new was added. ', h('button', { class: 'btn', type: 'button', onclick: () => { OUT.again = 0; drawOutbox(); } }, 'Got it')));
   if (OUT.fixed) bits.push(h('div', { class: 'msg err', role: 'alert' }, OUT.fixed + ' lead' + (OUT.fixed === 1 ? ' needs' : 's need') + ' fixing. ', OUT.why.slice(-OUT.fixed).map(x => h('div', null, x)), h('button', { class: 'btn', type: 'button', onclick: () => { OUT.fixed = 0; OUT.why = []; OUT.ids = []; S.tab = 'drafts'; S.openFind = null; render(); } }, 'Open Drafts')));
   if (OUT.dups.length) bits.push(h('div', { class: 'msg err', role: 'alert' }, h('b', null, 'Rejected as a duplicate. '), whyNotSent({ error: 'duplicate' }), OUT.dups.map(x => h('div', null, x)), h('button', { class: 'btn', type: 'button', onclick: () => { OUT.dups = []; drawOutbox(); } }, 'Got it')));
   bits.forEach(b => el.append(b));
@@ -2397,7 +2398,7 @@ async function pump() {
       if (!it || !S.token) break;
       let j = await api('submit', Object.assign({ sendId: it.id }, it.body));
       const rest = () => lsGet(outKey(), []).filter(x => x.id !== it.id);
-      if (j && j.ok) { clearMaybe(it.body.url); lsSet(outKey(), rest()); OUT.sent++; rememberRecent(it.snap); drawOutbox(); continue; }
+      if (j && j.ok) { clearMaybe(it.body.url); lsSet(outKey(), rest()); if (j.again && !it.maybeSent) OUT.again++; else OUT.sent++; rememberRecent(it.snap); drawOutbox(); continue; }   // again: you sent this link before, so nothing new was added
       // "busy" means the script never got the lock, so nothing was saved and nothing was seen: just wait a little and send again. It must not land in Drafts.
       if (j && j.error === 'busy') {
         it.busy = (it.busy || 0) + 1;
@@ -2593,7 +2594,8 @@ function sendForm() {
   /* Fill it in for me: three ways to get the details without typing (the link itself, pasted text, a screenshot). Only empty boxes are filled, and filled boxes are marked so the finder can check them. */
   const AUTO = {}, autoOut = h('div', { 'aria-live': 'polite' });
   const setVal = (id, v, got) => {
-    const el = $('#' + id, form); if (!el || v == null || v === '' || String(el.value).trim()) return;
+    const el = $('#' + id, form); if (!el || v == null || v === '' || (String(el.value).trim() && !el.classList.contains('auto'))) return;   // typed boxes are kept; boxes this reader filled earlier can be updated
+    if (String(el.value) === String(v)) return;
     if (el.tagName === 'SELECT' && ![...el.options].some(o => o.value === v)) return;
     el.value = v; el.classList.add('auto'); el.addEventListener('input', () => el.classList.remove('auto'), { once: true }); got.push(id);
   };
@@ -2643,13 +2645,15 @@ function sendForm() {
     const keys = Object.keys(parsed || {}), fieldKeys = keys.filter(k => AUTO_LABELS[k]);
     keys.forEach(k => {
       if (k === 'flags' || k === 'notes') { const have = AUTO[k] || []; AUTO[k] = have.concat((parsed[k] || []).filter(x => !have.includes(x))); }
-      else if (AUTO[k] == null) AUTO[k] = parsed[k];
+      else if (AUTO[k] == null || /text/i.test(source)) AUTO[k] = parsed[k];   // pasted text is an explicit ask, so it replaces an earlier read
     });
     const got = applyAuto();
     autoOut.textContent = '';
     if (!keys.length) { autoOut.append(msg('warn', 'Could not find any details in that. You can fill them in yourself, or try another way.')); reportBtn(); autoOut.append(reportBox); return; }
-    const names = fieldKeys.map(k => AUTO_LABELS[k]).filter((x, i, a) => x && a.indexOf(x) === i);
+    const IDNAME = { ask: 'Price', qn: 'Name', bf: 'Seller name', ph: 'Seller contact', ml: 'Seller address' };
+    const names = got.map(id => IDNAME[id] || AUTO_LABELS[id.replace(/^x_/, '')]).filter((x, i, a) => x && a.indexOf(x) === i);   // only boxes that really changed
     if (names.length) autoOut.append(msg('good', source + ' Filled in: ' + names.join(', ') + '. Please check the green boxes.' + (st.type === 'sent' ? ' The other details are only needed if you negotiated.' : '')));
+    if (!names.length && fieldKeys.length) autoOut.append(msg('warn', 'Nothing changed: the boxes you typed in were kept.'));
     const miss = markMissing();
     if (miss.length) autoOut.append(msg('warn', 'Not found: ' + miss.join(', ') + '. Those boxes are outlined in amber. Fill them in if the listing says.'));
     // Warnings come from the finder's own checklist (shop, repaired, money up front, brand new account). They never block sending.
@@ -2657,12 +2661,17 @@ function sendForm() {
     if (AUTO.notes && AUTO.notes.length) autoOut.append(h('div', { class: 'mute', style: 'margin-top:6px' }, AUTO.notes.join(' ')));
     reportBtn(); autoOut.append(reportBox);
   }
-  async function readLink() {
+  async function readLink(manual) {
     let done = false; setTimeout(() => { if (!done && !autoOut.firstChild) autoOut.append(h('p', { class: 'mute' }, 'Reading the link...')); }, 500);   // only when slow: no jump under the finger
     const j = await api('link_preview', { url: url.value.trim() }); done = true;
     autoOut.textContent = '';
     if (j.ok && j.url && j.url !== url.value.trim()) { url.value = j.url; await checkDup(); }
-    if (!j.ok || !j.found) { if (j.ok) autoOut.append(msg('warn', (j.shareLink ? 'Share link accepted, but its details cannot be read. ' : 'Facebook and some other sites do not let us read the link. ') + 'No problem: paste the listing text or add a screenshot below.')); return; }
+    if (!j.ok || !j.found) {
+      // Only Facebook links are known to be unreadable. For any other site stay quiet unless the scout pressed "Read my link", so nothing jumps under their finger while they type.
+      const fb = /(^|\.)facebook\.com\//i.test(url.value.trim().replace(/^https?:\/\//i, ''));
+      if (j.ok && (fb || manual)) autoOut.append(msg('warn', (j.shareLink ? 'Share link accepted, but its details cannot be read. ' : fb ? 'Facebook does not let us read the link. ' : 'We could not read details from this link. ') + 'No problem: paste the listing text or add a screenshot below.'));
+      return;
+    }
     absorb(parseListingText([j.title, j.price ? '$' + j.price : '', j.description].filter(Boolean).join('\n')), 'Read from the link.');
   }
   // Pasting what Facebook's share button copies (words plus a link) leaves just the link in the box.
@@ -2688,7 +2697,7 @@ function sendForm() {
   const autoCard = h('div', { class: 'card' }, h('b', null, 'Fill it in for me'), h('div', { class: 'mute' }, 'Skip the typing. We read the link by ourselves when we can. If not, paste the listing text or add a screenshot of it. A screenshot of the top of the listing (name and price) works best. If the details run on, add a second one.'),
     paste, h('div', { class: 'row', style: 'margin-top:8px' },
       h('button', { type: 'button', class: 'btn', onclick: () => absorb(parseListingText(paste.value), 'Read your text.') }, 'Fill from text'),
-      h('button', { type: 'button', class: 'btn', onclick: () => { if (url.value.trim()) readLink(); else { autoOut.textContent = ''; autoOut.append(msg('err', 'Paste the link first.')); } } }, 'Read my link'),
+      h('button', { type: 'button', class: 'btn', onclick: () => { if (url.value.trim()) readLink(true); else { autoOut.textContent = ''; autoOut.append(msg('err', 'Paste the link first.')); } } }, 'Read my link'),
       h('button', { type: 'button', class: 'btn', onclick: () => shotIn.click() }, 'Add a screenshot'), shotIn), autoOut);
   // Ctrl+V (or long-press Paste) of a copied picture or screenshot works in the box too. Pasted text still goes in as normal text.
   paste.addEventListener('paste', e => {
@@ -2899,7 +2908,7 @@ function sendForm() {
   const db = h('input', { type: 'checkbox', id: 'db', checked: !!lsGet(dbKey(), false), onchange: () => lsSet(dbKey(), db.checked ? true : null) });
   const noPrice = h('input', { type: 'checkbox', id: 'noprice', onchange: () => syncPrice() });
   const askBox = h('div', { id: 'askbox' }, f('ask', 'Asking price ($)', { inputmode: 'decimal' }), askHint, askMsg, h('label', { class: 'opt' }, noPrice, h('span', null, 'No price listed')));
-  function syncPrice() { const e = $('#ask', form); e.disabled = noPrice.checked; if (noPrice.checked) e.classList.remove('need'); askCalc(); }
+  function syncPrice() { const e = $('#ask', form); e.disabled = noPrice.checked; if (noPrice.checked) { e.classList.remove('need'); e.value = ''; } askCalc(); }   // ticking the box empties the price so no stale number is left
   const submit = h('button', { class: 'btn pri', type: 'submit' }, 'Send lead');
   const snapshot = () => {
     grab();
@@ -2929,6 +2938,7 @@ function sendForm() {
     if (st.type !== 'sent' && !(slotData && pick.d && pick.t)) { out.append(msg('err', 'Check the meetup times, then tap a day and a time.')); return; }
     const v = id => { const e = $('#' + id, form); return e ? e.value : ''; };
     if (!noPrice.checked && !(askValue() > 0)) { out.append(msg('err', 'Enter the asking price as a number, or tick "No price listed".')); $('#ask', form).focus(); return; }
+    if (!noPrice.checked && askValue() > 100000) { out.append(msg('err', 'That asking price is too high. Enter it as a number up to 100000.')); $('#ask', form).focus(); return; }
     const body = { noPrice: noPrice.checked, url: url.value.trim(), listingType: st.type, dealbreakersConfirmed: db.checked, deviceType: v('dev'), model: st.type === 'sent' ? v('qn') : v('model'), askingPrice: noPrice.checked ? '' : v('ask'), purchasePrice: v('price'), meetupAt: slotData && pick.d && pick.t ? pick.d + ' ' + pick.t : '',
       boughtFrom: v('bf'), phone: v('ph'), meetupLocation: v('ml'), color: v('color'), condition: v('cond') };
     (TYPE_FIELDS[st.dev] || []).forEach(([k]) => { body[k] = v('x_' + k); });
@@ -2984,12 +2994,17 @@ function sendForm() {
   };
   const autosave = () => { clearTimeout(saveT); saveT = setTimeout(() => { if (form.isConnected) keep(); }, 350); };
   form.addEventListener('input', autosave); form.addEventListener('change', autosave);
+  // A red message from Send goes away as soon as the scout changes something, so it never describes a problem that is already fixed. Send checks everything again.
+  const clearErr = () => { out.querySelectorAll('.msg.err').forEach(m => m.remove()); };
+  form.addEventListener('input', clearErr); form.addEventListener('change', clearErr);
   form.addEventListener('input', e => {
     const id = e.target && e.target.id;
     if (id === 'qn' || id === 'model') drawGuide();
     else if (id === 'color' || id === 'x_storageGb') { guideAuto(); guideCalc(); }
     else if (id === 'ask' || id === 'price') guideCalc();
   });
+  // Price boxes take only digits and one decimal point (up to 2 decimals), so letters, minus signs and 1e3 never get in.
+  form.addEventListener('input', e => { const t = e.target; if (!t || (t.id !== 'ask' && t.id !== 'price')) return; const c = t.value.replace(/[^0-9.,$\s]/g, '').replace(/^(\D*\d*\.\d{0,2}).*$/, '$1'); if (c !== t.value) t.value = c; });
   // Picking a model from the price guide fills in the item type.
   form.addEventListener('change', e => {
     const id = e.target && e.target.id; if (id !== 'model') return;
@@ -3289,7 +3304,7 @@ async function profile(box) {
     h('label', { for: 'email' }, 'Email (optional, saves by itself)'), email, h('label', { for: 'phone' }, 'Phone number (optional, only you and the admin can see it)'), phone, mailOut, mailSlot,
     h('h3', null, 'How it works'), h('div', { class: 'mute' }, 'Lost? The tour and quick answers are always here.'), h('div', { class: 'row', style: 'margin:8px 0' }, h('button', { type: 'button', class: 'btn', onclick: openHelp }, 'Open the guide')),
     passwordSection(j),
-    h('h3', null, 'Pay'), h('p', { class: 'mute' }, 'You are paid by e-transfer when a purchase goes through. Pay window: ' + (j.payByDays === 'TBD' ? 'to be confirmed' : j.payByDays + ' days') + '.')));
+    h('h3', null, 'Pay'), h('p', { class: 'mute' }, 'You are paid by e-transfer when a purchase goes through.' + (j.payByDays === 'TBD' || !j.payByDays ? '' : ' Pay window: ' + j.payByDays + ' days.'))));
 }
 
 /* ---------- admin screens ---------- */
@@ -3966,7 +3981,7 @@ const SETTING_GROUPS = [
     ['gamification', 'yesno', 'Goals, points, levels and pop-ups for finders', 'Off hides all of it for everyone. Money owed and Request payout stay. To switch off one finder, open them on the Finders tab.']]],
   ['What finders see', [
     ['announcement', 'text', 'Announcement (optional)', 'Shown at the top of every finder screen. Empty hides it.'],
-    ['pay_by_days', 'int', 'Pay window in days (optional)', 'Empty shows "to be confirmed".'],
+    ['pay_by_days', 'int', 'Pay window in days (optional)', 'Empty hides the pay window line.'],
     ['show_leaderboard', 'yesno', 'Show the anonymous leaderboard'],
     ['neg_pay_cents', 'int', 'Pay per negotiation (cents)', 'Paid once per lead, when it first goes In negotiation. 10 means $0.10, 0 turns it off. A new amount applies to new negotiations only; past ones keep the amount they were set at.']]]
 ];

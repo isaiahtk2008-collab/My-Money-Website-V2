@@ -721,7 +721,7 @@ function submit_(c, body) {
   if (d.duplicate && d._hit['Finder ID'] === c.id && d._hit['Status'] !== 'Rejected') {
     // The finder's OWN earlier send of this same link (a resend after a dropped connection, an old draft, another phone). It is already in their leads, so this is a success, not a duplicate.
     log_(c, d._hit['Find ID'], c.id, 'duplicate_resend', '', d._p.key, '');
-    return { ok: true, findId: d._hit['Find ID'], already: true };
+    return { ok: true, findId: d._hit['Find ID'], already: true, again: true };   // again = a link the finder sent before (not a resend of the same send)
   }
   if (d.duplicate) {
     // The finder only learns "already submitted". The attempt is recorded so you can prove who sent it first.
@@ -738,6 +738,7 @@ function submit_(c, body) {
   DETAIL_FIELDS.forEach(k => { o[k] = clean_(body[FIELD_KEY[k]], k === 'Quick Note' ? 400 : 200); });
   const asking = clean_(body.askingPrice, 20).replace(/[$,\s]/g, '');
   if (asking && !/^\d+(\.\d{1,2})?$/.test(asking)) return { ok: false, error: 'invalid', message: 'Enter the asking price as a number.' };
+  if (asking && parseFloat(asking) > 100000) return { ok: false, error: 'invalid', message: 'That asking price is too high. Enter it as a number up to 100000.' };
   if (!asking && body.noPrice !== true) return { ok: false, error: 'invalid', message: 'Enter the asking price, or tick "No price listed". Reload the page if you do not see that box.' };
   let price = '', meetAt = '';
   if (pre) {
