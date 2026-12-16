@@ -1,7 +1,8 @@
 /* Finder Portal app. Runs inside a shadow root so it never touches the page around it. Loaded by finder-portal/index.html and by the dashboard's Finders tab. */
 (function () {
 'use strict';
-const CSS = `:host{--p-bg:#0f1419;--p-card:#18202a;--p-line:#2a3542;--p-text:#e8edf2;--p-mute:#8fa0b3;--p-acc:#4da3ff;--p-ok:#3ecf8e;--p-warn:#f5b942;--p-bad:#ff6b6b;--p-r:12px}
+const CSS = `.fp-note{font-size:13px;margin:4px 0 0;min-height:18px}.fp-note.good{color:var(--p-ok)}.fp-note.bad{color:var(--p-bad)}.helpbtn{min-width:36px;min-height:36px;padding:4px 10px;font-weight:700;margin-right:6px}.card details{padding:8px 0;border-top:1px solid var(--p-line)}.card details:first-child{border-top:0}
+:host{--p-bg:#0f1419;--p-card:#18202a;--p-line:#2a3542;--p-text:#e8edf2;--p-mute:#8fa0b3;--p-acc:#4da3ff;--p-ok:#3ecf8e;--p-warn:#f5b942;--p-bad:#ff6b6b;--p-r:12px}
 @media (prefers-color-scheme:light){:host{--p-bg:#f4f6f9;--p-card:#fff;--p-line:#d9e0e8;--p-text:#17202a;--p-mute:#5b6b7d;--p-acc:#1a73e8;--p-ok:#188a5b;--p-warn:#a86a00;--p-bad:#c62828}}
 *{box-sizing:border-box}
 :host{display:block;background:var(--p-bg);color:var(--p-text);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
@@ -300,7 +301,7 @@ function money(v) { return v === '' || v == null ? '' : '$' + v; }
 // Speed: screens that only read data are remembered for 2 minutes and quietly refreshed in the background every minute, so tabs open instantly and stay current. A change clears only the screens it affects (a new lead clears the lead lists, not Profile).
 const READS = ['announcements', 'link_preview', 'admin_seller', 'admin_blocked', 'admin_insights', 'suggest_places', 'price_guide', 'my_finds', 'my_payouts', 'profile', 'get_find', 'admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_alerts', 'admin_push', 'admin_rates', 'admin_matches', 'meet_slots', 'admin_avatars', 'admin_settings'];
 const FRESH_MS = 120000;
-const AFFECTS = { welcome_seen: ['profile', 'announcements'], news_seen: ['announcements'], send_failed: [], payout_request: ['my_payouts', 'admin_payouts'], set_goal: ['my_payouts'], game_seen: ['my_payouts'], report_read: [], change_password: [], set_username: [], set_avatar: [], set_prefs: [], email_send_code: [], email_verify: [], submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
+const AFFECTS = { tour_seen: ['profile'], welcome_seen: ['profile', 'announcements'], news_seen: ['announcements'], send_failed: [], payout_request: ['my_payouts', 'admin_payouts'], set_goal: ['my_payouts'], game_seen: ['my_payouts'], report_read: [], change_password: [], set_username: [], set_avatar: [], set_prefs: [], email_send_code: [], email_verify: [], submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
 // Lead changes on your side clear only the lead screens. Before, an admin change wiped every saved screen (price guide, settings, pictures...), so the next tab or chip tap waited on the sheet.
 const LEAD_SCREENS = ['admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'admin_insights', 'admin_payouts', 'admin_matches', 'admin_alerts', 'my_finds', 'get_find', 'my_payouts', 'meet_slots'];
 ['admin_set_status', 'admin_mark_purchased', 'admin_unpurchase', 'admin_match_confirm', 'admin_match_dismiss', 'admin_pay_accepted', 'admin_pay_remove', 'admin_neg_paid', 'admin_mark_paid', 'admin_unpaid', 'admin_purchase_match', 'admin_scout_extra'].forEach(a => { AFFECTS[a] = LEAD_SCREENS; });
@@ -492,7 +493,7 @@ function signOut(expired) {
   if (!expired && S.role === 'admin') { SAVE.ops = []; lsSet(SAVE_KEY, null); }
   if (S.role === 'admin') setPending(null);
   if (S.token && !expired) api('logout');
-  S.role = null; closeSearch(); S.pgFind = ''; S.token = ''; S.name = ''; S.finderId = ''; S.asFinder = ''; S.openFind = null; S.welcome = null; S.brief = false;
+  S.role = null; closeSearch(); S.pgFind = ''; S.token = ''; S.name = ''; S.finderId = ''; S.asFinder = ''; S.openFind = null; S.welcome = null; S.brief = false; S.tour = null; S.help = false; S.tourDone = null; S.tourHidden = false;
   store('fp.role', null); store('fp.token', null); store('fp.name', null); store('fp.fid', null);
   render(expired ? 'Your session ended. Please sign in again.' : '');
 }
@@ -547,93 +548,254 @@ function expenseToast(j) {
   toast([EXP.inn ? 'Added ' + cad(EXP.inn) + ' to Expenses.' : '', EXP.out ? 'Took ' + cad(EXP.out) + ' back out of Expenses: it now counts in the device cost.' : '', EXP.note].filter(Boolean).join(' '));
 }
 
-/* ---------- new finder sign-up (four steps), then the briefing ---------- */
+/* ---------- new finder sign-up: one screen, then an optional setup, then the tour ---------- */
 // Everything typed stays in memory only until "Create account"; the password is never saved on the device.
-const SIGN = { step: 1, inv: '', un: '', unOff: false, photo: '', pw: '', pw2: '', em: '', cons: false };
-function signReset() { Object.assign(SIGN, { step: 1, inv: '', un: '', unOff: false, photo: '', pw: '', pw2: '', em: '', cons: false }); }
-function signProblem(n) {
-  if (n === 1) return !SIGN.inv.trim() ? 'Enter your invite code.' : '';
-  if (n === 2) return SIGN.unOff ? '' : !/^[A-Za-z0-9._-]{3,20}$/.test(SIGN.un.trim().replace(/^@/, '')) ? 'Pick a username of 3 to 20 letters, numbers, dots, dashes or underscores.' : '';
-  if (n === 4) return SIGN.pw.length < 6 ? 'Your password needs at least 6 characters.' : SIGN.pw !== SIGN.pw2 ? 'The two passwords do not match.' : !SIGN.cons ? 'Tick the consent box to continue.' : '';
-  return '';
+// An invite link (...?invite=CODE) opens this screen with the code already in.
+let INVITE_PARAM = (() => { try { const v = new URLSearchParams(location.search).get('invite'); return v ? v.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 40) : ''; } catch (e) { return ''; } })();
+const SIGN = { inv: INVITE_PARAM, un: '', unOff: false, pw: '', cons: false };
+function signReset() { INVITE_PARAM = ''; Object.assign(SIGN, { inv: '', un: '', unOff: false, pw: '', cons: false }); }
+const UN_OK = /^[A-Za-z0-9._-]{3,20}$/;
+// "Copy invite message": a ready-to-send text with the sign-up link, which opens the sign-up screen with the code already in.
+async function copyInvite(name, code) {
+  let base = '';
+  try { const r = await api('admin_settings'); base = (r && r.settings && r.settings.finder_site_url) || ''; } catch (e) { }
+  if (!base && !HOST.classList.contains('fp-embed')) base = location.origin + location.pathname;
+  const link = base ? base.replace(/[?#].*$/, '') + '?invite=' + encodeURIComponent(code) : '';
+  const text = 'Hi ' + name + ', you are invited to join the finder team.\n' + (link ? 'Open this link to sign up: ' + link + '\n' : '') + 'Your invite code: ' + code + (link ? '' : '\nOpen the finder site, choose Sign up and enter it.') + '\nIt works once.';
+  try { await navigator.clipboard.writeText(text); toast(link ? 'Invite message copied.' : 'Invite message copied. Add the finder site address in Settings to include a link.'); } catch (e) { toast('Could not copy. Select the code instead.'); }
 }
 function signUp() {
-  const wrap = h('div');
-  function draw(error) {
-    wrap.textContent = '';
-    const n = SIGN.step, out = h('div', { 'aria-live': 'polite' }), f = h('form', { novalidate: true });
-    const field = (key, id, label, props) => [h('label', { for: id }, label), h('input', Object.assign({ id: id, value: SIGN[key], oninput: e => { SIGN[key] = e.target.value; } }, props))];
-    const add = (...k) => f.append(...k.flat().filter(Boolean));
-    const next = h('button', { class: 'btn pri', type: 'submit' }, n === 4 ? 'Create account' : n === 3 && !SIGN.photo ? 'Skip for now' : 'Continue');
-    if (n === 1) add(h('h3', null, 'Join the finder team'), h('p', { class: 'mute' }, 'Enter the invite code you were given.'),
-      field('inv', 'inv', 'Invite code', { autocapitalize: 'characters', autocomplete: 'off' }));
-    if (n === 2) add(h('h3', null, 'Create your username'), h('p', { class: 'mute' }, SIGN.unOff ? 'Usernames are switched off right now. Press Continue.' : 'You can sign in with it. Isaiah still sees your real name.'),
-      SIGN.unOff ? null : field('un', 'un', 'Username (3 to 20 letters or numbers)', { autocomplete: 'username', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', maxlength: '20' }));
-    if (n === 3) {
-      const file = h('input', { type: 'file', accept: 'image/*', class: 'sr', tabindex: '-1', 'aria-hidden': 'true' });
-      file.addEventListener('change', async () => {
-        const x = file.files && file.files[0]; if (!x) return;
-        try { SIGN.photo = await shrinkPhoto(x); if (SIGN.step === 3) draw(); } catch (e) { out.textContent = ''; out.append(msg('err', 'That picture could not be used. Pick a normal photo.')); }
-      });
-      add(h('h3', null, 'Add a profile photo (optional)'), h('p', { class: 'mute' }, 'You can change it later in Profile.'),
-        h('div', { class: 'pic' }, avatar(SIGN.photo, SIGN.un || 'F', 96), h('div', { class: 'row picacts' },
-          h('button', { type: 'button', class: 'btn', onclick: () => file.click() }, SIGN.photo ? 'Change photo' : 'Choose photo'),
-          SIGN.photo ? h('button', { type: 'button', class: 'btn', onclick: () => { SIGN.photo = ''; draw(); } }, 'Remove') : null)), file);
-    }
-    if (n === 4) add(h('h3', null, 'Create your password'),
-      field('pw', 'pw', 'Password (6 or more characters)', { type: 'password', autocomplete: 'new-password' }), field('pw2', 'pw2', 'Type it again', { type: 'password', autocomplete: 'new-password' }),
-      field('em', 'em', 'Email for alerts (optional)', { type: 'email', autocomplete: 'email' }),
-      h('label', { class: 'opt' }, h('input', { type: 'checkbox', id: 'cons', checked: SIGN.cons, onchange: e => { SIGN.cons = e.target.checked; } }), h('span', null, CONSENT_TEXT)));
-    add(h('div', { class: 'row', style: 'margin-top:14px' }, n > 1 ? h('button', { type: 'button', class: 'btn', onclick: () => { SIGN.step--; draw(); } }, 'Back') : null, next));
-    if (error) out.append(msg('err', error));
-    f.addEventListener('submit', async e => {
-      e.preventDefault();
-      const bad = signProblem(n);
-      if (bad) { out.textContent = ''; out.append(msg('err', bad)); return; }
-      if (n < 4) { SIGN.step++; draw(); return; }
-      next.disabled = true; out.textContent = '';
-      let j;
-      try { j = await api('activate', { inviteCode: SIGN.inv.trim(), password: SIGN.pw, email: SIGN.em.trim(), username: SIGN.unOff ? '' : SIGN.un.trim(), consent: SIGN.cons, consentText: CONSENT_TEXT }); }
-      catch (x) { j = { ok: false, message: 'Could not sign up. Check your connection and try again.' }; }
-      next.disabled = false;
-      if (!j || !j.ok) {
-        const m = (j && j.message) || 'Could not sign up.';
-        // Send them back to the step that holds the problem.
-        if (j && j.error === 'off' && /username/i.test(m)) { SIGN.unOff = true; SIGN.step = 2; }
-        else if (/invite code/i.test(m)) SIGN.step = 1;
-        else if (j && j.error === 'invalid' && /username/i.test(m)) SIGN.step = 2;
-        draw(m); return;
-      }
-      const photo = SIGN.photo;
-      signReset();
-      S.welcome = { id: j.finderId || '', un: j.username || '' };
-      S.brief = true;
-      signedIn('finder', j);
-      if (photo) {
-        let r; try { r = await saveProfile('set_avatar', { image: photo }); } catch (x) { r = null; }
-        if (r && r.ok) { const el = ROOT.querySelector('.whoava'); if (el) paintAvatar(el, r.avatar, r.name); }
-        else toast('Your photo did not save. You can add it under Profile.');
-      }
-    });
-    wrap.append(h('div', { class: 'mute' }, 'Step ' + n + ' of 4'), h('div', { class: 'step', 'aria-hidden': 'true' }, ['Invite', 'Username', 'Photo', 'Password'].map((t, i) => h('div', { class: i < n ? 'on' + (i === n - 1 ? ' now' : '') : '' }, t))), f, out);
+  const wrap = h('div'), out = h('div', { 'aria-live': 'polite' });
+  const note = () => h('div', { class: 'mute fp-note', 'aria-live': 'polite' });
+  const inv = h('input', { id: 'inv', value: SIGN.inv, autocapitalize: 'characters', autocomplete: 'off', spellcheck: 'false', maxlength: '40' }), invNote = note();
+  const un = h('input', { id: 'un', value: SIGN.un, autocomplete: 'username', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', maxlength: '20' }), unNote = note();
+  const pw = h('input', { id: 'pw', type: 'password', autocomplete: 'new-password', value: SIGN.pw }), rule = note();
+  const eye = h('button', { type: 'button', class: 'btn', 'aria-pressed': 'false', onclick: () => { const on = pw.type === 'password'; pw.type = on ? 'text' : 'password'; eye.textContent = on ? 'Hide' : 'Show'; eye.setAttribute('aria-pressed', String(on)); } }, 'Show');
+  const cons = h('input', { type: 'checkbox', id: 'cons', checked: SIGN.cons });
+  const go = h('button', { class: 'btn pri', type: 'submit' }, 'Create account');
+  const unWrap = h('div');
+  let okInv = false, seqI = 0, seqU = 0, tI = 0, tU = 0;
+  const setNote = (el, kind, text) => { el.className = 'fp-note ' + (kind === 'good' ? 'good' : kind === 'bad' ? 'bad' : 'mute'); el.textContent = text; };
+  const drawRule = () => { const ok = SIGN.pw.length >= 6; setNote(rule, SIGN.pw ? (ok ? 'good' : 'bad') : 'mute', (ok ? '✓ ' : '') + '6 or more characters. Easy ones like "password" or "123456" are not allowed.'); };
+  const drawUn = () => { unWrap.textContent = ''; if (SIGN.unOff) { unWrap.append(h('div', { class: 'mute' }, 'Usernames are switched off right now. You will sign in with your Finder ID.')); return; } unWrap.append(h('label', { for: 'un' }, 'Username (3 to 20 letters or numbers)'), un, unNote); };
+  async function checkInv() {
+    const v = SIGN.inv.trim(), my = ++seqI; okInv = false;
+    if (!v) { setNote(invNote, 'mute', ''); return; }
+    setNote(invNote, 'mute', 'Checking...');
+    let j; try { j = await api('check_invite', { inviteCode: v }); } catch (e) { j = null; }
+    if (my !== seqI) return;
+    if (!j) { setNote(invNote, 'mute', 'Could not check it right now. You can still press Create account.'); okInv = true; return; }
+    if (j.ok) { okInv = true; setNote(invNote, 'good', '✓ Welcome, ' + j.name + '. This code is yours.'); if (j.usernamesOn === false) { SIGN.unOff = true; drawUn(); } else if (SIGN.un) checkUn(); }
+    else setNote(invNote, 'bad', j.message || 'That invite code is not right.');
   }
-  draw();
+  async function checkUn() {
+    const v = SIGN.un.trim().replace(/^@/, ''), my = ++seqU;
+    if (!v) { setNote(unNote, 'mute', ''); return; }
+    if (!UN_OK.test(v)) { setNote(unNote, 'bad', 'Use 3 to 20 letters, numbers, dots, dashes or underscores.'); return; }
+    if (!okInv) { setNote(unNote, 'mute', 'Enter your invite code first and I will check this name.'); return; }
+    let j; try { j = await api('check_username', { inviteCode: SIGN.inv.trim(), username: v }); } catch (e) { j = null; }
+    if (my !== seqU) return;
+    if (!j || !j.ok) { setNote(unNote, 'mute', ''); return; }
+    setNote(unNote, j.available ? 'good' : 'bad', j.available ? '✓ ' + v + ' is available' : (j.message || 'That name is taken. Try another.'));
+  }
+  inv.addEventListener('input', () => { SIGN.inv = inv.value; clearTimeout(tI); tI = setTimeout(checkInv, 500); });
+  inv.addEventListener('blur', () => { clearTimeout(tI); checkInv(); });
+  un.addEventListener('input', () => { SIGN.un = un.value; clearTimeout(tU); tU = setTimeout(checkUn, 450); });
+  pw.addEventListener('input', () => { SIGN.pw = pw.value; drawRule(); });
+  cons.addEventListener('change', () => { SIGN.cons = cons.checked; });
+  const f = h('form', { novalidate: true },
+    h('h3', null, 'Join the finder team'),
+    h('p', { class: 'mute' }, 'One screen, about a minute. Photo and email come after, and both are optional.'),
+    h('label', { for: 'inv' }, 'Invite code'), inv, invNote, unWrap,
+    h('label', { for: 'pw' }, 'Password'), h('div', { class: 'row' }, h('div', { class: 'grow' }, pw), eye), rule,
+    h('label', { class: 'opt' }, cons, h('span', null, CONSENT_TEXT)),
+    h('div', { class: 'row', style: 'margin-top:14px' }, go));
+  drawUn(); drawRule();
+  f.addEventListener('submit', async e => {
+    e.preventDefault(); out.textContent = '';
+    const u = SIGN.un.trim().replace(/^@/, '');
+    const bad = !SIGN.inv.trim() ? ['inv', 'Enter your invite code.'] : !SIGN.unOff && !UN_OK.test(u) ? ['un', 'Pick a username of 3 to 20 letters, numbers, dots, dashes or underscores.'] : SIGN.pw.length < 6 ? ['pw', 'Your password needs at least 6 characters.'] : !SIGN.cons ? ['cons', 'Tick the box to agree to the finder terms.'] : null;
+    if (bad) { out.append(msg('err', bad[1])); const el = f.querySelector('#' + bad[0]); if (el) el.focus(); return; }
+    go.disabled = true;
+    let j;
+    try { j = await api('activate', { inviteCode: SIGN.inv.trim(), password: SIGN.pw, email: '', username: SIGN.unOff ? '' : u, consent: SIGN.cons, consentText: CONSENT_TEXT }); }
+    catch (x) { j = { ok: false, message: 'Could not sign up. Check your connection and try again.' }; }
+    go.disabled = false;
+    if (!j || !j.ok) {
+      const m = (j && j.message) || 'Could not sign up.';
+      if (j && j.error === 'off' && /username/i.test(m)) { SIGN.unOff = true; drawUn(); }
+      out.append(msg('err', m));
+      const el = /invite code/i.test(m) ? inv : /username/i.test(m) && !SIGN.unOff ? un : /password/i.test(m) ? pw : null; if (el) el.focus();
+      return;
+    }
+    signReset();
+    S.welcome = { id: j.finderId || '', un: j.username || '' };
+    S.brief = true;
+    signedIn('finder', j);
+  });
+  wrap.append(f, out);
+  if (SIGN.inv) setTimeout(checkInv, 0);
   return wrap;
 }
-// Shown once, right after sign-up.
+// Shown once, right after sign-up: two optional things, where to find your login, then the tour.
 function briefing(box) {
-  const w = S.welcome || {};
-  const pay = payScheme();
-  box.append(h('h2', null, 'Welcome, ' + S.name), h('p', { class: 'mute' }, 'Here is your quick briefing before your first lead.'),
-    h('div', { class: 'card' }, h('h3', null, 'What you do'), h('p', null, 'Find phones, laptops and PCs that can be resold for a profit, mostly on Facebook Marketplace and Kijiji.')),
-    h('div', { class: 'card' }, h('h3', null, 'How to submit'), h('ol', null,
-      h('li', null, 'Copy the listing link and check "Price targets".'),
-      h('li', null, 'Open "Send a lead", paste the link and pick how far you got with the seller.'),
-      h('li', null, 'Press Send, then follow its status under your leads: Pending, In negotiation, Accepted or Passed.'))),
-    pay,
+  const w = S.welcome || {}, out = h('div', { 'aria-live': 'polite' });
+  const picSlot = h('div'), file = h('input', { type: 'file', accept: 'image/*', class: 'sr', tabindex: '-1', 'aria-hidden': 'true' });
+  const drawPic = src => { picSlot.replaceChildren(h('div', { class: 'pic' }, avatar(src || '', S.name || 'F', 72), h('div', { class: 'row picacts' }, h('button', { type: 'button', class: 'btn', onclick: () => file.click() }, src ? 'Change photo' : 'Choose photo')))); };
+  file.addEventListener('change', async () => {
+    const x = file.files && file.files[0]; if (!x) return;
+    out.textContent = '';
+    try {
+      const img = await shrinkPhoto(x), r = await saveProfile('set_avatar', { image: img });
+      if (r && r.ok) { drawPic(img); const el = ROOT.querySelector('.whoava'); if (el) paintAvatar(el, r.avatar, r.name); } else out.append(msg('err', 'Your photo did not save. You can add it under Profile.'));
+    } catch (e) { out.append(msg('err', 'That picture could not be used. Pick a normal photo.')); }
+  });
+  drawPic('');
+  const em = h('input', { id: 'bem', type: 'email', inputmode: 'email', autocomplete: 'email', placeholder: 'you@gmail.com' }), emOut = h('div', { 'aria-live': 'polite' });
+  const emGo = h('button', { type: 'button', class: 'btn', onclick: async () => {
+    const v = em.value.trim(); emOut.textContent = '';
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) { emOut.append(msg('err', 'That email address does not look right.')); return; }
+    emGo.disabled = true; let r; try { r = await saveProfile('set_prefs', { email: v }); } catch (e) { r = null; } emGo.disabled = false;
+    emOut.append(r && r.ok ? msg('good', 'Saved. To get alerts, open Profile later and press Send code to verify it.') : msg('err', (r && r.message) || 'Could not save. Try again.'));
+  } }, 'Save email');
+  const start = () => { S.brief = false; S.welcome = null; S.tour = { n: 1 }; render(); scrollTo(scrollX, 0); };
+  box.append(h('h2', null, 'Welcome, ' + S.name), h('p', { class: 'mute' }, 'Your account is ready. Two optional extras, then a short tour of the site.'),
+    h('div', { class: 'card' }, h('h3', null, 'Profile photo (optional)'), h('div', { class: 'mute' }, 'So Isaiah knows who sent the lead. You can change it later in Profile.'), picSlot, file),
+    h('div', { class: 'card' }, h('h3', null, 'Email for alerts (optional)'), h('div', { class: 'mute' }, 'A short email when a lead is accepted, passed or paid.'), h('label', { for: 'bem' }, 'Email (optional)'), em, emGo, emOut),
+    h('div', { class: 'card' }, h('h3', null, 'Put this site on your home screen'), h('div', { class: 'mute' }, 'iPhone: open this page in Safari, tap Share, then Add to Home Screen. Android: open the browser menu and tap Add to Home screen. Then it opens like an app.')),
     h('div', { class: 'card' }, h('h3', null, 'Keep this for next time'), h('div', null, 'Finder ID: ', h('b', null, w.id || S.finderId)), w.un ? h('div', null, 'Username: ', h('b', null, w.un)) : null, h('div', { class: 'mute' }, 'Sign in with either one and the password you just chose.')),
-    h('p', { style: 'text-align:center' }, h('b', null, 'Good luck, and happy hunting!')),
-    h('button', { type: 'button', class: 'btn pri', style: 'width:100%', onclick: () => { S.brief = false; S.welcome = null; S.tab = 'send'; render(); } }, 'Send my first lead'));
+    out,
+    h('button', { type: 'button', class: 'btn pri', style: 'width:100%', onclick: start }, 'Start the tour (about 3 minutes)'),
+    h('button', { type: 'button', class: 'btn', style: 'width:100%;margin-top:8px', onclick: () => { S.brief = false; S.welcome = null; S.tab = 'home'; render(); } }, 'Skip for now'),
+    h('p', { class: 'mute', style: 'text-align:center' }, 'You can open the tour any time from the ? button at the top.'));
+}
+
+/* ---------- the tour, the help guide and the "?" button ---------- */
+// Progress is saved on the finder's account, so ticks and "Resume" follow them to any phone. Nothing in the tour sends or changes a real lead.
+const LESSON_IDS = ['1', '2', '3', '4', '5', '6', '7', '8'];
+function minPayoutNow() { return S.opts && S.opts.minPayout !== undefined ? +S.opts.minPayout : 125; }
+const LESSONS = [
+  ['What you do', 'Find a good phone, laptop or PC for sale, and send Isaiah the link.', () => [
+    h('p', null, 'You look for phones, laptops and PCs listed for less than they are worth, mostly on Facebook Marketplace and Kijiji.'),
+    h('p', null, 'When you find one, you send Isaiah the link here. If he buys it, you get paid. You never buy or pay for anything yourself.')]],
+  ['Copy the listing link', 'The link is how Isaiah finds the exact listing.', () => [
+    h('ol', null, h('li', null, 'Open the listing in the Facebook or Kijiji app or website.'), h('li', null, 'Tap Share, then Copy link.'), h('li', null, 'Come back here, open Send a lead, and paste it into the link box.')),
+    h('p', { class: 'mute' }, 'Tip: if you added this site to your home screen on Android, you can also share a listing straight to it.')]],
+  ['Check the price target', 'Isaiah only wants listings at a good price.', () => [
+    h('p', null, 'Open Price targets to see the most Isaiah will pay for each model. When you type the asking price on Send a lead, the site checks it for you:'),
+    h('div', { class: 'msg good' }, 'Great price, at or under target.'), h('div', { class: 'msg warn' }, 'Likely too high. You can still send it.'),
+    h('p', { class: 'mute' }, 'A "too high" warning does not stop you. Isaiah makes the call.')]],
+  ['Let the site fill it in', 'Save typing: the site can read the listing for you.', () => [
+    h('p', null, 'On Send a lead, the "Fill it in for me" card has a Read my link button. Press it and the site reads the listing and fills in what it can.'),
+    h('p', null, 'Always look over what it filled in. If something is wrong or missing, fix it yourself.')]],
+  ['Say what happened', 'Tell Isaiah how far you got with the seller.', () => [
+    h('p', null, 'Pick one:'), h('ul', null, h('li', null, h('b', null, 'Sent'), ': you only found it.'), h('li', null, h('b', null, 'Sent, but you negotiated'), ': you talked the price down.'), h('li', null, h('b', null, 'Negotiated, and the seller will deliver'), ': you got a price and delivery.')),
+    h('p', null, 'The asking price is required. If the listing shows none, tick "No price listed". Then tick the box that says:'),
+    h('div', { class: 'mute' }, '"' + DEALBREAKERS + '"'), h('p', null, 'Only tick it if it is true. Then press Send.')]],
+  ['Follow your leads', 'My leads shows where every lead stands.', () => [
+    h('ul', null, h('li', null, h('b', null, 'Pending'), ': waiting for Isaiah to look.'), h('li', null, h('b', null, 'In negotiation'), ': he is talking to the seller.'), h('li', null, h('b', null, 'Accepted'), ': he is going ahead.'), h('li', null, h('b', null, 'Passed'), ': not this time.')),
+    h('p', null, 'A Passed lead is not a mistake. Its tip tells you what to look for next time.')]],
+  ['Getting paid', 'You are paid by e-Transfer when your lead is bought.', () => [
+    payScheme(),
+    h('p', null, 'Your balance is on Home and under Earnings. When you are owed ' + cad(minPayoutNow()) + ' or more, a Request payout button appears. Below that, it waits until you reach it.'),
+    h('p', null, 'After you request, expect your money in 1 to 7 days.')]],
+  ['Finding your way around', 'Every tab, and where to get help.', () => [
+    h('ul', null, h('li', null, h('b', null, 'Home'), ': your money, recent leads and news.'), h('li', null, h('b', null, 'Send a lead'), ': where you send a link.'), h('li', null, h('b', null, 'My leads'), ' and ', h('b', null, 'Drafts'), ': what you sent and what you saved for later.'), h('li', null, h('b', null, 'Price targets'), ', ', h('b', null, 'Earnings'), ', ', h('b', null, 'Announcements'), ', ', h('b', null, 'Profile'), '.')),
+    h('p', null, 'On a phone, some tabs sit under More. If you ever feel lost, press the ? button at the top: it explains the screen you are on and reopens this tour.')]]
+];
+function tourDoneNow() { return Array.isArray(S.tourDone) ? S.tourDone : []; }
+function nextLesson() { const d = tourDoneNow(); return LESSON_IDS.find(x => d.indexOf(x) < 0) || ''; }
+async function loadTour() {
+  try { const j = await api('profile'); if (j && j.ok) { S.tourDone = j.tourDone || []; S.tourHidden = !!j.tourCardHidden; if (j.opts) S.opts = j.opts; } } catch (e) { }
+}
+function markLesson(id) {
+  const d = tourDoneNow(); if (d.indexOf(id) < 0) S.tourDone = d.concat(id);
+  if (S.role === 'finder' && !S.asFinder) api('tour_seen', { lesson: id }).catch(() => { });
+}
+function openTour(n) { S.help = false; S.brief = false; S.tour = { n: n || nextLesson() || '1' }; render(); scrollTo(scrollX, 0); }
+function openHelp() { S.tour = null; S.help = true; render(); scrollTo(scrollX, 0); }
+function closeTour() { S.tour = null; S.help = false; render(); scrollTo(scrollX, 0); }
+function tourScreen(box) {
+  if (S.tour) return lessonScreen(box);
+  return helpHub(box);
+}
+function lessonScreen(box) {
+  const n = S.tour.n, i = LESSON_IDS.indexOf(String(n)), practice = n === 'p';
+  const total = 8;
+  if (practice) return practiceScreen(box);
+  const [title, line, body] = LESSONS[i];
+  const last = i === total - 1;
+  box.append(h('div', { class: 'mute' }, 'Lesson ' + (i + 1) + ' of ' + total), h('div', { class: 'step', 'aria-hidden': 'true' }, LESSON_IDS.map((x, k) => h('div', { class: k <= i ? 'on' + (k === i ? ' now' : '') : '' }, ''))),
+    h('h2', null, title), h('p', { class: 'mute' }, line), h('div', { class: 'card' }, ...body()),
+    h('div', { class: 'row', style: 'margin-top:14px' },
+      i > 0 ? h('button', { type: 'button', class: 'btn', onclick: () => { S.tour = { n: LESSON_IDS[i - 1] }; render(); scrollTo(scrollX, 0); } }, 'Back') : null,
+      h('button', { type: 'button', class: 'btn pri', onclick: () => { markLesson(String(n)); if (last) { S.tour = { n: 'p' }; } else S.tour = { n: LESSON_IDS[i + 1] }; render(); scrollTo(scrollX, 0); } }, last ? 'Try a practice lead' : 'Next')),
+    h('button', { type: 'button', class: 'btn', style: 'margin-top:10px', onclick: openHelp }, 'Leave the tour'));
+}
+// Practice: a pretend lead with sample details. Nothing here reaches the server except that the lesson is ticked off.
+function practiceScreen(box) {
+  const out = h('div', { 'aria-live': 'polite' });
+  const send = h('button', { type: 'button', class: 'btn pri', onclick: () => {
+    send.disabled = true; out.replaceChildren(msg('good', 'Practice lead "sent". Nothing was really sent, and Isaiah never sees it.'),
+      h('p', null, 'A real lead looks just like this. It then shows up under My leads as Pending.'),
+      h('button', { type: 'button', class: 'btn pri', onclick: () => { markLesson('p'); S.tour = null; S.help = false; S.tab = 'home'; render(); scrollTo(scrollX, 0); toast('Tour finished. You can reopen it any time from the ? button.'); } }, 'Finish the tour'));
+  } }, 'Send practice lead');
+  box.append(h('div', { class: 'mute' }, 'Practice'), h('h2', null, 'Try a practice lead'), h('p', { class: 'mute' }, 'This is a pretend lead with sample details. Nothing is sent.'),
+    h('div', { class: 'card' },
+      h('label', null, 'Listing link'), h('input', { value: 'https://www.kijiji.ca/v-cell-phone/example-listing', readonly: 'readonly' }),
+      h('label', null, 'Asking price'), h('input', { value: '$200', readonly: 'readonly' }), h('div', { class: 'msg good' }, 'Great price, at or under target.'),
+      h('label', null, 'What happened'), h('input', { value: 'Sent', readonly: 'readonly' }), send),
+    out, h('button', { type: 'button', class: 'btn', style: 'margin-top:10px', onclick: openHelp }, 'Back to the guide'));
+}
+const QUICK = [
+  ['How do I send a lead?', 'Copy the listing link, open Send a lead, paste it, check the price, say what happened, tick the box, press Send.'],
+  ['What does Passed mean?', 'Isaiah is not going ahead with that one. Open the lead to read its tip for next time.'],
+  ['When do I get paid?', 'When your lead is bought or accepted for pay. Request a payout from Home or Earnings once you are owed the minimum. It arrives in 1 to 7 days.'],
+  ['I sent something by mistake', 'Tell Isaiah what happened and which lead it was. He can sort it out.'],
+  ['Where is my saved draft?', 'Under Drafts (under More on a phone).']
+];
+function helpHub(box) {
+  const d = tourDoneNow(), nx = nextLesson();
+  box.append(h('div', { class: 'row between' }, h('h2', { class: 'grow' }, 'How it works'), h('button', { type: 'button', class: 'btn', onclick: closeTour }, 'Close')),
+    h('p', { class: 'mute' }, 'Lost? Start here. Open any lesson, in any order.'),
+    nx ? h('button', { type: 'button', class: 'btn pri', style: 'width:100%', onclick: () => openTour(nx) }, d.length ? 'Resume lesson ' + nx : 'Start the tour') : h('div', { class: 'msg good' }, 'You have finished all 8 lessons.'),
+    h('div', { class: 'card' }, ...LESSONS.map(([t], i) => { const id = LESSON_IDS[i], done = d.indexOf(id) >= 0; return h('button', { type: 'button', class: 'h-row', onclick: () => openTour(id) }, h('span', null, h('b', null, (i + 1) + '. ' + t)), h('span', { class: 'st ' + (done ? 'Accepted' : id === nx ? 'In-negotiation' : '') }, done ? 'Done' : id === nx ? 'Up next' : 'Open')); }),
+      h('button', { type: 'button', class: 'h-row', onclick: () => openTour('p') }, h('span', null, h('b', null, 'Practice lead')), h('span', { class: 'st ' + (d.indexOf('p') >= 0 ? 'Accepted' : '') }, d.indexOf('p') >= 0 ? 'Done' : 'Open'))),
+    h('h3', null, 'Quick answers'), h('div', { class: 'card' }, ...QUICK.map(([q, a]) => h('details', null, h('summary', null, q), h('p', { class: 'mute' }, a)))));
+}
+// The "?" in the header: what this screen is for, and the way into the full guide.
+const TAB_HELP = {
+  home: 'Home shows your money, your recent leads and the newest price targets.',
+  send: 'Paste a listing link, check the price, say what happened, tick the box and press Send. Nothing is final until you press Send.',
+  rewards: 'Rewards shows your points and goals.',
+  mine: 'My leads shows every lead you sent and where it stands: Pending, In negotiation, Accepted or Passed. Open one to read its tip.',
+  drafts: 'Drafts are leads you started and saved. Finish and send them when you are ready.',
+  prices: 'Price targets show the most Isaiah will pay for each model. Check one before you send.',
+  earn: 'Earnings shows what you earned, what was paid and what you are owed. You can request a payout here once you are owed ' + '$125' + ' or more.',
+  news: 'Announcements are messages from Isaiah.',
+  profile: 'Profile is for your photo, username, email and password.'
+};
+function helpButton() {
+  return h('button', { type: 'button', class: 'btn helpbtn', 'aria-label': 'Help', onclick: () => {
+    let t = TAB_HELP[S.tab] || 'Use the tabs to move around.';
+    if (S.tab === 'earn') t = t.replace('$125', cad(minPayoutNow()));
+    const p = popUp('Help', h('p', null, t), h('button', { type: 'button', class: 'btn pri', style: 'width:100%', onclick: () => { p.close(); openHelp(); } }, 'Open the full guide'), h('button', { type: 'button', class: 'btn', style: 'width:100%;margin-top:8px', onclick: () => p.close() }, 'Close'));
+  } }, '?');
+}
+// A card on Home for the first weeks: Resume the tour, or hide it for good.
+function tourCard() {
+  if (S.asFinder) return null;
+  const card = h('section', { class: 'card h-tour', style: 'display:none' });
+  loadTour().then(() => {
+    const nx = nextLesson();
+    if (S.tourHidden || !nx) return;
+    const started = tourDoneNow().length > 0;
+    card.replaceChildren(h('h3', null, 'Feeling lost?'), h('div', { class: 'mute' }, started ? 'Pick up the tour where you left off. It takes a few minutes.' : 'A short tour shows how the site works, step by step.'),
+      h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { type: 'button', class: 'btn pri', onclick: () => openTour(nx) }, started ? 'Resume lesson ' + nx : 'Start the tour'), h('button', { type: 'button', class: 'btn', onclick: openHelp }, 'All lessons'),
+        h('button', { type: 'button', class: 'btn', onclick: () => { S.tourHidden = true; card.style.display = 'none'; api('tour_seen', { hideCard: true }).catch(() => { }); toast('Hidden. The ? button at the top always brings it back.'); } }, 'Hide this card')));
+    card.style.display = '';
+  });
+  return card;
 }
 
 /* ---------- home: the first screen a finder sees ---------- */
@@ -708,7 +870,7 @@ function homeScreen() {
       h('span', { class: 'st In-negotiation' }, x.oldLo === null ? 'New' : 'Updated'))).concat(list.length > 3 ? h('div', { class: 'mute' }, 'and ' + (list.length - 3) + ' more') : []);
   });
   return h('div', { class: 'home' }, h('h2', null, 'Welcome back, ' + (S.asFinder || S.name)), h('p', { class: 'mute' }, 'Here is where your leads stand.'),
-    h('div', { class: 'h-grid' }, h('div', { class: 'h-col' }, emailPrompt(), send, tallies, recent), h('div', { class: 'h-col' }, earned, progress, targets)));
+    h('div', { class: 'h-grid' }, h('div', { class: 'h-col' }, tourCard(), emailPrompt(), send, tallies, recent), h('div', { class: 'h-col' }, earned, progress, targets)));
 }
 
 /* ---------- price targets ---------- */
@@ -920,7 +1082,7 @@ async function news(box, admin) {
 /* ---------- signed-out screens ---------- */
 function renderAuth(notice) {
   const app = $('#app'); app.textContent = '';
-  let mode = 'login';
+  let mode = INVITE_PARAM ? 'invite' : 'login';
   const box = h('div');
   function draw() {
     box.textContent = '';
@@ -1412,6 +1574,11 @@ function payoutAsk(j) {
   if (j.payout.open) { asked(j.payout.open); return wrap; }
   const owing = payBalance(j).owing;
   if (!(owing > 0)) return wrap;
+  const min = +j.payout.min || 0;
+  if (Math.round(owing * 100) < Math.round(min * 100)) {
+    wrap.append(h('button', { type: 'button', class: 'btn', disabled: 'disabled' }, 'Request payout'), h('div', { class: 'mute' }, 'You can request a payout once you are owed ' + cad(min) + '. You are owed ' + cad(owing) + ', so ' + cad(Math.round((min - owing) * 100) / 100) + ' to go.'));
+    return wrap;
+  }
   wrap.append(h('button', { type: 'button', class: 'btn pri', onclick: () => {
     const email = h('input', { type: 'email', id: 'payem', maxlength: '120', autocomplete: 'email', value: j.payout.email || '' }), err = h('div', { 'aria-live': 'polite' });
     const go = h('button', { type: 'submit', class: 'btn pri' }, 'Yes, send it here'), no = h('button', { type: 'button', class: 'btn', onclick: () => p.close() }, 'Cancel');
@@ -3112,6 +3279,7 @@ async function profile(box) {
   box.append(h('div', { class: 'card' }, title_, h('div', { class: 'mute' }, 'Finder ID: ' + j.finderId), picSlot, signIn, unSlot,
     h('h3', null, 'Alerts'), h('label', { class: 'opt' }, mail, h('span', null, h('b', null, 'Email notifications'), h('div', { class: 'mute' }, 'A short email when a lead is accepted, rejected or paid. Add and verify your email below.'))),
     h('label', { for: 'email' }, 'Email (optional, saves by itself)'), email, h('label', { for: 'phone' }, 'Phone number (optional, only you and the admin can see it)'), phone, mailOut, mailSlot,
+    h('h3', null, 'How it works'), h('div', { class: 'mute' }, 'Lost? The tour and quick answers are always here.'), h('div', { class: 'row', style: 'margin:8px 0' }, h('button', { type: 'button', class: 'btn', onclick: openHelp }, 'Open the guide')),
     passwordSection(j),
     h('h3', null, 'Pay'), h('p', { class: 'mute' }, 'You are paid by e-transfer when a purchase goes through. Pay window: ' + (j.payByDays === 'TBD' ? 'to be confirmed' : j.payByDays + ' days') + '.')));
 }
@@ -3705,7 +3873,7 @@ async function finders(box) {
     const r = await api('admin_add_finder', { name: name.value });
     out.textContent = '';
     if (!r.ok) { out.append(msg('err', r.message || 'Could not add.')); return; }
-    out.append(h('div', { class: 'msg good' }, 'Give this code to ' + r.name + '. It is all they need to sign up, and it stays in the list below until they use it.', h('div', null, 'Invite code: ', h('span', { class: 'code' }, r.inviteCode))));
+    out.append(h('div', { class: 'msg good' }, 'Give this code to ' + r.name + '. It is all they need to sign up, and it stays in the list below until they use it.', h('div', null, 'Invite code: ', h('span', { class: 'code' }, r.inviteCode)), h('div', { style: 'margin-top:8px' }, h('button', { type: 'button', class: 'btn pri', onclick: () => copyInvite(r.name, r.inviteCode) }, 'Copy invite message'))));
     name.value = '';
     S.flash = 'Added ' + r.name + '. Their invite code is in the list below.'; render();
   } }, 'Create')), out));
@@ -3746,7 +3914,7 @@ async function finders(box) {
   const finderCard = f => { const codeBox = h('div'); return (h('div', { class: 'card' },
     h('div', { class: 'row', style: 'justify-content:space-between' }, h('span', { class: 'who' }, finderAvatar(f.finderId, f.name, 40), h('b', null, f.name + ' (' + f.finderId + ')')), h('span', { class: 'mute' }, (f.active === 'yes' ? 'Active' : 'Deactivated') + (f.activated ? '' : ' - invite not used yet'))),
     h('div', { class: 'finfo' }, h('span', { class: 'mute' }, 'Username: '), f.username ? h('b', null, '@' + f.username) : h('span', { class: 'mute' }, 'none yet')),
-    h('div', { class: 'finfo' }, h('span', { class: 'mute' }, 'Invite code: '), f.activated ? h('span', { class: 'mute' }, 'used') : f.inviteCode ? [h('span', { class: 'code inv' }, f.inviteCode), h('button', { type: 'button', class: 'btn', onclick: async () => { try { await navigator.clipboard.writeText(f.inviteCode); toast('Invite code copied.'); } catch (e) { toast('Could not copy. Select the code instead.'); } } }, 'Copy')] : h('span', { class: 'mute' }, f.inviteCode === undefined ? 'shows after the finder script is updated' : 'made before codes were saved. Press New invite code.')),
+    h('div', { class: 'finfo' }, h('span', { class: 'mute' }, 'Invite code: '), f.activated ? h('span', { class: 'mute' }, 'used') : f.inviteCode ? [h('span', { class: 'code inv' }, f.inviteCode), h('button', { type: 'button', class: 'btn', onclick: async () => { try { await navigator.clipboard.writeText(f.inviteCode); toast('Invite code copied.'); } catch (e) { toast('Could not copy. Select the code instead.'); } } }, 'Copy'), h('button', { type: 'button', class: 'btn', onclick: () => copyInvite(f.name, f.inviteCode) }, 'Copy invite message')] : h('span', { class: 'mute' }, f.inviteCode === undefined ? 'shows after the finder script is updated' : 'made before codes were saved. Press New invite code.')),
     finderDetails(f),
     h('div', { class: 'mute' }, f.leads + ' leads - consent: ' + (f.consentGiven === 'yes' ? 'given ' + fmt(f.consentAt) : 'not yet') + (f.lastLogin ? ' - last login ' + fmt(f.lastLogin) : '')),
     h('div', { class: 'row', style: 'margin-top:8px' },
@@ -3769,7 +3937,10 @@ async function finders(box) {
 /* ---------- admin settings ---------- */
 const SETTING_GROUPS = [
   ['Money', [
+    ['min_payout', 'int', 'Smallest payout a finder can request ($)', 'A finder cannot press Request payout until they are owed this much. 0 means no minimum.'],
     ['log_expenses', 'yesno', 'Add scout money to my Expenses', "Negotiation pay, pay for accepted links you have not bought, and bonuses, added when you mark them paid. Finder fees on bought devices stay out: they are in the device cost."]]],
+  ['Invites', [
+    ['finder_site_url', 'text', 'Address of the finder site (optional)', 'Used in the invite message. Leave empty to use the address you are on now.']]],
   ['Auto-save and limits', [
     ['undo_seconds', 'int', 'Auto-save countdown (seconds)', 'Time a finder has to cancel before a username or picture saves. 0 saves at once.'],
     ['username_wait_days', 'int', 'Days between username changes', '0 means no wait.'],
@@ -3947,7 +4118,7 @@ let RS_TOK = null;
 function render(notice) {
   endHold();
   if (S.role === 'admin' && !S.asFinder && S.token && RS_TOK !== S.token) { RS_TOK = S.token; loadReasons(); }       // your chip list, loaded once per sign-in
-  const key = [S.role, S.asFinder, S.tab, S.openFind || '', S.brief ? 'b' : ''].join('|');
+  const key = [S.role, S.asFinder, S.tab, S.openFind || '', S.brief ? 'b' : '', S.tour ? 't' + S.tour.n : '', S.help ? 'h' : ''].join('|');
   const copy = S.role && key === SHOWN ? holdScreen() : null, y = scrollY;
   SHOWN = S.role ? key : '';
   draw(notice);
@@ -3962,7 +4133,9 @@ function draw(notice) {
   $('#who').textContent = '';
   if (S.role === 'finder' || acting) $('#who').append(headerAvatar());
   $('#who').append(acting ? 'Admin, acting as ' + S.asFinder + ' ' : (S.role === 'admin' ? 'Admin ' : h('span', { class: 'whoname' }, S.name + ' ')), h('button', { class: 'btn', onclick: () => signOut(false) }, 'Sign out'));
+  if (S.role === 'finder' && !acting) $('#who').append(' ', helpButton());
   if (S.brief && S.role === 'finder') { briefing(app); return; }
+  if ((S.tour || S.help) && S.role === 'finder' && !acting) { if (S.help) loadTour().then(() => { if (S.help && !S.tour && app.isConnected) { app.textContent = ''; helpHub(app); } }); tourScreen(app); return; }
   const content = h('div');
   const nDrafts = (S.role === 'finder' || acting) ? loadDrafts().length : 0;
   const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['board', 'Scoreboard'], ['guide', 'Price guide'], ['news', 'Announcements'], ['finders', 'Finders'], ['settings', 'Settings'], ['look', 'Appearance']] : [['home', 'Home'], ['send', 'Send a lead'], ['rewards', 'Rewards'], ['mine', 'My leads'], ['drafts', 'Drafts' + (nDrafts ? ' (' + nDrafts + ')' : '')], ['prices', 'Price targets'], ['earn', 'Earnings'], ['news', 'Announcements'], ['profile', 'Profile']];

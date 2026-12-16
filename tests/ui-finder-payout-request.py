@@ -24,6 +24,15 @@ try:
             pg.wait_for_selector('.tab'); 
             if not pg.get_by_role('tab', name='Earnings').is_visible(): pg.get_by_role('button', name='More').click()
             pg.get_by_role('tab', name='Earnings').click()
+        # With the default $125 minimum the button waits and says how far off it is; at 0 it works.
+        assert post({'action': 'admin_set_settings', 'token': adm, 'settings': {'min_payout': 125}})['ok']
+        low = page('finder', t, "sessionStorage.setItem('fp.name','Sam');sessionStorage.setItem('fp.fid','%s')" % info['fid']); earn(low)
+        low.wait_for_selector('text=to go')
+        assert low.get_by_role('button', name='Request payout').is_disabled(), 'button should be disabled under the minimum'
+        assert 'once you are owed $125' in low.inner_text('body') or 'once you are owed $125' in low.evaluate("document.querySelector('#mount > div').shadowRoot.textContent")
+        assert post({'action': 'payout_request', 'token': t, 'email': 'sam@example.com'})['error'] == 'min'
+        assert post({'action': 'admin_set_settings', 'token': adm, 'settings': {'min_payout': 0}})['ok']
+        sc = page('finder', t, "sessionStorage.setItem('fp.name','Sam');sessionStorage.setItem('fp.fid','%s')" % info['fid'])
         earn(sc)
         sc.get_by_role('button', name='Request payout').click()
         box = sc.get_by_role('dialog'); box.get_by_label('Email').fill('bad'); box.get_by_role('button', name='Yes, send it here').click()
