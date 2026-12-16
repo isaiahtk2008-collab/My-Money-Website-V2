@@ -2775,12 +2775,17 @@ function sendForm() {
     if (AUTO.notes && AUTO.notes.length) autoOut.append(h('div', { class: 'mute', style: 'margin-top:6px' }, AUTO.notes.join(' ')));
     reportBtn(); autoOut.append(reportBox);
   }
-  async function readLink() {
+  async function readLink(manual) {
     let done = false; setTimeout(() => { if (!done && !autoOut.firstChild) autoOut.append(h('p', { class: 'mute' }, 'Reading the link...')); }, 500);   // only when slow: no jump under the finger
     const j = await api('link_preview', { url: url.value.trim() }); done = true;
     autoOut.textContent = '';
     if (j.ok && j.url && j.url !== url.value.trim()) { url.value = j.url; await checkDup(); }
-    if (!j.ok || !j.found) { if (j.ok) autoOut.append(msg('warn', (j.shareLink ? 'Share link accepted, but its details cannot be read. ' : 'Facebook and some other sites do not let us read the link. ') + 'No problem: paste the listing text or add a screenshot below.')); return; }
+    if (!j.ok || !j.found) {
+      // Only Facebook links are known to be unreadable. For any other site stay quiet unless the scout pressed "Read my link", so nothing jumps under their finger while they type.
+      const fb = /(^|\.)facebook\.com\//i.test(url.value.trim().replace(/^https?:\/\//i, ''));
+      if (j.ok && (fb || manual)) autoOut.append(msg('warn', (j.shareLink ? 'Share link accepted, but its details cannot be read. ' : fb ? 'Facebook does not let us read the link. ' : 'We could not read details from this link. ') + 'No problem: paste the listing text or add a screenshot below.'));
+      return;
+    }
     absorb(parseListingText([j.title, j.price ? '$' + j.price : '', j.description].filter(Boolean).join('\n')), 'Read from the link.');
   }
   // Pasting what Facebook's share button copies (words plus a link) leaves just the link in the box.
@@ -2806,7 +2811,7 @@ function sendForm() {
   const autoCard = h('div', { class: 'card' }, h('b', null, 'Fill it in for me'), h('div', { class: 'mute' }, 'Skip the typing. We read the link by ourselves when we can. If not, paste the listing text or add a screenshot of it. A screenshot of the top of the listing (name and price) works best. If the details run on, add a second one.'),
     paste, h('div', { class: 'row', style: 'margin-top:8px' },
       h('button', { type: 'button', class: 'btn', onclick: () => absorb(parseListingText(paste.value), 'Read your text.') }, 'Fill from text'),
-      h('button', { type: 'button', class: 'btn', onclick: () => { if (url.value.trim()) readLink(); else { autoOut.textContent = ''; autoOut.append(msg('err', 'Paste the link first.')); } } }, 'Read my link'),
+      h('button', { type: 'button', class: 'btn', onclick: () => { if (url.value.trim()) readLink(true); else { autoOut.textContent = ''; autoOut.append(msg('err', 'Paste the link first.')); } } }, 'Read my link'),
       h('button', { type: 'button', class: 'btn', onclick: () => shotIn.click() }, 'Add a screenshot'), shotIn), autoOut);
   // Ctrl+V (or long-press Paste) of a copied picture or screenshot works in the box too. Pasted text still goes in as normal text.
   paste.addEventListener('paste', e => {
