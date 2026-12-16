@@ -25,7 +25,7 @@ await t('the payout minimum starts at $125, shows on the finder side, and can be
   for (const bad of ['-1', 'abc', '100001', '']) assert.equal(s.env.post({ action: 'admin_set_settings', token: s.adm, settings: { min_payout: bad } }).ok, false, bad);
 });
 
-await t('a request below the minimum is refused with the amount owed, and at or above it goes through', async () => {
+await t('a finder can request a payout before the payout amount, and the amount is what they are owed', async () => {
   const s = setup(); const sam = s.join(s.add('Sam'));
   const ask = () => s.env.post({ action: 'payout_request', token: sam.token, email: 'sam@example.com' });
   assert.match(ask().message, /nothing to pay/);
@@ -34,15 +34,9 @@ await t('a request below the minimum is refused with the amount owed, and at or 
   s.env.post({ action: 'admin_pay_accepted', token: s.adm, findId: id });
   const have = s.env.post({ action: 'admin_payouts', token: s.adm }).finders.find(f => f.finderId === sam.id).totals.owing;
   assert.ok(have > 0 && have < 125, 'one lead owes less than $125: ' + have);
-  const no = ask(); assert.equal(no.ok, false); assert.equal(no.error, 'min'); assert.equal(no.min, 125); assert.equal(no.amount, have);
-  assert.match(no.message, /\$125\.00/); assert.match(no.message, new RegExp('\\$' + have.toFixed(2).replace('.', '\\.')));
-  assert.equal(s.env.post({ action: 'my_payouts', token: sam.token }).payout.open, null);
-  // Exactly at the minimum is allowed (not just above it).
-  s.env.post({ action: 'admin_set_settings', token: s.adm, settings: { min_payout: Math.round(have) === have ? have : Math.ceil(have) } });
-  if (Math.ceil(have) !== have) assert.equal(ask().ok, false);
-  s.env.post({ action: 'admin_set_settings', token: s.adm, settings: { min_payout: Math.floor(have) } });
-  assert.equal(ask().ok, true);
-  // Zero means no minimum.
+  const early = ask(); assert.equal(early.ok, true); assert.equal(early.request.amount, have);
+  assert.equal(s.env.post({ action: 'my_payouts', token: sam.token }).payout.open.amount, have);
+  // The payout amount setting is only the point where the finder is asked to request; 0 turns the reminder off and early requests still work.
   const kim = s.join(s.add('Kim')); const id2 = s.lead(kim, 2002002)[0];
   s.env.post({ action: 'admin_set_status', token: s.adm, findId: id2, status: 'Accepted' }); s.env.post({ action: 'admin_pay_accepted', token: s.adm, findId: id2 });
   s.env.post({ action: 'admin_set_settings', token: s.adm, settings: { min_payout: 0 } });

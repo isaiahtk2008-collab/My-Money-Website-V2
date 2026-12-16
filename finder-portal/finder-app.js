@@ -816,7 +816,7 @@ const LESSONS = [
     h('p', null, 'A Passed lead is not a mistake. Its tip tells you what to look for next time.')]],
   ['Getting paid', 'You are paid by e-Transfer when your lead is bought.', () => [
     payScheme(),
-    h('p', null, 'Your balance is on Home and under Earnings. When you are owed ' + cad(minPayoutNow()) + ' or more, a Request payout button appears. Below that, it waits until you reach it.'),
+    h('p', null, 'Your balance is on Home and under Earnings. At ' + cad(minPayoutNow()) + ' you are asked to request your payout. You can also request it sooner.'),
     h('p', null, 'After you request, expect your money in 1 to 7 days.')]],
   ['Finding your way around', 'Every tab, and where to get help.', () => [
     h('ul', null, h('li', null, h('b', null, 'Home'), ': your money, recent leads and news.'), h('li', null, h('b', null, 'Send a lead'), ': where you send a link.'), h('li', null, h('b', null, 'My leads'), ' and ', h('b', null, 'Drafts'), ': what you sent and what you saved for later.'), h('li', null, h('b', null, 'Price targets'), ', ', h('b', null, 'Earnings'), ', ', h('b', null, 'Announcements'), ', ', h('b', null, 'Profile'), '.')),
@@ -1693,12 +1693,11 @@ function payoutAsk(j) {
   if (j.payout.open) { asked(j.payout.open); return wrap; }
   const owing = payBalance(j).owing;
   if (!(owing > 0)) return wrap;
-  const min = +j.payout.min || 0;
-  if (Math.round(owing * 100) < Math.round(min * 100)) {
-    wrap.append(h('button', { type: 'button', class: 'btn', disabled: 'disabled' }, 'Request payout'), h('div', { class: 'mute' }, 'You can request a payout once you are owed ' + cad(min) + '. You are owed ' + cad(owing) + ', so ' + cad(Math.round((min - owing) * 100) / 100) + ' to go.'));
-    return wrap;
-  }
-  wrap.append(h('button', { type: 'button', class: 'btn pri', onclick: () => {
+  const min = +j.payout.min || 0, early = min > 0 && Math.round(owing * 100) < Math.round(min * 100);
+  // At the payout amount the scout is asked to request; before it they can still request early.
+  if (min > 0 && !early) wrap.append(h('div', { class: 'msg warn', role: 'status' }, 'You have reached ' + cad(min) + '. Please request your payout now.'));
+  if (early) wrap.append(h('div', { class: 'mute', style: 'margin-bottom:6px' }, 'Payouts are usually requested at ' + cad(min) + '. You are owed ' + cad(owing) + ', so ' + cad(Math.round((min - owing) * 100) / 100) + ' to go. You can also request it sooner.'));
+  wrap.append(h('button', { type: 'button', class: early ? 'btn' : 'btn pri', onclick: () => {
     const email = h('input', { type: 'email', id: 'payem', maxlength: '120', autocomplete: 'email', value: j.payout.email || '' }), err = h('div', { 'aria-live': 'polite' });
     const go = h('button', { type: 'submit', class: 'btn pri' }, 'Yes, send it here'), no = h('button', { type: 'button', class: 'btn', onclick: () => p.close() }, 'Cancel');
     const form = h('form', { novalidate: 'novalidate', onsubmit: async e => {
@@ -1712,7 +1711,7 @@ function payoutAsk(j) {
       const done = popUp('Request sent', h('p', null, 'Expect your money in 1 to 7 days. We are emailing you a confirmation.'), h('div', { class: 'mute' }, cad(r.request.amount) + ' to ' + r.request.email), h('button', { type: 'button', class: 'btn pri', onclick: () => done.close() }, 'Got it'));
     } }, h('label', { for: 'payem' }, 'Email'), email, err, go, no);
     const p = popUp('Confirm your email', h('div', { class: 'mute' }, 'Your ' + cad(owing) + ' e-Transfer will be sent here.'), form);
-  } }, 'Request payout'));
+  } }, early ? 'Request early' : 'Request payout'));
   return wrap;
 }
 // Your side: pop up once for each new payout request. It also stays on the Payouts screen until paid.
@@ -4056,7 +4055,7 @@ async function finders(box) {
 /* ---------- admin settings ---------- */
 const SETTING_GROUPS = [
   ['Money', [
-    ['min_payout', 'int', 'Smallest payout a finder can request ($)', 'A finder cannot press Request payout until they are owed this much. 0 means no minimum.'],
+    ['min_payout', 'int', 'Payout amount finders are asked to request at ($)', 'At this amount a finder is asked to request their payout. They can still request sooner. 0 turns the reminder off.'],
     ['log_expenses', 'yesno', 'Add scout money to my Expenses', "Negotiation pay, pay for accepted links you have not bought, and bonuses, added when you mark them paid. Finder fees on bought devices stay out: they are in the device cost."]]],
   ['Invites', [
     ['finder_site_url', 'text', 'Address of the finder site (optional)', 'Used in the invite message. Leave empty to use the address you are on now.']]],
