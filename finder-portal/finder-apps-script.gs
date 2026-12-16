@@ -704,6 +704,8 @@ function checkDup_(url) {
   // A lead that only EXPIRED (you never looked at it) does not block the link; a lead you rejected does.
   const same = r => { if (keys.indexOf(r['Dup Key']) >= 0) return true; const q = parseListingX_(r['Listing URL']); return q.ok && keys.indexOf(q.key) >= 0; };
   const hit = readTab_(TAB.finds).rows.find(r => same(r) && !(r['Status'] === 'Rejected' && /^Expired/.test(r['Rejection Reason'])));
+  // A share link that Facebook would not turn into its listing cannot be compared with the leads already here. With the setting on, it is refused rather than guessed at.
+  if (!hit && p.key.indexOf('fbs:') === 0 && opt_('strict_share_links')) return { ok: false, error: 'unverified', message: 'We could not check this link against the listing. Open the listing, copy the link from the address bar (it has /marketplace/item/ in it) and paste that instead.' };
   return { ok: true, duplicate: !!hit, site: p.site, _hit: hit || null, _p: p };
 }
 // Every send from the app carries its own ID (sendId). When an answer is lost on the way back, the app sends the same lead again with the SAME id.
@@ -776,7 +778,15 @@ function submit_(c, body) {
     'Listing Type': type, 'Status': 'Pending', 'Asking Price': asking, 'Dealbreakers Confirmed': 'yes', 'Purchase Price': price, 'Meetup At': meetAt, 'Travel Minutes': travelMin, 'Over 45 Min Flag': far && far.over ? 'yes' : '', 'Reopened Count': '0', 'Row ID': id };
   DETAIL_FIELDS.concat(['Device Type']).forEach(k => { row[k] = o[k]; });
   const twin = likelyRepeat_(row);
-  appendObj_(TAB.finds, row);
+  const newRow = appendObj_(TAB.finds, row);
+  // Last line of defence: read the sheet again. If this link is now on any other lead, take the new row straight back out and refuse it.
+  const clash = readTab_(TAB.finds).rows.find(r => r['Find ID'] !== id && r['Dup Key'] === d._p.key && !(r['Status'] === 'Rejected' && /^Expired/.test(r['Rejection Reason'])));
+  if (clash) {
+    const mine = readTab_(TAB.finds).rows.find(r => r['Find ID'] === id);
+    if (mine) deleteRow_(TAB.finds, mine._row);
+    log_(c, clash['Find ID'], c.id, 'duplicate_blocked', '', d._p.key, 'caught after saving; row removed');
+    return { ok: false, error: 'duplicate', message: 'Already submitted.' };
+  }
   if (twin) log_(c, id, c.id, 'flag_possible_repeat', '', twin['Find ID'], 'same name and asking price as an earlier lead');
   log_(c, id, c.id, 'submitted', '', type + ' | ' + (o['Model'] || d._p.site) + (asking ? ' | $' + asking : ' | no price listed'), '');
   if (far && far.over) log_(c, id, c.id, 'flag_far', '', far.minutes + ' min from ' + far.origin, 'more than ' + far.limit + ' minutes away');
@@ -2567,6 +2577,7 @@ const ADMIN_SETTINGS = {
   neg_pay_cents: { type: 'int', min: 0, max: 500, dflt: '10' },      // what a finder earns once when a lead first goes In negotiation (cents)
   log_expenses: { type: 'yesno', dflt: 'yes' },                       // scout money you pay is added to your Expenses tab
   min_payout: { type: 'int', min: 0, max: 100000, dflt: '125' },      // a finder can request a payout once this much is owed (dollars). 0 means no minimum
+  strict_share_links: { type: 'yesno', dflt: 'no' },                  // refuse a Facebook share link that cannot be matched to its listing (so it cannot hide a duplicate)
   finder_site_url: { type: 'text', max: 200, dflt: '' }               // the address finders use; only needed when the invite link cannot work it out
 };
 function opt_(key) {

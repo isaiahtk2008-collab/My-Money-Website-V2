@@ -41,13 +41,9 @@ try:
         for i in range(1):
             tab('Home'); tab('Send a lead'); clear(); 
             pg.locator('#url').evaluate("(e, v) => { e.value = v }", LINK); pg.locator('#qn').fill('Dup phone'); pg.check('#noprice'); pg.check('#db'); pg.click('button[type=submit]'); time.sleep(2.5)
-        check('banner gives the duplicate reason', 'Duplicate: someone already sent this listing' in pg.inner_text('#outbox'), pg.inner_text('#outbox'))
-        tab('Drafts'); card = pg.locator('.card', has_text='Dup phone')
-        check('the draft shows the reason', 'Not sent. Duplicate' in card.inner_text(), card.inner_text())
-        card.get_by_role('button', name='Edit draft').click(); time.sleep(0.8)
-        check('the reason is still shown while editing', 'This lead was not sent. Duplicate' in pg.inner_text('#app'))
-        pg.fill('#qn', 'Dup phone edited'); time.sleep(0.7); tab('Drafts')
-        check('the reason stays on the draft after an edit', 'Not sent. Duplicate' in pg.locator('.card', has_text='Dup phone edited').inner_text())
+        check('banner says it was rejected as a duplicate', 'Rejected as a duplicate' in pg.inner_text('#outbox') and 'Duplicate: someone already sent this listing' in pg.inner_text('#outbox'), pg.inner_text('#outbox'))
+        tab('Drafts')
+        check('a duplicate is never kept as a draft', pg.locator('.card', has_text='Dup phone').count() == 0, pg.inner_text('#app')[:300])
         # switching the listing type must not wipe the negotiated details
         tab('Send a lead'); clear(); pg.check('input[name=lt][value=negotiated]'); pg.select_option('#dev', 'Phone')
         vals = {'#model': 'S23 keep', '#price': '350', '#bf': 'Alex', '#x_storageGb': '256'}
