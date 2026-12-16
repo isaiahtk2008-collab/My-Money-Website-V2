@@ -119,7 +119,7 @@ await t('the username check needs a good invite code, and only says free or take
 await t('the setup tab adds the two new columns at the far right and leaves the rest alone', async () => {
   const s = setup();
   const heads = HEADERS['Finders'];
-  assert.equal(heads.slice(-2).join('|'), 'Tour Done|Tour Card Hidden');
+  assert.equal(heads.slice(-3).join('|'), 'Tour Done|Tour Card Hidden|Theme');   // Theme was added after these two, still at the far right
   assert.equal(new Set(heads).size, heads.length);
 });
 

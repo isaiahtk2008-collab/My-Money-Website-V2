@@ -25,7 +25,7 @@ const TAB_HEADERS = {
   'Finder Announcements': ['Announcement ID', 'Posted At', 'Title', 'Message', 'Important', 'Removed At'],
   'Finder Avatars': ['Finder ID', 'Image', 'Changed At'],
   'Finder Price Guide': ['Model Name', 'Low ($)', 'High ($)', 'Item Type', 'Match Words', 'Note', 'Low Priority'],
-  'Finders': ['Finder ID', 'Name', 'Password Hash', 'Salt', 'Active', 'Created At', 'Consent Given', 'Consent At', 'Consent Note', 'Email', 'Push On', 'Email On', 'Last Login', 'Failed Attempts', 'Locked Until', 'Row ID', 'Push Topic', 'Username', 'Username Changed At', 'Email Verified', 'Email Code', 'Invite Code', 'Password Changed At', 'Welcomed At', 'Phone', 'News Seen', 'Payout Req At', 'Payout Req Email', 'Goal', 'Payday Seen', 'Visit Days', 'Visit Last', 'Game Off', 'Tour Done', 'Tour Card Hidden'],
+  'Finders': ['Finder ID', 'Name', 'Password Hash', 'Salt', 'Active', 'Created At', 'Consent Given', 'Consent At', 'Consent Note', 'Email', 'Push On', 'Email On', 'Last Login', 'Failed Attempts', 'Locked Until', 'Row ID', 'Push Topic', 'Username', 'Username Changed At', 'Email Verified', 'Email Code', 'Invite Code', 'Password Changed At', 'Welcomed At', 'Phone', 'News Seen', 'Payout Req At', 'Payout Req Email', 'Goal', 'Payday Seen', 'Visit Days', 'Visit Last', 'Game Off', 'Tour Done', 'Tour Card Hidden', 'Theme'],
   'Finds': ['Find ID', 'Submitted At', 'Finder ID', 'Finder Name', 'Listing URL', 'Dup Key', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Model', 'Asking Price', 'Purchase Price', 'Meetup At', 'Bought From', 'Phone Number / Email', 'Meetup Location / Address', 'Color', 'Condition', 'Storage (GB)', 'Original Box', 'Case', 'Charger', 'Screen Condition', 'RAM', 'CPU (and specs)', 'GPU 1 (and specs)', 'GPU 2 (and specs)', 'Storage (SSD, HDD or NVME)', 'Screen Size, Hertz', 'Specs', 'Connection Type', 'Included Accessories', 'Quick Note', 'Dealbreakers Confirmed', 'Travel Minutes', 'Over 45 Min Flag', 'Rejection Reason', 'Reopened Count', 'Purchased', 'Purchase Date', 'Final Buy Price', 'Pay Tier', 'Pay Amount', 'Pay Override CAD', 'Paid At', 'Row ID', 'Meetup Checklist', 'Meetup Outcome', 'Calendar Event ID', 'Pay Ref', 'Neg Pay', 'Neg Paid At', 'Match State', 'Match Info', 'Neg Expense ID', 'Pay Expense ID'],
   'Finder Notes': ['Note ID', 'Find ID', 'Created At', 'Author Role', 'Author ID', 'Visibility', 'Text', 'Supersedes Note ID', 'Hidden'],
   'Finder History': ['Event ID', 'Timestamp', 'Find ID', 'Finder ID', 'Actor Role', 'Actor ID', 'Acting As', 'Action', 'Old Value', 'New Value', 'Reason'],
@@ -953,7 +953,7 @@ function likelyRepeat_(row) {
 function profile_(c) {
   const f = findFinder_(c.id);
   // The welcome message shows until the finder closes it, then never again (on any device). No column yet (setupTabs not run): nothing shows, so it can't repeat.
-  return Object.assign(avatarInfo_(f['Finder ID']), { ok: true, welcome: f['Welcomed At'] === '', finderId: c.id, name: f['Username'] || f['Name'], realName: f['Name'], username: f['Username'] || '', usernameNextAt: usernameWait_(f) > 0 ? new Date(Date.now() + usernameWait_(f)).toISOString() : '', emailOn: f['Email On'] === 'yes', email: f['Email'], emailVerified: f['Email Verified'] === 'yes' && !!f['Email'], phone: f['Phone'] || '', tourDone: tourDone_(f), tourCardHidden: f['Tour Card Hidden'] === 'yes', payByDays: getSetting_('pay_by_days', 'TBD'), opts: finderOpts_(), passwordNextAt: passwordWait_(f) > 0 ? new Date(Date.now() + passwordWait_(f)).toISOString() : '', adminActing: c.actor === 'admin' });
+  return Object.assign(avatarInfo_(f['Finder ID']), { ok: true, welcome: f['Welcomed At'] === '', finderId: c.id, name: f['Username'] || f['Name'], realName: f['Name'], username: f['Username'] || '', usernameNextAt: usernameWait_(f) > 0 ? new Date(Date.now() + usernameWait_(f)).toISOString() : '', emailOn: f['Email On'] === 'yes', email: f['Email'], emailVerified: f['Email Verified'] === 'yes' && !!f['Email'], phone: f['Phone'] || '', tourDone: tourDone_(f), tourCardHidden: f['Tour Card Hidden'] === 'yes', payByDays: getSetting_('pay_by_days', 'TBD'), opts: finderOpts_(), passwordNextAt: passwordWait_(f) > 0 ? new Date(Date.now() + passwordWait_(f)).toISOString() : '', theme: themeOk_(f['Theme']), adminActing: c.actor === 'admin' });
 }
 // Email is only used after the person proves it is theirs with a 6-digit code (stops anyone typing someone else's address).
 function emailSendCode_(c) {
@@ -976,6 +976,24 @@ function emailVerify_(c, body) {
   if (!safeEq_(hashPw_(String(body.code || '').trim(), p[0]), p[1])) return { ok: false, error: 'invalid', message: 'That code is not right.' };
   setCell_(TAB.finders, f._row, 'Email Verified', 'yes'); setCell_(TAB.finders, f._row, 'Email Code', '');
   log_(c, '', f['Finder ID'], 'email_verified', '', '', '');
+  return profile_(c);
+}
+/* ---------- looks (themes): a finder's pick is one cell, like clean-light:2. Anything unknown reads as empty, which means the default look. ---------- */
+const THEME_IDS = ['classic', 'clean-light', 'dark-pro', 'warm-paper', 'bold-brutalist', 'mint-soft', 'midnight-gold', 'swiss-minimal', 'terminal', 'sunrise-play', 'aurora-glass', 'editorial', 'soft-clay', 'scoreboard', 'lavender-pop'];
+function themeOk_(v) {
+  const m = /^([a-z-]{3,20}):([0-3])$/.exec(String(v || '').trim());
+  return m && THEME_IDS.indexOf(m[1]) >= 0 ? m[1] + ':' + m[2] : '';
+}
+function setTheme_(c, body) {
+  if (c.actor === 'admin') return profile_(c);                         // you looking as a finder never changes their look
+  if (!opt_('themes_enabled')) return { ok: false, error: 'off', message: 'Choosing a look is switched off right now.' };
+  const f = findFinder_(c.id);
+  if (!f) return { ok: false, error: 'not-found' };
+  const v = body.theme === '' ? '' : themeOk_(body.theme);
+  if (body.theme !== '' && !v) return { ok: false, error: 'invalid', message: 'That look is not available.' };
+  if (v && String(opt_('themes_hidden') || '').split(',').map(x => x.trim()).indexOf(v.split(':')[0]) >= 0) return { ok: false, error: 'invalid', message: 'That look is not available.' };
+  if (headOf_(TAB.finders).indexOf('Theme') < 0) return { ok: false, error: 'setup', message: 'Looks are not switched on yet. Ask the admin to run setupTabs once.' };
+  if (v !== String(f['Theme'] || '')) setCell_(TAB.finders, f._row, 'Theme', v);
   return profile_(c);
 }
 function setPrefs_(c, body) {
@@ -2567,6 +2585,11 @@ const ADMIN_SETTINGS = {
   neg_pay_cents: { type: 'int', min: 0, max: 500, dflt: '10' },      // what a finder earns once when a lead first goes In negotiation (cents)
   log_expenses: { type: 'yesno', dflt: 'yes' },                       // scout money you pay is added to your Expenses tab
   min_payout: { type: 'int', min: 0, max: 100000, dflt: '125' },      // a finder can request a payout once this much is owed (dollars). 0 means no minimum
+  themes_enabled: { type: 'yesno', dflt: 'no' },                      // finders can pick a look. Off hides the picker and everyone sees the default
+  themes_admin: { type: 'yesno', dflt: 'no' },                        // your admin screens use your own pick too
+  theme_default: { type: 'text', max: 40, dflt: 'classic:0' },        // look + scheme for finders who have not chosen, like classic:0
+  themes_hidden: { type: 'text', max: 400, dflt: '' },                // looks finders cannot pick, comma separated
+  admin_theme: { type: 'text', max: 40, dflt: 'classic:0' },          // your own pick for the admin side
   finder_site_url: { type: 'text', max: 200, dflt: '' }               // the address finders use; only needed when the invite link cannot work it out
 };
 function opt_(key) {
@@ -2627,7 +2650,8 @@ function adminSetSettings_(c, body) {
 // What a finder's screen needs to know. Never anything about other finders.
 function finderOpts_() {
   return { undoSeconds: opt_('undo_seconds'), usernameWaitDays: opt_('username_wait_days'), pictureWaitMinutes: opt_('picture_wait_minutes'), passwordWaitDays: opt_('password_wait_days'), allowUsername: opt_('allow_username'), allowPictures: opt_('allow_pictures'),
-    negPayCents: opt_('neg_pay_cents'), minPayout: opt_('min_payout'), reasons: reasons_(), leadsPaused: opt_('leads_paused'), pauseMessage: opt_('pause_message'), announcement: opt_('announcement') };
+    negPayCents: opt_('neg_pay_cents'), minPayout: opt_('min_payout'), reasons: reasons_(), leadsPaused: opt_('leads_paused'), pauseMessage: opt_('pause_message'), announcement: opt_('announcement'),
+    themesOn: opt_('themes_enabled'), themeDefault: themeOk_(opt_('theme_default')) || 'classic:0', themesHidden: String(opt_('themes_hidden') || '').split(',').map(x => x.trim()).filter(Boolean), themesAdmin: opt_('themes_admin'), adminTheme: themeOk_(opt_('admin_theme')) || 'classic:0' };
 }
 
 function setSetting_(c, key, val) {
@@ -3101,6 +3125,7 @@ function doPost(e) {
       case 'price_guide': return json(priceGuideFor_(c));
       case 'price_suggest': return json(suggestPrice_(c, body));
       case 'set_prefs': return json(setPrefs_(c, body));
+      case 'set_theme': return json(setTheme_(c, body));
       case 'email_send_code': return json(emailSendCode_(c));
       case 'email_verify': return json(emailVerify_(c, body));
       case 'check_dup': { if (c.actor !== 'admin' && !rateOk_(c.id, 'dup', 120, 600)) return json(TOO_FAST); const d = checkDup_(body.url); if (d.ok && d.duplicate && !body.sendId && !(d._hit['Finder ID'] === c.id && d._hit['Status'] !== 'Rejected')) logCheck_(c, d); return json(d.ok ? { ok: true, duplicate: d.duplicate, mine: !!(sendIdSeen_(c, body) || (d.duplicate && d._hit && d._hit['Finder ID'] === c.id && d._hit['Status'] !== 'Rejected')), site: d.site } : d); }

@@ -301,7 +301,7 @@ function money(v) { return v === '' || v == null ? '' : '$' + v; }
 // Speed: screens that only read data are remembered for 2 minutes and quietly refreshed in the background every minute, so tabs open instantly and stay current. A change clears only the screens it affects (a new lead clears the lead lists, not Profile).
 const READS = ['announcements', 'link_preview', 'admin_seller', 'admin_blocked', 'admin_insights', 'suggest_places', 'price_guide', 'my_finds', 'my_payouts', 'profile', 'get_find', 'admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_alerts', 'admin_push', 'admin_rates', 'admin_matches', 'meet_slots', 'admin_avatars', 'admin_settings'];
 const FRESH_MS = 120000;
-const AFFECTS = { tour_seen: ['profile'], welcome_seen: ['profile', 'announcements'], news_seen: ['announcements'], send_failed: [], payout_request: ['my_payouts', 'admin_payouts'], set_goal: ['my_payouts'], game_seen: ['my_payouts'], report_read: [], change_password: [], set_username: [], set_avatar: [], set_prefs: [], email_send_code: [], email_verify: [], submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
+const AFFECTS = { tour_seen: ['profile'], set_theme: ['profile'], welcome_seen: ['profile', 'announcements'], news_seen: ['announcements'], send_failed: [], payout_request: ['my_payouts', 'admin_payouts'], set_goal: ['my_payouts'], game_seen: ['my_payouts'], report_read: [], change_password: [], set_username: [], set_avatar: [], set_prefs: [], email_send_code: [], email_verify: [], submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
 // Lead changes on your side clear only the lead screens. Before, an admin change wiped every saved screen (price guide, settings, pictures...), so the next tab or chip tap waited on the sheet.
 const LEAD_SCREENS = ['admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'admin_insights', 'admin_payouts', 'admin_matches', 'admin_alerts', 'my_finds', 'get_find', 'my_payouts', 'meet_slots'];
 ['admin_set_status', 'admin_mark_purchased', 'admin_unpurchase', 'admin_match_confirm', 'admin_match_dismiss', 'admin_pay_accepted', 'admin_pay_remove', 'admin_neg_paid', 'admin_mark_paid', 'admin_unpaid', 'admin_purchase_match', 'admin_scout_extra'].forEach(a => { AFFECTS[a] = LEAD_SCREENS; });
@@ -531,6 +531,125 @@ function appearance() {
     h('label', null, 'Spacing'), seg('dens', [['', 'Comfortable'], ['compact', 'Compact']]));
   return wrap;
 }
+
+/* ---------- looks: 15 packs x 4 colour schemes. A finder's pick lives on their account (Finders tab, Theme column). Anything missing or broken falls back to Classic, which is today's look. ---------- */
+const PACKS = [{"id":"classic","name":"Classic","tag":"Today's look","font":"","r":0,"bw":0,"nav":"rail","dock":"bar","shadow":"","upper":false,"s":[["Match my device","","","","","","",""],["Light","#f4f6f9","#ffffff","#d9e0e8","#17202a","#566678","#1a73e8","#ffffff"],["Dark","#0f1419","#18202a","#2a3542","#e8edf2","#9aabbd","#4da3ff","#06121f"],["Dark green","#0f1419","#18202a","#2a3542","#e8edf2","#9aabbd","#3ecf8e","#06210f"]]},{"id":"clean-light","name":"Clean light","tag":"Sidebar and cards","font":"system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif","r":14,"bw":1,"nav":"rail","dock":"bar","shadow":"","upper":false,"s":[["Original","#F6F8FC","#FFFFFF","#E3E8F0","#1F2937","#5B6472","#1A73E8","#FFFFFF"],["Dark","#12141B","#1B1F29","#2C3342","#EDEFF5","#A3AABB","#1A73E8","#FFFFFF"],["Ocean","#F6F8FC","#FFFFFF","#E3E8F0","#1F2937","#5B6472","#1A92E8","#111111"],["Berry","#F6F8FC","#FFFFFF","#E3E8F0","#1F2937","#5B6472","#E1176B","#FFFFFF"]]},{"id":"dark-pro","name":"Dark pro","tag":"Command bar and lead board","font":"system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif","r":12,"bw":1,"nav":"top","dock":"bar","shadow":"","upper":false,"s":[["Original","#0E1116","#161B22","#2A313C","#E6EDF3","#9AA7B4","#3DDC97","#06281A"],["Light","#F5F6FA","#FFFFFF","#DDE1EA","#1A1D26","#555B6B","#1DA067","#111111"],["Ocean","#0E1116","#161B22","#2A313C","#E6EDF3","#9AA7B4","#3D9ADC","#111111"],["Berry","#0E1116","#161B22","#2A313C","#E6EDF3","#9AA7B4","#DC3D7F","#111111"]]},{"id":"warm-paper","name":"Warm paper","tag":"Journal timeline","font":"Georgia,\"Times New Roman\",serif","r":18,"bw":1,"nav":"rail","dock":"bar","shadow":"","upper":false,"s":[["Original","#F5EFE6","#FFFBF5","#E6DACB","#2B2118","#6B5B4B","#B5532E","#FFFFFF"],["Dark","#12141B","#1B1F29","#2C3342","#EDEFF5","#A3AABB","#B5532E","#FFFFFF"],["Ocean","#F5EFE6","#FFFBF5","#E6DACB","#2B2118","#6B5B4B","#3083BD","#111111"],["Berry","#F5EFE6","#FFFBF5","#E6DACB","#2B2118","#6B5B4B","#B52E66","#FFFFFF"]]},{"id":"bold-brutalist","name":"Bold brutalist","tag":"Poster blocks, numbered tabs","font":"\"Arial Black\",\"Helvetica Neue\",Arial,system-ui,sans-serif","r":0,"bw":3,"nav":"top","dock":"bar","shadow":"hard","upper":true,"s":[["Original","#F4F1E8","#FFFFFF","#111111","#111111","#444444","#FFD400","#111111"],["Dark","#12141B","#1B1F29","#2C3342","#EDEFF5","#A3AABB","#FFD400","#111111"],["Ocean","#F4F1E8","#FFFFFF","#111111","#111111","#444444","#0089EB","#111111"],["Berry","#F4F1E8","#FFFFFF","#111111","#111111","#444444","#FF006A","#111111"]]},{"id":"mint-soft","name":"Mint soft","tag":"Wallet card and floating dock","font":"ui-rounded,\"SF Pro Rounded\",system-ui,sans-serif","r":22,"bw":1,"nav":"rail","dock":"float","shadow":"","upper":false,"s":[["Original","#EAF6F0","#FFFFFF","#CFE6DB","#12332A","#46665B","#0B7A5A","#FFFFFF"],["Dark","#12141B","#1B1F29","#2C3342","#EDEFF5","#A3AABB","#0B7A5A","#FFFFFF"],["Ocean","#EAF6F0","#FFFFFF","#CFE6DB","#12332A","#46665B","#0B4C7A","#FFFFFF"],["Berry","#EAF6F0","#FFFFFF","#CFE6DB","#12332A","#46665B","#7A0B39","#FFFFFF"]]},{"id":"midnight-gold","name":"Midnight gold","tag":"Statement table, centred balance","font":"system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif","r":10,"bw":1,"nav":"top","dock":"bar","shadow":"flat","upper":false,"s":[["Original","#0B1220","#131C2E","#25324B","#EEF1F7","#A3AEC4","#E5B455","#1B1405"],["Light","#F5F6FA","#FFFFFF","#DDE1EA","#1A1D26","#555B6B","#B8831C","#111111"],["Ocean","#0B1220","#131C2E","#25324B","#EEF1F7","#A3AEC4","#55A9E5","#111111"],["Berry","#0B1220","#131C2E","#25324B","#EEF1F7","#A3AEC4","#E55591","#111111"]]},{"id":"swiss-minimal","name":"Swiss minimal","tag":"Numbered menu, type only","font":"\"Helvetica Neue\",Helvetica,Arial,system-ui,sans-serif","r":0,"bw":1,"nav":"rail","dock":"bar","shadow":"flat","upper":true,"s":[["Original","#FFFFFF","#FFFFFF","#0A0A0A","#0A0A0A","#555555","#E10600","#FFFFFF"],["Dark","#12141B","#1B1F29","#2C3342","#EDEFF5","#A3AABB","#E10600","#FFFFFF"],["Ocean","#FFFFFF","#FFFFFF","#0A0A0A","#0A0A0A","#555555","#0083E1","#111111"],["Berry","#FFFFFF","#FFFFFF","#0A0A0A","#0A0A0A","#555555","#E1005E","#FFFFFF"]]},{"id":"terminal","name":"Terminal","tag":"Command-line window","font":"ui-monospace,\"SFMono-Regular\",Menlo,Consolas,monospace","r":2,"bw":1,"nav":"rail","dock":"bar","shadow":"flat","upper":true,"s":[["Original","#050805","#0B110B","#1F3A1F","#CFF5CF","#8DB58D","#39FF7A","#031205"],["Light","#F5F6FA","#FFFFFF","#DDE1EA","#1A1D26","#555B6B","#009F34","#111111"],["Ocean","#050805","#0B110B","#1F3A1F","#CFF5CF","#8DB58D","#39ACFF","#111111"],["Berry","#050805","#0B110B","#1F3A1F","#CFF5CF","#8DB58D","#FF398B","#111111"]]},{"id":"sunrise-play","name":"Sunrise play","tag":"Quests, streak and level","font":"ui-rounded,\"SF Pro Rounded\",system-ui,sans-serif","r":24,"bw":1,"nav":"rail","dock":"float","shadow":"","upper":false,"s":[["Original","#FFF3E8","#FFFFFF","#F1DCC8","#2A1633","#6A5570","#D9480F","#FFFFFF"],["Dark","#12141B","#1B1F29","#2C3342","#EDEFF5","#A3AABB","#E34B10","#111111"],["Ocean","#FFF3E8","#FFFFFF","#F1DCC8","#2A1633","#6A5570","#0F85D9","#111111"],["Berry","#FFF3E8","#FFFFFF","#F1DCC8","#2A1633","#6A5570","#D90F63","#FFFFFF"]]},{"id":"aurora-glass","name":"Aurora glass","tag":"Bento tiles, glass dock","font":"system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif","r":20,"bw":1,"nav":"rail","dock":"float","shadow":"glass","upper":false,"s":[["Original","#151033","#241C4D","#3A3166","#F3F0FF","#B9B2DD","#A78BFA","#1A1033"],["Light","#F5F6FA","#FFFFFF","#DDE1EA","#1A1D26","#555B6B","#9877F9","#111111"],["Ocean","#151033","#241C4D","#3A3166","#F3F0FF","#B9B2DD","#8BCCFA","#111111"],["Berry","#151033","#241C4D","#3A3166","#F3F0FF","#B9B2DD","#FA8BB9","#111111"]]},{"id":"editorial","name":"Editorial newsprint","tag":"Newspaper front page","font":"Georgia,\"Times New Roman\",serif","r":0,"bw":1,"nav":"top","dock":"bar","shadow":"flat","upper":false,"s":[["Original","#FAF8F3","#FAF8F3","#111111","#111111","#555555","#B3261E","#FFFFFF"],["Dark","#12141B","#1B1F29","#2C3342","#EDEFF5","#A3AABB","#BC281F","#FFFFFF"],["Ocean","#FAF8F3","#FAF8F3","#111111","#111111","#555555","#1E75B3","#FFFFFF"],["Berry","#FAF8F3","#FAF8F3","#111111","#111111","#555555","#B31E5C","#FFFFFF"]]},{"id":"soft-clay","name":"Soft clay","tag":"One big Send button, swipe cards","font":"ui-rounded,\"SF Pro Rounded\",system-ui,sans-serif","r":24,"bw":0,"nav":"rail","dock":"float","shadow":"clay","upper":false,"s":[["Original","#E6EAF4","#E6EAF4","#CBD2E4","#25304A","#55607C","#4F5BD5","#FFFFFF"],["Dark","#12141B","#1B1F29","#2C3342","#EDEFF5","#A3AABB","#4F5BD5","#FFFFFF"],["Ocean","#E6EAF4","#E6EAF4","#CBD2E4","#25304A","#55607C","#308ACB","#111111"],["Berry","#E6EAF4","#E6EAF4","#CBD2E4","#25304A","#55607C","#D54F87","#111111"]]},{"id":"scoreboard","name":"Scoreboard","tag":"Score strip and league table","font":"system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif","r":6,"bw":1,"nav":"top","dock":"bar","shadow":"flat","upper":true,"s":[["Original","#0A0A0F","#14141C","#2B2B38","#F5F5F7","#A6A6B3","#FF6B1A","#1A0A00"],["Light","#F5F6FA","#FFFFFF","#DDE1EA","#1A1D26","#555B6B","#F05500","#111111"],["Ocean","#0A0A0F","#14141C","#2B2B38","#F5F5F7","#A6A6B3","#1AA0FF","#111111"],["Berry","#0A0A0F","#14141C","#2B2B38","#F5F5F7","#A6A6B3","#FF1A79","#111111"]]},{"id":"lavender-pop","name":"Lavender pop","tag":"Split screen, icon nav","font":"system-ui,-apple-system,\"Segoe UI\",Roboto,sans-serif","r":28,"bw":1,"nav":"rail","dock":"float","shadow":"","upper":false,"s":[["Original","#F3EFFF","#FFFFFF","#E0D8F8","#261A4A","#5B4F82","#6B4EE6","#FFFFFF"],["Dark","#12141B","#1B1F29","#2C3342","#EDEFF5","#A3AABB","#6B4EE6","#FFFFFF"],["Ocean","#F3EFFF","#FFFFFF","#E0D8F8","#261A4A","#5B4F82","#2191E0","#111111"],["Berry","#F3EFFF","#FFFFFF","#E0D8F8","#261A4A","#5B4F82","#E64E8D","#111111"]]}];
+const PACK_VARS = ['--p-bg', '--p-card', '--p-line', '--p-text', '--p-mute', '--p-acc', '--p-accfg', '--p-ok', '--p-warn', '--p-bad', '--p-r', '--p-r2', '--p-bw'];
+let APPLIED = null;
+function packOf(v) {
+  const m = /^([a-z-]+):([0-3])$/.exec(String(v || ''));
+  const p = m && PACKS.find(x => x.id === m[1]);
+  return p ? [p, +m[2]] : [PACKS[0], 0];
+}
+const packValue = v => { const [p, i] = packOf(v); return p.id + ':' + i; };
+function packLum(hex) { const f = x => { x /= 255; return x <= .03928 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4); }; const n = parseInt(hex.slice(1), 16); return .2126 * f(n >> 16) + .7152 * f((n >> 8) & 255) + .0722 * f(n & 255); }
+// Which look this screen should wear right now. Embedded in the dashboard: never changed.
+function resolvedTheme() {
+  const admin = S.role === 'admin' && !S.asFinder;
+  if (S.preview && (S.tab === 'profile' || S.tab === 'look')) return packValue(S.preview);
+  S.preview = '';
+  const cache = 'fp.pack.' + (admin ? 'admin' : 'finder');
+  let v = null;
+  if (admin) { if (S.admOn !== undefined) v = S.admOn ? packValue(S.admTheme) : 'classic:0'; }
+  else if (S.opts) {
+    const o = S.opts, hidden = o.themesHidden || [], ok = x => { const q = packOf(x)[0].id; return q === 'classic' || hidden.indexOf(q) < 0; };
+    v = !o.themesOn ? 'classic:0' : S.theme && ok(S.theme) ? packValue(S.theme) : ok(o.themeDefault) ? packValue(o.themeDefault) : 'classic:0';
+  }
+  if (v === null) return packValue(lsGet(cache, 'classic:0'));       // before the server has answered, use what this device wore last time
+  lsSet(cache, v);
+  return v;
+}
+function applyPack() {
+  try {
+    if (!HOST || HOST.classList.contains('fp-embed')) return;
+    const v = resolvedTheme(); if (v === APPLIED) return; APPLIED = v;
+    const [p, si] = packOf(v), sc = p.s[si], st = HOST.style;
+    PACK_VARS.forEach(x => st.removeProperty(x)); st.removeProperty('font-family');
+    ['pack', 'nav', 'dock', 'shadow', 'upper'].forEach(a => HOST.removeAttribute('data-' + a));
+    applyLook();                                                       // back to the device's own light/dark/accent first
+    if (p.id === 'classic') {
+      if (si === 0) return;
+      HOST.setAttribute('data-theme', si === 1 ? 'light' : 'dark'); HOST.setAttribute('data-acc', 'blue');
+      if (si === 3) { st.setProperty('--p-acc', sc[6]); st.setProperty('--p-accfg', sc[7]); }
+      return;
+    }
+    const dark = packLum(sc[1]) < .3;
+    [['--p-bg', 1], ['--p-card', 2], ['--p-line', 3], ['--p-text', 4], ['--p-mute', 5], ['--p-acc', 6], ['--p-accfg', 7]].forEach(([k, i]) => st.setProperty(k, sc[i]));
+    [['--p-ok', dark ? '#3ecf8e' : '#188a5b'], ['--p-warn', dark ? '#f5b942' : '#a86a00'], ['--p-bad', dark ? '#ff6b6b' : '#c62828'], ['--p-r', p.r + 'px'], ['--p-r2', (p.r ? p.r + 4 : 0) + 'px'], ['--p-bw', p.bw + 'px']].forEach(([k, x]) => st.setProperty(k, x));
+    st.setProperty('font-family', p.font);
+    HOST.setAttribute('data-theme', dark ? 'dark' : 'light'); HOST.removeAttribute('data-acc');
+    HOST.setAttribute('data-pack', p.id); HOST.setAttribute('data-nav', p.nav); HOST.setAttribute('data-dock', p.dock);
+    if (p.shadow) HOST.setAttribute('data-shadow', p.shadow);
+    if (p.upper) HOST.setAttribute('data-upper', '1');
+  } catch (e) {
+    try { APPLIED = null; PACK_VARS.forEach(x => HOST.style.removeProperty(x)); HOST.style.removeProperty('font-family'); ['pack', 'nav', 'dock', 'shadow', 'upper'].forEach(a => HOST.removeAttribute('data-' + a)); applyLook(); } catch (e2) { }
+  }
+}
+// "Choose a look" card on the Profile / Appearance screen. Picking previews at once; Save keeps it on the account.
+function themePicker() {
+  if (!HOST || HOST.classList.contains('fp-embed')) return null;
+  if (S.role === 'admin' && S.asFinder) return null;
+  const admin = S.role === 'admin' && !S.asFinder;
+  if (admin ? !S.admOn : !(S.opts && S.opts.themesOn)) return null;
+  const hidden = admin ? [] : (S.opts.themesHidden || []);
+  const savedV = () => packValue(admin ? S.admTheme : (S.theme || (S.opts && S.opts.themeDefault)));
+  let cur = packValue(S.preview || savedV());
+  const wrap = h('div', { class: 'card' }), out = h('div', { 'aria-live': 'polite' });
+  const draw = () => {
+    wrap.textContent = '';
+    const [cp, ci] = packOf(cur);
+    wrap.append(h('h3', null, 'Choose a look'), h('div', { class: 'mute' }, admin ? 'Your own pick for the admin screens.' : 'Saved to your account, so it follows you to any device.'));
+    wrap.append(h('div', { style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin:12px 0' }, PACKS.filter(p => p.id === 'classic' || hidden.indexOf(p.id) < 0).map(p => {
+      return h('button', { type: 'button', class: 'chip', 'aria-pressed': String(p.id === cp.id), style: 'display:block;text-align:left;padding:10px;height:auto;' + (p.id === cp.id ? 'background:var(--p-card);color:var(--p-text);border-color:var(--p-acc);box-shadow:0 0 0 3px var(--p-acc)' : ''), onclick: () => pick(p.id + ':0') },
+        h('span', { style: 'display:flex;gap:4px;margin-bottom:6px', 'aria-hidden': 'true' }, p.s.map(s => h('i', { style: 'display:block;width:18px;height:18px;border-radius:50%;border:1px solid #8888;background:' + (s[6] || '#888') }))),
+        h('b', null, p.name), h('div', { class: 'mute', style: 'font-size:12px' }, p.id === 'classic' ? 'Your look today' : p.tag));
+    })));
+    wrap.append(h('label', null, 'Colour scheme'), h('div', { class: 'chips', role: 'group' }, cp.s.map((s, i) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(i === ci), onclick: () => pick(cp.id + ':' + i) }, s[0]))));
+    const dirty = cur !== savedV();
+    wrap.append(h('div', { class: 'row', style: 'margin-top:12px;align-items:center;gap:10px;flex-wrap:wrap' },
+      h('button', { type: 'button', class: 'btn pri', onclick: save }, 'Save look'),
+      h('button', { type: 'button', class: 'btn', onclick: reset }, 'Reset to default'),
+      dirty ? h('span', { class: 'mute' }, 'Not saved yet') : null), out);
+  };
+  const pick = v => { cur = v; S.preview = v; out.textContent = ''; APPLIED = null; applyPack(); draw(); };
+  const done = (kind, text) => { out.textContent = ''; out.append(msg(kind, text)); };
+  const store = async v => {
+    const r = admin ? await api('admin_set_settings', { settings: { admin_theme: v || 'classic:0' } }) : await api('set_theme', { theme: v });
+    if (!r || !r.ok) { done('err', (r && r.message) || 'Could not save. Your look was not changed.'); return false; }
+    if (admin) S.admTheme = r.settings.admin_theme; else { S.theme = r.theme || ''; if (r.opts) S.opts = r.opts; }
+    return true;
+  };
+  const save = async () => { if (await store(cur)) { S.preview = ''; APPLIED = null; applyPack(); draw(); done('good', 'Saved to your account.'); } };
+  const reset = async () => { if (await store('')) { S.preview = ''; APPLIED = null; applyPack(); cur = savedV(); draw(); done('good', 'Back to the default look.'); } };
+  draw();
+  return wrap;
+}
+const THEME_CSS = `
+.btn.pri{color:var(--p-accfg,#fff)}
+:host([data-pack]:not(.fp-embed)) .card{border-width:var(--p-bw,1px);border-radius:var(--p-r2)}
+:host([data-pack]:not(.fp-embed)) .btn,:host([data-pack]:not(.fp-embed)) .chip,:host([data-pack]:not(.fp-embed)) .tab{border-radius:var(--p-r)}
+:host([data-pack]:not(.fp-embed)) header.top{background:var(--p-card)}
+:host([data-upper]:not(.fp-embed)) h2,:host([data-upper]:not(.fp-embed)) h3,:host([data-upper]:not(.fp-embed)) .tab,:host([data-upper]:not(.fp-embed)) header.top b{text-transform:uppercase;letter-spacing:.05em}
+:host([data-upper]:not(.fp-embed)) .tab[aria-selected=true]{background:var(--p-acc)!important;color:var(--p-accfg)!important}
+:host([data-shadow=hard]:not(.fp-embed)) .card,:host([data-shadow=hard]:not(.fp-embed)) .btn.pri{box-shadow:4px 4px 0 var(--p-text)}
+:host([data-shadow=flat]:not(.fp-embed)) .card,:host([data-shadow=flat]:not(.fp-embed)) .btn.pri{box-shadow:none}
+:host([data-shadow=clay]:not(.fp-embed)) .card{border:0;box-shadow:6px 6px 14px color-mix(in srgb,var(--p-text) 14%,transparent),-5px -5px 12px color-mix(in srgb,var(--p-card) 80%,#fff)}
+:host([data-shadow=glass]:not(.fp-embed)){background:radial-gradient(900px 520px at 10% -10%,color-mix(in srgb,var(--p-acc) 32%,var(--p-bg)),var(--p-bg))}
+:host([data-shadow=glass]:not(.fp-embed)) .card{background:color-mix(in srgb,var(--p-card) 72%,transparent);backdrop-filter:blur(12px)}
+@media (min-width:900px){
+:host([data-nav=top]:not(.fp-embed)) #app{display:flex;flex-direction:column}
+:host([data-nav=top]:not(.fp-embed)) #app>.tabs{position:sticky;top:0;grid-row:auto;flex-direction:row;flex-wrap:wrap;margin:0 0 14px;padding:6px 0;background:var(--p-bg);border-bottom:1px solid var(--p-line);z-index:20}
+:host([data-nav=top]:not(.fp-embed)) #app>.tabs .tab{border:1px solid transparent;text-align:center}
+}
+@media (max-width:700px){
+:host([data-dock=float]:not(.fp-embed)) #app>.tabs{left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));border:1px solid var(--p-line);border-radius:999px;padding:6px}
+:host([data-dock=float]:not(.fp-embed)) #app>.tabs.open{border-radius:24px}
+:host([data-dock=float]:not(.fp-embed)) #app>.tabs .tab{border-radius:999px}
+:host([data-dock=float]:not(.fp-embed)) .wrap{padding-bottom:104px}
+:host([data-dock=float]:not(.fp-embed)) .toast{bottom:calc(92px + env(safe-area-inset-bottom))}
+:host([data-dock=float]:not(.fp-embed)) .bar{bottom:88px}
+}
+`;
 // A small message at the bottom with an Undo button. It disappears by itself after 8 seconds.
 let TOAST = null;
 function toast(text, undoLabel, onUndo) {
@@ -706,7 +825,7 @@ const LESSONS = [
 function tourDoneNow() { return Array.isArray(S.tourDone) ? S.tourDone : []; }
 function nextLesson() { const d = tourDoneNow(); return LESSON_IDS.find(x => d.indexOf(x) < 0) || ''; }
 async function loadTour() {
-  try { const j = await api('profile'); if (j && j.ok) { S.tourDone = j.tourDone || []; S.tourHidden = !!j.tourCardHidden; if (j.opts) S.opts = j.opts; } } catch (e) { }
+  try { const j = await api('profile'); if (j && j.ok) { S.tourDone = j.tourDone || []; S.tourHidden = !!j.tourCardHidden; if (j.opts) { S.opts = j.opts; S.theme = j.theme || ''; applyPack(); } } } catch (e) { }
 }
 function markLesson(id) {
   const d = tourDoneNow(); if (d.indexOf(id) < 0) S.tourDone = d.concat(id);
@@ -3203,7 +3322,7 @@ async function profile(box) {
   box.textContent = '';
   if (!first.ok) { box.append(msg('err', 'Could not load.')); return; }
   let j = first;
-  if (j.opts) S.opts = j.opts;
+  if (j.opts) { S.opts = j.opts; S.theme = j.theme || ''; applyPack(); }
   const title_ = h('h2'), signIn = h('div', { class: 'msg good' }), picSlot = h('div'), unSlot = h('div'), mailSlot = h('div');
   const head = () => { title_.textContent = j.name; signIn.textContent = 'To sign in, use your Finder ID (' + j.finderId + ')' + (j.username ? ' or your username (' + j.username + ')' : '') + ' and your password.'; };
   // Each part of the screen redraws itself only, so nothing you are typing elsewhere is lost.
@@ -3295,7 +3414,7 @@ const DEFAULT_REASONS = [{ r: 'Price too high', t: 'Next time: check Price targe
 let RS = DEFAULT_REASONS.map(x => Object.assign({}, x));
 const reasonList = () => (S.opts && Array.isArray(S.opts.reasons) ? S.opts.reasons : RS);
 const tipFor = r => { const k = String(r || '').trim().toLowerCase(), x = reasonList().find(y => y.r.toLowerCase() === k); return x ? x.t : (k === 'expired' ? 'It was not looked at in time. This one is not about your lead.' : ''); };
-const loadReasons = () => { if (S.role !== 'admin' || S.asFinder) return Promise.resolve(); return api('admin_settings').then(j => { if (j && j.ok && Array.isArray(j.reasons)) RS = j.reasons; }).catch(() => { }); };
+const loadReasons = () => { if (S.role !== 'admin' || S.asFinder) return Promise.resolve(); return api('admin_settings').then(j => { if (j && j.ok && Array.isArray(j.reasons)) RS = j.reasons; if (j && j.ok && j.settings) { S.admOn = !!j.settings.themes_admin; S.admTheme = j.settings.admin_theme || 'classic:0'; applyPack(); } }).catch(() => { }); };
 const CLOSED_DAYS = 3;       // passed leads older than this leave the main Closed list (they stay under the Passed tile and in history)
 const Q = { sel: new Set(), cur: '', why: '', q: '', sort: 'new', filter: '', picking: false, closed: false };
 const wideMQ = typeof matchMedia === 'function' ? matchMedia('(min-width:1100px)') : { matches: false, addEventListener() {} };
@@ -4023,6 +4142,28 @@ async function adminSettings(box) {
     });
     box.append(card);
   });
+  if (shown.themes_enabled !== undefined) {
+    // Looks: whether finders can choose, which looks they may choose, and the look new finders start with.
+    const card = h('div', { class: 'card' }, h('h3', null, 'Looks'));
+    inputs.themes_enabled = h('input', { type: 'checkbox', id: 'set_themes_enabled', checked: shown.themes_enabled === true });
+    inputs.themes_admin = h('input', { type: 'checkbox', id: 'set_themes_admin', checked: shown.themes_admin === true });
+    inputs.theme_default = h('input', { type: 'hidden', value: packValue(shown.theme_default) });
+    inputs.themes_hidden = h('input', { type: 'hidden', value: String(shown.themes_hidden || '') });
+    card.append(h('label', { class: 'opt', style: 'margin-top:10px' }, inputs.themes_enabled, h('span', null, h('b', null, 'Let finders choose a look'), h('div', { class: 'mute' }, 'Off hides the picker, and every finder sees the Classic look.'))),
+      h('label', { class: 'opt', style: 'margin-top:10px' }, inputs.themes_admin, h('span', null, h('b', null, 'Use looks on my admin screens too'), h('div', { class: 'mute' }, 'You pick yours under Appearance. Off keeps the admin screens as they are.'))));
+    const [dp, ds] = packOf(inputs.theme_default.value);
+    const selP = h('select', { id: 'set_theme_default_pack', 'aria-label': 'Look for new finders' }, PACKS.map(p => h('option', { value: p.id, selected: p.id === dp.id }, p.name)));
+    const selS = h('select', { id: 'set_theme_default_scheme', 'aria-label': 'Colour scheme for new finders' });
+    const fillS = i => { selS.textContent = ''; packOf(selP.value + ':0')[0].s.forEach((s, k) => selS.append(h('option', { value: String(k), selected: k === i }, s[0]))); };
+    fillS(ds);
+    const setDef = () => { inputs.theme_default.value = selP.value + ':' + (selS.value || '0'); };
+    selP.addEventListener('change', () => { fillS(0); setDef(); }); selS.addEventListener('change', setDef);
+    card.append(h('label', { for: 'set_theme_default_pack' }, 'Look for finders who have not chosen'), selP, h('label', { for: 'set_theme_default_scheme' }, 'Colour scheme'), selS, h('div', { class: 'mute' }, 'Finders who already chose keep their own.'));
+    const hid = () => String(inputs.themes_hidden.value).split(',').filter(Boolean);
+    card.append(h('label', null, 'Looks finders can choose'), h('div', { class: 'mute' }, 'Untick one to hide it. A finder using a hidden look moves to the default.'));
+    PACKS.filter(p => p.id !== 'classic').forEach(p => card.append(h('label', { class: 'opt', style: 'margin-top:6px' }, h('input', { type: 'checkbox', checked: hid().indexOf(p.id) < 0, onchange: e => { const a = hid().filter(x => x !== p.id); if (!e.target.checked) a.push(p.id); inputs.themes_hidden.value = a.join(','); } }), h('span', null, h('b', null, p.name), h('span', { class: 'mute' }, ' ' + p.tag)))));
+    box.append(card);
+  }
   reasonsEditor(box, j.reasons);
   gameEditor(box, j.game);
   pointsEditor(box, j.game);
@@ -4035,7 +4176,7 @@ async function adminSettings(box) {
     const r = await api('admin_set_settings', { settings: changed });
     save.disabled = false; out.textContent = '';
     if (!r.ok) { out.append(msg('err', r.message || 'Could not save.')); return; }
-    shown = r.settings; S.savedAt = Date.now(); out.append(msg('good', SETTINGS_SAVED));
+    shown = r.settings; S.savedAt = Date.now(); S.admOn = !!shown.themes_admin; S.admTheme = shown.admin_theme || 'classic:0'; applyPack(); out.append(msg('good', SETTINGS_SAVED));
   } }, 'Save settings');
   box.append(h('div', { class: 'card' }, save, out));
 }
@@ -4063,7 +4204,7 @@ function finderNotices() {
   const slot = h('div'), tok = S.token, as = S.asFinder, home = S.tab === 'home' && !S.openFind;
   api('profile').then(p => {
     if (!p || !p.ok || !p.opts || S.token !== tok || S.asFinder !== as) return;
-    S.opts = p.opts;
+    S.opts = p.opts; S.theme = p.theme || ''; applyPack();
     if (p.welcome && !as) {
       if (!lsGet(welcomeKey(), null)) { if (home) slot.append(welcomeMessage(p)); }
       else if (home && !p.adminActing) api('welcome_seen').catch(() => { });
@@ -4116,7 +4257,7 @@ function showHeld(copy, y) {
 }
 let RS_TOK = null;
 function render(notice) {
-  endHold();
+  endHold(); applyPack();
   if (S.role === 'admin' && !S.asFinder && S.token && RS_TOK !== S.token) { RS_TOK = S.token; loadReasons(); }       // your chip list, loaded once per sign-in
   const key = [S.role, S.asFinder, S.tab, S.openFind || '', S.brief ? 'b' : '', S.tour ? 't' + S.tour.n : '', S.help ? 'h' : ''].join('|');
   const copy = S.role && key === SHOWN ? holdScreen() : null, y = scrollY;
@@ -4174,7 +4315,7 @@ function draw(notice) {
     else if (S.tab === 'news') return news(content, adminView);
     else if (S.tab === 'prices') return priceTargets(content);
   });
-  if (!S.openFind && (S.tab === 'profile' || S.tab === 'look') && !HOST.classList.contains('fp-embed')) app.append(appearance());
+  if (!S.openFind && (S.tab === 'profile' || S.tab === 'look') && !HOST.classList.contains('fp-embed')) { const tp = themePicker(); if (tp) app.append(tp); app.append(appearance()); }
 }
 
 /* ---------- admin link lookup (used by the search bar here and by Search Anything on the dashboard) ---------- */
@@ -4364,8 +4505,8 @@ function host(embed) {
   document.addEventListener('keydown', searchKey);
   wideMQ.addEventListener('change', () => { if (S.role === 'admin' && !S.asFinder && S.tab === 'queue' && !S.openFind) render(); });
   addEventListener('resize', syncDock);
-  ROOT.append(h('style', null, CSS + FS_CSS), h('header', { class: 'top' }, h('b', null, 'Finder Portal'), h('span', { id: 'who', class: 'mute' })), h('div', { id: 'outbox', class: 'wrap', style: 'padding-bottom:0' }), h('div', { id: 'crash', class: 'wrap', style: 'padding-bottom:0' }), h('main', { class: 'wrap', id: 'app' }));
-  if (!HOST.classList.contains('fp-embed')) applyLook();
+  ROOT.append(h('style', null, CSS + FS_CSS + THEME_CSS), h('header', { class: 'top' }, h('b', null, 'Finder Portal'), h('span', { id: 'who', class: 'mute' })), h('div', { id: 'outbox', class: 'wrap', style: 'padding-bottom:0' }), h('div', { id: 'crash', class: 'wrap', style: 'padding-bottom:0' }), h('main', { class: 'wrap', id: 'app' }));
+  if (!HOST.classList.contains('fp-embed')) { applyLook(); applyPack(); }
   const kept = store('fp.token') ? null : keptAdmin();
   if (kept) { store('fp.role', 'admin'); store('fp.token', kept.token); store('fp.name', kept.name); store('fp.fid', ''); }
   const mine = store('fp.token') ? null : keptFinder();
