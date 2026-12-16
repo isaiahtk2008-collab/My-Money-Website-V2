@@ -3027,7 +3027,7 @@ function sendForm() {
   const db = h('input', { type: 'checkbox', id: 'db', checked: !!lsGet(dbKey(), false), onchange: () => lsSet(dbKey(), db.checked ? true : null) });
   const noPrice = h('input', { type: 'checkbox', id: 'noprice', onchange: () => syncPrice() });
   const askBox = h('div', { id: 'askbox' }, f('ask', 'Asking price ($)', { inputmode: 'decimal' }), askHint, askMsg, h('label', { class: 'opt' }, noPrice, h('span', null, 'No price listed')));
-  function syncPrice() { const e = $('#ask', form); e.disabled = noPrice.checked; if (noPrice.checked) e.classList.remove('need'); askCalc(); }
+  function syncPrice() { const e = $('#ask', form); e.disabled = noPrice.checked; if (noPrice.checked) { e.classList.remove('need'); e.value = ''; } askCalc(); }   // ticking the box empties the price so no stale number is left
   const submit = h('button', { class: 'btn pri', type: 'submit' }, 'Send lead');
   const snapshot = () => {
     grab();
@@ -3122,6 +3122,8 @@ function sendForm() {
     else if (id === 'color' || id === 'x_storageGb') { guideAuto(); guideCalc(); }
     else if (id === 'ask' || id === 'price') guideCalc();
   });
+  // Price boxes take only digits and one decimal point (up to 2 decimals), so letters, minus signs and 1e3 never get in.
+  form.addEventListener('input', e => { const t = e.target; if (!t || (t.id !== 'ask' && t.id !== 'price')) return; const c = t.value.replace(/[^0-9.,$\s]/g, '').replace(/^(\D*\d*\.\d{0,2}).*$/, '$1'); if (c !== t.value) t.value = c; });
   // Picking a model from the price guide fills in the item type.
   form.addEventListener('change', e => {
     const id = e.target && e.target.id; if (id !== 'model') return;
