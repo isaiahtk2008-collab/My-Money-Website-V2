@@ -3108,6 +3108,9 @@ function sendForm() {
   };
   const autosave = () => { clearTimeout(saveT); saveT = setTimeout(() => { if (form.isConnected) keep(); }, 350); };
   form.addEventListener('input', autosave); form.addEventListener('change', autosave);
+  // A red message from Send goes away as soon as the scout changes something, so it never describes a problem that is already fixed. Send checks everything again.
+  const clearErr = () => { out.querySelectorAll('.msg.err').forEach(m => m.remove()); };
+  form.addEventListener('input', clearErr); form.addEventListener('change', clearErr);
   form.addEventListener('input', e => {
     const id = e.target && e.target.id;
     if (id === 'qn' || id === 'model') drawGuide();
