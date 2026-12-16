@@ -2572,12 +2572,12 @@ const ADMIN_SETTINGS = {
   daily_cap: { type: 'int', min: 1, max: 500, dflt: '30' },
   max_open_meetups: { type: 'int', min: 1, max: 50, dflt: '3' },
   pay_by_days: { type: 'int', min: 0, max: 90, dflt: '', blank: true },
+  strict_share_links: { type: 'yesno', dflt: 'no' },                  // refuse a Facebook share link that cannot be matched to its listing (so it cannot hide a duplicate)
   show_leaderboard: { type: 'yesno', dflt: 'yes' },
   gamification: { type: 'yesno', dflt: 'yes' },
   neg_pay_cents: { type: 'int', min: 0, max: 500, dflt: '10' },      // what a finder earns once when a lead first goes In negotiation (cents)
   log_expenses: { type: 'yesno', dflt: 'yes' },                       // scout money you pay is added to your Expenses tab
   min_payout: { type: 'int', min: 0, max: 100000, dflt: '125' },      // a finder can request a payout once this much is owed (dollars). 0 means no minimum
-  strict_share_links: { type: 'yesno', dflt: 'no' },                  // refuse a Facebook share link that cannot be matched to its listing (so it cannot hide a duplicate)
   finder_site_url: { type: 'text', max: 200, dflt: '' }               // the address finders use; only needed when the invite link cannot work it out
 };
 function opt_(key) {
