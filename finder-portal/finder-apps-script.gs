@@ -721,7 +721,7 @@ function submit_(c, body) {
   if (d.duplicate && d._hit['Finder ID'] === c.id && d._hit['Status'] !== 'Rejected') {
     // The finder's OWN earlier send of this same link (a resend after a dropped connection, an old draft, another phone). It is already in their leads, so this is a success, not a duplicate.
     log_(c, d._hit['Find ID'], c.id, 'duplicate_resend', '', d._p.key, '');
-    return { ok: true, findId: d._hit['Find ID'], already: true };
+    return { ok: true, findId: d._hit['Find ID'], already: true, again: true };   // again = a link the finder sent before (not a resend of the same send)
   }
   if (d.duplicate) {
     // The finder only learns "already submitted". The attempt is recorded so you can prove who sent it first.
