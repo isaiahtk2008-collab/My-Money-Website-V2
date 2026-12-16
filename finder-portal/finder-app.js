@@ -2471,7 +2471,7 @@ function who() { return S.asFinder || S.finderId || 'me'; }
 function lsGet(k, d) { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } }
 function lsSet(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
 const outKey = () => 'fp.outbox.' + who(), recentKey = () => 'fp.recent.' + who(), curKey = () => 'fp.cur.' + who();
-const OUT = { run: false, sent: 0, fixed: 0, why: [], ids: [], dups: [] };
+const OUT = { run: false, sent: 0, again: 0, fixed: 0, why: [], ids: [], dups: [] };
 // Links whose send was cut off by a bad connection. The server may have saved them anyway, so a later "Duplicate" for the same link means it arrived, not that the scout sent it twice. Kept on this device so it survives drafts and reloads.
 const maybeKey = () => 'fp.maybe.' + who();
 const linkKey = u => String(u || '').trim().toLowerCase();
@@ -2495,6 +2495,7 @@ function drawOutbox() {
   const bits = [];
   if (left) bits.push(msg('warn', 'Sending ' + left + ' lead' + (left === 1 ? '' : 's') + ' in the background. You can keep going.'));
   if (OUT.sent && !left) bits.push(msg('good', OUT.sent + ' lead' + (OUT.sent === 1 ? '' : 's') + ' sent.'));
+  if (OUT.again && !left) bits.push(h('div', { class: 'msg warn', role: 'status' }, OUT.again + ' link' + (OUT.again === 1 ? ' was' : 's were') + ' already in My leads, so nothing new was added. ', h('button', { class: 'btn', type: 'button', onclick: () => { OUT.again = 0; drawOutbox(); } }, 'Got it')));
   if (OUT.fixed) bits.push(h('div', { class: 'msg err', role: 'alert' }, OUT.fixed + ' lead' + (OUT.fixed === 1 ? ' needs' : 's need') + ' fixing. ', OUT.why.slice(-OUT.fixed).map(x => h('div', null, x)), h('button', { class: 'btn', type: 'button', onclick: () => { OUT.fixed = 0; OUT.why = []; OUT.ids = []; S.tab = 'drafts'; S.openFind = null; render(); } }, 'Open Drafts')));
   if (OUT.dups.length) bits.push(h('div', { class: 'msg err', role: 'alert' }, h('b', null, 'Rejected as a duplicate. '), whyNotSent({ error: 'duplicate' }), OUT.dups.map(x => h('div', null, x)), h('button', { class: 'btn', type: 'button', onclick: () => { OUT.dups = []; drawOutbox(); } }, 'Got it')));
   bits.forEach(b => el.append(b));
@@ -2515,7 +2516,7 @@ async function pump() {
       if (!it || !S.token) break;
       let j = await api('submit', Object.assign({ sendId: it.id }, it.body));
       const rest = () => lsGet(outKey(), []).filter(x => x.id !== it.id);
-      if (j && j.ok) { clearMaybe(it.body.url); lsSet(outKey(), rest()); OUT.sent++; rememberRecent(it.snap); drawOutbox(); continue; }
+      if (j && j.ok) { clearMaybe(it.body.url); lsSet(outKey(), rest()); if (j.again && !it.maybeSent) OUT.again++; else OUT.sent++; rememberRecent(it.snap); drawOutbox(); continue; }   // again: you sent this link before, so nothing new was added
       // "busy" means the script never got the lock, so nothing was saved and nothing was seen: just wait a little and send again. It must not land in Drafts.
       if (j && j.error === 'busy') {
         it.busy = (it.busy || 0) + 1;
