@@ -1927,8 +1927,7 @@ function payoutRequest_(c, body) {
   if (open) return { ok: true, already: true, request: open };          // a double tap or a resend never makes a second request
   const amount = owing_(mine);
   if (!(amount > 0)) return { ok: false, error: 'invalid', message: 'There is nothing to pay out right now.' };
-  const min = opt_('min_payout');
-  if (Math.round(amount * 100) < Math.round(min * 100)) return { ok: false, error: 'min', min: min, amount: amount, message: 'You can request a payout once you are owed $' + min.toFixed(2) + '. You are owed $' + amount.toFixed(2) + ' so far.' };
+  // No minimum: a finder is asked to request at min_payout but may request any time they are owed something.
   const at = nowIso_();
   setCells_(TAB.finders, f._row, { 'Payout Req At': at, 'Payout Req Email': email });
   log_(c, '', c.id, 'payout_requested', '', '$' + amount.toFixed(2), email);
