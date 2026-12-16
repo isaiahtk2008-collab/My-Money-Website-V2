@@ -1,14 +1,12 @@
 # Shared steps for the finder screen tests.
 def sign_up(pg, a, username='', password='my-own-password-1'):
+    """The one-screen sign-up, then Skip for now on the setup screen (the tour is tested in ui-finder-onboarding.py)."""
     pg.wait_for_selector('#fid'); pg.get_by_role('tab', name='Sign up').click()
-    pg.fill('#inv', a['inviteCode']); pg.get_by_role('button', name='Continue').click()
-    pg.wait_for_selector('#un')
+    pg.fill('#inv', a['inviteCode'])
     if username: pg.fill('#un', username)
-    pg.get_by_role('button', name='Continue').click()
-    pg.get_by_role('button', name='Skip for now').click()
-    pg.fill('#pw', password); pg.fill('#pw2', password); pg.check('#cons')
+    pg.fill('#pw', password); pg.check('#cons')
     pg.get_by_role('button', name='Create account').click()
-    pg.get_by_role('button', name='Send my first lead').click()
+    pg.get_by_role('button', name='Skip for now').click()
 
 def open_tab(pg, name):
     """Click a tab; on a phone some sit under More."""
