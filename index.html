@@ -9537,8 +9537,8 @@ function scOcrParse(pages){
   if(fields.screen&&!/Hz/i.test(fields.screen.value)){const hz=[...new Set((C.hz||[]).map(c=>c.v))];if(hz.length===1)fields.screen.value+=', '+hz[0]+'Hz'}
   {const c=pick('serial','serial number');if(c)fields.serial=out(c,c.bbox?{bbox:c.bbox}:null)}
   /* Windows laptop rule: a Device ID read on the photos replaces any other serial; two different ones are never guessed between */
-  /* the rule is for laptops: a PC named DESKTOP-xxxx (and no LAPTOP-xxxx anywhere) keeps the old behaviour, Device ID in Notes only */
-  const winAll=(Array.isArray(pages)?pages:[]).map(pg=>String(pg&&pg.text||'')).join('\n'),winDesk=/\bDESKTOP-[A-Z0-9]/i.test(winAll)&&!/\bLAPTOP-[A-Z0-9]/i.test(winAll);
+  /* the rule is for laptops: a PC named DESKTOP-xxxx, or showing a desktop board / tower model (MS-7822, EliteDesk, OptiPlex...), and no LAPTOP-xxxx anywhere, keeps the old behaviour, Device ID in Notes only */
+  const winAll=(Array.isArray(pages)?pages:[]).map(pg=>String(pg&&pg.text||'')).join('\n'),winDesk=(/\bDESKTOP-[A-Z0-9]/i.test(winAll)||/\bMS-\d{4}\b|\bSystem Product Name\b|\b(?:EliteDesk|ProDesk|OptiPlex|ThinkCentre|Precision Tower)\b|\bTWR\b|\bTower\b/i.test(winAll))&&!/\bLAPTOP-[A-Z0-9]/i.test(winAll);
   if(winIds.length&&!winDesk&&!/\b(?:macOS|MacBook|iMac|Mac mini|Mac Studio)\b/i.test(winAll)){const u=[...new Set(winIds.map(x=>x.v))];
     if(u.length===1){const w=winIds[0];fields.serial={value:w.v,confidence:'high',evidence:'Device ID '+w.v,image:w.img}}
     else{fields.serial=null;conflicts.push('Photos disagree about the Device ID: '+u.slice(0,2).join(' vs '))}}

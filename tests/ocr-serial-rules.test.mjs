@@ -101,3 +101,8 @@ test('MacBook: a serial next to a hardware UUID is still the serial, and a Devic
   const r = read('MacBook Pro\nSerial number C02XX0000BBB\nHardware UUID ' + GUID + '\nDevice ID ' + GUID);
   assert.equal(r.fields.serial.value, 'C02XX0000BBB');
 });
+test('a desktop shown only by its board or tower model (MS-7822, EliteDesk) keeps the old behaviour too', () => {
+  assert.equal(read('Device name MYPC\nProcessor Intel(R) Core(TM) i5-9400F\nSystem Product Name MS-7822\nDevice ID ' + GUID).fields.serial, null);
+  assert.equal(read('HP EliteDesk 800 G1 TWR\nDevice ID ' + GUID).fields.serial, null);
+  assert.equal(read('Device name MYPC\nProcessor Intel(R) Core(TM) i5-12400F\nDevice ID ' + GUID).fields.serial.value, GUID);
+});
