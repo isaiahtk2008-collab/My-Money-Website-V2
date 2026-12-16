@@ -9538,7 +9538,7 @@ function scOcrParse(pages){
   {const c=pick('serial','serial number');if(c)fields.serial=out(c,c.bbox?{bbox:c.bbox}:null)}
   /* Windows laptop rule: a Device ID read on the photos replaces any other serial; two different ones are never guessed between */
   /* the rule is for laptops: a PC named DESKTOP-xxxx, or showing a desktop board / tower model (MS-7822, EliteDesk, OptiPlex...), and no LAPTOP-xxxx anywhere, keeps the old behaviour, Device ID in Notes only */
-  const winAll=(Array.isArray(pages)?pages:[]).map(pg=>String(pg&&pg.text||'')).join('\n'),winDesk=(/\bDESKTOP-[A-Z0-9]/i.test(winAll)||/\bMS-\d{4}\b|\bSystem Product Name\b|\b(?:EliteDesk|ProDesk|OptiPlex|ThinkCentre|Precision Tower)\b|\bTWR\b|\bTower\b/i.test(winAll))&&!/\bLAPTOP-[A-Z0-9]/i.test(winAll);
+  const winAll=(Array.isArray(pages)?pages:[]).map(pg=>String(pg&&pg.text||'')).join('\n'),winDesk=(/\bDESKTOP-[A-Z0-9]/i.test(winAll)||/\bMS-\d{4}\b|\bSystem Product Name\b|\b(?:EliteDesk|ProDesk|OptiPlex|ThinkCentre|Precision Tower)\b|\bTWR\b|\bTower\b|\b\d{2}L\s+Desktop\b|\bDesktop\s+[A-Z]{1,3}\d{1,2}-/i.test(winAll))&&!/\bLAPTOP-[A-Z0-9]/i.test(winAll);
   if(winIds.length&&!winDesk&&!/\b(?:macOS|MacBook|iMac|Mac mini|Mac Studio)\b/i.test(winAll)){const u=[...new Set(winIds.map(x=>x.v))];
     if(u.length===1){const w=winIds[0];fields.serial={value:w.v,confidence:'high',evidence:'Device ID '+w.v,image:w.img}}
     else{fields.serial=null;conflicts.push('Photos disagree about the Device ID: '+u.slice(0,2).join(' vs '))}}
@@ -9882,7 +9882,7 @@ async function scSerialPass(w,T,base,words){
 }
 /* Intel names carry their generation twice ("11th Gen ... i5-11400H"). When the two disagree (a "41th Gen" misread), the model number is the one to trust: it is longer and harder to misread. */
 function scCpuFixGen(v){
-  const s=String(v==null?'':v),g=s.match(/(\d{1,2})\s*(?:st|nd|rd|th)\s+Gen/i),m=s.match(/\bi[3579]-?\s?(\d{4,5})/i);
+  const s=String(v==null?'':v),g=s.match(/\b(\w{1,3})\s*(?:st|nd|rd|th)\s+Gen/i),m=s.match(/\bi[3579]-?\s?(\d{4,5})/i);
   if(!g||!m)return s;
   const d=m[1],gen=d.length===5?d.slice(0,2):(+d[0]>=2?d[0]:d.slice(0,2)),n=+g[1];
   if(n===+gen||+gen<2||+gen>15)return s;

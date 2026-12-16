@@ -106,3 +106,6 @@ test('a desktop shown only by its board or tower model (MS-7822, EliteDesk) keep
   assert.equal(read('HP EliteDesk 800 G1 TWR\nDevice ID ' + GUID).fields.serial, null);
   assert.equal(read('Device name MYPC\nProcessor Intel(R) Core(TM) i5-12400F\nDevice ID ' + GUID).fields.serial.value, GUID);
 });
+test('a branded tower named like "OMEN 25L Desktop GT12-xxxx" is a desktop too', () => {
+  assert.equal(read('OMEN 25L Desktop GT12-0000 Rename this PC\nDevice ID ' + GUID).fields.serial, null);
+});
