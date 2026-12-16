@@ -5,6 +5,7 @@ import { makeEnv } from './helpers/finder-mock.mjs';
 const env = makeEnv(); env.cache.on = true;
 env.ctx.setAdminPassword('correct-horse-battery');
 const adm = env.post({ action: 'admin_login', password: 'correct-horse-battery' }).token;
+assert.equal(env.post({ action: 'admin_set_settings', token: adm, settings: { min_payout: 0 } }).ok, true);   // these checks are about requests, not the minimum (finder-onboarding.test.mjs covers that)
 const join = name => { const a = env.post({ action: 'admin_add_finder', token: adm, name }); return Object.assign({ id: a.finderId }, env.post({ action: 'activate', finderId: a.finderId, inviteCode: a.inviteCode, password: 'my-own-password-1', consent: true, consentNote: 'ok' })); };
 const sam = join('Sam'), kim = join('Kim');
 const ask = (who, email) => env.post({ action: 'payout_request', token: who.token, email });

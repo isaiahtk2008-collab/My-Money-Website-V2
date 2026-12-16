@@ -25,7 +25,7 @@ const TAB_HEADERS = {
   'Finder Announcements': ['Announcement ID', 'Posted At', 'Title', 'Message', 'Important', 'Removed At'],
   'Finder Avatars': ['Finder ID', 'Image', 'Changed At'],
   'Finder Price Guide': ['Model Name', 'Low ($)', 'High ($)', 'Item Type', 'Match Words', 'Note', 'Low Priority'],
-  'Finders': ['Finder ID', 'Name', 'Password Hash', 'Salt', 'Active', 'Created At', 'Consent Given', 'Consent At', 'Consent Note', 'Email', 'Push On', 'Email On', 'Last Login', 'Failed Attempts', 'Locked Until', 'Row ID', 'Push Topic', 'Username', 'Username Changed At', 'Email Verified', 'Email Code', 'Invite Code', 'Password Changed At', 'Welcomed At', 'Phone', 'News Seen', 'Payout Req At', 'Payout Req Email', 'Goal', 'Payday Seen', 'Visit Days', 'Visit Last', 'Game Off'],
+  'Finders': ['Finder ID', 'Name', 'Password Hash', 'Salt', 'Active', 'Created At', 'Consent Given', 'Consent At', 'Consent Note', 'Email', 'Push On', 'Email On', 'Last Login', 'Failed Attempts', 'Locked Until', 'Row ID', 'Push Topic', 'Username', 'Username Changed At', 'Email Verified', 'Email Code', 'Invite Code', 'Password Changed At', 'Welcomed At', 'Phone', 'News Seen', 'Payout Req At', 'Payout Req Email', 'Goal', 'Payday Seen', 'Visit Days', 'Visit Last', 'Game Off', 'Tour Done', 'Tour Card Hidden'],
   'Finds': ['Find ID', 'Submitted At', 'Finder ID', 'Finder Name', 'Listing URL', 'Dup Key', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Model', 'Asking Price', 'Purchase Price', 'Meetup At', 'Bought From', 'Phone Number / Email', 'Meetup Location / Address', 'Color', 'Condition', 'Storage (GB)', 'Original Box', 'Case', 'Charger', 'Screen Condition', 'RAM', 'CPU (and specs)', 'GPU 1 (and specs)', 'GPU 2 (and specs)', 'Storage (SSD, HDD or NVME)', 'Screen Size, Hertz', 'Specs', 'Connection Type', 'Included Accessories', 'Quick Note', 'Dealbreakers Confirmed', 'Travel Minutes', 'Over 45 Min Flag', 'Rejection Reason', 'Reopened Count', 'Purchased', 'Purchase Date', 'Final Buy Price', 'Pay Tier', 'Pay Amount', 'Pay Override CAD', 'Paid At', 'Row ID', 'Meetup Checklist', 'Meetup Outcome', 'Calendar Event ID', 'Pay Ref', 'Neg Pay', 'Neg Paid At', 'Match State', 'Match Info', 'Neg Expense ID', 'Pay Expense ID'],
   'Finder Notes': ['Note ID', 'Find ID', 'Created At', 'Author Role', 'Author ID', 'Visibility', 'Text', 'Supersedes Note ID', 'Hidden'],
   'Finder History': ['Event ID', 'Timestamp', 'Find ID', 'Finder ID', 'Actor Role', 'Actor ID', 'Acting As', 'Action', 'Old Value', 'New Value', 'Reason'],
@@ -872,6 +872,50 @@ function reportRead_(c, body) {
   } catch (e) { return { ok: false, error: 'server', message: 'Reports are not switched on yet. Run setupTabs once.' }; }
   return { ok: true };
 }
+// The first-time tour: which lessons a finder has finished (1 to 8, and p for the practice lead) is kept with their account, so Resume and the ticks follow them to any phone.
+// No column yet (setupTabs not run): nothing is saved and the tour simply starts from lesson 1 each time.
+const TOUR_IDS = ['1', '2', '3', '4', '5', '6', '7', '8', 'p'];
+function tourDone_(f) { return String((f && f['Tour Done']) || '').split(',').filter(x => TOUR_IDS.indexOf(x) >= 0); }
+function tourSeen_(c, body) {
+  if (c.actor === 'admin') return { ok: true };                        // you looking as a finder never changes their progress
+  const f = findFinder_(c.id);
+  if (!f) return { ok: false, error: 'not-found' };
+  const upd = {};
+  if (body.reset === true) upd['Tour Done'] = '';
+  else if (body.lesson !== undefined) {
+    const add = [].concat(body.lesson).map(x => String(x)).filter(x => TOUR_IDS.indexOf(x) >= 0);
+    const have = tourDone_(f);
+    const all = TOUR_IDS.filter(x => have.indexOf(x) >= 0 || add.indexOf(x) >= 0);
+    if (all.join(',') !== have.join(',')) upd['Tour Done'] = all.join(',');
+  }
+  if (body.hideCard === true || body.hideCard === false) upd['Tour Card Hidden'] = body.hideCard ? 'yes' : '';
+  if (Object.keys(upd).length) setCells_(TAB.finders, f._row, upd);
+  return Object.assign(profile_(c), { ok: true });
+}
+
+// Before sign-up: the invite link opens the sign-up screen with the code already in, and this says whether the code is good (and whose it is) before the scout types anything.
+// Wrong guesses count toward the same pause as wrong passwords. Only the name you typed when adding them is returned.
+function checkInvite_(body) {
+  if (loginPaused_()) return { ok: false, error: 'busy', message: 'Too many attempts. Try again in a few minutes.' };
+  const code = String(body.inviteCode || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 40);
+  const f = code ? findByInvite_(code) : null;
+  if (!f) { noteFail_(); return { ok: false, error: 'invalid', message: 'That invite code is not right. Each code works once. Ask Isaiah for a new one.' }; }
+  return { ok: true, name: f['Name'], usernamesOn: opt_('allow_username') };
+}
+// "Is this username free?" while typing it. Only works with a good invite code, so a stranger cannot use it to list your finders' usernames.
+function checkUsername_(body) {
+  if (loginPaused_()) return { ok: false, error: 'busy', message: 'Too many attempts. Try again in a few minutes.' };
+  const code = String(body.inviteCode || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 40);
+  const f = code ? findByInvite_(code) : null;
+  if (!f) { noteFail_(); return { ok: false, error: 'invalid', message: 'That invite code is not right.' }; }
+  if (!rateOk_(f['Finder ID'], 'unchk', 60, 600)) return TOO_FAST;
+  const u = clean_(body.username, 40).replace(/^@/, '');
+  if (!u) return { ok: true, available: false, message: '' };
+  if (!opt_('allow_username')) return { ok: true, available: false, message: 'Usernames are switched off right now.' };
+  const bad = usernameProblem_(u, f['Finder ID']);
+  return { ok: true, available: !bad, message: bad };
+}
+
 function welcomeSeen_(c) {
   if (c.actor === 'admin') return { ok: true };                        // you looking as a finder never uses up their welcome
   const f = findFinder_(c.id);
@@ -909,7 +953,7 @@ function likelyRepeat_(row) {
 function profile_(c) {
   const f = findFinder_(c.id);
   // The welcome message shows until the finder closes it, then never again (on any device). No column yet (setupTabs not run): nothing shows, so it can't repeat.
-  return Object.assign(avatarInfo_(f['Finder ID']), { ok: true, welcome: f['Welcomed At'] === '', finderId: c.id, name: f['Username'] || f['Name'], realName: f['Name'], username: f['Username'] || '', usernameNextAt: usernameWait_(f) > 0 ? new Date(Date.now() + usernameWait_(f)).toISOString() : '', emailOn: f['Email On'] === 'yes', email: f['Email'], emailVerified: f['Email Verified'] === 'yes' && !!f['Email'], phone: f['Phone'] || '', payByDays: getSetting_('pay_by_days', 'TBD'), opts: finderOpts_(), passwordNextAt: passwordWait_(f) > 0 ? new Date(Date.now() + passwordWait_(f)).toISOString() : '', adminActing: c.actor === 'admin' });
+  return Object.assign(avatarInfo_(f['Finder ID']), { ok: true, welcome: f['Welcomed At'] === '', finderId: c.id, name: f['Username'] || f['Name'], realName: f['Name'], username: f['Username'] || '', usernameNextAt: usernameWait_(f) > 0 ? new Date(Date.now() + usernameWait_(f)).toISOString() : '', emailOn: f['Email On'] === 'yes', email: f['Email'], emailVerified: f['Email Verified'] === 'yes' && !!f['Email'], phone: f['Phone'] || '', tourDone: tourDone_(f), tourCardHidden: f['Tour Card Hidden'] === 'yes', payByDays: getSetting_('pay_by_days', 'TBD'), opts: finderOpts_(), passwordNextAt: passwordWait_(f) > 0 ? new Date(Date.now() + passwordWait_(f)).toISOString() : '', adminActing: c.actor === 'admin' });
 }
 // Email is only used after the person proves it is theirs with a 6-digit code (stops anyone typing someone else's address).
 function emailSendCode_(c) {
@@ -1883,6 +1927,8 @@ function payoutRequest_(c, body) {
   if (open) return { ok: true, already: true, request: open };          // a double tap or a resend never makes a second request
   const amount = owing_(mine);
   if (!(amount > 0)) return { ok: false, error: 'invalid', message: 'There is nothing to pay out right now.' };
+  const min = opt_('min_payout');
+  if (Math.round(amount * 100) < Math.round(min * 100)) return { ok: false, error: 'min', min: min, amount: amount, message: 'You can request a payout once you are owed $' + min.toFixed(2) + '. You are owed $' + amount.toFixed(2) + ' so far.' };
   const at = nowIso_();
   setCells_(TAB.finders, f._row, { 'Payout Req At': at, 'Payout Req Email': email });
   log_(c, '', c.id, 'payout_requested', '', '$' + amount.toFixed(2), email);
@@ -1897,7 +1943,7 @@ function myPayouts_(c) {
   const now = nowIso_(), rates = {};
   Object.keys(DEFAULT_RATES).forEach(k => { rates[k] = rateFor_(k, now); });             // today's pay, for the briefing screen
   const me = findFinder_(c.id);
-  return { ok: true, payout: { open: openRequest_(me, mine), email: me ? me['Payout Req Email'] || me['Email'] || '' : '' }, rates: rates, items: list, totals: sumPay_(list), neg: negTotals_(mine), stats: st, level: levelFor_(deals_(mine)), board: gameOn_(me) ? myBoard_(c, all) : { top: [], you: null, total: 0 }, game: gameOn_(me) ? game_(me, mine) : null };
+  return { ok: true, payout: { open: openRequest_(me, mine), email: me ? me['Payout Req Email'] || me['Email'] || '' : '', min: opt_('min_payout') }, rates: rates, items: list, totals: sumPay_(list), neg: negTotals_(mine), stats: st, level: levelFor_(deals_(mine)), board: gameOn_(me) ? myBoard_(c, all) : { top: [], you: null, total: 0 }, game: gameOn_(me) ? game_(me, mine) : null };
 }
 function adminPayouts_() {
   const rows = readTab_(TAB.finds).rows;
@@ -2519,7 +2565,9 @@ const ADMIN_SETTINGS = {
   show_leaderboard: { type: 'yesno', dflt: 'yes' },
   gamification: { type: 'yesno', dflt: 'yes' },
   neg_pay_cents: { type: 'int', min: 0, max: 500, dflt: '10' },      // what a finder earns once when a lead first goes In negotiation (cents)
-  log_expenses: { type: 'yesno', dflt: 'yes' }                        // scout money you pay is added to your Expenses tab
+  log_expenses: { type: 'yesno', dflt: 'yes' },                       // scout money you pay is added to your Expenses tab
+  min_payout: { type: 'int', min: 0, max: 100000, dflt: '125' },      // a finder can request a payout once this much is owed (dollars). 0 means no minimum
+  finder_site_url: { type: 'text', max: 200, dflt: '' }               // the address finders use; only needed when the invite link cannot work it out
 };
 function opt_(key) {
   const d = ADMIN_SETTINGS[key], v = String(getSetting_(key, d.dflt));
@@ -2579,7 +2627,7 @@ function adminSetSettings_(c, body) {
 // What a finder's screen needs to know. Never anything about other finders.
 function finderOpts_() {
   return { undoSeconds: opt_('undo_seconds'), usernameWaitDays: opt_('username_wait_days'), pictureWaitMinutes: opt_('picture_wait_minutes'), passwordWaitDays: opt_('password_wait_days'), allowUsername: opt_('allow_username'), allowPictures: opt_('allow_pictures'),
-    negPayCents: opt_('neg_pay_cents'), reasons: reasons_(), leadsPaused: opt_('leads_paused'), pauseMessage: opt_('pause_message'), announcement: opt_('announcement') };
+    negPayCents: opt_('neg_pay_cents'), minPayout: opt_('min_payout'), reasons: reasons_(), leadsPaused: opt_('leads_paused'), pauseMessage: opt_('pause_message'), announcement: opt_('announcement') };
 }
 
 function setSetting_(c, key, val) {
@@ -2970,6 +3018,8 @@ function doPost(e) {
     if (needsLock_(a, body)) { lock.waitLock(20000); held = true; }
     if (a === 'activate') { const r = activate_(body); if (r.ok) bumpVer_(['all']); return json(r); }
     if (a === 'login') return json(login_(body));
+    if (a === 'check_invite') return json(checkInvite_(body));
+    if (a === 'check_username') return json(checkUsername_(body));
     if (a === 'admin_login') return json(adminLogin_(body));
     const c = ctxFor_(body);
     if (!c) return json({ ok: false, error: 'auth' });
@@ -3063,6 +3113,7 @@ function doPost(e) {
       case 'add_feedback': return json(addFeedback_(c, body));
       case 'add_comment': return json(addComment_(c, body));
       case 'welcome_seen': return json(welcomeSeen_(c));
+      case 'tour_seen': return json(tourSeen_(c, body));
       case 'news_seen': return json(newsSeen_(c, body));
       case 'send_failed': return json(sendFailed_(c, body));
       case 'report_read': return json(reportRead_(c, body));
