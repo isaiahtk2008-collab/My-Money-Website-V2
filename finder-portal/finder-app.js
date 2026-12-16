@@ -3047,6 +3047,7 @@ function sendForm() {
     if (st.type !== 'sent' && !(slotData && pick.d && pick.t)) { out.append(msg('err', 'Check the meetup times, then tap a day and a time.')); return; }
     const v = id => { const e = $('#' + id, form); return e ? e.value : ''; };
     if (!noPrice.checked && !(askValue() > 0)) { out.append(msg('err', 'Enter the asking price as a number, or tick "No price listed".')); $('#ask', form).focus(); return; }
+    if (!noPrice.checked && askValue() > 100000) { out.append(msg('err', 'That asking price is too high. Enter it as a number up to 100000.')); $('#ask', form).focus(); return; }
     const body = { noPrice: noPrice.checked, url: url.value.trim(), listingType: st.type, dealbreakersConfirmed: db.checked, deviceType: v('dev'), model: st.type === 'sent' ? v('qn') : v('model'), askingPrice: noPrice.checked ? '' : v('ask'), purchasePrice: v('price'), meetupAt: slotData && pick.d && pick.t ? pick.d + ' ' + pick.t : '',
       boughtFrom: v('bf'), phone: v('ph'), meetupLocation: v('ml'), color: v('color'), condition: v('cond') };
     (TYPE_FIELDS[st.dev] || []).forEach(([k]) => { body[k] = v('x_' + k); });
