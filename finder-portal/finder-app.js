@@ -2471,7 +2471,7 @@ function who() { return S.asFinder || S.finderId || 'me'; }
 function lsGet(k, d) { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? d : v; } catch (e) { return d; } }
 function lsSet(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
 const outKey = () => 'fp.outbox.' + who(), recentKey = () => 'fp.recent.' + who(), curKey = () => 'fp.cur.' + who();
-const OUT = { run: false, sent: 0, fixed: 0, why: [], ids: [] };
+const OUT = { run: false, sent: 0, fixed: 0, why: [], ids: [], dups: [] };
 // Links whose send was cut off by a bad connection. The server may have saved them anyway, so a later "Duplicate" for the same link means it arrived, not that the scout sent it twice. Kept on this device so it survives drafts and reloads.
 const maybeKey = () => 'fp.maybe.' + who();
 const linkKey = u => String(u || '').trim().toLowerCase();
@@ -2496,6 +2496,7 @@ function drawOutbox() {
   if (left) bits.push(msg('warn', 'Sending ' + left + ' lead' + (left === 1 ? '' : 's') + ' in the background. You can keep going.'));
   if (OUT.sent && !left) bits.push(msg('good', OUT.sent + ' lead' + (OUT.sent === 1 ? '' : 's') + ' sent.'));
   if (OUT.fixed) bits.push(h('div', { class: 'msg err', role: 'alert' }, OUT.fixed + ' lead' + (OUT.fixed === 1 ? ' needs' : 's need') + ' fixing. ', OUT.why.slice(-OUT.fixed).map(x => h('div', null, x)), h('button', { class: 'btn', type: 'button', onclick: () => { OUT.fixed = 0; OUT.why = []; OUT.ids = []; S.tab = 'drafts'; S.openFind = null; render(); } }, 'Open Drafts')));
+  if (OUT.dups.length) bits.push(h('div', { class: 'msg err', role: 'alert' }, h('b', null, 'Rejected as a duplicate. '), whyNotSent({ error: 'duplicate' }), OUT.dups.map(x => h('div', null, x)), h('button', { class: 'btn', type: 'button', onclick: () => { OUT.dups = []; drawOutbox(); } }, 'Got it')));
   bits.forEach(b => el.append(b));
 }
 function enqueue(item) { const a = lsGet(outKey(), []); a.push(item); lsSet(outKey(), a); drawOutbox(); pump(); }
@@ -2541,6 +2542,8 @@ async function pump() {
         if (c && c.ok && c.mine) { clearMaybe(it.body.url); lsSet(outKey(), rest()); OUT.sent++; rememberRecent(it.snap); drawOutbox(); continue; }
         if (c && c.ok && c.duplicate) j = { ok: false, error: 'duplicate' };
       }
+      // A duplicate is refused for good: it is never kept as a draft, there is nothing to fix. The scout is told once and it is gone.
+      if (j && j.error === 'duplicate') { clearMaybe(it.body.url); lsSet(outKey(), rest()); OUT.dups.push(String(it.label || it.body.url || 'Lead').slice(0, 60)); noteFailure(j, it); drawOutbox(); continue; }
       clearMaybe(it.body.url);
       const d = Object.assign({}, it.snap, { id: it.id, savedAt: new Date().toISOString(), err: whyNotSent(j) });
       saveDrafts([d].concat(loadDrafts().filter(x => x.id !== it.id))); lsSet(outKey(), rest()); countDrafts(); noteFailure(j, it); OUT.fixed++; OUT.ids.push(it.id); OUT.why.push(String(it.label || 'Lead').slice(0, 60) + ': ' + d.err); drawOutbox();
@@ -2561,6 +2564,8 @@ async function reportFailures() {
 const unconfirmed = d => !!d && (d.err === whyNotSent({ error: 'network' }) || d.err === whyNotSent({ error: 'not-json' }));
 let RECHECK = false;
 async function recheckDrafts() {
+  // Drafts saved as duplicates by an older version are removed: a duplicate can never be sent, so there is nothing to keep.
+  if (S.token) { const dm = whyNotSent({ error: 'duplicate' }); if (loadDrafts().some(d => d.err === dm)) { saveDrafts(loadDrafts().filter(d => d.err !== dm)); countDrafts(); if (S.tab === 'drafts') render(); } }
   if (RECHECK || OUT.run || !S.token || document.hidden) return;
   RECHECK = true;
   const tok = S.token, key = draftKey(), found = [];
@@ -2691,8 +2696,9 @@ function sendForm() {
     const asked = url.value.trim(), j = await api('check_dup', { url: asked });
     if (my !== dupSeq || asked !== url.value.trim()) return;
     dupBox.textContent = '';   // a newer check (paste + change both fire) owns the box: no doubled messages
-    if (!j.ok) { if (j.error === 'bad-url') badLink = { url: asked, why: whyNotSent(j) }; dupBox.append(msg('err', whyNotSent(j))); return; }
+    if (!j.ok) { if (j.error === 'bad-url' || j.error === 'unverified') badLink = { url: asked, why: whyNotSent(j) }; dupBox.append(msg('err', whyNotSent(j))); return; }
     dupState = j.duplicate && !j.mine;
+    if (dupState === true) { clearTimeout(saveT); if (curId) { saveDrafts(loadDrafts().filter(x => x.id !== curId)); curId = null; autoMade = false; countDrafts(); } }   // a duplicate is never kept as a draft
     if (j.mine && unconfirmed({ err: lastErr })) {
       // The "not sent" draft on screen did arrive: drop it and its red warning, and give a clean form.
       clearTimeout(saveT); if (curId) saveDrafts(loadDrafts().filter(x => x.id !== curId));
@@ -3021,6 +3027,7 @@ function sendForm() {
   };
   const hasContent = sn => Object.keys(sn.vals).some(k => sn.vals[k]);
   const saveBtn = h('button', { class: 'btn', type: 'button', onclick: () => {
+    if (dupState === true) { out.textContent = ''; out.append(msg('err', whyNotSent({ error: 'duplicate' }))); return; }
     const sn = snapshot();
     if (!hasContent(sn)) { out.textContent = ''; out.append(msg('err', 'Nothing to save yet.')); return; }
     curId = curId || 'd' + Date.now().toString(36); autoMade = false;
@@ -3080,6 +3087,7 @@ function sendForm() {
   // Never lose what was typed: it is kept on this device as you type, and comes back if the page is swiped away, refreshed or closed.
   let saveT = null;
   const keep = () => {
+    if (dupState === true) { if (curId) { saveDrafts(loadDrafts().filter(x => x.id !== curId)); curId = null; autoMade = false; countDrafts(); } return; }   // never keep a duplicate
     const sn = snapshot(), has = hasContent(sn);
     let list = loadDrafts();
     if (has) {
@@ -4068,6 +4076,7 @@ const SETTING_GROUPS = [
     ['allow_username', 'yesno', 'Finders can change usernames'],
     ['allow_pictures', 'yesno', 'Finders can upload pictures']]],
   ['Leads', [
+    ['strict_share_links', 'yesno', 'Refuse share links we cannot check', 'A Facebook share link that cannot be matched to its listing is refused, so a duplicate cannot hide behind a different link. Run testShareLink in the script first. If Facebook does not answer it, finders could not send share links, so leave this off.'],
     ['leads_paused', 'yesno', 'Pause new leads', 'Finders see your message, and anything they send is kept in their Drafts.'],
     ['pause_message', 'text', 'Pause message (optional)'],
     ['daily_cap', 'int', 'Leads per finder in 24 hours'],
