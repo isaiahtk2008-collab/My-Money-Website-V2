@@ -616,6 +616,7 @@ function themePicker() {
   const store = async v => {
     const r = admin ? await api('admin_set_settings', { settings: { admin_theme: v || 'classic:0' } }) : await api('set_theme', { theme: v });
     if (!r || !r.ok) { done('err', (r && r.message) || 'Could not save. Your look was not changed.'); return false; }
+    if (!admin && r.adminActing) { done('err', 'Not saved: you are acting as this finder, so their look is never changed. Sign in as a finder to save a look.'); return false; }   // the server returns the profile untouched for an admin
     if (admin) S.admTheme = r.settings.admin_theme; else { S.theme = r.theme || ''; if (r.opts) S.opts = r.opts; }
     return true;
   };
