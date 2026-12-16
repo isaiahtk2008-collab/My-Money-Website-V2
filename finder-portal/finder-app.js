@@ -2578,7 +2578,7 @@ function sendForm() {
     const asked = url.value.trim(), j = await api('check_dup', { url: asked });
     if (my !== dupSeq || asked !== url.value.trim()) return;
     dupBox.textContent = '';   // a newer check (paste + change both fire) owns the box: no doubled messages
-    if (!j.ok) { if (j.error === 'bad-url' || j.error === 'unverified') badLink = { url: asked, why: whyNotSent(j) }; dupBox.append(msg('err', whyNotSent(j))); return; }
+    if (!j.ok) { if (j.error === 'bad-url') badLink = { url: asked, why: whyNotSent(j) }; dupBox.append(msg('err', whyNotSent(j))); return; }
     dupState = j.duplicate && !j.mine;
     if (dupState === true) { clearTimeout(saveT); if (curId) { saveDrafts(loadDrafts().filter(x => x.id !== curId)); curId = null; autoMade = false; countDrafts(); } }   // a duplicate is never kept as a draft
     if (j.mine && unconfirmed({ err: lastErr })) {
@@ -3958,7 +3958,6 @@ const SETTING_GROUPS = [
     ['allow_username', 'yesno', 'Finders can change usernames'],
     ['allow_pictures', 'yesno', 'Finders can upload pictures']]],
   ['Leads', [
-    ['strict_share_links', 'yesno', 'Refuse share links we cannot check', 'A Facebook share link that cannot be matched to its listing is refused, so a duplicate cannot hide behind a different link. Run testShareLink in the script first. If Facebook does not answer it, finders could not send share links, so leave this off.'],
     ['leads_paused', 'yesno', 'Pause new leads', 'Finders see your message, and anything they send is kept in their Drafts.'],
     ['pause_message', 'text', 'Pause message (optional)'],
     ['daily_cap', 'int', 'Leads per finder in 24 hours'],

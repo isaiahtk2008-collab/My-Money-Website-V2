@@ -47,20 +47,4 @@ t('a duplicate that slips past the first check is taken straight back out', () =
   assert.equal(mine.finds.length, 0);
 });
 
-const share = 'https://www.facebook.com/share/1AbCdEfGh/';
-t('an unverifiable share link is accepted by default, and refused when "Refuse share links we cannot check" is on', () => {
-  const { env, adm, sam, kim } = setup();
-  env.stubs.fetch = () => ({ getResponseCode: () => 404, getContentText: () => '', getHeaders: () => ({}) });
-  assert.equal(env.post({ token: sam, ...lead({ url: share, sendId: 'qs1' }) }).ok, true);        // today's behaviour is kept while the setting is off
-  assert.equal(env.post({ action: 'admin_set_settings', token: adm.token, settings: { strict_share_links: true } }).settings.strict_share_links, true);
-  const other = 'https://www.facebook.com/share/1ZzZzZzZz/';
-  const chk = env.post({ action: 'check_dup', token: kim, url: other });
-  assert.equal(chk.ok, false); assert.equal(chk.error, 'unverified');
-  const r = env.post({ token: kim, ...lead({ url: other, sendId: 'qs2' }) });
-  assert.equal(r.ok, false); assert.equal(r.error, 'unverified'); assert.equal(rowsN(env), 1);
-  // The same share link that is already saved still reads as a duplicate (not "unverified"), and the owner's own resend is still fine.
-  assert.equal(env.post({ token: kim, ...lead({ url: share, sendId: 'qs3' }) }).error, 'duplicate');
-  assert.equal(env.post({ token: sam, ...lead({ url: share, sendId: 'qs4' }) }).ok, true);
-  env.stubs.fetch = null;
-});
 console.log(n + ' passed');

@@ -704,8 +704,6 @@ function checkDup_(url) {
   // A lead that only EXPIRED (you never looked at it) does not block the link; a lead you rejected does.
   const same = r => { if (keys.indexOf(r['Dup Key']) >= 0) return true; const q = parseListingX_(r['Listing URL']); return q.ok && keys.indexOf(q.key) >= 0; };
   const hit = readTab_(TAB.finds).rows.find(r => same(r) && !(r['Status'] === 'Rejected' && /^Expired/.test(r['Rejection Reason'])));
-  // A share link that Facebook would not turn into its listing cannot be compared with the leads already here. With the setting on, it is refused rather than guessed at.
-  if (!hit && p.key.indexOf('fbs:') === 0 && opt_('strict_share_links')) return { ok: false, error: 'unverified', message: 'We could not check this link against the listing. Open the listing, copy the link from the address bar (it has /marketplace/item/ in it) and paste that instead.' };
   return { ok: true, duplicate: !!hit, site: p.site, _hit: hit || null, _p: p };
 }
 // Every send from the app carries its own ID (sendId). When an answer is lost on the way back, the app sends the same lead again with the SAME id.
@@ -2572,7 +2570,6 @@ const ADMIN_SETTINGS = {
   daily_cap: { type: 'int', min: 1, max: 500, dflt: '30' },
   max_open_meetups: { type: 'int', min: 1, max: 50, dflt: '3' },
   pay_by_days: { type: 'int', min: 0, max: 90, dflt: '', blank: true },
-  strict_share_links: { type: 'yesno', dflt: 'no' },                  // refuse a Facebook share link that cannot be matched to its listing (so it cannot hide a duplicate)
   show_leaderboard: { type: 'yesno', dflt: 'yes' },
   gamification: { type: 'yesno', dflt: 'yes' },
   neg_pay_cents: { type: 'int', min: 0, max: 500, dflt: '10' },      // what a finder earns once when a lead first goes In negotiation (cents)
