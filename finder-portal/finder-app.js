@@ -3102,14 +3102,14 @@ function sendForm() {
   };
   const autosave = () => { clearTimeout(saveT); saveT = setTimeout(() => { if (form.isConnected) keep(); }, 350); };
   form.addEventListener('input', autosave); form.addEventListener('change', autosave);
-  // Price boxes take only digits and one decimal point (up to 2 decimals), so letters, minus signs and 1e3 never get in.
-  form.addEventListener('input', e => { const t = e.target; if (!t || (t.id !== 'ask' && t.id !== 'price')) return; const c = t.value.replace(/[^0-9.,$\s]/g, '').replace(/^(\D*\d*\.\d{0,2}).*$/, '$1'); if (c !== t.value) t.value = c; });
   form.addEventListener('input', e => {
     const id = e.target && e.target.id;
     if (id === 'qn' || id === 'model') drawGuide();
     else if (id === 'color' || id === 'x_storageGb') { guideAuto(); guideCalc(); }
     else if (id === 'ask' || id === 'price') guideCalc();
   });
+  // Price boxes take only digits and one decimal point (up to 2 decimals), so letters, minus signs and 1e3 never get in.
+  form.addEventListener('input', e => { const t = e.target; if (!t || (t.id !== 'ask' && t.id !== 'price')) return; const c = t.value.replace(/[^0-9.,$\s]/g, '').replace(/^(\D*\d*\.\d{0,2}).*$/, '$1'); if (c !== t.value) t.value = c; });
   // Picking a model from the price guide fills in the item type.
   form.addEventListener('change', e => {
     const id = e.target && e.target.id; if (id !== 'model') return;
