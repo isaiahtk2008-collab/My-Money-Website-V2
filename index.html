@@ -9427,7 +9427,7 @@ function scOcrParse(pages){
       if(om)add('model2','OMEN '+om[1].toUpperCase()+' '+om[2].toUpperCase(),l,pg,{conf:'medium'});
       else if((m=l.match(SC_BRAND))&&!/^Victus\s+by\b/i.test(m[1]))add('model2',m[1].replace(/\s{2,}/g,' '),l,pg,{conf:'medium'});
       /* CPU / chip: labelled, or recognised by its name alone (Task Manager, sticker, "Chip Apple M1") */
-      const cl=(m=l.match(/\b(?:chip|processor|cpu)\s*[:;]?\s+(?!serial)(\S.{3,70})$/i))?m[1].replace(/\((?:R|TM)\)/gi,'').replace(/\s+(?:CPU\s*)?@\s*\d.*$/i,'').replace(/\s*\(\s*\d(?:\.\d+)?\s*GHz\s*\)\s*$/i,'').replace(/\s+(?:CPU\s*)?\d(?:\.\d+)?\s*GHz.*$/i,'').replace(/\s+with\s+(?:AMD\s+)?Radeon.*$/i,'').replace(/\s{2,}/g,' ').trim():'';
+      const cl=(m=l.match(/\b(?:chip|processor|cpu)\s*[:;]?\s+(?!serial)(\S.{3,70})$/i))?m[1].replace(/\((?:R|TM)\)/gi,'').replace(/\s+(?:CPU\s*)?@\s*\d.*$/i,'').replace(/\s*\(\s*\d(?:\.\d+)?\s*GHz\s*\)\s*$/i,'').replace(/\s+(?:CPU\s*)?\d(?:\.\d+)?\s*GHz.*$/i,'').replace(/\s+with\s+(?:AMD\s+)?Radeon.*$/i,'').replace(/(\bRyzen\s*[3579])[A-Za-z]?(?:\s+[A-Za-z]{1,2})?(?=\s+Surface\b)/i,'$1 Microsoft').replace(/\s{2,}/g,' ').trim():'';
       if(m&&SC_CPU_OK.test(cl)&&!/^@/.test(cl)){const ap=cl.match(/\bApple\s+(?:M\d|A\d{2})(?:\s+(?:Pro|Max|Ultra))?\b/);add('cpu',ap?ap[0]:cl,l,pg)}
       else if((m=l.match(SC_CPU)))add('cpu',m[1].replace(/\((?:R|TM)\)/gi,'').replace(/\s{2,}/g,' ').trim(),l,pg,{ok:true});
       /* RAM */
@@ -9455,7 +9455,8 @@ function scOcrParse(pages){
       if((m=l.match(/\brefresh\s*rate\s*[:;]?\s*(\d{2,3})(?:\.\d+)?\s*Hz\b/i)))add('hz',m[1],l,pg);
       /* graphics */
       /* a camera photo turns "Radeon" into "Racieon"/"Radieon"; a Radeon name that does not look like a real card ("Radeon Fixs30", "Radeon Hava") is dropped, never filled in */
-      const lg=l.replace(/\b(Radeon)\s?\((?:R|TM)\)/gi,'$1').replace(/\b(AMD\s+)R[a-z]{3,5}on\b/i,'$1Radeon');
+      /* the "AMD" can lose its A ("\MD Radeon") and "Graphics" can come out as "Gray" or "Graphlcs": both are put right, but only right after Radeon */
+      const lg=l.replace(/\b(Radeon)\s?\((?:R|TM)\)/gi,'$1').replace(/\b(AMD\s+)R[a-z]{3,5}on\b/i,'$1Radeon').replace(/(^|[^A-Za-z])[A4\\\/|]?MD\s+Radeon\b/i,'$1AMD Radeon').replace(/\b(Radeon)\s+Gra[a-z0-9]{0,6}\b(?:\s+\d+\s*MB\b.*)?/i,'$1 Graphics');
       if((m=lg.replace(/(Radeon|GeForce)\s*\((?:R|TM)\)/gi,'$1').match(SC_GPU))&&!(/^AMD\s+Radeon\s/i.test(m[1])&&!/^AMD\s+Radeon\s+(?:RX\s*\d|Pro\b|Vega|R[579]\b|HD\b|Graphics|\d{3,4}M?\b|VII|W\d)/i.test(m[1])))add('gpu',m[1].replace(/^(?:NVIDIA\s+)?GeForce/i,'NVIDIA GeForce').replace(/\b(?:RIX|R1X)\b/i,'RTX').replace(/\b(?:GIX|G1X)\b/i,'GTX').replace(/\((?:R|TM)\)/gi,'').replace(/\s{2,}/g,' ').trim(),l,pg);
       /* battery */
       if((m=l.match(/\b(?:maximum\s*capacity|battery\s*health)\s*[:;]?\s*(\d{2,3})\s*%/i)))note('battery','Maximum Capacity '+m[1]+'%',pg);
@@ -9659,7 +9660,22 @@ function scIntegral(g,w,h,sq){
 /* kind: 'local' = push every pixel away from its neighbourhood average (the original clean-up);
          'flat'  = estimate the lighting with a big window and remove it (glare gradients, shadows, vignetting), keeping the text's light/dark;
          'bin'   = adaptive black-and-white (Sauvola); dark-mode screens are flipped first so the result is always dark text on white. */
+/* Photographing a screen puts a fine pixel pattern (moire) over the letters, and grey text on a light panel (a Mac "About" card) then reads as junk.
+   A light blur, run twice, melts the pattern and keeps the letters. r = how many pixels each way; the picture is edge-padded, so borders stay put. */
+function scBoxBlur(g,w,h,r){
+  const n=w*h,a=new Float32Array(n),o=new Float32Array(n),k=2*r+1;
+  for(let y=0;y<h;y++){const row=y*w;let s=0;for(let x=-r;x<=r;x++)s+=g[row+(x<0?0:x>=w?w-1:x)];
+    for(let x=0;x<w;x++){a[row+x]=s/k;const xo=x-r,xi=x+r+1;s+=g[row+(xi>=w?w-1:xi)]-g[row+(xo<0?0:xo)]}}
+  for(let x=0;x<w;x++){let s=0;for(let y=-r;y<=r;y++)s+=a[(y<0?0:y>=h?h-1:y)*w+x];
+    for(let y=0;y<h;y++){o[y*w+x]=s/k;const yo=y-r,yi=y+r+1;s+=a[(yi>=h?h-1:yi)*w+x]-a[(yo<0?0:yo)*w+x]}}
+  return o;
+}
 function scVariantGray(g,w,h,kind){
+  if(kind==='soft'){   /* blur twice (1 px each way at up to 2700 px wide), then the same push-away-from-average clean-up as 'local' */
+    const r=Math.max(1,Math.round(Math.max(w,h)/1800)),b=scBoxBlur(scBoxBlur(g,w,h,r),w,h,r),u=new Uint8Array(w*h);
+    for(let i=0;i<u.length;i++)u[i]=b[i]+0.5|0;
+    return scVariantGray(u,w,h,'local');
+  }
   const n=w*h,out=new Uint8Array(n),W=w+1,lg=Math.max(w,h);
   let src=g;
   if(kind==='bin'){let s=0;for(let i=0;i<n;i+=7)s+=g[i];if(s/Math.ceil(n/7)<110){src=new Uint8Array(n);for(let i=0;i<n;i++)src[i]=255-g[i]}}
@@ -9840,7 +9856,7 @@ async function scSerialPass(w,T,base,words){
   const big=scGrayOfCanvas(sc),out=[];
   try{
     await w.setParameters({tessedit_char_whitelist:SC_WL,tessedit_pageseg_mode:T.PSM?T.PSM.SINGLE_BLOCK:'6'});
-    for(const kind of ['local','flat','bin']){
+    for(const kind of ['local','flat','bin','soft']){
       try{const r=scReadOf(await w.recognize(scVarCanvas(big,kind)));out.push(r)}catch(e){}
     }
   }finally{try{await w.setParameters({tessedit_char_whitelist:'',tessedit_pageseg_mode:T.PSM?T.PSM.AUTO:'3'})}catch(e){}}
@@ -10019,11 +10035,15 @@ async function scOcrCompute(){
       }
       let cropBase=null;
       /* a photo of a screen taken at an angle, with a keyboard or desk around it, reads far better when the reader looks at just the lit screen. */
-      if(!turned&&textual){try{
+      /* a screen with a pixel pattern over it (moire) reads as junk, so the first look finds no text at all: the lit screen is still cut out and read once more with the smoothing clean-up */
+      if(!turned&&(textual||!junk)){try{
         const box=await scScreenBox(SC.imgs[i]);
         if(box){let cb=await scBase(SC.imgs[i],box);try{const dg=scTiltDeg(cb.g,cb.w,cb.h);if(dg)cb=scTurnBase(cb,dg)}catch(e){}
+          const okRead=o=>scGoodWords(o)>=10||conf70(o)>=8;
           const rc=scReadOf(await w.recognize(scVarCanvas(cb,'local')));
-          if(scGoodWords(rc.raw)>=10||conf70(rc.raw)>=8){reads.push({text:rc.text,conf:rc.conf,words:rc.words,base:cb});cropBase=cb}}
+          if(okRead(rc.raw)){reads.push({text:rc.text,conf:rc.conf,words:rc.words,base:cb});cropBase=cb;textual=true}
+          else if(!textual){const rs=scReadOf(await w.recognize(scVarCanvas(cb,'soft')));
+            if(okRead(rs.raw)){reads.push({text:rs.text,conf:rs.conf,words:rs.words,base:cb});cropBase=cb;textual=true}}}
       }catch(e){}}
       /* still weak (glare, shadow, dark mode, low light, huge or tiny text): read it again with the other clean-ups and fuse the results */
       if(textual){
@@ -10031,7 +10051,7 @@ async function scOcrCompute(){
         if(scReadIsWeak(joined,bestConf)){
           st('Reading photo '+cur+' of '+SC.imgs.length+' again, a different way…');
           const b2=cropBase||base;
-          for(const kind of (cropBase||!flatDone?['flat','bin']:['bin'])){
+          for(const kind of (cropBase||!flatDone?['soft','flat','bin']:['soft','bin'])){
             try{const rx=scReadOf(await w.recognize(scVarCanvas(b2,kind)));if(scGoodWords(rx.raw)>=6||conf70(rx.raw)>=6)reads.push({text:rx.text,conf:rx.conf,words:rx.words,base:b2})}catch(e){}
           }
         }
