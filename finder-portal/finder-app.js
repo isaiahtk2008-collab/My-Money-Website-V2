@@ -2713,7 +2713,8 @@ function sendForm() {
   /* Fill it in for me: three ways to get the details without typing (the link itself, pasted text, a screenshot). Only empty boxes are filled, and filled boxes are marked so the finder can check them. */
   const AUTO = {}, autoOut = h('div', { 'aria-live': 'polite' });
   const setVal = (id, v, got) => {
-    const el = $('#' + id, form); if (!el || v == null || v === '' || String(el.value).trim()) return;
+    const el = $('#' + id, form); if (!el || v == null || v === '' || (String(el.value).trim() && !el.classList.contains('auto'))) return;   // typed boxes are kept; boxes this reader filled earlier can be updated
+    if (String(el.value) === String(v)) return;
     if (el.tagName === 'SELECT' && ![...el.options].some(o => o.value === v)) return;
     el.value = v; el.classList.add('auto'); el.addEventListener('input', () => el.classList.remove('auto'), { once: true }); got.push(id);
   };
@@ -2763,13 +2764,15 @@ function sendForm() {
     const keys = Object.keys(parsed || {}), fieldKeys = keys.filter(k => AUTO_LABELS[k]);
     keys.forEach(k => {
       if (k === 'flags' || k === 'notes') { const have = AUTO[k] || []; AUTO[k] = have.concat((parsed[k] || []).filter(x => !have.includes(x))); }
-      else if (AUTO[k] == null) AUTO[k] = parsed[k];
+      else if (AUTO[k] == null || /text/i.test(source)) AUTO[k] = parsed[k];   // pasted text is an explicit ask, so it replaces an earlier read
     });
     const got = applyAuto();
     autoOut.textContent = '';
     if (!keys.length) { autoOut.append(msg('warn', 'Could not find any details in that. You can fill them in yourself, or try another way.')); reportBtn(); autoOut.append(reportBox); return; }
-    const names = fieldKeys.map(k => AUTO_LABELS[k]).filter((x, i, a) => x && a.indexOf(x) === i);
+    const IDNAME = { ask: 'Price', qn: 'Name', bf: 'Seller name', ph: 'Seller contact', ml: 'Seller address' };
+    const names = got.map(id => IDNAME[id] || AUTO_LABELS[id.replace(/^x_/, '')]).filter((x, i, a) => x && a.indexOf(x) === i);   // only boxes that really changed
     if (names.length) autoOut.append(msg('good', source + ' Filled in: ' + names.join(', ') + '. Please check the green boxes.' + (st.type === 'sent' ? ' The other details are only needed if you negotiated.' : '')));
+    if (!names.length && fieldKeys.length) autoOut.append(msg('warn', 'Nothing changed: the boxes you typed in were kept.'));
     const miss = markMissing();
     if (miss.length) autoOut.append(msg('warn', 'Not found: ' + miss.join(', ') + '. Those boxes are outlined in amber. Fill them in if the listing says.'));
     // Warnings come from the finder's own checklist (shop, repaired, money up front, brand new account). They never block sending.
