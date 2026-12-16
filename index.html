@@ -8547,7 +8547,8 @@ function scBuild(formId,res,rawIn){
   let eid=null;const ed=scF(fl,'eid'),mdl=scF(fl,'model');
   const isPixel=typeof SC_PIXEL_EID_ON!=='undefined'&&SC_PIXEL_EID_ON&&typeof scEidClean==='function'&&!!(mdl&&/\bpixel\b/i.test(String(mdl.v)));
   if(typeof scEidClean==='function'&&ed){const v=scEidClean(ed.v);if(v&&ed.conf!=='low')eid=Object.assign({},ed,{v,conf:ed.conf==='medium'?'medium':'high'});else if(isPixel)o.checks.push('The EID looked like "'+scTxt(ed.v).slice(0,40)+'" but was not clear enough (it must be 32 digits and pass the check test), so it was left blank. Read it from the photo.')}
-  if(sr){const v=scIdN(sr.v);if(sr.conf!=='low'&&/^[A-Z0-9]{5,25}$/.test(v)&&!SC_JUNK_ID.test(v))serial=Object.assign({},sr,{v});else o.checks.push('The serial number looked like "'+scTxt(sr.v).slice(0,40)+'" but was not clear enough, so it was left blank. Read it from the photo.')}
+  if(sr&&/^[0-9A-F]{8}(?:-[0-9A-F]{4}){3}-[0-9A-F]{12}$/.test(String(sr.v))){if(sr.conf!=='low')serial=Object.assign({},sr)}   /* a Windows Device ID, kept with its dashes */
+  else if(sr){const v=scIdN(sr.v);if(sr.conf!=='low'&&/^[A-Z0-9]{5,25}$/.test(v)&&!SC_JUNK_ID.test(v))serial=Object.assign({},sr,{v});else o.checks.push('The serial number looked like "'+scTxt(sr.v).slice(0,40)+'" but was not clear enough, so it was left blank. Read it from the photo.')}
   if(im){const d=String(im.v).replace(/\D/g,'');if(im.conf!=='low'&&d.length===15&&scLuhn(d))imei=Object.assign({},im,{v:d});else o.checks.push('The IMEI could not be read reliably (it must be 15 digits and pass the check-digit test), so it was left blank. Dial *#06# and photograph that screen.')}
   const isBuy=/^b/.test(formId);
   /* payment screenshot (e-Transfer): price paid, who it went to, and the date if one is printed. Medium or low readings are never filled. */
@@ -9251,7 +9252,8 @@ function scOcrLoc(pg,val){
 }
 const SC_SER_LABEL='(?:serial\\s*(?:number|no\\.?|#)?(?:\\s*\\(\\s*system\\s*\\))?|service\\s*tag|identifying\\s*number|s\\s*/\\s*n|sn)';
 function scOcrSerials(pg){
-  const L=scOcrLines(pg&&pg.text),out=[];
+  /* a Mac's monospace font draws zero with a slash, which the reader gives back as "@" (sometimes with an extra O or 0 beside it): "C@2HGO@ZSQ05D" is "C02HG0ZSQ05D" */
+  const L=scOcrLines(pg&&pg.text).map(l=>/serial/i.test(l)?l.replace(/([A-Za-z0-9])[O0]@(?=[A-Za-z0-9])/g,'$10').replace(/(?<=[A-Za-z0-9])@(?=[A-Za-z0-9])/g,'0'):l),out=[];
   const good=v=>{const n=scIdN(v);return /^[A-Z0-9]{5,25}$/.test(n)&&/\d/.test(n)&&!SC_JUNK_ID.test(n)&&!/^(.)\1+$/.test(n)?n:null};
   const alone=new RegExp('^(?:'+SC_SER_LABEL+')\\s*[:;|]?$','i');
   const inline=new RegExp('(?:^|[^a-z])'+SC_SER_LABEL+'(?![a-z])\\s*[:;|#.]?\\s*([A-Za-z0-9][A-Za-z0-9-]{3,27})(?![A-Za-z0-9-])','i');
@@ -9293,11 +9295,20 @@ function scOcrEids(pg){
 }
 const scNum=s=>parseFloat(String(s).replace(/,/g,''));
 const scSize=(n,u)=>/^t/i.test(u)?n*1024:n;
+/* Windows "Device ID" (a GUID, 8-4-4-4-12). A photo gives stray spaces, slashes and look-alikes (O for 0, I or l for 1, S for 5, G for 6, Z for 2), so the characters are cleaned and the
+   GUID is rebuilt when exactly 32 hex digits remain; anything else is refused rather than guessed. Returns the GUID in capitals or null. */
+function scWinDeviceId(rest){
+  const raw=String(rest==null?'':rest).replace(/^[\s:;|]+/,'').replace(/[Oo]/g,'0').replace(/[Il|!]/g,'1').replace(/S/g,'5').replace(/G/g,'6').replace(/Z/g,'2');
+  const m=raw.match(/^([0-9A-Fa-f][0-9A-Fa-f\s\-\/.]{28,48}[0-9A-Fa-f])/);if(!m)return null;
+  const h=m[1].replace(/[^0-9A-Fa-f]/g,'').toUpperCase();if(h.length!==32)return null;
+  return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);
+}
 const scGBtxt=(n,u)=>(Math.round(n*100)/100)+' '+String(u).toUpperCase();
 /* OCR often drops the decimal point ("245.11 GB" read as "24511 GB"): it is put back, but only when the result is a real drive size */
 function scFixGB(raw,unit){
   const n=scNum(raw);if(!(n>0))return {n:0,ok:false};
-  for(const d of [1,10,100,1000]){const v=n/d;if(scMarketed(scSize(v,unit)))return {n:v,ok:true}}
+  /* a number that already has its decimal point ('1.38 TB') is never divided again: that turned 1.38 TB into 14 GB */
+  for(const d of (/\./.test(String(raw))?[1]:[1,10,100,1000])){const v=n/d;if(scMarketed(scSize(v,unit)))return {n:v,ok:true}}
   return {n,ok:false};
 }
 /* Apple model identifiers (System Information) and model numbers (printed under the laptop) -> the name people use. Only well-known ones are listed. */
@@ -9373,7 +9384,7 @@ function scOcrPay(text){
 }
 function scOcrParse(pages){
   const pgs=(Array.isArray(pages)?pages:[]).filter(p=>p&&typeof p==='object');
-  const C={},notes=[],conflicts=[];
+  const C={},notes=[],conflicts=[],winIds=[];
   const clean=s=>String(s).toLowerCase().replace(/[^a-z0-9]+/g,'');
   /* how sure the reader was about THIS line: the average score of its words (the whole page's score when words are not available) */
   const lineConf=(pg,l)=>{
@@ -9427,7 +9438,7 @@ function scOcrParse(pages){
       if(om)add('model2','OMEN '+om[1].toUpperCase()+' '+om[2].toUpperCase(),l,pg,{conf:'medium'});
       else if((m=l.match(SC_BRAND))&&!/^Victus\s+by\b/i.test(m[1]))add('model2',m[1].replace(/\s{2,}/g,' '),l,pg,{conf:'medium'});
       /* CPU / chip: labelled, or recognised by its name alone (Task Manager, sticker, "Chip Apple M1") */
-      const cl=(m=l.match(/\b(?:chip|processor|cpu)\s*[:;]?\s+(?!serial)(\S.{3,70})$/i))?m[1].replace(/\((?:R|TM)\)/gi,'').replace(/\s+(?:CPU\s*)?@\s*\d.*$/i,'').replace(/\s*\(\s*\d(?:\.\d+)?\s*GHz\s*\)\s*$/i,'').replace(/\s+(?:CPU\s*)?\d(?:\.\d+)?\s*GHz.*$/i,'').replace(/\s+with\s+(?:AMD\s+)?Radeon.*$/i,'').replace(/(\bRyzen\s*[3579])[A-Za-z]?(?:\s+[A-Za-z]{1,2})?(?=\s+Surface\b)/i,'$1 Microsoft').replace(/\s{2,}/g,' ').trim():'';
+      const cl=(m=l.match(/\b(?:chip|processor|cpu)\s*[:;]?\s+(?!serial)(\S.{3,70})$/i))?m[1].replace(/\((?:R|TM)\)/gi,'').replace(/\s+(?:CPU\s*)?@\s*\d.*$/i,'').replace(/\s*\(\s*\d(?:[.,]\d+)?\s*GHz\s*\)\s*$/i,'').replace(/\bIntel[}\]|]\s*(?=Core)/i,'Intel ').replace(/\s+(?:CPU\s*)?\d(?:\.\d+)?\s*GHz.*$/i,'').replace(/\s+with\s+(?:AMD\s+)?Radeon.*$/i,'').replace(/(\bRyzen\s*[3579])[A-Za-z]?(?:\s+[A-Za-z]{1,2})?(?=\s+Surface\b)/i,'$1 Microsoft').replace(/\s{2,}/g,' ').trim():'';
       if(m&&SC_CPU_OK.test(cl)&&!/^@/.test(cl)){const ap=cl.match(/\bApple\s+(?:M\d|A\d{2})(?:\s+(?:Pro|Max|Ultra))?\b/);add('cpu',ap?ap[0]:cl,l,pg)}
       else if((m=l.match(SC_CPU)))add('cpu',m[1].replace(/\((?:R|TM)\)/gi,'').replace(/\s{2,}/g,' ').trim(),l,pg,{ok:true});
       /* RAM */
@@ -9457,13 +9468,14 @@ function scOcrParse(pages){
       /* a camera photo turns "Radeon" into "Racieon"/"Radieon"; a Radeon name that does not look like a real card ("Radeon Fixs30", "Radeon Hava") is dropped, never filled in */
       /* the "AMD" can lose its A ("\MD Radeon") and "Graphics" can come out as "Gray" or "Graphlcs": both are put right, but only right after Radeon */
       const lg=l.replace(/\b(Radeon)\s?\((?:R|TM)\)/gi,'$1').replace(/\b(AMD\s+)R[a-z]{3,5}on\b/i,'$1Radeon').replace(/(^|[^A-Za-z])[A4\\\/|]?MD\s+Radeon\b/i,'$1AMD Radeon').replace(/\b(Radeon)\s+Gra[a-z0-9]{0,6}\b(?:\s+\d+\s*MB\b.*)?/i,'$1 Graphics');
-      if((m=lg.replace(/(Radeon|GeForce)\s*\((?:R|TM)\)/gi,'$1').match(SC_GPU))&&!(/^AMD\s+Radeon\s/i.test(m[1])&&!/^AMD\s+Radeon\s+(?:RX\s*\d|Pro\b|Vega|R[579]\b|HD\b|Graphics|\d{3,4}M?\b|VII|W\d)/i.test(m[1])))add('gpu',m[1].replace(/^(?:NVIDIA\s+)?GeForce/i,'NVIDIA GeForce').replace(/\b(?:RIX|R1X)\b/i,'RTX').replace(/\b(?:GIX|G1X)\b/i,'GTX').replace(/\((?:R|TM)\)/gi,'').replace(/\s{2,}/g,' ').trim(),l,pg);
+      if((m=lg.replace(/(Radeon|GeForce)\s*\((?:R|TM)\)/gi,'$1').match(SC_GPU))&&!(/^AMD\s+Radeon\s/i.test(m[1])&&!/^AMD\s+Radeon\s+(?:RX\s*\d|Pro\b|Vega|R[579]\b|HD\b|Graphics|\d{3,4}M?\b|VII|W\d)/i.test(m[1])))add('gpu',m[1].replace(/^(?:NVIDIA\s+)?GeForce/i,'NVIDIA GeForce').replace(/\b(?:RIX|R1X)\b/i,'RTX').replace(/\b(?:GIX|G1X)\b/i,'GTX').replace(/\((?:R|TM)\)/gi,'').replace(/\s{2,}/g,' ').replace(/(\bGraphics)\s+\d.*$/i,'$1').trim(),l,pg);
       /* battery */
       if((m=l.match(/\b(?:maximum\s*capacity|battery\s*health)\s*[:;]?\s*(\d{2,3})\s*%/i)))note('battery','Maximum Capacity '+m[1]+'%',pg);
       if((m=l.match(/\bcycle\s*count\s*[:;]?\s*(\d{1,4})\b/i)))note('battery','Cycle count '+m[1],pg);
       if((m=l.match(/\bcondition\s*[:;]?\s*(Normal|Service Recommended|Replace Soon|Replace Now|Check Battery)\b/i)))note('battery','Battery condition: '+m[1],pg);
       /* Windows "Device ID" is a long code that changes on reinstall: kept in Notes, never used as the serial number */
-      if((m=l.match(/\bdevice\s*id\s*[:;]?\s*([0-9A-Za-z]{8}-(?:[0-9A-Za-z]{4}-){3}[0-9A-Za-z]{12})\b/i))){const g=m[1].replace(/[Oo]/g,'0').replace(/[Il]/g,'1').toUpperCase();if(/^[0-9A-F-]+$/.test(g))note('software','Windows Device ID: '+g,pg)}
+      /* RULE (Windows laptops): the Device ID IS the serial number. Product ID and any other Windows number are never used as the serial. */
+      if((m=l.match(/\bdevice\s*id\b\s*[:;]?\s*(\S.*)$/i))){const g=scWinDeviceId(m[1]);if(g){note('software','Windows Device ID: '+g,pg);winIds.push({v:g,img:pg.n||1})}}
       /* which kind of device is this? every clue votes */
       if(/\b(?:macOS|MacBook|iMac|Mac mini|Mac Studio|Windows\s+(?:10|11)|Installed RAM|GeForce|Radeon|ThinkPad|Intel\(?R?\)?\s*Core|Ryzen|Apple M\d|System type|BIOS|wmic|Service Tag|Surface\s+(?:Laptop|Pro|Book)|XPS|Zenbook|Vivobook|ROG|Latitude|Inspiron|EliteBook|IdeaPad)\b/i.test(l))pc++;
       if(/\b(?:iOS|iPadOS|iPhone|Android|Galaxy\s+[SZAMF]\d|One UI|Pixel\s+\d|IMEI|MEID|Baseband)\b/i.test(l))ph++;
@@ -9524,6 +9536,12 @@ function scOcrParse(pages){
   set('screen','screen','screen',{vote:true,nf:c=>String(Math.round(parseFloat(c.v)))});
   if(fields.screen&&!/Hz/i.test(fields.screen.value)){const hz=[...new Set((C.hz||[]).map(c=>c.v))];if(hz.length===1)fields.screen.value+=', '+hz[0]+'Hz'}
   {const c=pick('serial','serial number');if(c)fields.serial=out(c,c.bbox?{bbox:c.bbox}:null)}
+  /* Windows laptop rule: a Device ID read on the photos replaces any other serial; two different ones are never guessed between */
+  /* the rule is for laptops: a PC named DESKTOP-xxxx (and no LAPTOP-xxxx anywhere) keeps the old behaviour, Device ID in Notes only */
+  const winAll=(Array.isArray(pages)?pages:[]).map(pg=>String(pg&&pg.text||'')).join('\n'),winDesk=/\bDESKTOP-[A-Z0-9]/i.test(winAll)&&!/\bLAPTOP-[A-Z0-9]/i.test(winAll);
+  if(winIds.length&&!winDesk&&!/\b(?:macOS|MacBook|iMac|Mac mini|Mac Studio)\b/i.test(winAll)){const u=[...new Set(winIds.map(x=>x.v))];
+    if(u.length===1){const w=winIds[0];fields.serial={value:w.v,confidence:'high',evidence:'Device ID '+w.v,image:w.img}}
+    else{fields.serial=null;conflicts.push('Photos disagree about the Device ID: '+u.slice(0,2).join(' vs '))}}
   {const c=(C.imei||[])[0];if(c)fields.imei=out(c,c.bbox?{bbox:c.bbox}:null)}   /* a dual-SIM phone has two real IMEIs: the first is used, the others go to Notes */
   {const c=(C.eid||[])[0];if(c)fields.eid=out(c)}   /* the EID passed its check; two different EIDs would be two devices, so the first is used */
   imeis.slice(0,3).forEach((x,i)=>{if(fields.imei&&x.d!==fields.imei.value)note('other','IMEI '+(i+1)+': '+x.d,x.pg)});
