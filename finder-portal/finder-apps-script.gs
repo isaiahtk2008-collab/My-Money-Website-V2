@@ -738,6 +738,7 @@ function submit_(c, body) {
   DETAIL_FIELDS.forEach(k => { o[k] = clean_(body[FIELD_KEY[k]], k === 'Quick Note' ? 400 : 200); });
   const asking = clean_(body.askingPrice, 20).replace(/[$,\s]/g, '');
   if (asking && !/^\d+(\.\d{1,2})?$/.test(asking)) return { ok: false, error: 'invalid', message: 'Enter the asking price as a number.' };
+  if (asking && parseFloat(asking) > 100000) return { ok: false, error: 'invalid', message: 'That asking price is too high. Enter it as a number up to 100000.' };
   if (!asking && body.noPrice !== true) return { ok: false, error: 'invalid', message: 'Enter the asking price, or tick "No price listed". Reload the page if you do not see that box.' };
   let price = '', meetAt = '';
   if (pre) {
