@@ -70,6 +70,7 @@ a{color:var(--p-acc)}
 .gb{padding:10px 14px;border-radius:10px;background:color-mix(in srgb,var(--p-line) 45%,transparent);color:var(--p-mute);font-size:14px}
 .slot{border:1px solid var(--p-line);background:var(--p-card);color:var(--p-text);border-radius:999px;padding:9px 16px;font:inherit;cursor:pointer}
 .slot[aria-pressed=true]{background:var(--p-acc);border-color:var(--p-acc);color:#fff}
+.ptg{margin:0 0 8px;padding:0!important;border:1px solid var(--p-line)!important;background:var(--p-card);border-radius:var(--p-r);overflow:hidden}.ptg>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;min-height:var(--p-tap,44px);padding:8px 14px}.ptg>summary::-webkit-details-marker{display:none}.ptkind>summary{font-weight:600}.ptchev{width:8px;height:8px;border-right:2px solid var(--p-mute);border-bottom:2px solid var(--p-mute);transform:rotate(-45deg);transition:transform .15s;flex:none;margin:0 4px}.ptg[open]>summary>.ptchev{transform:rotate(45deg)}.ptcnt{font-size:12px;color:var(--p-mute);border:1px solid var(--p-line);border-radius:999px;padding:1px 9px}.ptupd{font-size:12px;color:var(--p-warn);border:1px solid var(--p-warn);border-radius:999px;padding:1px 9px}.ptbody{padding:0 10px 4px}.ptbrand{background:transparent}.ptmodels{padding:0 8px 8px}.ptmodels .card{margin:8px 0 0}.pttools{display:flex;align-items:center;gap:8px;margin:8px 0}.pttools .btn{min-height:34px;padding:4px 12px;font-size:14px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.chip{border:1px solid var(--p-line);background:transparent;color:var(--p-text);border-radius:999px;padding:6px 12px;font:inherit;font-size:14px;cursor:pointer}.chip[aria-pressed=true]{background:var(--p-acc);border-color:var(--p-acc);color:#fff}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:max(16px,env(safe-area-inset-bottom));z-index:50;max-width:min(92vw,520px);display:flex;gap:14px;align-items:center;background:#1f2933;color:#f1f5f9;border-radius:12px;padding:12px 16px;box-shadow:0 6px 24px rgba(0,0,0,.35)}.toast button{background:transparent;border:0;color:#8ab4f8;font:inherit;font-weight:600;cursor:pointer;padding:4px 8px}
 .bar{position:sticky;bottom:0;background:var(--p-card);border:1px solid var(--p-line);border-radius:var(--p-r);padding:10px;margin:10px 0;z-index:5}
@@ -891,6 +892,21 @@ function countPrices() {
   const c = peek('price_guide'); if (c) return got(c);
   api('price_guide').then(got).catch(() => { });
 }
+// Brand shown on the Finder's Price targets page. Same idea as the brand column in the admin Price guide editor.
+function guideBrand(name) {
+  const n = String(name || '').trim(); if (!n) return 'Other';
+  const w = (/^[a-z0-9]+/i.exec(n) || [''])[0].toLowerCase();
+  const map = { macbook: 'Apple', iphone: 'Apple', ipad: 'Apple', airpods: 'Apple', apple: 'Apple', surface: 'Microsoft', pixel: 'Google', galaxy: 'Samsung', rtx: 'Graphics card laptops', gtx: 'Graphics card laptops', hp: 'HP', msi: 'MSI', asus: 'ASUS', ps5: 'Sony', playstation: 'Sony' };
+  return map[w] || w.charAt(0).toUpperCase() + w.slice(1);
+}
+const GUIDE_KIND_LABEL = { 'Phone': 'Phones', 'PC / Laptop': 'PCs and laptops', 'Accessory': 'Accessories' };
+// Groups guide items as type > brand > models. Types in a fixed order, brands A to Z, models keep the guide's own order.
+function groupGuide(items) {
+  const kinds = new Map();
+  Object.keys(GUIDE_KIND_LABEL).forEach(k => kinds.set(k, new Map()));
+  items.forEach(it => { const k = it.k || 'Other'; if (!kinds.has(k)) kinds.set(k, new Map()); const b = guideBrand(it.n), m = kinds.get(k); if (!m.has(b)) m.set(b, []); m.get(b).push(it); });
+  return [...kinds].filter(([, m]) => m.size).map(([k, m]) => ({ k: k, label: GUIDE_KIND_LABEL[k] || k, brands: [...m].sort((a, b) => a[0].localeCompare(b[0])).map(([b, list]) => ({ b: b, list: list })) }));
+}
 async function priceTargets(box) {
   loading(box);
   const j = await api('price_guide');
@@ -902,7 +918,6 @@ async function priceTargets(box) {
   const range = (lo, hi) => cadR(lo, hi);
   const now = x => [x.oldLo === null ? null : h('s', { class: 'mute' }, range(x.oldLo, x.oldHi)), ' ', h('b', null, (x.oldLo === null ? 'New: ' : '') + range(x.lo, x.hi))];
   const recent = changes.length ? h('div', { class: 'card recent' }, h('h3', null, 'Changed in the last 7 days'), changes.map(x => h('div', { style: 'margin-top:8px' }, h('div', { class: 'row between' }, h('span', { class: 'grow' }, x.model), h('span', null, now(x))), x.note ? h('div', { class: 'mute' }, x.note) : null))) : null;
-  let kind = '';
   const canSuggest = Array.isArray(j.requests);       // missing until the new finder script is deployed
   const mine = h('div'), openFor = new Map();
   const drawMine = () => {
@@ -928,20 +943,35 @@ async function priceTargets(box) {
     return h('details', { class: 'suggest' }, h('summary', null, waiting ? 'Suggestion waiting: ' + range(waiting.lo, waiting.hi) : 'Suggest a change'),
       h('div', { class: 'row' }, loBox, hiBox), h('label', null, 'Why (optional)', why), h('div', { class: 'row', style: 'margin-top:8px' }, sendIt), out);
   };
-  const list = h('div'), chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Category' });
+  const list = h('div'), tools = h('div', { class: 'pttools' }), openKeys = new Set(), allKeys = [];
   const find = h('input', { type: 'search', placeholder: 'Search a model', 'aria-label': 'Search a model', oninput: () => draw() });
-  const draw = () => {
-    chips.textContent = '';
-    [['', 'All'], ['Phone', 'Phones'], ['PC / Laptop', 'PCs and laptops'], ['Accessory', 'Accessories']].forEach(([k, t]) => chips.append(h('button', { type: 'button', class: 'chip', 'aria-pressed': String(kind === k), onclick: () => { kind = k; draw(); } }, t)));
-    const t = find.value.trim().toLowerCase();
-    if (recent) recent.hidden = !!(t || kind);
-    const items = G.items.filter(it => (!kind || it.k === kind) && (!t || (it.n + ' ' + (it.a || []).join(' ')).toLowerCase().indexOf(t) >= 0));
-    list.textContent = '';
-    if (!items.length) list.append(h('div', { class: 'card mute' }, 'No models match.'));
-    items.forEach(it => { const x = by.get(it.n); list.append(h('div', { class: 'card target' }, h('div', { class: 'row between' }, h('b', { class: 'grow' }, it.n), x ? h('span', { class: 'st In-negotiation' }, x.oldLo === null ? 'New' : 'Updated') : null, h('b', null, range(it.lo, it.hi))),
+  // One closed-by-default section. What the finder opened is remembered while they stay on this page; a search opens every section that has a match.
+  const section = (key, cls, label, count, upd, body, searching) => {
+    allKeys.push(key);
+    const d = h('details', { class: cls }, h('summary', null, h('span', { class: 'ptchev', 'aria-hidden': 'true' }), h('span', { class: 'grow' }, label), upd ? h('span', { class: 'ptupd' }, upd + ' updated') : null, h('span', { class: 'ptcnt', 'aria-label': count + ' models' }, String(count))), body);
+    d.open = searching || openKeys.has(key);
+    d.addEventListener('toggle', () => { if (!find.value.trim()) { if (d.open) openKeys.add(key); else openKeys.delete(key); } });
+    return d;
+  };
+  const modelCard = it => { const x = by.get(it.n); return h('div', { class: 'card target' }, h('div', { class: 'row between' }, h('b', { class: 'grow' }, it.n), x ? h('span', { class: 'st In-negotiation' }, x.oldLo === null ? 'New' : 'Updated') : null, h('b', null, range(it.lo, it.hi))),
       x && x.oldLo !== null ? h('div', { class: 'mute' }, 'Was ', h('s', null, range(x.oldLo, x.oldHi))) : null,
       it.note ? h('div', { class: 'mute' }, it.note) : null, it.low ? h('div', { class: 'mute' }, 'Low priority') : null,
-      canSuggest ? suggestBox(it) : null)); });
+      canSuggest ? suggestBox(it) : null); };
+  const draw = () => {
+    const t = find.value.trim().toLowerCase();
+    if (recent) recent.hidden = !!t;
+    const items = G.items.filter(it => !t || (it.n + ' ' + (it.a || []).join(' ')).toLowerCase().indexOf(t) >= 0);
+    allKeys.length = 0; list.textContent = ''; tools.textContent = '';
+    tools.append(h('span', { class: 'mute grow' }, t ? items.length + ' of ' + G.items.length + ' models' : G.items.length + ' models'),
+      h('button', { type: 'button', class: 'btn', onclick: () => { allKeys.forEach(k => openKeys.add(k)); draw(); } }, 'Open all'),
+      h('button', { type: 'button', class: 'btn', onclick: () => { openKeys.clear(); draw(); } }, 'Close all'));
+    if (!items.length) { list.append(h('div', { class: 'card mute' }, 'No models match.')); return; }
+    const upd = arr => arr.filter(it => by.has(it.n)).length;
+    groupGuide(items).forEach((kd, ki) => {
+      const total = kd.brands.reduce((n, x) => n + x.list.length, 0), kupd = kd.brands.reduce((n, x) => n + upd(x.list), 0);
+      const body = h('div', { class: 'ptbody' }, kd.brands.map((bd, bi) => section('k' + ki + '/' + bd.b, 'ptg ptbrand', bd.b, bd.list.length, upd(bd.list), h('div', { class: 'ptmodels' }, bd.list.map(modelCard)), !!t)));
+      list.append(section('k' + ki, 'ptg ptkind', kd.label, total, kupd, body, !!t));
+    });
   };
   const c = G.cfg || {}, extra = [];
   if (c.colorHi) extra.push('Non-standard colour: add ' + cadR(c.colorLo, c.colorHi));
@@ -949,7 +979,7 @@ async function priceTargets(box) {
   if (c.tbHi) extra.push('1TB or more: extra ' + cadR(c.tbLo, c.tbHi));
   const bullets = a => h('ul', null, a.filter(Boolean).map(x => h('li', null, x)));
   drawMine();
-  box.append(...[h('p', { class: 'mute' }, 'All prices CAD.' + (canSuggest ? ' Think a target is off? Suggest a change.' : '')), mine, find, chips, recent, list,
+  box.append(...[h('p', { class: 'mute' }, 'All prices CAD.' + (canSuggest ? ' Think a target is off? Suggest a change.' : '')), mine, find, tools, recent, list,
     h('details', { class: 'card' }, h('summary', null, 'Add-ons and deductions'), h('b', null, 'Add-ons'), bullets(extra.concat(G.addNotes || [])), h('b', null, 'Deductions to look for'), bullets(G.deductNotes || []))].filter(Boolean));
   draw();
   lsSet(seenPriceKey(), changes.map(x => x.id));
