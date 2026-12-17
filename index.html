@@ -163,6 +163,15 @@ html.mm-guest [data-act="matchrefix"], html.mm-guest [data-act="issuefix"], html
 html.mm-guest body { padding-top: calc(34px + env(safe-area-inset-top, 0px)); }
 html.mm-guest .rail { top: calc(34px + env(safe-area-inset-top, 0px)); height: calc(100vh - 34px - env(safe-area-inset-top, 0px)); }
 #guest-banner { position: fixed; top: 0; left: 0; right: 0; z-index: 99990; min-height: 34px; padding: calc(7px + env(safe-area-inset-top, 0px)) 12px 7px; box-sizing: border-box; text-align: center; font: 600 13px/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; background: #1d2433; color: #f4f6fb; border-bottom: var(--ap3-w,1px) solid rgba(255,255,255,.18); }
+
+/* ----- listing generator panel ----- */
+.lgp-box{border:var(--ap3-w,1px) solid var(--line);border-radius:12px;padding:12px;margin-top:12px;background:var(--surface)}
+.lgp-box.price{background:var(--accent-soft)}
+.lgp-lab{display:block;font-size:12px;font-weight:700;color:var(--muted);letter-spacing:.02em;margin-bottom:6px}
+.lgp-big{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}.lgp-big b{font-size:28px;font-weight:700}.lgp-big span{font-size:13px;color:var(--muted)}
+.lgp-ta{width:100%;box-sizing:border-box;border:var(--ap3-w,1px) solid var(--line);border-radius:8px;padding:10px;background:var(--surface);color:var(--ink);font:inherit;font-size:13px;line-height:1.5;resize:vertical}
+.lgp-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}.lgp-row [hidden]{display:none!important}
+.lgp-tbl{display:grid;grid-template-columns:minmax(0,1.6fr) 1fr 1fr .6fr;gap:4px 8px;font-size:12px;margin-top:4px}.lgp-tbl .h{color:var(--muted)}
 </style>
 <script src="https://accounts.google.com/gsi/client" async defer></script><script src="https://cdn.tailwindcss.com"></script><script>tailwind.config = { corePlugins: { preflight: false } };</script><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}/* ===== Log entry module (additive, prefix .lg-) ===== */
 .lg-fab{position:fixed;right:max(20px,env(safe-area-inset-right,0px));bottom:calc(24px + env(safe-area-inset-bottom,0px));z-index:65;width:52px;height:52px;border-radius:16px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;box-shadow:0 8px 24px rgba(0,0,0,.22);transition:transform .15s ease}
@@ -3425,6 +3434,198 @@ async function copyText(txt,msg='Copied'){
     try{document.execCommand('copy');toast(msg)}catch(_){toast('Could not copy, select the text manually')}ta.remove()}
 }
 
+/*LISTING-GEN-START*/
+/* ================= LISTING GENERATOR (read-only) =================
+   Builds Facebook Marketplace text for ONE device from the fields your forms already collect. It never writes to your sheet, never
+   uses the Notes field, never puts a price, serial number, IMEI or device ID in the text, and leaves out any line whose value is
+   missing instead of guessing. Main = polished (main account), Alt = casual (alt account). */
+const LG_TEXT=s=>String(s==null?'':s).replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim();
+const lgClean=s=>LG_TEXT(String(s==null?'':s).replace(/\([^)]*\)/g,' '));
+const lgCap=s=>s?s.charAt(0).toUpperCase()+s.slice(1):s;
+const lgYes=v=>/^(y|yes|true|1)$/i.test(LG_TEXT(v));
+const lgNo=v=>/^(n|no|false|0)$/i.test(LG_TEXT(v));
+const lgNoGaming=s=>LG_TEXT(String(s==null?'':s).replace(/\bgaming\b/gi,' '));
+const lgArt=s=>/^[aeiou]/i.test(s)?'an':'a';
+/* storage: the marketed size (477GB shows as 512GB, 932GB as 1TB) and the drive type */
+function lgStorage(s){
+  const t=LG_TEXT(s);if(!t)return null;
+  const SZ=[32,64,128,256,512,1024,2048,4096,8192];
+  return t.split(/\s*(?:\+|,|&|\/|\band\b)\s*/i).filter(Boolean).map(p=>{
+    const m=p.match(/(\d+(?:\.\d+)?)\s*(tb|gb)\b/i);if(!m)return /^\d+(\.\d+)?$/.test(p)?null:LG_TEXT(p);
+    const ty=(p.match(/\b(ssd|hdd|nvme|emmc|m\.?2)\b/i)||[])[1];
+    const gb=parseFloat(m[1])*(m[2].toLowerCase()==='tb'?1024:1);
+    const n=SZ.find(x=>gb<=x*1.001&&gb>=x*0.86);
+    const size=n?(n>=1024?(n/1024)+'TB':n+'GB'):(gb>=1000?Math.round(gb/1024*10)/10+'TB':Math.round(gb)+'GB');
+    const kind=ty?(/^m/i.test(ty)?'M.2':/^nvme$/i.test(ty)?'NVMe':ty.toUpperCase()):'';
+    return size+(kind?' '+kind:'');
+  }).filter(Boolean).join(' + ')||null;
+}
+const lgRam=s=>{const t=LG_TEXT(s);if(!t)return null;const m=t.match(/(\d+)\s*gb/i);return m?m[1]+'GB':t};
+/* "15.6in, 144Hz" -> {size:15.6,hz:144}; "N/A" -> {na:true} */
+function lgScreen(s){
+  const t=LG_TEXT(s);if(!t)return {};if(/^n\/?a$/i.test(t))return {na:true};
+  const o={};let m;const re=/(\d{1,3}(?:\.\d+)?)\s*(hz|in\b|inch(?:es)?|"|\u201d|\u2033)?/gi;
+  while((m=re.exec(t))){const n=parseFloat(m[1]),u=(m[2]||'').toLowerCase();
+    if(u==='hz'){if(n>=24&&n<=500)o.hz=n}else if(n>=9&&n<=32&&o.size==null)o.size=n}
+  return o;
+}
+/* a dedicated graphics card (RTX, GTX, RX 6600, Arc A380...), as opposed to integrated graphics (UHD, Iris, Vega 8, "Radeon Graphics") */
+const lgDedicated=s=>/\b(rtx|gtx|quadro|titan|firepro)\b|\bgeforce\s*(gt|mx)\s*\d+|\b(gt|mx)\s?\d{3,4}\w*\b|\brx\s*\d{3,4}\w*|\barc\s*[ab]\d{3}\w*|\bradeon\s*pro\s*\w+/i.test(LG_TEXT(s));
+const lgGpuShort=s=>lgClean(s).replace(/\b(nvidia|geforce|amd|radeon|laptop gpu|laptop|mobile)\b/gi,' ').replace(/\s+/g,' ').trim();
+const lgCpuShort=s=>lgClean(s).replace(/^(intel|amd)\s+/i,'').replace(/^core\s+(?=i\d)/i,'').replace(/\s+processor$/i,'').trim();
+const lgCpuFull=s=>lgClean(s).replace(/\s+processor$/i,'').trim();
+function lgCondKey(c){const l=LG_TEXT(c).toLowerCase();if(!l)return null;
+  if(/unusable|parts/.test(l))return 'parts';if(/like\s*new/.test(l))return 'like';if(/good/.test(l))return 'good';
+  if(/fair/.test(l))return 'fair';if(/bad|poor/.test(l))return 'bad';if(/^new/.test(l))return 'new';return null}
+function lgPcType(src){
+  const sc=lgScreen(src.screen);
+  if(sc.na)return 'desktop';if(sc.size)return 'laptop';
+  return /\b(tower|desktop|mini[\s-]?pc|mac\s*mini|nuc\d*|optiplex|prodesk|elitedesk|thinkcentre|custom\s*(?:build|built|pc)|diy|sff)\b/i.test(LG_TEXT(src.name))?'desktop':'laptop';
+}
+const LG_QUAL={
+  main:{new:'Brand new and ready to use right out of the box.',like:'In excellent condition and ready to use right away.',good:'In good condition and ready to use right away.',fair:'It shows some wear, so please check the photos for details.',bad:'It shows heavy wear, so please check the photos for details.'},
+  alt:{new:"it's brand new",like:"it's in great shape",good:"it's in good shape",fair:'it shows some wear, so check the photos',bad:'it shows heavy wear, so check the photos'}};
+function lgCondText(k,ver,noun){
+  if(k==='new')return 'Brand new, never used.';
+  if(k==='like')return ver==='main'?`Excellent. Minimal cosmetic wear, no ${noun} or damage.`:`Excellent shape. Barely any wear, no ${noun} or damage.`;
+  if(k==='good')return ver==='main'?`Good. Normal cosmetic wear, no ${noun} or damage.`:`Good shape. Normal wear, no ${noun} or damage.`;
+  if(k==='fair')return ver==='main'?'Fair. Some visible wear, check the photos for details.':'Fair shape. Some visible wear, check the photos.';
+  if(k==='bad')return 'Heavy wear. See photos for details.';
+  return '';
+}
+const LG_CLOSE={main:'Feel free to test it out. Meetups in Mississauga. E-transfer preferred.',alt:'Feel free to test it out. Meetups in Mississauga, e-transfer preferred.'};
+const LG_GF={
+  phone:{main:['Photography and video','Gaming and streaming','Work and everyday use'],alt:['Photos and video','Gaming and streaming','Work and everyday stuff']},
+  laptopGpu:{main:['Gaming and streaming','Video and photo editing','School, work and everyday use'],alt:['Gaming and streaming','Photo and video editing','School and everyday stuff']},
+  desktopGpu:{main:['Gaming and streaming','Video and photo editing','Work, school and everyday use'],alt:['Gaming and streaming','Photo and video editing','School and everyday stuff']},
+  laptop:{main:['School and online classes','Office work and browsing','Streaming and everyday use'],alt:['School and online classes','Office work and browsing','Streaming and everyday stuff']},
+  desktop:{main:['Home office and work','Browsing and streaming','School and everyday use'],alt:['Home office and work','Browsing and streaming','School and everyday stuff']}};
+const lgJoinAnd=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];
+function lgAssemble(hook,specs,cond,gf,close){
+  return [hook,specs.length?'Specs\n'+specs.join('\n'):'',cond?'Condition\n'+cond:'','Great for\n'+gf.join('\n'),close].filter(Boolean).join('\n\n');
+}
+/* src: {kind:'Phone'|'PC', name, color, storage, condition, cpu, gpu, ram, screen, charger, box, case_} (plain values from the sheet row or the form) */
+function lgBuild(src){
+  src=src||{};const name=lgNoGaming(src.name);
+  if(!name)return {ok:false,reason:'noname'};
+  const ck=lgCondKey(src.condition);if(ck==='parts')return {ok:false,reason:'parts'};
+  const phone=src.kind==='Phone';
+  const out={ok:true,kind:phone?'phone':lgPcType(src)};
+  const noun=phone?'cracks':'dents';
+  const cond={main:lgCondText(ck,'main',noun),alt:lgCondText(ck,'alt',noun)};
+  const qm=ck&&LG_QUAL.main[ck]||'',qa=ck&&LG_QUAL.alt[ck]||'';
+  if(phone){
+    const gb=LG_TEXT(src.storage);const storage=lgStorage(/^\d+(\.\d+)?$/.test(gb)?gb+'GB':gb);const color=lgClean(src.color);
+    const inc=[['charger',src.charger],['case',src.case_],['original box',src.box]].filter(x=>lgYes(x[1])).map(x=>x[0]);
+    const specsM=[`Model: ${name}`,storage&&`Storage: ${storage}`,color&&`Color: ${color}`,'Carrier: Unlocked',inc.length&&`Includes: ${lgCap(inc.join(', '))}`].filter(Boolean);
+    const specsA=[name,storage&&`${storage} storage`,color,'Unlocked',inc.length&&`${lgCap(lgJoinAnd(inc))} included`].filter(Boolean);
+    const hookM=[`The ${name} is ready for photos, apps, games and everyday use.`,storage&&`This one has ${storage} of storage for your photos, video and apps.`,qm].filter(Boolean).join(' ');
+    const hookA=[`Selling my ${name}.`,`It's unlocked and ready to go${storage?' with '+storage+' of storage':''}.`,qa&&lgCap(qa)+'.'].filter(Boolean).join(' ');
+    out.main={title:`${name}${storage?' '+storage:''} - ${[color,'Unlocked'].filter(Boolean).join(', ')}`,body:lgAssemble(hookM,specsM,cond.main,LG_GF.phone.main,LG_CLOSE.main)};
+    out.alt={title:`${name}${storage?' '+storage:''}, unlocked${color?', '+color:''}`,body:lgAssemble(hookA,specsA,cond.alt,LG_GF.phone.alt,LG_CLOSE.alt)};
+  }else{
+    const desk=out.kind==='desktop';const sc=lgScreen(src.screen);
+    const cpuFull=lgCpuFull(src.cpu),cpuRaw=LG_TEXT(src.cpu),cpuAlt=lgCpuShort(src.cpu);
+    const gpus=LG_TEXT(src.gpu).split(/\s*\+\s*/).filter(Boolean);const gpuRaw=gpus.join(' + ');
+    const gpuDed=gpus.find(lgDedicated)||'';const ded=!!gpuDed;
+    const ram=lgRam(src.ram),storage=lgStorage(src.storage);
+    const disp=!desk&&sc.size?`${sc.size}"`:'';const dispFull=disp?disp+(sc.hz?` ${sc.hz}Hz`:''):'';
+    let incM='',incA='';
+    if(lgYes(src.charger)){incM=desk?'Includes: Power cable':'Includes: Original charger';incA=desk?'Power cable included':'Original charger included'}
+    else if(lgNo(src.charger)){incM=desk?'Power cable: Not included':'Charger: Not included';incA=desk?'No power cable included':'No charger included'}
+    const specsM=[cpuRaw&&`Processor: ${cpuRaw}`,gpuRaw&&`Graphics: ${gpuRaw}`,ram&&`Memory: ${ram}`,storage&&`Storage: ${storage}`,dispFull&&`Display: ${dispFull}`,incM].filter(Boolean);
+    const specsA=[cpuAlt,gpus.map(lgGpuShort).filter(Boolean).join(' + '),ram&&`${ram} RAM`,storage,dispFull&&`${dispFull} screen`,incA].filter(Boolean);
+    const gpuTitle=gpuDed?lgGpuShort(gpuDed):'';
+    const type=desk?(/\b(desktop|tower)\b/i.test(name)?'':/\bpc\b/i.test(name)?null:'Desktop PC'):(/\b(laptop|notebook|macbook)\b/i.test(name)?'':'Laptop');
+    const nameM=type===null?name.replace(/\bpc\b/i,'Desktop PC'):name+(type?' '+type:'');
+    const nameA=name+(desk?(/\b(desktop|tower|pc)\b/i.test(name)?'':' desktop'):(/\b(laptop|notebook|macbook)\b/i.test(name)?'':' laptop'));
+    const tM=[cpuFull,gpuTitle,ram&&`${ram} RAM`,storage,disp].filter(Boolean);
+    const tA=[cpuAlt,gpuTitle,ram&&`${ram} RAM`,storage].filter(Boolean);
+    const fit=(head,parts,sep)=>{const p=parts.slice();let t;do{t=head+(p.length?sep+p.join(', '):'');if(t.length<=150)break;p.pop()}while(p.length);return t.slice(0,150)};
+    out.main={title:fit(lgNoGaming(nameM),tM,' - ')};out.alt={title:fit(lgNoGaming(nameA),tA,', ')};
+    const s1=cpuFull&&`Powered by ${lgArt(cpuFull)} ${cpuFull} processor built for demanding apps and smooth multitasking.`;
+    const s2=ded?`The dedicated ${lgClean(gpuDed)} delivers strong graphics for games, editing and creative work.`:(gpuRaw?'Integrated graphics keep things simple for work, school and streaming.':'');
+    const a1=cpuAlt&&`The ${cpuAlt} is quick and handles multitasking with no problem.`;
+    const a2=ded?`The ${lgGpuShort(gpuDed)} runs games and editing smoothly`:(gpuRaw?'Integrated graphics handle school, work and streaming fine':'');
+    const a3=a2?(qa?`${a2}, and ${qa}.`:`${a2}.`):(qa?lgCap(qa)+'.':'');
+    const gf=LG_GF[ded?(desk?'desktopGpu':'laptopGpu'):(desk?'desktop':'laptop')];
+    out.main.body=lgAssemble([s1,s2,qm].filter(Boolean).join(' '),specsM,cond.main,gf.main,LG_CLOSE.main);
+    out.alt.body=lgAssemble([`Selling my ${name}.`,a1,a3].filter(Boolean).join(' '),specsA,cond.alt,gf.alt,LG_CLOSE.alt);
+  }
+  return out;
+}
+/* Suggested price: sold devices with the same model, their asking price (from the sold forms) and what they sold for.
+   Display only: it is never copied into the listing text. */
+const lgNum=v=>{if(v==null||v==='')return null;const n=parseFloat(String(v).replace(/[^0-9.\-]/g,''));return isFinite(n)?n:null};
+const lgR5=n=>Math.round(n/5)*5;
+function lgComps(items,raw,src){
+  const nm=s=>LG_TEXT(s).toLowerCase();const key=nm(src&&src.name);
+  const none={n:0,rows:[],ask:null,expect:null,enough:false};if(!key)return none;
+  const sold=(items||[]).filter(i=>i&&i.sold&&i.kind===src.kind&&nm(i.name)===key&&i.sellPrice!=null).sort((a,b)=>(+b.sellDate||0)-(+a.sellDate||0));
+  const tab=raw&&raw[src.kind==='Phone'?'SoldPhones':'SoldPCs'];const rows=tab&&Array.isArray(tab.rows)?tab.rows:[];
+  const col=src.kind==='Phone'?'Device Label':'Device';const asks=new Map();
+  const hk=(r,want)=>Object.keys(r||{}).find(k=>k.replace(/[^a-z]/gi,'').toLowerCase()===want);
+  rows.forEach(r=>{const lk=hk(r,col.replace(/[^a-z]/gi,'').toLowerCase()),ak=hk(r,'askingprice');if(!lk)return;
+    const lab=nm(r[lk]);if(!lab)return;asks.set(lab,asks.has(lab)?null:(ak?lgNum(r[ak]):null))});
+  const list=sold.map(i=>({model:i.name,asked:asks.get(nm(i.label))??null,sold:i.sellPrice,days:i.days==null?null:i.days}));
+  const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
+  const askV=list.map(x=>x.asked).filter(v=>v!=null),soldV=list.map(x=>x.sold);
+  return {n:list.length,rows:list,ask:askV.length?lgR5(avg(askV)):null,expect:soldV.length?lgR5(avg(soldV)):null,enough:list.length>=3};
+}
+/*LISTING-GEN-END*/
+
+/*LISTING-UI-START*/
+/* ----- Listing panel: one panel for both entry points (the saved-entry screen and every inventory item). Nothing here is saved or sent anywhere. ----- */
+const LG={src:null,ver:'main',edits:{}};let LG_LAST=null;
+function lgSrcFromItem(o){
+  const s=o.specs||{};
+  if(o.kind==='Phone')return {kind:'Phone',name:o.name,color:s.Color,storage:s.Storage,condition:o.condition,charger:s.Charger,box:s['Original box'],case_:s.Case};
+  return {kind:'PC',name:o.name,color:s.Color,cpu:s.CPU,gpu:s.GPU,ram:s.RAM,storage:s.Storage,screen:s.Screen,condition:o.condition,charger:s['Original charger']};
+}
+function lgSrcFromValues(fid,v){
+  v=v||{};
+  if(fid==='bphone')return {kind:'Phone',name:v['Phone Model'],color:v['Color'],storage:v['Storage (GB)'],condition:v['Condition'],charger:v['Charger'],box:v['Original Box'],case_:v['Case']};
+  return {kind:'PC',name:v['PC model'],color:v['Color'],cpu:v['CPU (and specs)'],gpu:[v['GPU 1 (and specs)'],v['GPU 2 (and specs)']].filter(Boolean).join(' + '),ram:v['RAM'],storage:v['Storage (SSD, HDD or NVME)'],screen:v['Screen Size, Hertz'],condition:v['Condition'],charger:v['Original Charger']};
+}
+function lgPriceHtml(c,src){
+  const nm=esc(LG_TEXT(src.name));
+  let h=`<div class="lgp-box price"><div class="lgp-lab">Suggested price</div>`;
+  if(!c.n)h+=`<p class="hint">No sold ${nm} yet, so there is nothing to base a price on.</p>`;
+  else if(!c.enough)h+=`<p class="hint">Not enough sales yet: ${c.n} sold ${nm} so far, 3 needed.</p>`;
+  else h+=`<div class="lgp-big">${c.ask!=null?`<b>${M(c.ask)}</b>`:'<b>—</b>'}<span>${c.expect!=null?'Expect to sell around '+M(c.expect):''}</span></div>${c.ask==null?'<p class="hint">No asking prices were recorded for these sales.</p>':''}`;
+  if(c.n){
+    h+=`<p class="hint" style="margin-top:6px">Based on ${c.n} sold ${nm}${c.rows.length>6?' (newest 6 shown)':''}:</p><div class="lgp-tbl"><span class="h">Model</span><span class="h">Asked</span><span class="h">Sold</span><span class="h">Days</span>`+
+      c.rows.slice(0,6).map(r=>`<span>${esc(r.model)}</span><span>${r.asked!=null?M(r.asked):'—'}</span><span>${M(r.sold)}</span><span>${r.days!=null?esc(r.days):'—'}</span>`).join('')+`</div>`;
+  }
+  return h+`<p class="hint" style="margin-top:6px">Only for you. It is never added to the title or description. Type it into Facebook's price field.</p></div>`;
+}
+function lgRender(){
+  const src=LG.src;if(!src)return;
+  let comps;try{comps=lgComps(store.D.items,store.base||store.raw,src)}catch(e){comps={n:0,rows:[],ask:null,expect:null,enough:false}}
+  const b=lgBuild(src);let body='';
+  if(!b.ok){
+    body=`<div class="lgp-box"><p>${b.reason==='parts'?'This one is marked Unusable / Parts, so no listing is generated.':'Add a model name to this entry first. The listing is built from it.'}</p></div>`;
+  }else{
+    const v=LG.ver,g=b[v],et=LG.edits[v+'t'],eb=LG.edits[v+'b'];
+    body=lgPriceHtml(comps,src)+
+      `<div class="lgp-box"><label class="lgp-lab" for="lg-t">Title (you can edit it)</label><textarea class="lgp-ta" id="lg-t" data-lgedit="t" rows="3" spellcheck="true">${esc(et!==undefined?et:g.title)}</textarea>
+        <div class="lgp-row"><button type="button" class="btn sec" data-act="lgcopyt">Copy title</button><button type="button" class="btn sec" data-act="lgreset" data-k="t" ${et!==undefined?'':'hidden'}>Reset to generated</button></div></div>
+       <div class="lgp-box"><label class="lgp-lab" for="lg-b">Description (you can edit it, no price in it)</label><textarea class="lgp-ta" id="lg-b" data-lgedit="b" rows="22" spellcheck="true">${esc(eb!==undefined?eb:g.body)}</textarea>
+        <div class="lgp-row"><button type="button" class="btn sec" data-act="lgcopyb">Copy description</button><button type="button" class="btn sec" data-act="lgreset" data-k="b" ${eb!==undefined?'':'hidden'}>Reset to generated</button></div></div>`;
+  }
+  const h=`<div class="dh"><div><h2>Listing: ${esc(LG_TEXT(src.name)||'this device')}</h2><p class="hint" style="color:var(--muted)">Built from this entry. Nothing is saved.</p></div><button class="ibtn" data-act="close" aria-label="Close" data-focus>${ICON.x}</button></div>
+    <div class="lgp-row" role="group" aria-label="Which account">${[['main','Main account'],['alt','Alt account']].map(x=>`<button type="button" class="chip-b" data-act="lgver" data-v="${x[0]}" aria-pressed="${LG.ver===x[0]}">${x[1]}</button>`).join('')}</div>${body}`;
+  openOverlay(`<aside class="drawer" role="dialog" aria-modal="true" aria-label="Listing generator">${h}</aside>`);
+}
+function openListing(src){LG.src=src;LG.ver='main';LG.edits={};lgRender()}
+const lgBtn=r=>r.kind==='Accessory'?'<span class="hint">—</span>':`<button type="button" class="btn sec" data-act="listing" data-id="${esc(r.id)}" aria-label="Generate listing for ${esc(r.name)}">Listing</button>`;
+document.addEventListener('input',e=>{
+  const t=e.target;if(!t||!t.dataset||!t.dataset.lgedit)return;
+  LG.edits[LG.ver+t.dataset.lgedit]=t.value;
+  const r=document.querySelector('[data-act="lgreset"][data-k="'+t.dataset.lgedit+'"]');if(r)r.hidden=false;
+});
+/*LISTING-UI-END*/
+
 /* ----- KPI + small visuals ----- */
 function spark(arr){
   if(!arr||arr.length<2)return '<span class="spark"></span>';
@@ -3618,7 +3819,7 @@ function openDetail(id){
       <div class="steps"><div class="s"><b>Bought</b>${fdy(o.buyDate)}</div><div class="ln"><span>${o.sold&&o.days!=null?plural(o.days,'day'):(o.age!=null?plural(o.age,'day')+' and counting':'')}</span></div><div class="s"><b>${o.sold?'Sold':'Not sold yet'}</b>${o.sold?fdy(o.sellDate):'—'}</div></div>
       ${kv([['Paid',mny(o.buyPrice)],...(o.isTrade&&o.buyPrice!=null?[['Cash spent',mny(o.cashSpent!=null?o.cashSpent:o.buyPrice)],['Trade value received',mny(o.tradeValue||0)]]:[]),['Trade ID',o.tradeId],['Source',o.isTradeIn?o.source:null],['Bought from',o.seller],['Bought on',fdy(o.buyDate)],['Sale price',o.sold?mny(o.sellPrice):null],['Sold to',o.buyer],['Sold on',o.sold?fdy(o.sellDate):null],['Listing clicks',o.clicks],...Object.entries(o.specs).map(([k,v])=>[k,v]),['Notes',o.notes],['Sheet row',o.sheet+' · row '+o.row]])}
       ${same.length?`<h3 style="margin-bottom:6px">Other ${esc(o.name)} sales</h3><div class="list">${same.map(s=>`<button class="li" data-act="open" data-id="${s.id}"><span class="tx"><b>${fdy(s.sellDate)}</b><span>${plural(s.days??0,'day')} to sell${s.buyer?' · '+esc(s.buyer):''}</span></span><span class="rt ${s.profit>=0?'pos':'neg'}">${SM(s.profit)}</span></button>`).join('')}</div>`:''}
-      <button class="btn sec" style="margin-top:16px" data-act="copysum" data-v="${esc(summary)}">Copy summary</button>
+      <div class="lgp-row" style="margin-top:16px"><button class="btn sec" data-act="copysum" data-v="${esc(summary)}">Copy summary</button>${o.kind==="Accessory"?"":`<button class="btn" data-act="listing" data-id="${esc(o.id)}">Generate listing</button>`}</div>
       ${deviceFootHtml(o)}`;
   }else if(rec.type==='expense'){
     const more=store.D.expenses.filter(e=>e.id!==o.id&&o.place&&e.place===o.place).sort((a,b)=>b.date-a.date).slice(0,5);
@@ -5311,7 +5512,7 @@ function vInventory(){
     cols:[{k:'name',h:'Item',cell:r=>esc(r.name)+tradeBadge(r)+(r.pending?' <span class="pill pend">Pending</span>':'')},{k:'kind',h:'Type'},{k:'condition',h:'Condition',cell:r=>esc(r.condition||'—')},{k:'buyDate',h:'Bought',val:r=>+r.buyDate||0,cell:r=>fd(r.buyDate),csv:r=>r.buyDate?dkey(r.buyDate):''},
       {k:'age',h:'Age',val:r=>r.age,cell:r=>r.age==null?'—':`<span class="pill ${r.age<=30?'good':r.age<=60?'warn':'bad'}">${r.age} days</span>`},{k:'buyPrice',h:'Paid',num:true,cell:r=>costCell(r)},
       {k:'min',h:'Break-even + typical profit',num:true,val:r=>r.buyPrice==null?null:r.buyPrice+(st.med[r.kind]||0),cell:r=>r.buyPrice==null?'—':`<span title="Paid ${mny(r.buyPrice)} plus your median ${r.kind.toLowerCase()} profit of ${mny(st.med[r.kind]||0)}">${M(r.buyPrice+(st.med[r.kind]||0))}</span>`},
-      {k:'seller',h:'Bought from',cell:r=>esc(r.seller||'—')}]}))}`;
+      {k:'seller',h:'Bought from',cell:r=>esc(r.seller||'—')},{k:'lst',h:'Listing',val:()=>null,csv:()=>'',cell:r=>lgBtn(r)}]}))}`;
   return {html};
 }
 
@@ -7678,6 +7879,12 @@ document.addEventListener('click',e=>{
     case 'help':openHelp();break;
     case 'close':closeOverlay();break;
     case 'copysum':copyText(d.v,'Summary copied');break;
+    case 'listing':{const rec=store.D&&store.D.byId.get(d.id);if(rec&&rec.type==='item'){if($('#overlay .palbox'))closeOverlay();openListing(lgSrcFromItem(rec.o))}break}
+    case 'listingnow':if(LG_LAST)openListing(lgSrcFromValues(LG_LAST.form,LG_LAST.values));break;
+    case 'lgver':LG.ver=d.v==='alt'?'alt':'main';lgRender();break;
+    case 'lgcopyt':{const el=document.getElementById('lg-t');if(el)copyText(el.value,'Title copied');break}
+    case 'lgcopyb':{const el=document.getElementById('lg-b');if(el)copyText(el.value,'Description copied');break}
+    case 'lgreset':delete LG.edits[LG.ver+(d.k==='b'?'b':'t')];lgRender();break;
     case 'palfix':{const inp=$('#palq');if(inp){inp.value=d.fix||'';S.palIdx=0;window._palPaint&&window._palPaint();inp.focus()}break}
     case 'palrun':{const it=(window._pal||[])[+d.i];if(it){closeOverlay();it.a()}break}
     case 'connect':connectSheet();break;
@@ -8439,8 +8646,9 @@ async function submit(){
    :err?`The sheet script said: ${E(err)}. The entry is saved in your queue so nothing is lost.`
    :!LS.get('lgUrl')?'Saved on this device. Connect your sheet in settings and it will send itself.'
    :'Saved on this device. It will send automatically when this page can reach Google.';
+  const lgOk=!trade&&(f.id==='bphone'||f.id==='bpc');try{LG_LAST=lgOk?{form:f.id,values:Object.assign({},item.values)}:null}catch(e){LG_LAST=null}
   show(`<div class="lg-top"><span></span>${xbtn()}</div><div class="lg-done"><div class="ok ${w?'w':''}">${ok?'✓':st==='unsure'?'✓':'•'}</div><h2>${st==='queued'?'Saved':'Logged'}</h2><p>${msg}</p>
-   <div class="row"><button class="btn" data-lg="again" data-id="${f.id}">Add another</button><button class="btn sec" data-lg="menu">All forms</button>${st==='queued'?'<button class="btn sec" data-lg="settings">Connection</button>':''}</div></div>`);
+   <div class="row">${lgOk?'<button class="btn" data-act="listingnow">Generate listing</button>':''}<button class="btn${lgOk?' sec':''}" data-lg="again" data-id="${f.id}">Add another</button><button class="btn sec" data-lg="menu">All forms</button>${st==='queued'?'<button class="btn sec" data-lg="settings">Connection</button>':''}</div></div>`);
   /* The entry is finished: nothing on this screen may save a draft of it again, and a stray Ctrl/Cmd+Enter cannot send it a second time. */
   clearTimeout(saveT);cur=null;V={};
 }
