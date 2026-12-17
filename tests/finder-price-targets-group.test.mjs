@@ -11,10 +11,16 @@ t('brands come from the first word, with the known aliases', () => {
 });
 t('types come in a fixed order, brands A to Z, models keep the guide order', () => {
   const g = groupGuide([{ n: 'Dell G15', k: 'PC / Laptop' }, { n: 'iPhone 14', k: 'Phone' }, { n: 'ASUS TUF A15', k: 'PC / Laptop' }, { n: 'AirPods Pro', k: 'Accessory' }, { n: 'iPhone 12', k: 'Phone' }, { n: 'Acer Nitro 5', k: 'PC / Laptop' }, { n: 'ASUS ROG Strix', k: 'PC / Laptop' }]);
-  assert.deepEqual(g.map(x => x.label), ['Phones', 'PCs and laptops', 'Accessories']);
+  assert.deepEqual(g.map(x => x.label), ['Phones', 'Laptops', 'Accessories']);
   assert.deepEqual(g[1].brands.map(x => x.b), ['Acer', 'ASUS', 'Dell']);
   assert.deepEqual(g[1].brands[1].list.map(x => x.n), ['ASUS TUF A15', 'ASUS ROG Strix']);
   assert.deepEqual(g[0].brands[0].list.map(x => x.n), ['iPhone 14', 'iPhone 12']);
+});
+t('desktops get their own section, told apart by name, and laptops stay laptops', () => {
+  const g = groupGuide([{ n: 'HP Omen GT12 Gaming PC (RTX 3060)', k: 'PC / Laptop' }, { n: 'HP Omen 16 (RTX 4060)', k: 'PC / Laptop' }, { n: 'Dell Optiplex Desktop Tower', k: 'PC / Laptop' }, { n: 'RTX 3060 laptop', k: 'PC / Laptop' }, { n: 'iPhone 12', k: 'Phone' }, { n: 'Custom Gaming PC (RTX 2060)', k: 'Accessory' }]);
+  assert.deepEqual(g.map(x => x.label), ['Phones', 'Laptops', 'Desktops', 'Accessories']);
+  assert.deepEqual(g[1].brands.flatMap(b => b.list.map(x => x.n)).sort(), ['HP Omen 16 (RTX 4060)', 'RTX 3060 laptop']);
+  assert.deepEqual(g[2].brands.flatMap(b => b.list.map(x => x.n)).sort(), ['Dell Optiplex Desktop Tower', 'HP Omen GT12 Gaming PC (RTX 3060)']);
 });
 t('empty types are left out and an unknown type still shows', () => {
   const g = groupGuide([{ n: 'Thing', k: 'Gadget' }, { n: 'iPhone 12', k: 'Phone' }]);
