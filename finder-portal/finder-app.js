@@ -70,7 +70,7 @@ a{color:var(--p-acc)}
 .gb{padding:10px 14px;border-radius:10px;background:color-mix(in srgb,var(--p-line) 45%,transparent);color:var(--p-mute);font-size:14px}
 .slot{border:1px solid var(--p-line);background:var(--p-card);color:var(--p-text);border-radius:999px;padding:9px 16px;font:inherit;cursor:pointer}
 .slot[aria-pressed=true]{background:var(--p-acc);border-color:var(--p-acc);color:#fff}
-.ptg{margin:0 0 8px;padding:0!important;border:1px solid var(--p-line)!important;background:var(--p-card);border-radius:var(--p-r);overflow:hidden}.ptg>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;min-height:var(--p-tap,44px);padding:8px 14px}.ptg>summary::-webkit-details-marker{display:none}.ptkind>summary{font-weight:600}.ptchev{width:8px;height:8px;border-right:2px solid var(--p-mute);border-bottom:2px solid var(--p-mute);transform:rotate(-45deg);transition:transform .15s;flex:none;margin:0 4px}.ptg[open]>summary>.ptchev{transform:rotate(45deg)}.ptcnt{font-size:12px;color:var(--p-mute);border:1px solid var(--p-line);border-radius:999px;padding:1px 9px}.ptupd{font-size:12px;color:var(--p-warn);border:1px solid var(--p-warn);border-radius:999px;padding:1px 9px}.ptbody{padding:0 10px 4px}.ptbrand{background:transparent}.ptmodels{padding:0 8px 8px}.ptmodels .card{margin:8px 0 0}.pttools{display:flex;align-items:center;gap:8px;margin:8px 0}.pttools .btn{min-height:34px;padding:4px 12px;font-size:14px}
+.pttiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 8px}.pttile{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:18px 14px;min-height:96px;background:var(--p-card);border:1px solid var(--p-line);border-radius:var(--p-r);color:var(--p-text);font:inherit;text-align:left;cursor:pointer}.pttile b{font-size:17px}.pttile:active,.pttile:hover{border-color:var(--p-acc)}.ptttl{font-size:16px}.ptg{margin:0 0 8px;padding:0!important;border:1px solid var(--p-line)!important;background:var(--p-card);border-radius:var(--p-r);overflow:hidden}.ptg>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;min-height:var(--p-tap,44px);padding:8px 14px}.ptg>summary::-webkit-details-marker{display:none}.ptkind>summary{font-weight:600}.ptchev{width:8px;height:8px;border-right:2px solid var(--p-mute);border-bottom:2px solid var(--p-mute);transform:rotate(-45deg);transition:transform .15s;flex:none;margin:0 4px}.ptg[open]>summary>.ptchev{transform:rotate(45deg)}.ptcnt{font-size:12px;color:var(--p-mute);border:1px solid var(--p-line);border-radius:999px;padding:1px 9px}.ptupd{font-size:12px;color:var(--p-warn);border:1px solid var(--p-warn);border-radius:999px;padding:1px 9px}.ptbody{padding:0 10px 4px}.ptbrand{background:transparent}.ptmodels{padding:0 8px 8px}.ptmodels .card{margin:8px 0 0}.pttools{display:flex;align-items:center;gap:8px;margin:8px 0}.pttools .btn{min-height:34px;padding:4px 12px;font-size:14px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.chip{border:1px solid var(--p-line);background:transparent;color:var(--p-text);border-radius:999px;padding:6px 12px;font:inherit;font-size:14px;cursor:pointer}.chip[aria-pressed=true]{background:var(--p-acc);border-color:var(--p-acc);color:#fff}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:max(16px,env(safe-area-inset-bottom));z-index:50;max-width:min(92vw,520px);display:flex;gap:14px;align-items:center;background:#1f2933;color:#f1f5f9;border-radius:12px;padding:12px 16px;box-shadow:0 6px 24px rgba(0,0,0,.35)}.toast button{background:transparent;border:0;color:#8ab4f8;font:inherit;font-weight:600;cursor:pointer;padding:4px 8px}
 .bar{position:sticky;bottom:0;background:var(--p-card);border:1px solid var(--p-line);border-radius:var(--p-r);padding:10px;margin:10px 0;z-index:5}
@@ -920,7 +920,7 @@ async function priceTargets(box) {
   const changes = j.changes || [], by = new Map(changes.map(x => [x.model, x]));
   const range = (lo, hi) => cadR(lo, hi);
   const now = x => [x.oldLo === null ? null : h('s', { class: 'mute' }, range(x.oldLo, x.oldHi)), ' ', h('b', null, (x.oldLo === null ? 'New: ' : '') + range(x.lo, x.hi))];
-  const recent = changes.length ? h('div', { class: 'card recent' }, h('h3', null, 'Changed in the last 7 days'), changes.map(x => h('div', { style: 'margin-top:8px' }, h('div', { class: 'row between' }, h('span', { class: 'grow' }, x.model), h('span', null, now(x))), x.note ? h('div', { class: 'mute' }, x.note) : null))) : null;
+  const recent = changes.length ? h('details', { class: 'card recent' }, h('summary', null, 'Changed in the last 7 days (' + changes.length + ')'), changes.map(x => h('div', { style: 'margin-top:8px' }, h('div', { class: 'row between' }, h('span', { class: 'grow' }, x.model), h('span', null, now(x))), x.note ? h('div', { class: 'mute' }, x.note) : null))) : null;
   const canSuggest = Array.isArray(j.requests);       // missing until the new finder script is deployed
   const mine = h('div'), openFor = new Map();
   const drawMine = () => {
@@ -947,6 +947,7 @@ async function priceTargets(box) {
       h('div', { class: 'row' }, loBox, hiBox), h('label', null, 'Why (optional)', why), h('div', { class: 'row', style: 'margin-top:8px' }, sendIt), out);
   };
   const list = h('div'), tools = h('div', { class: 'pttools' }), openKeys = new Set(), allKeys = [];
+  let picked = null;   // the tile the finder tapped; null shows the tiles
   const find = h('input', { type: 'search', placeholder: 'Search a model', 'aria-label': 'Search a model', oninput: () => draw() });
   // One closed-by-default section. What the finder opened is remembered while they stay on this page; a search opens every section that has a match.
   const section = (key, cls, label, count, upd, body, searching) => {
@@ -962,19 +963,31 @@ async function priceTargets(box) {
       canSuggest ? suggestBox(it) : null); };
   const draw = () => {
     const t = find.value.trim().toLowerCase();
-    if (recent) recent.hidden = !!t;
     const items = G.items.filter(it => !t || (it.n + ' ' + (it.a || []).join(' ')).toLowerCase().indexOf(t) >= 0);
+    const groups = groupGuide(items), cur = t ? null : groups.find(kd => kd.k === picked);
+    if (!cur) picked = null;
+    if (recent) recent.hidden = !!t || !!cur;
     allKeys.length = 0; list.textContent = ''; tools.textContent = '';
-    tools.append(h('span', { class: 'mute grow' }, t ? items.length + ' of ' + G.items.length + ' models' : G.items.length + ' models'),
-      h('button', { type: 'button', class: 'btn', onclick: () => { allKeys.forEach(k => openKeys.add(k)); draw(); } }, 'Open all'),
-      h('button', { type: 'button', class: 'btn', onclick: () => { openKeys.clear(); draw(); } }, 'Close all'));
-    if (!items.length) { list.append(h('div', { class: 'card mute' }, 'No models match.')); return; }
     const upd = arr => arr.filter(it => by.has(it.n)).length;
-    groupGuide(items).forEach((kd, ki) => {
-      const total = kd.brands.reduce((n, x) => n + x.list.length, 0), kupd = kd.brands.reduce((n, x) => n + upd(x.list), 0);
-      const body = h('div', { class: 'ptbody' }, kd.brands.map((bd, bi) => section('k' + ki + '/' + bd.b, 'ptg ptbrand', bd.b, bd.list.length, upd(bd.list), h('div', { class: 'ptmodels' }, bd.list.map(modelCard)), !!t)));
-      list.append(section('k' + ki, 'ptg ptkind', kd.label, total, kupd, body, !!t));
-    });
+    const tally = kd => ({ total: kd.brands.reduce((n, x) => n + x.list.length, 0), upd: kd.brands.reduce((n, x) => n + upd(x.list), 0) });
+    const openAll = [h('button', { type: 'button', class: 'btn', onclick: () => { allKeys.forEach(k => openKeys.add(k)); draw(); } }, 'Open all'),
+      h('button', { type: 'button', class: 'btn', onclick: () => { allKeys.forEach(k => openKeys.delete(k)); draw(); } }, 'Close all')];
+    if (!items.length) { tools.append(h('span', { class: 'mute grow' }, '0 of ' + G.items.length + ' models')); list.append(h('div', { class: 'card mute' }, 'No models match.')); return; }
+    if (t) {                       // a search shows every match, with its type and brand opened
+      tools.append(h('span', { class: 'mute grow' }, items.length + ' of ' + G.items.length + ' models'), ...openAll);
+      groups.forEach(kd => {
+        const n = tally(kd);
+        list.append(section('s/' + kd.k, 'ptg ptkind', kd.label, n.total, n.upd, h('div', { class: 'ptbody' }, kd.brands.map(bd => section('s/' + kd.k + '/' + bd.b, 'ptg ptbrand', bd.b, bd.list.length, upd(bd.list), h('div', { class: 'ptmodels' }, bd.list.map(modelCard)), true))), true));
+      });
+    } else if (cur) {              // one tile opened: its brands, each closed until tapped
+      const n = tally(cur);
+      tools.append(h('button', { type: 'button', class: 'btn', onclick: () => { picked = null; draw(); } }, '\u2039 Back'), h('b', { class: 'grow ptttl' }, cur.label + ' (' + n.total + ')'), ...openAll);
+      cur.brands.forEach(bd => list.append(section('p/' + cur.k + '/' + bd.b, 'ptg ptbrand', bd.b, bd.list.length, upd(bd.list), h('div', { class: 'ptmodels' }, bd.list.map(modelCard)), false)));
+    } else {                       // home: one big tile per type
+      tools.append(h('span', { class: 'mute grow' }, G.items.length + ' models'));
+      list.append(h('div', { class: 'pttiles' }, groups.map(kd => { const n = tally(kd);
+        return h('button', { type: 'button', class: 'pttile', 'data-kind': kd.k, onclick: () => { picked = kd.k; draw(); } }, h('b', null, kd.label), h('span', { class: 'mute' }, n.total + ' models'), n.upd ? h('span', { class: 'ptupd' }, n.upd + ' updated') : null); })));
+    }
   };
   const c = G.cfg || {}, extra = [];
   if (c.colorHi) extra.push('Non-standard colour: add ' + cadR(c.colorLo, c.colorHi));
