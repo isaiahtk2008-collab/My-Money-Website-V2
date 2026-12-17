@@ -41,7 +41,7 @@ try:
         for i in range(1):
             tab('Home'); tab('Send a lead'); clear(); 
             pg.locator('#url').evaluate("(e, v) => { e.value = v }", LINK); pg.locator('#qn').fill('Dup phone'); pg.check('#noprice'); pg.check('#db'); pg.click('button[type=submit]'); time.sleep(2.5)
-        check('banner says it was rejected as a duplicate', 'Rejected as a duplicate' in pg.inner_text('#outbox') and 'Duplicate: someone already sent this listing' in pg.inner_text('#outbox'), pg.inner_text('#outbox'))
+        check('banner says it was rejected as a duplicate', 'Rejected as a duplicate' in pg.inner_text('#outbox') and 'Duplicate: this listing was already sent or rejected.' in pg.inner_text('#outbox'), pg.inner_text('#outbox'))
         tab('Drafts')
         check('a duplicate is never kept as a draft', pg.locator('.card', has_text='Dup phone').count() == 0, pg.inner_text('#app')[:300])
         # switching the listing type must not wipe the negotiated details

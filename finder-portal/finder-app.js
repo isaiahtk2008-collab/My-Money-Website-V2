@@ -2363,7 +2363,7 @@ function clearMaybe(u) { lsSet(maybeKey(), lsGet(maybeKey(), []).filter(x => x !
 // Why a lead was not accepted, in words a finder can act on. The script's own message is used when it already says it clearly.
 function whyNotSent(j) {
   const e = j && j.error, m = (j && j.message) || '';
-  if (e === 'duplicate') return 'Duplicate: someone already sent this listing (or it was rejected before), so it cannot be sent again. This is not a connection problem.';
+  if (e === 'duplicate') return 'Duplicate: this listing was already sent or rejected.';
   if (e === 'bad-url') return 'Invalid link: ' + (m || 'that link does not look right.');
   if (e === 'network') return 'The connection dropped, so we could not confirm this lead arrived. Check My leads first: if it is listed there, it was sent and you do not need to send it again.';
   if (e === 'not-json') return 'The server is not answering properly. Try again later, and tell the admin if it keeps happening.';
