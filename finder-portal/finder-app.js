@@ -899,12 +899,15 @@ function guideBrand(name) {
   const map = { macbook: 'Apple', iphone: 'Apple', ipad: 'Apple', airpods: 'Apple', apple: 'Apple', surface: 'Microsoft', pixel: 'Google', galaxy: 'Samsung', rtx: 'Graphics card laptops', gtx: 'Graphics card laptops', hp: 'HP', msi: 'MSI', asus: 'ASUS', ps5: 'Sony', playstation: 'Sony' };
   return map[w] || w.charAt(0).toUpperCase() + w.slice(1);
 }
-const GUIDE_KIND_LABEL = { 'Phone': 'Phones', 'PC / Laptop': 'PCs and laptops', 'Accessory': 'Accessories' };
+const GUIDE_KIND_LABEL = { 'Phone': 'Phones', 'PC / Laptop': 'Laptops', 'Desktop': 'Desktops', 'Accessory': 'Accessories' };
+// Desktops are told apart by name only, so the sheet's Item Type stays 'PC / Laptop'.
+const GUIDE_DESKTOP_RE = /\b(gaming pc|desktop|tower|all-in-one|imac|mac mini|workstation)\b/i;
+const guideKindOf = it => (it.k === 'PC / Laptop' && GUIDE_DESKTOP_RE.test(it.n || '')) ? 'Desktop' : (it.k || 'Other');
 // Groups guide items as type > brand > models. Types in a fixed order, brands A to Z, models keep the guide's own order.
 function groupGuide(items) {
   const kinds = new Map();
   Object.keys(GUIDE_KIND_LABEL).forEach(k => kinds.set(k, new Map()));
-  items.forEach(it => { const k = it.k || 'Other'; if (!kinds.has(k)) kinds.set(k, new Map()); const b = guideBrand(it.n), m = kinds.get(k); if (!m.has(b)) m.set(b, []); m.get(b).push(it); });
+  items.forEach(it => { const k = guideKindOf(it); if (!kinds.has(k)) kinds.set(k, new Map()); const b = guideBrand(it.n), m = kinds.get(k); if (!m.has(b)) m.set(b, []); m.get(b).push(it); });
   return [...kinds].filter(([, m]) => m.size).map(([k, m]) => ({ k: k, label: GUIDE_KIND_LABEL[k] || k, brands: [...m].sort((a, b) => a[0].localeCompare(b[0])).map(([b, list]) => ({ b: b, list: list })) }));
 }
 async function priceTargets(box) {
