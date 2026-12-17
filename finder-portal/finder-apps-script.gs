@@ -25,8 +25,8 @@ const TAB_HEADERS = {
   'Finder Announcements': ['Announcement ID', 'Posted At', 'Title', 'Message', 'Important', 'Removed At'],
   'Finder Avatars': ['Finder ID', 'Image', 'Changed At'],
   'Finder Price Guide': ['Model Name', 'Low ($)', 'High ($)', 'Item Type', 'Match Words', 'Note', 'Low Priority'],
-  'Finders': ['Finder ID', 'Name', 'Password Hash', 'Salt', 'Active', 'Created At', 'Consent Given', 'Consent At', 'Consent Note', 'Email', 'Push On', 'Email On', 'Last Login', 'Failed Attempts', 'Locked Until', 'Row ID', 'Push Topic', 'Username', 'Username Changed At', 'Email Verified', 'Email Code', 'Invite Code', 'Password Changed At', 'Welcomed At', 'Phone', 'News Seen', 'Payout Req At', 'Payout Req Email', 'Goal', 'Payday Seen', 'Visit Days', 'Visit Last', 'Game Off', 'Tour Done', 'Tour Card Hidden'],
-  'Finds': ['Find ID', 'Submitted At', 'Finder ID', 'Finder Name', 'Listing URL', 'Dup Key', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Model', 'Asking Price', 'Purchase Price', 'Meetup At', 'Bought From', 'Phone Number / Email', 'Meetup Location / Address', 'Color', 'Condition', 'Storage (GB)', 'Original Box', 'Case', 'Charger', 'Screen Condition', 'RAM', 'CPU (and specs)', 'GPU 1 (and specs)', 'GPU 2 (and specs)', 'Storage (SSD, HDD or NVME)', 'Screen Size, Hertz', 'Specs', 'Connection Type', 'Included Accessories', 'Quick Note', 'Dealbreakers Confirmed', 'Travel Minutes', 'Over 45 Min Flag', 'Rejection Reason', 'Reopened Count', 'Purchased', 'Purchase Date', 'Final Buy Price', 'Pay Tier', 'Pay Amount', 'Pay Override CAD', 'Paid At', 'Row ID', 'Meetup Checklist', 'Meetup Outcome', 'Calendar Event ID', 'Pay Ref', 'Neg Pay', 'Neg Paid At', 'Match State', 'Match Info', 'Neg Expense ID', 'Pay Expense ID'],
+  'Finders': ['Finder ID', 'Name', 'Password Hash', 'Salt', 'Active', 'Created At', 'Consent Given', 'Consent At', 'Consent Note', 'Email', 'Push On', 'Email On', 'Last Login', 'Failed Attempts', 'Locked Until', 'Row ID', 'Push Topic', 'Username', 'Username Changed At', 'Email Verified', 'Email Code', 'Invite Code', 'Password Changed At', 'Welcomed At', 'Phone', 'News Seen', 'Payout Req At', 'Payout Req Email', 'Goal', 'Payday Seen', 'Visit Days', 'Visit Last', 'Game Off', 'Tour Done', 'Tour Card Hidden', 'Payout Req Amount', 'Payout Req Base'],
+  'Finds': ['Find ID', 'Submitted At', 'Finder ID', 'Finder Name', 'Listing URL', 'Dup Key', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Model', 'Asking Price', 'Purchase Price', 'Meetup At', 'Bought From', 'Phone Number / Email', 'Meetup Location / Address', 'Color', 'Condition', 'Storage (GB)', 'Original Box', 'Case', 'Charger', 'Screen Condition', 'RAM', 'CPU (and specs)', 'GPU 1 (and specs)', 'GPU 2 (and specs)', 'Storage (SSD, HDD or NVME)', 'Screen Size, Hertz', 'Specs', 'Connection Type', 'Included Accessories', 'Quick Note', 'Dealbreakers Confirmed', 'Travel Minutes', 'Over 45 Min Flag', 'Rejection Reason', 'Reopened Count', 'Purchased', 'Purchase Date', 'Final Buy Price', 'Pay Tier', 'Pay Amount', 'Pay Override CAD', 'Paid At', 'Row ID', 'Meetup Checklist', 'Meetup Outcome', 'Calendar Event ID', 'Pay Ref', 'Neg Pay', 'Neg Paid At', 'Match State', 'Match Info', 'Neg Expense ID', 'Pay Expense ID', 'Paid Amount', 'Neg Paid Amount'],
   'Finder Notes': ['Note ID', 'Find ID', 'Created At', 'Author Role', 'Author ID', 'Visibility', 'Text', 'Supersedes Note ID', 'Hidden'],
   'Finder History': ['Event ID', 'Timestamp', 'Find ID', 'Finder ID', 'Actor Role', 'Actor ID', 'Acting As', 'Action', 'Old Value', 'New Value', 'Reason'],
   'Finder Rates': ['Tier', 'Label', 'Amount CAD', 'Effective From', 'Set By', 'Row ID'],
@@ -56,8 +56,8 @@ const FIELD_KEY = { 'Model': 'model', 'Color': 'color', 'Condition': 'condition'
   'Screen Size, Hertz': 'screenSize', 'Specs': 'specs', 'Connection Type': 'connectionType', 'Included Accessories': 'includedAccessories',
   'Bought From': 'boughtFrom', 'Phone Number / Email': 'phone', 'Meetup Location / Address': 'meetupLocation', 'Quick Note': 'quickNote' };
 const DETAIL_FIELDS = Object.keys(FIELD_KEY);
-const FIND_PUBLIC = ['Find ID', 'Submitted At', 'Listing URL', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Asking Price', 'Purchase Price', 'Meetup At', 'Over 45 Min Flag', 'Rejection Reason', 'Purchased', 'Purchase Date', 'Pay Amount', 'Paid At', 'Pay Ref', 'Neg Pay', 'Neg Paid At'].concat(DETAIL_FIELDS);
-const PUBLIC_ACTIONS = ['submitted', 'status_changed', 'status_undone', 'reopened', 'note_added', 'note_edited', 'consent', 'activated', 'purchased', 'purchase_undone', 'paid', 'unpaid', 'neg_pay_set', 'neg_pay_adjusted', 'neg_paid', 'neg_unpaid'];
+const FIND_PUBLIC = ['Find ID', 'Submitted At', 'Listing URL', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Asking Price', 'Purchase Price', 'Meetup At', 'Over 45 Min Flag', 'Rejection Reason', 'Purchased', 'Purchase Date', 'Pay Amount', 'Paid At', 'Pay Ref', 'Neg Pay', 'Neg Paid At', 'Paid Amount', 'Neg Paid Amount'].concat(DETAIL_FIELDS);
+const PUBLIC_ACTIONS = ['submitted', 'status_changed', 'status_undone', 'reopened', 'note_added', 'note_edited', 'consent', 'activated', 'purchased', 'purchase_undone', 'paid', 'unpaid', 'neg_pay_set', 'neg_pay_adjusted', 'neg_paid', 'neg_unpaid', 'paid_part', 'unpaid_part', 'neg_paid_part', 'neg_unpaid_part'];
 const DEFAULT_RATES = { sent: 10, negotiated: 15, delivered: 25 };       // CAD; change them in the Rates screen, never here
 const ADMIN_ONLY_FIELDS = ['Final Buy Price', 'Pay Tier', 'Pay Override CAD', 'Travel Minutes', 'Meetup Checklist', 'Meetup Outcome', 'Match State', 'Match Info', 'Neg Expense ID', 'Pay Expense ID'];
 
@@ -1063,6 +1063,7 @@ function adminNegPay_(c, body) {
   const r = readTab_(TAB.finds).rows.find(x => x['Find ID'] === clean_(body.findId, 40));
   if (!r) return { ok: false, error: 'not-found' };
   if (r['Neg Paid At']) return { ok: false, error: 'invalid', message: 'Already paid. Undo the payment first.' };
+  if (negPartCents_(r) > 0) return { ok: false, error: 'invalid', message: 'Part of this pay was already sent. Undo the part payment first.' };
   const amt = money_(body.amount, 50);
   if (amt === null) return { ok: false, error: 'invalid', message: 'Enter the amount as a number (0 to 50).' };
   const to = Number(amt).toFixed(2);
@@ -1083,10 +1084,22 @@ function adminNegPaid_(c, body) {
     const r = readTab_(TAB.finds).rows.find(x => x['Find ID'] === id);
     if (!r || !r['Neg Pay']) return;
     if (paid && r['Neg Paid At']) return;
-    if (!paid && !r['Neg Paid At']) return;
+    const part = negPartCents_(r), rest = cents_(r['Neg Pay']) - part;
+    if (!paid && !r['Neg Paid At']) {
+      // Undo a part payment of negotiation pay: back to fully owed. Pay that was imported into Expenses stays there (it was counted when earned).
+      if (!(part > 0)) return;
+      const back = { 'Neg Paid Amount': '' };
+      if (r['Neg Expense ID'] && !isImported_(r['Neg Expense ID'])) { if (expAdjust_(r['Neg Expense ID'], -part)) back['Neg Expense ID'] = ''; else note = EXPENSE_STUCK; }
+      setCells_(TAB.finds, r._row, back);
+      log_(c, r['Find ID'], r['Finder ID'], 'neg_unpaid_part', '$' + (part / 100).toFixed(2), '', clean_(body.note, 200));
+      n++; total += part / 100;
+      return;
+    }
     const set = { 'Neg Paid At': paid ? nowIso_() : '' };
+    if (paid && part > 0) set['Neg Paid Amount'] = '';
     // Paying adds it to Expenses, unless it is already there (imported). Undoing takes back only what a payment added.
     if (paid && !r['Neg Expense ID']) { const x = book.add(r['Finder ID'], cents_(r['Neg Pay'])); if (x) set['Neg Expense ID'] = x; }
+    else if (paid && part > 0 && rest > 0 && !isImported_(r['Neg Expense ID']) && !expAdjust_(r['Neg Expense ID'], rest)) note = EXPENSE_STUCK;
     if (!paid && r['Neg Expense ID'] && !isImported_(r['Neg Expense ID'])) {
       if (expAdjust_(r['Neg Expense ID'], -cents_(r['Neg Pay']))) set['Neg Expense ID'] = '';
       else note = EXPENSE_STUCK;
@@ -1094,7 +1107,7 @@ function adminNegPaid_(c, body) {
     setCells_(TAB.finds, r._row, set);
     log_(c, r['Find ID'], r['Finder ID'], paid ? 'neg_paid' : 'neg_unpaid', '', '$' + r['Neg Pay'], clean_(body.note, 200));
     if (paid) paidFor.add(r['Finder ID']);
-    n++; total += parseFloat(r['Neg Pay']) || 0;
+    n++; total += (paid ? rest : cents_(r['Neg Pay'])) / 100;
   });
   const exp = book.write(c);
   paidFor.forEach(payoutPaid_);
@@ -1102,9 +1115,9 @@ function adminNegPaid_(c, body) {
 }
 function negTotals_(rows) {
   const c = v => Math.round((parseFloat(v) || 0) * 100), mine = rows.filter(r => r['Neg Pay']);
-  const earned = mine.reduce((a, r) => a + c(r['Neg Pay']), 0), paid = mine.filter(r => r['Neg Paid At']).reduce((a, r) => a + c(r['Neg Pay']), 0);
+  const earned = mine.reduce((a, r) => a + c(r['Neg Pay']), 0), paid = mine.reduce((a, r) => a + negPaidCents_(r), 0);
   return { count: mine.length, earned: earned / 100, paid: paid / 100, owing: (earned - paid) / 100, owingIds: mine.filter(r => !r['Neg Paid At']).map(r => r['Find ID']),
-    items: mine.map(r => ({ findId: r['Find ID'], title: r['Model'] || ('Link from ' + r['Source Site']), amount: c(r['Neg Pay']) / 100, paidAt: r['Neg Paid At'] || '', status: r['Status'], bought: r['Purchased'] === 'yes', date: String(r['Submitted At'] || '').slice(0, 10) })) };
+    items: mine.map(r => ({ findId: r['Find ID'], title: r['Model'] || ('Link from ' + r['Source Site']), amount: c(r['Neg Pay']) / 100, paidAt: r['Neg Paid At'] || '', part: negPartCents_(r) / 100, status: r['Status'], bought: r['Purchased'] === 'yes', date: String(r['Submitted At'] || '').slice(0, 10) })) };
 }
 function adminAddFinder_(c, body) {
   const name = clean_(body.name, 60);
@@ -1275,8 +1288,10 @@ function adminMarkPurchased_(c, body) {
     const set = { 'Purchased': 'yes', 'Purchase Date': date, 'Final Buy Price': finalPrice };
     // The fee now belongs in the device's cost, so it comes back out of Expenses (otherwise it would count twice).
     let moved = 0, note = '';
+    // A lead you only part paid has only that part in Expenses, so only that part comes back out (taking more could shrink another lead's money in the same row).
     if (r['Pay Expense ID']) {
-      if (expAdjust_(r['Pay Expense ID'], -cents_(r['Pay Amount']))) { set['Pay Expense ID'] = ''; moved = parseFloat(r['Pay Amount']) || 0; }
+      const inThere = feePartCents_(r) > 0 ? feePartCents_(r) : cents_(r['Pay Amount']);
+      if (expAdjust_(r['Pay Expense ID'], -inThere)) { set['Pay Expense ID'] = ''; moved = inThere / 100; }
       else note = EXPENSE_STUCK;
     }
     setCells_(TAB.finds, r._row, set);
@@ -1295,6 +1310,15 @@ function adminMarkPurchased_(c, body) {
 }
 /* ---------- pay on accept: you may pay a scout for an accepted link before (or without) buying the device ---------- */
 const hasPay_ = r => r['Purchased'] === 'yes' || String(r['Pay Amount'] || '') !== '';
+/* ---------- part payments: money already sent on a lead ----------
+   Fully paid (Paid At / Neg Paid At filled in) means the whole amount is paid, exactly as before. A lead you have only part paid has no Paid At yet:
+   the dollars sent so far sit in "Paid Amount" (finder fee) or "Neg Paid Amount" (negotiation pay), and the rest is still owed. Blank means nothing part paid. */
+const feePaidCents_ = r => r['Paid At'] ? cents_(r['Pay Amount']) : Math.min(cents_(r['Paid Amount']), cents_(r['Pay Amount']));
+const negPaidCents_ = r => r['Neg Paid At'] ? cents_(r['Neg Pay']) : Math.min(cents_(r['Neg Paid Amount']), cents_(r['Neg Pay']));
+const feePartCents_ = r => r['Paid At'] ? 0 : feePaidCents_(r);
+const negPartCents_ = r => r['Neg Paid At'] ? 0 : negPaidCents_(r);
+// Everything sent to one finder so far, part payments included (cents).
+function paidTotalCents_(mine) { return mine.reduce((a, r) => a + (hasPay_(r) ? feePaidCents_(r) : 0) + (r['Neg Pay'] ? negPaidCents_(r) : 0), 0); }
 function adminPayAccepted_(c, body) {
   const r = findRow_(body.findId);
   if (!r) return { ok: false, error: 'not-found' };
@@ -1317,6 +1341,7 @@ function adminPayRemove_(c, body) {
   const r = findRow_(body.findId);
   if (!r || r['Purchased'] === 'yes' || !hasPay_(r)) return { ok: false, error: 'not-found' };
   if (r['Paid At']) return { ok: false, error: 'invalid', message: 'Already paid. Undo the payment first.' };
+  if (feePartCents_(r) > 0) return { ok: false, error: 'invalid', message: 'Part of this pay was already sent. Undo the part payment first.' };
   setCells_(TAB.finds, r._row, { 'Pay Tier': '', 'Pay Override CAD': '', 'Pay Amount': '' });
   log_(c, r['Find ID'], r['Finder ID'], 'pay_removed', '$' + r['Pay Amount'], '', '');
   return { ok: true };
@@ -1457,6 +1482,7 @@ function adminUnpurchase_(c, body) {
   if (!r) return { ok: false, error: 'not-found' };
   if (r['Purchased'] !== 'yes') return { ok: false, error: 'invalid', message: 'This lead is not marked as bought.' };
   if (r['Paid At']) return { ok: false, error: 'invalid', message: 'Already paid. Undo the payment first.' };
+  if (feePartCents_(r) > 0) return { ok: false, error: 'invalid', message: 'Part of this pay was already sent. Undo the part payment first.' };
   const reason = clean_(body.reason, 300);
   setCells_(TAB.finds, r._row, { 'Purchased': '', 'Purchase Date': '', 'Final Buy Price': '', 'Pay Tier': '', 'Pay Override CAD': '', 'Pay Amount': '' });
   log_(c, r['Find ID'], r['Finder ID'], 'purchase_undone', '$' + r['Pay Amount'], '', reason);
@@ -1465,27 +1491,40 @@ function adminUnpurchase_(c, body) {
 function adminMarkPaid_(c, body) {
   const ids = (Array.isArray(body.findIds) ? body.findIds : [body.findId]).map(x => clean_(x, 40)).filter(Boolean).slice(0, 200);
   const all = readTab_(TAB.finds).rows;
-  let n = 0, total = 0;
+  let n = 0, total = 0, partNote = '';
   const paidFor = new Set(), book = expenseBook_('pay', body.sentOn);
   ids.forEach(id => {
     const r = all.find(x => x['Find ID'] === id);
     if (!r || !hasPay_(r) || r['Paid At']) return;
     const set = { 'Paid At': nowIso_(), 'Pay Ref': clean_(body.ref, 60) };
+    // A lead you part paid earlier is finished here: only what is left counts, and the part already sent is cleared (Paid At now says all of it is paid).
+    const part = feePartCents_(r), rest = cents_(r['Pay Amount']) - part;
+    if (part > 0) set['Paid Amount'] = '';
     // A bought device's fee is already in that device's cost. Only pay for a lead you did not buy is an expense.
     if (r['Purchased'] !== 'yes' && !r['Pay Expense ID']) { const x = book.add(r['Finder ID'], cents_(r['Pay Amount'])); if (x) set['Pay Expense ID'] = x; }
+    else if (r['Purchased'] !== 'yes' && part > 0 && rest > 0 && !expAdjust_(r['Pay Expense ID'], rest)) partNote = EXPENSE_STUCK;
     setCells_(TAB.finds, r._row, set);
-    log_(c, r['Find ID'], r['Finder ID'], 'paid', '', '$' + r['Pay Amount'], clean_(body.note, 200));
-    n++; total += parseFloat(r['Pay Amount']) || 0;
+    log_(c, r['Find ID'], r['Finder ID'], 'paid', '', '$' + r['Pay Amount'], clean_(body.note, 200) || (part > 0 ? 'finished after a part payment of $' + (part / 100).toFixed(2) : ''));
+    n++; total += rest / 100;
     paidFor.add(r['Finder ID']);
     const f = findFinder_(r['Finder ID']);
     if (!f || !f['Payout Req At']) notifyFinder_(r['Finder ID'], 'You got paid', 'A lead you found was marked paid. Open the portal to see your earnings.');
   });
   const exp = book.write(c);
   paidFor.forEach(payoutPaid_);
-  return { ok: true, marked: n, total: total, expensed: exp.added, expenseNote: exp.note };
+  return { ok: true, marked: n, total: total, expensed: exp.added, expenseNote: exp.note || partNote };
 }
 function adminUnpaid_(c, body) {
   const r = findRow_(body.findId);
+  if (r && !r['Paid At'] && feePartCents_(r) > 0) {
+    // Undo a part payment: the lead goes back to fully owed. Only the part that was added to Expenses comes back out.
+    const part = feePartCents_(r), set = { 'Paid Amount': '' };
+    let note = '';
+    if (r['Pay Expense ID']) { if (expAdjust_(r['Pay Expense ID'], -part)) set['Pay Expense ID'] = ''; else note = EXPENSE_STUCK; }
+    setCells_(TAB.finds, r._row, set);
+    log_(c, r['Find ID'], r['Finder ID'], 'unpaid_part', '$' + (part / 100).toFixed(2), '', clean_(body.reason, 300));
+    return { ok: true, expenseNote: note };
+  }
   if (!r || !r['Paid At']) return { ok: false, error: 'not-found' };
   const set = { 'Paid At': '', 'Pay Ref': '' };
   let note = '';
@@ -1493,6 +1532,73 @@ function adminUnpaid_(c, body) {
   setCells_(TAB.finds, r._row, set);
   log_(c, r['Find ID'], r['Finder ID'], 'unpaid', '$' + r['Pay Amount'], '', clean_(body.reason, 300));
   return { ok: true, expenseNote: note };
+}
+/* ---------- pay part of what a finder is owed ----------
+   You send an amount; it goes to the oldest owed pieces first (a finder fee on a lead, or negotiation pay). A piece the money covers in full is marked paid exactly as "Pay balance" does it.
+   The one piece the money runs out on is left part paid: the dollars sent so far go in "Paid Amount" / "Neg Paid Amount" and the rest stays owed.
+   Expenses only gets the money actually sent (see the notes above each piece below), and every step is written to Finder History. */
+function payQueue_(mine) {
+  const q = [], day = v => String(v || '').slice(0, 10);
+  mine.forEach(r => {
+    if (hasPay_(r) && !r['Paid At']) { const part = feePartCents_(r), full = cents_(r['Pay Amount']); if (full - part > 0) q.push({ kind: 'fee', r: r, part: part, full: full, due: full - part, date: day(r['Purchase Date'] || r['Submitted At']) }); }
+    if (r['Neg Pay'] && !r['Neg Paid At']) { const part = negPartCents_(r), full = cents_(r['Neg Pay']); if (full - part > 0) q.push({ kind: 'neg', r: r, part: part, full: full, due: full - part, date: day(r['Submitted At']) }); }
+  });
+  q.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.kind !== b.kind ? (a.kind === 'fee' ? -1 : 1) : (a.r['Find ID'] < b.r['Find ID'] ? -1 : 1)));
+  return q;
+}
+// "exp" says how paying this piece touches Expenses, so the pop-up can show it before you confirm (the same rules adminPayPart_ follows below):
+// "new" = nothing of it is in Expenses yet (what you send now is added; finishing it adds its whole pay), "topup" = part of it is already there (what you send now is added), "none" = nothing is added.
+const queueView_ = q => q.map(p => {
+  const r = p.r, neg = p.kind === 'neg', id = r[neg ? 'Neg Expense ID' : 'Pay Expense ID'], counts = neg || r['Purchased'] !== 'yes';
+  return { findId: r['Find ID'], kind: p.kind, title: r['Model'] || ('Link from ' + r['Source Site']), due: p.due / 100, full: p.full / 100, part: p.part / 100, bought: r['Purchased'] === 'yes',
+    exp: !counts ? 'none' : !id ? 'new' : (p.part > 0 && !(neg && isImported_(id))) ? 'topup' : 'none' };
+});
+function adminPayPart_(c, body) {
+  const f = findFinder_(clean_(body.finderId, 40));
+  if (!f) return { ok: false, error: 'not-found' };
+  const amt = money_(body.amount, 5000), take = amt === null ? 0 : cents_(amt);
+  if (!(take > 0)) return { ok: false, error: 'invalid', message: 'Enter the amount as a number (0.01 to 5000).' };
+  const fid = f['Finder ID'], payId = clean_(body.payId, 40).replace(/[^A-Za-z0-9]/g, ''), ref = clean_(body.ref, 60);
+  // The same payment sent twice (a double tap, or a resend after a dropped connection) is recorded once.
+  if (payId && readTab_(TAB.history).rows.some(h => h['Action'] === 'paid_part_total' && h['Finder ID'] === fid && String(h['Reason']).indexOf('id ' + payId) === 0)) return { ok: true, already: true };
+  const mine = readTab_(TAB.finds).rows.filter(r => r['Finder ID'] === fid), queue = payQueue_(mine), owed = queue.reduce((a, p) => a + p.due, 0);
+  // The screen you are looking at can be a little old: if what they owe has changed since, nothing is paid.
+  if (body.owing !== undefined && cents_(body.owing) !== owed) return { ok: false, error: 'changed', message: 'What they are owed changed since this screen loaded. Close this and open it again.' };
+  if (!(owed > 0)) return { ok: false, error: 'invalid', message: 'They are not owed anything right now.' };
+  if (take > owed) return { ok: false, error: 'invalid', message: 'They are owed $' + (owed / 100).toFixed(2) + ', so you cannot send more than that.' };
+  // A request made before part payments existed does not remember its amount: remember it now, so a part payment can leave it open.
+  if (f['Payout Req At'] && !(cents_(f['Payout Req Amount']) > 0)) setCells_(TAB.finders, f._row, { 'Payout Req Amount': (owed / 100).toFixed(2), 'Payout Req Base': (paidTotalCents_(mine) / 100).toFixed(2) });
+  const feeBook = expenseBook_('pay', body.sentOn), negBook = expenseBook_('neg', body.sentOn), covered = [];
+  let left = take, note = '';
+  queue.forEach(p => {
+    if (left <= 0) return;
+    const r = p.r, give = Math.min(left, p.due), done = give >= p.due, neg = p.kind === 'neg', set = {};
+    left -= give;
+    const paidAt = neg ? 'Neg Paid At' : 'Paid At', partCol = neg ? 'Neg Paid Amount' : 'Paid Amount', idCol = neg ? 'Neg Expense ID' : 'Pay Expense ID', book = neg ? negBook : feeBook;
+    if (done) { set[paidAt] = nowIso_(); if (!neg) set['Pay Ref'] = ref; if (p.part > 0) set[partCol] = ''; }
+    else set[partCol] = ((p.part + give) / 100).toFixed(2);
+    // Expenses: negotiation pay always counts. A finder fee counts unless you bought the device (it is already in that device's cost).
+    // Money already in Expenses for this lead (an earlier part payment, or pay imported earlier) is never added a second time.
+    if (neg || r['Purchased'] !== 'yes') {
+      if (!r[idCol]) { const x = book.add(fid, done ? p.full : give); if (x) set[idCol] = x; }
+      else if (p.part > 0 && !(neg && isImported_(r[idCol])) && !expAdjust_(r[idCol], give)) note = EXPENSE_STUCK;
+    }
+    setCells_(TAB.finds, r._row, set);
+    log_(c, r['Find ID'], fid, done ? (neg ? 'neg_paid' : 'paid') : (neg ? 'neg_paid_part' : 'paid_part'), '', '$' + (give / 100).toFixed(2),
+      (done ? 'finished' : 'part payment') + ' (' + (p.part > 0 || !done ? '$' + ((p.part + give) / 100).toFixed(2) + ' of $' + (p.full / 100).toFixed(2) : 'all of it') + ')' + (ref ? ', ref ' + ref : ''));
+    covered.push({ findId: r['Find ID'], kind: p.kind, title: r['Model'] || ('Link from ' + r['Source Site']), paid: give / 100, done: done, left: (p.due - give) / 100 });
+  });
+  const a = feeBook.write(c), b = negBook.write(c);
+  log_(c, '', fid, 'paid_part_total', '', '$' + (take / 100).toFixed(2), 'id ' + (payId || '-') + (ref ? ', ref ' + ref : '') + ', still owed $' + ((owed - take) / 100).toFixed(2));
+  // The scout is told once. A request that is now fully sent closes with its usual "sent" email; one still open gets a "part sent" email; with no request they get the usual alert.
+  const fresh = findFinder_(fid), hadRequest = !!(fresh && fresh['Payout Req At']);
+  let request = null;
+  if (!hadRequest) notifyFinder_(fid, 'You got paid', 'Part of what you are owed was sent. Open the portal to see your earnings.');
+  else if (!payoutPaid_(fid)) {
+    request = openRequest_(findFinder_(fid), readTab_(TAB.finds).rows.filter(r => r['Finder ID'] === fid));
+    if (request) payMail_(request.email, 'Part of your payout has been sent', 'Hi ' + f['Name'] + ',\n\nWe sent $' + (take / 100).toFixed(2) + ' of your payout request by e-Transfer to this email address. The other $' + request.amount.toFixed(2) + ' is still coming.\n\nThank you for scouting.');
+  }
+  return { ok: true, paid: take / 100, covered: covered, owing: (owed - take) / 100, expensed: a.added + b.added, expenseNote: a.note || b.note || note, request: request };
 }
 /* ---------- scout money in your Expenses tab ----------
    What goes in: negotiation pay (always), pay for an accepted link you have not bought, and bonuses or extras you add.
@@ -1651,10 +1757,10 @@ function scoutMonth_(finds) {
 }
 
 function payRow_(r) {
-  return { findId: r['Find ID'], title: r['Model'] || ('Link from ' + r['Source Site']), type: r['Listing Type'], bought: r['Purchased'] === 'yes', date: r['Purchase Date'] || String(r['Paid At'] || r['Submitted At']).slice(0, 10), amount: parseFloat(r['Pay Amount']) || 0, paidAt: r['Paid At'], ref: r['Pay Ref'] || '', finderId: r['Finder ID'], finderName: r['Finder Name'] };
+  return { findId: r['Find ID'], title: r['Model'] || ('Link from ' + r['Source Site']), type: r['Listing Type'], bought: r['Purchased'] === 'yes', date: r['Purchase Date'] || String(r['Paid At'] || r['Submitted At']).slice(0, 10), amount: parseFloat(r['Pay Amount']) || 0, paidAt: r['Paid At'], part: feePartCents_(r) / 100, ref: r['Pay Ref'] || '', finderId: r['Finder ID'], finderName: r['Finder Name'] };
 }
 function sumPay_(list) {
-  const c = v => Math.round(v * 100), earned = list.reduce((a, x) => a + c(x.amount), 0), paid = list.filter(x => x.paidAt).reduce((a, x) => a + c(x.amount), 0);
+  const c = v => Math.round(v * 100), earned = list.reduce((a, x) => a + c(x.amount), 0), paid = list.reduce((a, x) => a + (x.paidAt ? c(x.amount) : c(x.part || 0)), 0);
   return { earned: earned / 100, paid: paid / 100, owing: (earned - paid) / 100 };
 }
 function statsFor_(rows) {
@@ -1901,9 +2007,16 @@ function myBoard_(c, rows) {
 // Payout requests. A request is only a note to you: it never moves money and never changes what is owed.
 // It stays open until ANY payment to that finder is recorded after it (or nothing is owed), so no payment path has to remember to close it.
 function owing_(mine) { return Math.round((sumPay_(mine.filter(hasPay_).map(payRow_)).owing + negTotals_(mine).owing) * 100) / 100; }
+// A request behaves exactly as it always has (ANY payment after it closes it) until you part pay it. The first part payment saves how much was asked for and how much had been sent by then
+// ("Payout Req Amount" / "Payout Req Base"); from then on it stays open until the asked-for amount has been sent. That is worked out from what is paid now, so undoing a payment reopens it.
 function openRequest_(f, mine) {
   const at = f ? String(f['Payout Req At'] || '') : '';
   if (!at) return null;
+  const asked = cents_(f['Payout Req Amount']);
+  if (asked > 0) {
+    const sent = Math.max(0, paidTotalCents_(mine) - cents_(f['Payout Req Base'])), left = Math.min(asked - sent, Math.round(owing_(mine) * 100));
+    return left > 0 ? { at: at, email: f['Payout Req Email'] || '', amount: left / 100, requested: asked / 100, sent: Math.min(sent, asked) / 100 } : null;
+  }
   if (mine.some(r => String(r['Paid At'] || '') >= at || String(r['Neg Paid At'] || '') >= at)) return null;
   const amount = owing_(mine);
   return amount > 0 ? { at: at, email: f['Payout Req Email'] || '', amount: amount } : null;
@@ -1919,6 +2032,16 @@ function payoutPaid_(finderId) {
   const f = findFinder_(finderId), at = f ? String(f['Payout Req At'] || '') : '';
   if (!at) return false;
   const mine = readTab_(TAB.finds).rows.filter(r => r['Finder ID'] === finderId);
+  const asked = cents_(f['Payout Req Amount']);
+  if (asked > 0) {
+    // A request that remembers its amount closes once that amount has been sent (a part payment leaves it open).
+    if (openRequest_(f, mine)) return false;
+    const sent = Math.max(0, paidTotalCents_(mine) - cents_(f['Payout Req Base']));
+    if (!sent) return false;
+    setCells_(TAB.finders, f._row, { 'Payout Req At': '', 'Payout Req Amount': '', 'Payout Req Base': '' });
+    payMail_(f['Payout Req Email'], 'Your payout has been sent', 'Hi ' + f['Name'] + ',\n\nYour payout of $' + (sent / 100).toFixed(2) + ' has been sent by e-Transfer to this email address.\n\nThank you for scouting.');
+    return true;
+  }
   if (owing_(mine) > 0) return false;
   const cents = mine.reduce((a, r) => a + (String(r['Paid At'] || '') >= at ? Math.round((parseFloat(r['Pay Amount']) || 0) * 100) : 0) + (String(r['Neg Paid At'] || '') >= at ? Math.round((parseFloat(r['Neg Pay']) || 0) * 100) : 0), 0);
   if (!cents) return false;
@@ -1960,9 +2083,12 @@ function adminPayouts_() {
     const mine = rows.filter(r => r['Finder ID'] === f['Finder ID']);
     const list = mine.filter(hasPay_).map(payRow_).sort((a, b) => (a.date < b.date ? 1 : -1));
     // What a payment would add to Expenses right now: everything owed except fees on devices you bought, and pay already in there.
-    const toExpense = mine.reduce((a, r) => a + (hasPay_(r) && !r['Paid At'] && r['Purchased'] !== 'yes' && !r['Pay Expense ID'] ? cents_(r['Pay Amount']) : 0) + (r['Neg Pay'] && !r['Neg Paid At'] && !r['Neg Expense ID'] ? cents_(r['Neg Pay']) : 0), 0);
-    const inCost = mine.reduce((a, r) => a + (r['Purchased'] === 'yes' && !r['Paid At'] && !r['Pay Expense ID'] ? cents_(r['Pay Amount']) : 0), 0);
-    return { finderId: f['Finder ID'], name: f['Name'], username: f['Username'] || '', request: openRequest_(f, mine), items: list, totals: sumPay_(list), neg: negTotals_(mine), stats: statsFor_(mine), split: { toExpense: toExpense / 100, inCost: inCost / 100 } };
+    // A lead you part paid already has its sent part in Expenses (when it was counted there), so only what is left to send is new.
+    const feeNew = r => hasPay_(r) && !r['Paid At'] && r['Purchased'] !== 'yes' ? (!r['Pay Expense ID'] ? cents_(r['Pay Amount']) : feePartCents_(r) > 0 ? cents_(r['Pay Amount']) - feePartCents_(r) : 0) : 0;
+    const negNew = r => r['Neg Pay'] && !r['Neg Paid At'] ? (!r['Neg Expense ID'] ? cents_(r['Neg Pay']) : negPartCents_(r) > 0 && !isImported_(r['Neg Expense ID']) ? cents_(r['Neg Pay']) - negPartCents_(r) : 0) : 0;
+    const toExpense = mine.reduce((a, r) => a + feeNew(r) + negNew(r), 0);
+    const inCost = mine.reduce((a, r) => a + (r['Purchased'] === 'yes' && !r['Paid At'] && !r['Pay Expense ID'] ? cents_(r['Pay Amount']) - feePartCents_(r) : 0), 0);
+    return { finderId: f['Finder ID'], name: f['Name'], username: f['Username'] || '', email: f['Payout Req Email'] || f['Email'] || '', request: openRequest_(f, mine), items: list, totals: sumPay_(list), neg: negTotals_(mine), stats: statsFor_(mine), split: { toExpense: toExpense / 100, inCost: inCost / 100 }, queue: queueView_(payQueue_(mine)) };
   });
   return { ok: true, finders: out, expenses: opt_('log_expenses') ? Object.assign({ ready: !!expTab_() }, scoutMonth_(rows)) : null };
 }
@@ -2854,7 +2980,7 @@ function needsLock_(a, body) {
 let DEFER_ = null;
 // "Has anything changed?" counters. Every request that changes the sheet bumps them, so the site can ask one tiny question every 30 seconds instead of re-reading whole screens.
 // fp.v.all moves on every change (for you); fp.v.g moves on changes everyone depends on (rates, price guide, schedule, new leads); fp.v.f.<id> moves when one finder's own data changes.
-const GLOBAL_WRITES = ['add_feedback', 'admin_feedback_done', 'add_comment', 'admin_remove_comment', 'admin_post_announcement', 'admin_remove_announcement', 'admin_set_settings', 'admin_set_reasons', 'admin_set_game', 'admin_set_game_finder', 'submit', 'admin_bulk_status', 'admin_block_seller', 'admin_unblock_seller', 'admin_set_rate', 'admin_set_price_guide', 'admin_price_decide', 'admin_set_avail', 'admin_add_rule', 'admin_remove_rule', 'admin_set_status', 'admin_neg_pay', 'admin_neg_paid', 'admin_mark_paid', 'admin_scout_extra', 'admin_unpaid', 'admin_mark_purchased', 'admin_unpurchase', 'admin_delete_finder'];
+const GLOBAL_WRITES = ['add_feedback', 'admin_feedback_done', 'add_comment', 'admin_remove_comment', 'admin_post_announcement', 'admin_remove_announcement', 'admin_set_settings', 'admin_set_reasons', 'admin_set_game', 'admin_set_game_finder', 'submit', 'admin_bulk_status', 'admin_block_seller', 'admin_unblock_seller', 'admin_set_rate', 'admin_set_price_guide', 'admin_price_decide', 'admin_set_avail', 'admin_add_rule', 'admin_remove_rule', 'admin_set_status', 'admin_neg_pay', 'admin_neg_paid', 'admin_mark_paid', 'admin_pay_part', 'admin_scout_extra', 'admin_unpaid', 'admin_mark_purchased', 'admin_unpurchase', 'admin_delete_finder'];
 const NO_BUMP = ['login', 'admin_login', 'logout', 'ping', 'version'];
 let VER_ = null;
 function verStamp_() { return Date.now().toString(36) + randCode_(2); }
@@ -3070,6 +3196,7 @@ function doPost(e) {
         case 'admin_match_dismiss': return json(adminMatchDismiss_(c, body));
         case 'admin_unpurchase': return json(adminUnpurchase_(c, body));
         case 'admin_mark_paid': return json(adminMarkPaid_(c, body));
+        case 'admin_pay_part': return json(adminPayPart_(c, body));
         case 'admin_scout_extra': return json(adminScoutExtra_(c, body));
         case 'admin_unpaid': return json(adminUnpaid_(c, body));
         case 'admin_payouts': return json(adminPayouts_());

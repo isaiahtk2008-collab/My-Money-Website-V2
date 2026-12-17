@@ -110,10 +110,10 @@ await t('the username check needs a good invite code, and only says free or take
   assert.match(chk(a.inviteCode, 'freshname').message, /switched off/);
 });
 
-await t('the setup tab adds the two new columns at the far right and leaves the rest alone', async () => {
+await t('the setup tab adds new columns at the far right and leaves the rest alone', async () => {
   const s = setup();
   const heads = HEADERS['Finders'];
-  assert.equal(heads.slice(-3).join('|'), 'Game Off|Tour Done|Tour Card Hidden');   // the Looks feature was removed, so the setup no longer asks for a Theme column (a Theme column already in a sheet is left alone)
+  assert.equal(heads.slice(-5).join('|'), 'Game Off|Tour Done|Tour Card Hidden|Payout Req Amount|Payout Req Base');   // the Looks feature was removed, so the setup no longer asks for a Theme column (a Theme column already in a sheet is left alone)
   assert.equal(new Set(heads).size, heads.length);
 });
 
