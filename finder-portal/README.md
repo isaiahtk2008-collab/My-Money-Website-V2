@@ -303,3 +303,12 @@ The bar at the top of your Finder site (or `/`, or Ctrl/Cmd+K) searches leads, f
 - **The tour.** Eight short lessons plus a practice lead that sends nothing. It opens after sign-up and any time from the **?** button at the top, Home's "Feeling lost?" card (Hide this card), or Profile > How it works. Progress is saved on the finder's account in two new Finders columns at the far right, `Tour Done` and `Tour Card Hidden` (run setupTabs once). Until setupTabs runs, nothing is saved and the tour simply starts from lesson 1.
 - **Minimum payout.** A finder cannot request a payout until they are owed the minimum. Default is $125. Change it in Settings > Money (0 means no minimum). It is enforced in the script, not only on the button. A request already open stays open if you raise the minimum later.
 - Tests: `node tests/finder-onboarding.test.mjs` and `python3 tests/ui-finder-onboarding.py`.
+
+## Partial payouts and copy buttons for the e-Transfer
+- **Payouts tab, "Pay part..."** on each finder's card: type an amount (or tap Requested / Half / All). It goes to what they are owed oldest first; the last piece may be left part paid. The pop-up shows the result and the Expenses effect before you confirm (two taps). Optional e-Transfer reference and date sent.
+- **Copy buttons** (name, email, amount as a plain number like `50.00`, message) are in the Pay part pop-up, the finder card, the "Payout requested" pop-up and the requests card.
+- **New sheet columns, far right, blank = normal:** `Finds`: `Paid Amount`, `Neg Paid Amount`. `Finders`: `Payout Req Amount`, `Payout Req Base`. Run `setupTabs` once after pasting the new script (the script also adds them itself if missing).
+- **Expenses:** only dollars actually sent are added. A part-paid lead is topped up later and finishes with only the remainder; undo takes back exactly what was added. A fee on a device you bought stays in device cost, never Expenses. Negotiation pay always counts.
+- **Payout requests:** a part payment keeps the request open until the amount the scout asked for is sent. Old requests with no part payment behave exactly as before.
+- **Safety:** admin only, stale-balance check, the same payment is never recorded twice, everything is logged in Finder History. Remove pay, unpurchase and change-negotiation-amount are blocked on a part-paid lead until the part payment is undone.
+- Tests: `tests/finder-part-payouts.test.mjs`, `tests/ui-finder-part-payouts.py`.

@@ -260,7 +260,7 @@ h2{font-size:22px;font-weight:600}h3{font-size:17px;font-weight:600}
 .h-go{display:flex;flex-wrap:wrap;gap:10px}.h-go>input{flex:1 1 220px;width:auto;min-width:0}.h-go>.btn{flex:1 0 auto}
 .h-send{border-color:var(--p-acc)}.h-drafts{margin-top:10px}
 .h-tiles{grid-template-columns:repeat(4,minmax(0,1fr))}.h-tiles .tile{padding:12px 10px}.h-tiles .tile span{white-space:nowrap}
-.led-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.led-bal{font-size:30px;line-height:1.2;color:var(--p-ok)}.led-bal.zero{color:var(--p-mute)}.led-rows{border-top:1px solid var(--p-line);margin-top:12px;padding-top:4px}.led-row{display:flex;justify-content:space-between;gap:10px;padding:6px 0}.led-row.tot{font-weight:700;border-top:1px solid var(--p-line)}.led-pill{font-size:12px;border-radius:999px;padding:2px 9px;border:1px solid var(--p-line);color:var(--p-mute)}.led-pill.owe{color:var(--p-warn);border-color:var(--p-warn)}.led-pill.flip{color:var(--p-ok);border-color:var(--p-ok)}.led-pill.nego{color:var(--p-acc);border-color:var(--p-acc)}@media (max-width:500px){.led-top{flex-direction:column-reverse;align-items:center;text-align:center}.led-bal{font-size:36px}}.h-sums{display:flex;flex-wrap:wrap;gap:28px}.h-sums b{font-size:30px;line-height:1.2}.h-owed{color:var(--p-ok)}.pay-ask{display:flex;flex-direction:column;gap:8px;margin-top:12px}.pay-ask:empty{display:none}.pay-ask .btn{min-height:46px}.pay-reqs{border-color:var(--p-warn)}.pop-back{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;padding:16px}.pop-box{width:min(380px,100%);max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);overflow:auto;background:var(--p-card);color:var(--p-text);border:1px solid var(--p-line);border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:12px;overflow-wrap:anywhere}.pop-box h3,.pop-box p{margin:0}.pop-box form{display:flex;flex-direction:column;gap:10px}.pop-box label{margin:0}.pop-box .btn{min-height:46px}.pop-box[tabindex]:focus{outline:none}.match-body{display:flex;flex-direction:column;gap:12px}.match-body .match-line{text-align:center}.match-body .match-warn{text-align:left;color:var(--p-warn)}.match-body .led-rows{margin-top:0;padding-bottom:4px;border-bottom:1px solid var(--p-line)}.match-body .match-tiers{flex-wrap:nowrap;margin:0}.match-body .match-tiers .slot{flex:1 1 0;min-width:0;white-space:normal;min-height:44px;padding:4px 6px}.match-body .match-one{display:flex;flex-direction:column;gap:10px}.match-body a.btn{display:flex;align-items:center;justify-content:center;text-decoration:none}.match-body .btn{width:100%;flex:none}.match-body button.btn.match-no{background:transparent;border-color:transparent;color:var(--p-mute);text-decoration:underline}.pop-item+.pop-item{border-top:1px solid var(--p-line);padding-top:8px;margin-top:8px}
+.led-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.led-bal{font-size:30px;line-height:1.2;color:var(--p-ok)}.led-bal.zero{color:var(--p-mute)}.led-rows{border-top:1px solid var(--p-line);margin-top:12px;padding-top:4px}.led-row{display:flex;justify-content:space-between;gap:10px;padding:6px 0}.led-row.tot{font-weight:700;border-top:1px solid var(--p-line)}.led-pill{font-size:12px;border-radius:999px;padding:2px 9px;border:1px solid var(--p-line);color:var(--p-mute)}.led-pill.owe{color:var(--p-warn);border-color:var(--p-warn)}.led-pill.flip{color:var(--p-ok);border-color:var(--p-ok)}.led-pill.nego{color:var(--p-acc);border-color:var(--p-acc)}@media (max-width:500px){.led-top{flex-direction:column-reverse;align-items:center;text-align:center}.led-bal{font-size:36px}}.h-sums{display:flex;flex-wrap:wrap;gap:28px}.h-sums b{font-size:30px;line-height:1.2}.h-owed{color:var(--p-ok)}.pay-ask{display:flex;flex-direction:column;gap:8px;margin-top:12px}.pay-ask:empty{display:none}.pay-ask .btn{min-height:46px}.pay-reqs{border-color:var(--p-warn)}.pop-back{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.65);display:flex;align-items:center;justify-content:center;padding:16px}.pop-box{width:min(380px,100%);max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);overflow:auto;background:var(--p-card);color:var(--p-text);border:1px solid var(--p-line);border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:12px;overflow-wrap:anywhere}.pop-box h3,.pop-box p{margin:0}.pop-box form{display:flex;flex-direction:column;gap:10px}.pop-box label{margin:0}.pop-box .btn{min-height:46px}.pop-box[tabindex]:focus{outline:none}.match-body{display:flex;flex-direction:column;gap:12px}.match-body .match-line{text-align:center}.match-body .match-warn{text-align:left;color:var(--p-warn)}.match-body .led-rows{margin-top:0;padding-bottom:4px;border-bottom:1px solid var(--p-line)}.match-body .match-tiers{flex-wrap:nowrap;margin:0}.match-body .match-tiers .slot{flex:1 1 0;min-width:0;white-space:normal;min-height:44px;padding:4px 6px}.match-body .match-one{display:flex;flex-direction:column;gap:10px}.match-body a.btn{display:flex;align-items:center;justify-content:center;text-decoration:none}.match-body .btn{width:100%;flex:none}.match-body button.btn.match-no{background:transparent;border-color:transparent;color:var(--p-mute);text-decoration:underline}.pop-item+.pop-item{border-top:1px solid var(--p-line);padding-top:8px;margin-top:8px}.copy-bar{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.copy-bar .btn{min-height:44px;width:100%}.amt-box{display:flex;align-items:center;gap:8px;border:2px solid var(--p-acc);border-radius:10px;padding:0 14px;min-height:52px}.amt-box span{color:var(--p-mute);font-size:20px}.amt-box input{flex:1;min-width:0;background:transparent;border:0;outline:none;color:inherit;font-size:24px;font-weight:700;padding:8px 0}.chips{display:flex;flex-wrap:wrap;gap:8px}.chips .btn{min-height:44px;border-radius:999px;padding:0 12px;font-size:14px}.part-list{display:flex;flex-direction:column;gap:4px;font-size:14px}.part-list>div{display:flex;justify-content:space-between;gap:10px}.part-ok{color:var(--p-ok);text-align:right}.part-part{color:var(--p-warn);text-align:right}
 .h-row{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;min-height:var(--p-tap);padding:9px 0;border:0;border-top:1px solid var(--p-line);background:transparent;color:inherit;font:inherit;text-align:left}
 button.h-row{cursor:pointer}.h-row>span:first-child{min-width:0;overflow-wrap:anywhere}.h-row b,.h-row .mute{display:block}.h-row>.st{white-space:nowrap}
 .h-clip{white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
@@ -310,7 +310,7 @@ const FRESH_MS = 120000;
 const AFFECTS = { tour_seen: ['profile'], welcome_seen: ['profile', 'announcements'], news_seen: ['announcements'], send_failed: [], payout_request: ['my_payouts', 'admin_payouts'], set_goal: ['my_payouts'], game_seen: ['my_payouts'], report_read: [], change_password: [], set_username: [], set_avatar: [], set_prefs: [], email_send_code: [], email_verify: [], submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
 // Lead changes on your side clear only the lead screens. Before, an admin change wiped every saved screen (price guide, settings, pictures...), so the next tab or chip tap waited on the sheet.
 const LEAD_SCREENS = ['admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'admin_insights', 'admin_payouts', 'admin_matches', 'admin_alerts', 'my_finds', 'get_find', 'my_payouts', 'meet_slots'];
-['admin_set_status', 'admin_mark_purchased', 'admin_unpurchase', 'admin_match_confirm', 'admin_match_dismiss', 'admin_pay_accepted', 'admin_pay_remove', 'admin_neg_paid', 'admin_mark_paid', 'admin_unpaid', 'admin_purchase_match', 'admin_scout_extra'].forEach(a => { AFFECTS[a] = LEAD_SCREENS; });
+['admin_set_status', 'admin_mark_purchased', 'admin_unpurchase', 'admin_match_confirm', 'admin_match_dismiss', 'admin_pay_accepted', 'admin_pay_remove', 'admin_neg_paid', 'admin_mark_paid', 'admin_pay_part', 'admin_unpaid', 'admin_purchase_match', 'admin_scout_extra'].forEach(a => { AFFECTS[a] = LEAD_SCREENS; });
 const CACHE = new Map();
 function cacheKey(action, data) { return [action, JSON.stringify(data || {}), S.token, S.asFinder].join('|'); }
 let CGEN = 0;
@@ -1396,7 +1396,7 @@ function payList(items, onOpen) {
   if (!items.length) w.append(h('p', { class: 'mute' }, 'Nothing earned yet. You earn pay when the deal goes through.'));
   items.forEach(x => w.append(h('div', { class: 'card' + (onOpen ? ' click' : ''), onclick: onOpen ? () => onOpen(x) : null },
     h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, x.title), h('b', null, cad(x.amount))),
-    h('div', { class: 'mute' }, x.type + (x.bought === false ? ' - accepted ' : ' - bought ') + x.date + ' - ' + (x.paidAt ? 'paid ' + fmt(x.paidAt) + (x.ref ? ' - ref ' + x.ref : '') : 'not paid yet')))));
+    h('div', { class: 'mute' }, x.type + (x.bought === false ? ' - accepted ' : ' - bought ') + x.date + ' - ' + (x.paidAt ? 'paid ' + fmt(x.paidAt) + (x.ref ? ' - ref ' + x.ref : '') : x.part > 0 ? 'part paid: ' + cad(x.part) + ' sent, ' + cad(Math.round((x.amount - x.part) * 100) / 100) + ' owed' : 'not paid yet')))));
   return w;
 }
 // One balance for both kinds of pay: finder fees on bought items plus negotiation pay. Owed is always earned minus paid.
@@ -1584,7 +1584,7 @@ function leadEarnings(j, onOpen) {
   ((j.neg || {}).items || []).forEach(x => { const e = get(x.findId, x.title); e.neg = x; e.status = x.status; if (!e.date) e.date = x.date; });
   const list = [...by.values()].sort((a, b) => (a.date < b.date ? 1 : -1)), w = h('div');
   if (!list.length) w.append(h('p', { class: 'mute' }, 'Nothing earned yet. You earn pay when a lead goes to negotiation or gets bought.'));
-  const st = x => x.paidAt ? h('span', { class: 'mute' }, 'paid') : h('span', { style: 'color:var(--p-ok)' }, 'unpaid');
+  const st = x => x.paidAt ? h('span', { class: 'mute' }, 'paid') : x.part > 0 ? h('span', { style: 'color:var(--p-warn)' }, cad(x.part) + ' paid, ' + cad(Math.round((x.amount - x.part) * 100) / 100) + ' owed') : h('span', { style: 'color:var(--p-ok)' }, 'unpaid');
   list.forEach(e => w.append(h('div', { class: 'card' + (onOpen ? ' click' : ''), onclick: onOpen ? () => onOpen(e) : null },
     h('div', { class: 'row between' }, h('b', { class: 'grow' }, e.title), e.fee ? h('span', { class: 'led-pill flip' }, 'Bought') : e.neg ? h('span', { class: 'led-pill nego' }, e.status === 'Rejected' ? 'Negotiated, passed' : 'Negotiated') : null),
     e.fee ? h('div', { class: 'led-row' }, h('span', { class: 'mute' }, 'Finder fee' + (e.fee.paidAt && e.fee.ref ? ' · ref ' + e.fee.ref : '')), h('span', null, cad(e.fee.amount) + ' · ', st(e.fee))) : null,
@@ -1592,14 +1592,14 @@ function leadEarnings(j, onOpen) {
   return w;
 }
 function exportPay(name, items, withFinder) {
-  downloadCsv(name, (withFinder ? ['Finder'] : []).concat(['Date', 'Item', 'Listing type', 'Pay (CAD)', 'Paid on', 'e-Transfer ref']),
-    items.map(x => (withFinder ? [x.finderName] : []).concat([x.date, x.title, x.type, x.amount, x.paidAt ? x.paidAt.slice(0, 10) : '', x.ref || ''])));
+  downloadCsv(name, (withFinder ? ['Finder'] : []).concat(['Date', 'Item', 'Listing type', 'Pay (CAD)', 'Paid so far (CAD)', 'Paid on', 'e-Transfer ref']),
+    items.map(x => (withFinder ? [x.finderName] : []).concat([x.date, x.title, x.type, x.amount, x.paidAt ? x.amount : (x.part || 0), x.paidAt ? x.paidAt.slice(0, 10) : '', x.ref || ''])));
 }
 // A plain statement you can keep or print: what was earned, what has been paid and the e-Transfer reference.
 function statement(j) {
   const b = payBalance(j), L = ['PAYOUT STATEMENT', 'Date: ' + today(), '', 'Finder fees: ' + cad(b.flip.earned), 'Negotiation pay: ' + cad(b.neg.earned || 0), 'Total earned: ' + cad(b.earned), 'Paid: ' + cad(b.paid), 'Still owed: ' + cad(b.owing), '', 'PAID'];
   j.items.filter(x => x.paidAt).forEach(x => L.push(x.paidAt.slice(0, 10) + '  ' + cad(x.amount) + '  ' + x.title + (x.ref ? '  ref ' + x.ref : '')));
-  L.push('', 'NOT PAID YET'); j.items.filter(x => !x.paidAt).forEach(x => L.push(x.date + '  ' + cad(x.amount) + '  ' + x.title));
+  L.push('', 'NOT PAID YET'); j.items.filter(x => !x.paidAt).forEach(x => L.push(x.date + '  ' + cad(x.amount) + '  ' + x.title + (x.part > 0 ? '  (' + cad(x.part) + ' of it already sent)' : '')));
   download('payout-statement-' + today() + '.txt', L.join('\r\n'), 'text/plain');
 }
 // A centred pop-up inside the portal. Escape or a tap outside closes it, and Tab stays inside.
@@ -1622,7 +1622,7 @@ function popUpIn(root, titleText, ...kids) {
 // The scout's "Request payout" button, or what they were told after pressing it.
 function payoutAsk(j) {
   const wrap = h('div', { class: 'pay-ask' });
-  const asked = r => { wrap.textContent = ''; wrap.append(h('button', { type: 'button', class: 'btn', disabled: 'disabled' }, 'Payout requested: ' + cad(r.amount)), h('div', { class: 'mute' }, 'Expect your money in 1 to 7 days at ' + r.email + '.')); };
+  const asked = r => { wrap.textContent = ''; wrap.append(h('button', { type: 'button', class: 'btn', disabled: 'disabled' }, 'Payout requested: ' + cad(r.requested || r.amount)), h('div', { class: 'mute' }, r.sent > 0 ? cad(r.sent) + ' of it was sent. ' + cad(r.amount) + ' is still on its way to ' + r.email + '.' : 'Expect your money in 1 to 7 days at ' + r.email + '.')); };
   if (j.payout.open) { asked(j.payout.open); return wrap; }
   const owing = payBalance(j).owing;
   if (!(owing > 0)) return wrap;
@@ -1664,7 +1664,8 @@ async function checkPayRequests() {
     h('div', { class: 'pop-list' }, fresh.map(f => h('div', { class: 'pop-item' },
       h('div', { class: 'led-row' }, h('span', { class: 'mute' }, 'Scout'), h('b', null, nm(f.name, f.username))),
       h('div', { class: 'led-row' }, h('span', { class: 'mute' }, 'Amount'), h('b', { style: 'color:var(--p-ok)' }, cad(f.request.amount))),
-      h('div', { class: 'led-row' }, h('span', { class: 'mute' }, 'Email'), h('b', null, f.request.email))))),
+      h('div', { class: 'led-row' }, h('span', { class: 'mute' }, 'Email'), h('b', null, f.request.email)),
+      copyBar(f, () => f.request.amount)))),
     h('button', { type: 'button', class: 'btn pri', onclick: () => { mark(); PAY_POP.close(); S.tab = 'payouts'; S.openFind = null; render(); } }, 'View in Payouts'),
     h('button', { type: 'button', class: 'btn', onclick: () => { mark(); PAY_POP.close(); } }, 'Later'));
   // Escape or a tap outside counts as "Later" too.
@@ -1714,8 +1715,9 @@ async function payouts(box) {
   const asks = j.finders.filter(f => f.request);
   if (asks.length) box.append(h('div', { class: 'card pay-reqs' }, h('h3', null, 'Payout requests (' + asks.length + ')'), ...asks.map(f => h('div', { class: 'pop-item' },
     h('div', { class: 'row between' }, h('span', { class: 'grow' }, h('b', null, nm(f.name, f.username)), h('div', { class: 'mute' }, f.request.email + ' · ' + fmt(f.request.at))), h('b', { class: 'led-bal' }, cad(f.request.amount))),
-    h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn', onclick: e => { const b = e.currentTarget; navigator.clipboard.writeText(f.request.email).then(() => { b.textContent = 'Copied'; }, () => { b.textContent = 'Could not copy'; }); } }, 'Copy email')))),
-    h('div', { class: 'mute' }, 'Send the e-Transfer, then use the Pay balance button on their card below. That closes the request.')));
+    f.request.sent > 0 ? h('div', { class: 'mute' }, cad(f.request.sent) + ' of the ' + cad(f.request.requested) + ' they asked for is already sent.') : null,
+    copyBar(f, () => f.request.amount))),
+    h('div', { class: 'mute' }, 'Send the e-Transfer, then use Pay balance on their card below to close the request, or Pay part if you are sending only some of it now. A part payment keeps the request open until the amount they asked for is sent.')));
   const ex = j.expenses;
   if (ex) box.append(h('div', { class: 'card scout-month' }, h('h3', null, 'Scout money this month'),
     ex.ready ? h('div', { class: 'led-rows' },
@@ -1745,14 +1747,117 @@ async function payouts(box) {
         h('span', { class: 'who' }, finderAvatar(f.finderId, f.name), h('span', null, h('b', null, nm(f.name, f.username)), h('div', { class: 'mute' }, f.finderId))),
         h('div', { style: 'text-align:right' }, h('div', { class: 'mute' }, 'Owed now'), h('b', { class: 'led-bal' + (b.owing > 0 ? '' : ' zero') }, cad(b.owing)))),
       ledgerRows(b, f.stats.bought, false),
+      b.owing > 0 ? copyBar(f, () => b.owing) : null,
       splitLine, b.owing > 0 ? refIn : null,
       sentIn ? h('label', null, 'Date sent (optional)', sentIn) : null,
       h('div', { class: 'row', style: 'margin-top:8px' },
         b.owing > 0 ? sureBtn('Pay ' + cad(b.owing) + ' balance', 'Tap again: mark ' + cad(b.owing) + ' paid', 'ok', payAll) : null,
+        b.owing > 0 && f.queue ? h('button', { type: 'button', class: 'btn', onclick: () => payPartPopUp(f, b.owing, ex) }, 'Pay part...') : null,
         ex && ex.ready ? h('button', { type: 'button', class: 'btn', onclick: () => extraPopUp(f) }, 'Add bonus or extra') : null,
         f.items.length ? h('button', { class: 'btn', onclick: () => exportPay(f.name.replace(/[^\w-]+/g, '_') + '-payouts.csv', f.items, true) }, 'Export CSV') : null), msgBox,
       f.items.length ? payList(f.items, x => { S.openFind = x.findId; render(); }) : null));
   });
+}
+/* ---------- helping you send the e-Transfer: one tap copies one thing for your bank ---------- */
+async function copyNow(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch (e) { }
+  try { const t = h('textarea', { 'aria-hidden': 'true', tabindex: '-1', style: 'position:fixed;left:-9999px;opacity:0' }); t.value = text; ROOT.append(t); t.select(); const ok = document.execCommand('copy'); t.remove(); return !!ok; } catch (e) { return false; }
+}
+// "get" runs at the moment you tap, so an amount you are still typing is always the current one.
+function copyBtn(label, get) {
+  const b = h('button', { type: 'button', class: 'btn', onclick: async () => {
+    const v = get(); if (!v) return;
+    const ok = await copyNow(String(v)); b.textContent = ok ? 'Copied' : 'Could not copy';
+    setTimeout(() => { b.textContent = label; }, 1500);
+  } }, label);
+  return b;
+}
+// Name, email, amount (a plain number, which is what a bank's e-Transfer screen accepts) and a short message.
+function copyBar(f, getAmount) {
+  const email = (f.request && f.request.email) || f.email || '';
+  return h('div', { class: 'copy-bar', role: 'group', 'aria-label': 'Copy details for your e-Transfer' },
+    copyBtn('Copy name', () => f.name),
+    email ? copyBtn('Copy email', () => email) : h('button', { type: 'button', class: 'btn', disabled: 'disabled' }, 'No email yet'),
+    copyBtn('Copy amount', () => { const a = Math.round((+getAmount() || 0) * 100); return a > 0 ? (a / 100).toFixed(2) : ''; }),
+    copyBtn('Copy message', () => 'Finder payout ' + today()));
+}
+// Dollars sent so far on a lead you only part paid ("" or 0 means none).
+const partOf = v => { const n = parseFloat(v); return n > 0 ? n : 0; };
+const partText = (sent, full) => 'part paid: ' + cad(partOf(sent)) + ' sent, ' + cad(Math.round(((+full || 0) - partOf(sent)) * 100) / 100) + ' owed';
+// Pay part of what a finder is owed. The money goes to their oldest owed pieces first; the one it runs out on is left part paid. The screen shows exactly that before you confirm.
+function payPartPopUp(f, owing, ex) {
+  const queue = f.queue || [], owedC = Math.round(owing * 100), req = f.request;
+  const payId = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);       // the same payment sent twice is recorded once
+  const amt = h('input', { id: 'ppamt', inputmode: 'decimal', maxlength: '10', autocomplete: 'off', 'aria-label': 'Amount to send now', value: req && Math.round(req.amount * 100) < owedC ? req.amount.toFixed(2) : '' });
+  const ref = h('input', { id: 'ppref', maxlength: '60', placeholder: 'e-Transfer reference (optional)', 'aria-label': 'e-Transfer reference (optional)' });
+  const when = h('input', { id: 'ppdate', type: 'date', max: today() });
+  const sum = h('div', { 'aria-live': 'polite' }), out = h('div', { 'aria-live': 'polite' });
+  const cents = () => { const t = String(amt.value).replace(/[$,\s]/g, ''); return /^\d+(\.\d{1,2})?$/.test(t) ? Math.round(parseFloat(t) * 100) : 0; };
+  let armed = false, timer = null, pop = null;
+  const disarm = () => { armed = false; clearTimeout(timer); go.textContent = 'Mark sent'; };
+  const go = h('button', { type: 'button', class: 'btn ok', disabled: 'disabled', onclick: async () => {
+    const c = cents(); if (!c || c > owedC) return;
+    if (!armed) { armed = true; go.textContent = 'Tap again: mark ' + cad(c / 100) + ' sent'; timer = setTimeout(disarm, 5000); return; }
+    disarm(); go.disabled = true; cancel.disabled = true; pop.back.busy = true; out.textContent = '';
+    let x; try { x = await api('admin_pay_part', { finderId: f.finderId, amount: (c / 100).toFixed(2), owing: (owedC / 100).toFixed(2), ref: ref.value, sentOn: when.value, payId: payId }); } catch (e) { x = null; }
+    pop.back.busy = false; cancel.disabled = false;
+    if (!x || !x.ok) {
+      go.disabled = false;
+      out.append(msg('err', x ? (x.message || 'Could not record it.') : 'Could not confirm that it went through. Tap again to retry: the same payment is never recorded twice.'));
+      if (x && x.error === 'changed') { go.disabled = true; render(); }
+      return;
+    }
+    done(x);
+  } }, 'Mark sent');
+  const cancel = h('button', { type: 'button', class: 'btn', onclick: () => pop.close() }, 'Cancel');
+  const done = x => {
+    pop.box.textContent = ''; pop.box.setAttribute('aria-label', 'Marked sent');
+    const fin = h('button', { type: 'button', class: 'btn pri', onclick: () => { pop.close(); render(); } }, 'Done');
+    pop.box.append(...[h('h3', null, x.already ? 'Already recorded' : 'Marked ' + cad(x.paid) + ' sent'),
+      h('p', { class: 'mute' }, x.already ? 'This payment was already saved, so nothing was added twice.' : nm(f.name, f.username) + ' is now owed ' + cad(x.owing) + '.'),
+      x.covered && x.covered.length ? h('div', { class: 'part-list' }, x.covered.map(v => h('div', null, h('span', null, v.title + (v.kind === 'neg' ? ' (negotiation pay)' : '')), h('span', { class: v.done ? 'part-ok' : 'part-part' }, v.done ? cad(v.paid) + ' paid' : cad(v.paid) + ' sent, ' + cad(v.left) + ' owed')))) : null,
+      x.expensed > 0 ? h('div', { class: 'mute' }, cad(x.expensed) + ' added to Expenses.') : null,
+      x.expenseNote ? msg('warn', x.expenseNote) : null,
+      x.request ? h('div', { class: 'mute' }, 'Their request stays open: ' + cad(x.request.amount) + ' of ' + cad(x.request.requested || x.request.amount) + ' still to send.') : null,
+      fin].filter(Boolean));
+    fin.focus();
+  };
+  const draw = () => {
+    disarm(); sum.textContent = ''; go.disabled = true;
+    const c = cents();
+    if (!String(amt.value).trim()) return;
+    if (!c) { sum.append(msg('warn', 'Enter the amount as a number, like 40 or 40.50.')); return; }
+    if (c > owedC) { sum.append(msg('warn', 'They are owed ' + cad(owing) + ', so you cannot send more than that.')); return; }
+    go.disabled = false;
+    // The same walk the sheet does: oldest first, the last piece may be left part paid.
+    let left = c, added = 0, inCost = 0;
+    const rowsEl = [];
+    queue.forEach(p => {
+      if (left <= 0) return;
+      const due = Math.round(p.due * 100), full = Math.round(p.full * 100), before = Math.round(p.part * 100), give = Math.min(left, due), fin = give >= due;
+      left -= give;
+      if (p.exp === 'new') added += fin ? full : give; else if (p.exp === 'topup') added += give;
+      if (p.kind === 'fee' && p.bought) inCost += give;
+      rowsEl.push(h('div', null, h('span', null, p.title + (p.kind === 'neg' ? ' (negotiation pay)' : '')),
+        h('span', { class: fin ? 'part-ok' : 'part-part' }, fin ? cad(give / 100) + (before > 0 ? ' finishes it' : ' paid in full') : cad((before + give) / 100) + ' of ' + cad(full / 100) + ' (part paid)')));
+    });
+    sum.append(h('div', { class: 'led-rows' }, h('div', { class: 'led-row' }, h('span', { class: 'mute' }, 'Paid now'), h('b', null, cad(c / 100))),
+      h('div', { class: 'led-row' }, h('span', { class: 'mute' }, 'Still owed after'), h('b', { style: 'color:var(--p-ok)' }, cad((owedC - c) / 100)))),
+      h('div', { class: 'mute', style: 'margin-top:8px' }, 'Covers the oldest first:'), h('div', { class: 'part-list' }, rowsEl),
+      ex && ex.ready ? h('div', { class: 'mute', style: 'margin-top:8px' }, (added > 0 ? 'Adds ' + cad(added / 100) + ' to Expenses.' : 'Adds nothing new to Expenses.') + (inCost > 0 ? ' ' + cad(inCost / 100) + ' is finder fees on devices you bought (in their cost).' : '')) : null,
+      req ? h('div', { class: 'mute' }, Math.round(req.amount * 100) - c > 0 ? 'Their request stays open: ' + cad((Math.round(req.amount * 100) - c) / 100) + ' of ' + cad(req.requested || req.amount) + ' still to send.' : 'This covers what they asked for.') : null);
+  };
+  amt.addEventListener('input', draw);
+  const chips = h('div', { class: 'chips' });
+  const chip = (label, v) => h('button', { type: 'button', class: 'btn', onclick: () => { amt.value = (v / 100).toFixed(2); draw(); amt.focus(); } }, label);
+  if (req && Math.round(req.amount * 100) < owedC) chips.append(chip('Requested ' + cad(req.amount), Math.round(req.amount * 100)));
+  const half = Math.floor(owedC / 2); if (half > 0 && half < owedC) chips.append(chip('Half ' + cad(half / 100), half));
+  chips.append(chip('All ' + cad(owing), owedC));
+  pop = popUp('Pay part of the balance', h('p', { class: 'mute' }, nm(f.name, f.username) + ' is owed ' + cad(owing) + (req ? '. They asked for ' + cad(req.requested || req.amount) + '.' : '.')),
+    h('label', { for: 'ppamt' }, 'Amount to send now'), h('div', { class: 'amt-box' }, h('span', null, '$'), amt), chips,
+    copyBar(f, () => cents() / 100), sum,
+    h('label', { for: 'ppref' }, 'e-Transfer reference (optional)'), ref, h('label', { for: 'ppdate' }, 'Date sent (optional)'), when, out, go, cancel);
+  draw();
 }
 // Money you sent a finder outside the normal pay. It goes into Expenses and their history only; what they are owed does not change.
 function extraPopUp(f) {
@@ -2163,10 +2268,10 @@ function negPanel(j, reload) {
   const paid = !!f['Neg Paid At'], amt = h('input', { id: 'negamt', inputmode: 'decimal', value: String(f['Neg Pay']), 'aria-label': 'Negotiation pay in dollars' });
   const run = async (action, data) => { const x = await api(action, Object.assign({ findId: f['Find ID'] }, data)); if (x.ok) reload(); else { err.textContent = ''; err.append(msg('err', x.message || 'Failed.')); } };
   return h('div', { class: 'card' }, h('h3', null, 'Negotiation pay'),
-    h('div', null, cad(f['Neg Pay']) + ' - ' + (paid ? 'paid ' + fmt(f['Neg Paid At']) : 'not paid yet')),
+    h('div', null, cad(f['Neg Pay']) + ' - ' + (paid ? 'paid ' + fmt(f['Neg Paid At']) : partOf(f['Neg Paid Amount']) ? partText(f['Neg Paid Amount'], f['Neg Pay']) : 'not paid yet')),
     f['Neg Expense ID'] ? h('div', { class: 'mute' }, 'Already in your Expenses.') : null,
-    paid ? null : h('div', { class: 'row', style: 'margin-top:8px' }, amt, h('button', { class: 'btn', onclick: () => run('admin_neg_pay', { amount: amt.value }) }, 'Change amount')),
-    h('div', { class: 'row', style: 'margin-top:8px' }, paid ? sureBtn('Undo paid', 'Tap again to undo the payment', '', () => run('admin_neg_paid', { paid: false })) : h('button', { class: 'btn ok', onclick: () => run('admin_neg_paid', { paid: true }) }, 'Mark paid')), err);
+    paid || partOf(f['Neg Paid Amount']) ? null : h('div', { class: 'row', style: 'margin-top:8px' }, amt, h('button', { class: 'btn', onclick: () => run('admin_neg_pay', { amount: amt.value }) }, 'Change amount')),
+    h('div', { class: 'row', style: 'margin-top:8px' }, paid ? sureBtn('Undo paid', 'Tap again to undo the payment', '', () => run('admin_neg_paid', { paid: false })) : partOf(f['Neg Paid Amount']) ? [h('button', { class: 'btn ok', onclick: () => run('admin_neg_paid', { paid: true }) }, 'Pay the rest'), sureBtn('Undo part payment', 'Tap again to undo the part payment', '', () => run('admin_neg_paid', { paid: false }))] : h('button', { class: 'btn ok', onclick: () => run('admin_neg_paid', { paid: true }) }, 'Mark paid')), err);
 }
 function boughtPanel(j, reload) {
   const f = j.find, err = h('div');
@@ -2174,22 +2279,25 @@ function boughtPanel(j, reload) {
   const paidOnAccept = f['Purchased'] !== 'yes' && String(f['Pay Amount'] || '') !== '';
   const act = async (action, data) => { const x = await api(action, Object.assign({ findId: f['Find ID'] }, data)); if (x.ok) reload(); else { err.textContent = ''; err.append(msg('err', x.message || 'Failed.')); } };
   if (f['Purchased'] === 'yes') {
-    return h('div', { class: 'card' }, h('h3', null, 'Bought and pay'), h('div', null, 'Pay earned: ' + cad(f['Pay Amount']) + ' - ' + (f['Paid At'] ? 'paid ' + fmt(f['Paid At']) + (f['Pay Ref'] ? ' (ref ' + f['Pay Ref'] + ')' : '') : 'not paid yet')),
+    return h('div', { class: 'card' }, h('h3', null, 'Bought and pay'), h('div', null, 'Pay earned: ' + cad(f['Pay Amount']) + ' - ' + (f['Paid At'] ? 'paid ' + fmt(f['Paid At']) + (f['Pay Ref'] ? ' (ref ' + f['Pay Ref'] + ')' : '') : partText(f['Paid Amount'], f['Pay Amount']))),
       h('div', { class: 'row', style: 'margin-top:8px' },
         !f['Paid At'] ? h('input', { id: 'payref', maxlength: '60', placeholder: 'e-Transfer ref (optional)', 'aria-label': 'e-Transfer reference' }) : null,
         f['Paid At'] ? sureBtn('Undo paid', 'Tap again to undo the payment', '', async () => { const x = await api('admin_unpaid', { findId: f['Find ID'], reason: '' }); if (x.ok) reload(); else { err.textContent = ''; err.append(msg('err', x.message || 'Failed.')); } })
-          : h('button', { class: 'btn ok', onclick: async () => { const x = await api('admin_mark_paid', { findId: f['Find ID'], ref: ($('#payref') || {}).value || '' }); if (x.ok) reload(); else { err.textContent = ''; err.append(msg('err', x.message || 'Failed.')); } } }, 'Mark paid'),
-        !f['Paid At'] ? sureBtn('Undo bought', 'Tap again to undo the purchase', 'bad', async () => { const x = await api('admin_unpurchase', { findId: f['Find ID'], reason: '' }); if (x.ok) reload(); else { err.textContent = ''; err.append(msg('err', x.message || 'Failed.')); } }) : null), err);
+          : h('button', { class: 'btn ok', onclick: async () => { const x = await api('admin_mark_paid', { findId: f['Find ID'], ref: ($('#payref') || {}).value || '' }); if (x.ok) reload(); else { err.textContent = ''; err.append(msg('err', x.message || 'Failed.')); } } }, partOf(f['Paid Amount']) ? 'Pay the rest' : 'Mark paid'),
+        !f['Paid At'] && partOf(f['Paid Amount']) ? sureBtn('Undo part payment', 'Tap again to undo the part payment', '', async () => { const x = await api('admin_unpaid', { findId: f['Find ID'], reason: '' }); if (x.ok) reload(); else { err.textContent = ''; err.append(msg('err', x.message || 'Failed.')); } }) : null,
+        !f['Paid At'] && !partOf(f['Paid Amount']) ? sureBtn('Undo bought', 'Tap again to undo the purchase', 'bad', async () => { const x = await api('admin_unpurchase', { findId: f['Find ID'], reason: '' }); if (x.ok) reload(); else { err.textContent = ''; err.append(msg('err', x.message || 'Failed.')); } }) : null), err);
   }
   const fp = h('input', { id: 'fp', inputmode: 'decimal', placeholder: 'Optional' }), dt = h('input', { id: 'bd', type: 'date', value: today() }), ov = h('input', { id: 'ov', inputmode: 'decimal', placeholder: 'Leave empty for the standard pay' }), rs = h('input', { id: 'rs', maxlength: '300', placeholder: 'Optional' });
   // Pay the scout for the accepted link itself. Buying later never pays a second time.
   const amt = h('input', { id: 'payamt', inputmode: 'decimal', placeholder: 'Leave empty for the standard pay' }), ref = h('input', { id: 'payref', maxlength: '60', placeholder: 'Optional' });
   const payCard = paidOnAccept
-    ? h('div', { class: 'card' }, h('h3', null, 'Scout pay'), h('div', null, cad(f['Pay Amount']) + ' - ' + (f['Paid At'] ? 'paid ' + fmt(f['Paid At']) + (f['Pay Ref'] ? ' (ref ' + f['Pay Ref'] + ')' : '') : 'on the balance, not paid yet')),
+    ? h('div', { class: 'card' }, h('h3', null, 'Scout pay'), h('div', null, cad(f['Pay Amount']) + ' - ' + (f['Paid At'] ? 'paid ' + fmt(f['Paid At']) + (f['Pay Ref'] ? ' (ref ' + f['Pay Ref'] + ')' : '') : partOf(f['Paid Amount']) ? partText(f['Paid Amount'], f['Pay Amount']) : 'on the balance, not paid yet')),
       f['Paid At'] ? null : h('div', null, h('label', { for: 'payref' }, 'e-Transfer ref'), ref),
       h('div', { class: 'row', style: 'margin-top:8px' }, ...(f['Paid At']
         ? [sureBtn('Undo paid', 'Tap again to undo the payment', '', () => act('admin_unpaid', { reason: '' }))]
-        : [h('button', { class: 'btn ok', onclick: () => act('admin_mark_paid', { ref: ref.value }) }, 'Mark paid'), sureBtn('Remove pay', 'Tap again to remove the pay', 'bad', () => act('admin_pay_remove', {}))])), err)
+        : partOf(f['Paid Amount'])
+          ? [h('button', { class: 'btn ok', onclick: () => act('admin_mark_paid', { ref: ref.value }) }, 'Pay the rest'), sureBtn('Undo part payment', 'Tap again to undo the part payment', '', () => act('admin_unpaid', { reason: '' }))]
+          : [h('button', { class: 'btn ok', onclick: () => act('admin_mark_paid', { ref: ref.value }) }, 'Mark paid'), sureBtn('Remove pay', 'Tap again to remove the pay', 'bad', () => act('admin_pay_remove', {}))])), err)
     : h('div', { class: 'card' }, h('h3', null, 'Pay the scout'), h('div', { class: 'mute' }, 'You can pay for this accepted link now, whether or not you buy the device. Send the money yourself; this records it.'),
       h('label', { for: 'payamt' }, 'Amount ($)'), amt, h('label', { for: 'payref' }, 'e-Transfer ref'), ref,
       h('div', { class: 'row', style: 'margin-top:10px' }, sureBtn('I paid them', 'Tap again to record as paid', 'ok', () => act('admin_pay_accepted', { amount: amt.value, ref: ref.value, paid: true })),

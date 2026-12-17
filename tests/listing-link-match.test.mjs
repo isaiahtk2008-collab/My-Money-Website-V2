@@ -101,12 +101,12 @@ const match = (env, adm, over = {}) => env.post({ action: 'admin_purchase_match'
 const find = (env, id) => { const g = env.grids['Finds']; const h = g[0]; const r = g.find(x => x[h.indexOf('Find ID')] === id); return Object.fromEntries(h.map((k, i) => [k, r[i] === undefined ? '' : r[i]])); };
 
 t('the Finds tab ends with the admin-only columns, and setupTabs adds them to an older tab at the far right', () => {
-  assert.deepEqual(plain(HEADERS['Finds'].slice(-4)), ['Match State', 'Match Info', 'Neg Expense ID', 'Pay Expense ID']);
+  assert.deepEqual(plain(HEADERS['Finds'].slice(-6)), ['Match State', 'Match Info', 'Neg Expense ID', 'Pay Expense ID', 'Paid Amount', 'Neg Paid Amount']);
   const env = makeEnv(); const g = env.grids['Finds']; g[0] = g[0].slice(0, -4);
   const before = plain(g[0].slice());
   env.ctx.setupTabs();
   assert.deepEqual(plain(g[0].slice(0, before.length)), before, 'nothing moved');
-  assert.deepEqual(plain(g[0].slice(-4)), ['Match State', 'Match Info', 'Neg Expense ID', 'Pay Expense ID']);
+  assert.deepEqual(plain(g[0].slice(-6)), ['Match State', 'Match Info', 'Neg Expense ID', 'Pay Expense ID', 'Paid Amount', 'Neg Paid Amount']);
 });
 
 t('a purchase whose link is the same listing flags the lead "awaiting"; nothing is accepted, bought or paid yet', () => {
