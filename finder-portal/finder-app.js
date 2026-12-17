@@ -237,6 +237,11 @@ h2{font-size:22px;font-weight:600}h3{font-size:17px;font-weight:600}
 .pgbar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin:0 0 10px}.pgbar .slots{margin:0}.pgbar .btn{min-height:38px}
 .pgranks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:12px;margin:0 0 10px}.pgrankrow{display:flex;align-items:center;gap:4px;min-height:32px;border-bottom:1px solid var(--p-line);font-size:14px}.pgrankrow span{flex:1;min-width:0}.pgmove:disabled{opacity:.3;cursor:default}
 .pggroup{margin:10px 0 2px;font-size:12.5px;color:var(--p-mute)}
+.pgbulk{margin:10px 0}.pgbulk textarea{font:13px/1.6 ui-monospace,Menlo,monospace;min-height:120px}.pgbadges{gap:6px;margin:8px 0}.pgbadges>*{flex:0 0 auto}.pgbadge{border:1px solid currentColor;border-radius:999px;padding:2px 10px;font-size:13px}
+.pgprev{border:1px solid var(--p-line);border-radius:10px;overflow:hidden;margin:6px 0 10px}
+.pgprow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:2px 10px;align-items:center;padding:7px 12px;border-top:1px solid var(--p-line);font-size:14px}.pgprow:first-child{border-top:0}
+.pgprow .pgpn{overflow-wrap:anywhere;font-weight:600}.pgprow .pgpm{grid-column:1/-1;font-size:12px;color:var(--p-mute)}.pgprow select{width:auto;padding:4px 8px;font-size:13px}.pgprow .pgpp{font-variant-numeric:tabular-nums;white-space:nowrap}
+.pgprow.ready .pgps{color:var(--p-ok)}.pgprow.check{background:rgba(255,190,60,.08)}.pgprow.check .pgps{color:var(--p-warn)}.pgprow.dup .pgpn,.pgprow.dup .pgpp{color:var(--p-mute);font-weight:400}.pgprow.bad .pgps{color:var(--p-bad)}
 .pglist.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(180px,100%),1fr));gap:8px;align-items:start}
 .pglist.cards .pggroup,.pglist.cards .pgrow[open]{grid-column:1/-1}
 .pglist.cards .pgrow:not([open])>summary{flex-wrap:wrap;align-content:center;gap:4px 8px;padding:10px 12px;min-height:76px}
@@ -2030,6 +2035,53 @@ async function guideEditor(box) {
   let clean = '';
   const unsaved = () => snapshot() !== clean;
   const requests = priceRequests(j, () => guideEditor(box), unsaved);
+  // "Add many": paste lines, review what was understood, then add them to the list below. They count as unsaved edits until Save price guide.
+  const bulkText = h('textarea', { id: 'pgbulktext', rows: '6', spellcheck: 'false', 'aria-label': 'Models to add', placeholder: 'Samsung Galaxy S26 500-550\nSamsung S26+ 550-600\nGoogle Pixel 11 450-500 low\nMacBook Air M3 700-775' });
+  const bulkPrev = h('div'), bulkAct = h('div', { class: 'row' }), bulkNote = h('div'), picks = {};
+  const bulkPanel = h('div', { class: 'card pgbulk', hidden: true },
+    h('h3', null, 'Add many models'),
+    h('p', { class: 'mute' }, 'One model per line: name, then low-high. Type, match words and low priority are filled in for you. Add "low" after the price for low priority. Rows copied from your sheet also work. Nothing is saved until you press Save price guide.'),
+    bulkText, bulkPrev, bulkAct);
+  let bulkRows = [];
+  const bulkExisting = () => $$('[data-row]', list).map(r => ({ n: val(r, 'n'), a: val(r, 'a').split(',').map(x => x.trim()).filter(Boolean) }));
+  const bulkAddable = () => bulkRows.filter(r => r.status === 'ready' || (r.status === 'check' && r.k));
+  const drawBulkAct = () => {
+    bulkAct.textContent = '';
+    const room = BULK_MAX - bulkExisting().length, ok = bulkAddable(), n = Math.min(ok.length, Math.max(room, 0));
+    if (ok.length) bulkAct.append(h('button', { type: 'button', class: 'btn pri', onclick: addBulk }, 'Add ' + n + (n === 1 ? ' model' : ' models') + ' to the list'));
+    bulkAct.append(h('button', { type: 'button', class: 'btn', onclick: () => { bulkPanel.hidden = true; } }, 'Cancel'));
+    Array.from(bulkPrev.querySelectorAll('.pgcap')).forEach(x => x.remove());
+    if (ok.length > n) bulkPrev.append(h('div', { class: 'pgcap' }, msg('err', 'The guide holds ' + BULK_MAX + ' models, so only the first ' + n + ' will be added.')));
+  };
+  const drawBulk = () => {
+    bulkRows = parseBulkModels(bulkText.value, bulkExisting());
+    bulkRows.forEach(r => { if (r.status === 'check' && picks[r.n]) r.k = picks[r.n]; });
+    bulkPrev.textContent = '';
+    if (!bulkRows.length) { bulkAct.textContent = ''; bulkAct.append(h('button', { type: 'button', class: 'btn', onclick: () => { bulkPanel.hidden = true; } }, 'Cancel')); return; }
+    const count = s => bulkRows.filter(r => r.status === s).length, badge = (s, t, c) => (s ? h('span', { class: 'pgbadge', style: 'color:var(' + c + ')' }, s + ' ' + t) : null);
+    const status = r => r.status === 'ready' ? 'Ready' + (r.low ? ' · low priority' : '') : r.status === 'check' ? (r.k ? 'Ready' + (r.low ? ' · low priority' : '') : r.why) : r.why;
+    bulkPrev.append(h('div', { class: 'row pgbadges' }, badge(count('ready') + bulkRows.filter(r => r.status === 'check' && r.k).length, 'ready', '--p-ok'), badge(bulkRows.filter(r => r.status === 'check' && !r.k).length, 'need a type', '--p-warn'), badge(count('dup'), 'already in guide', '--p-mute'), badge(count('bad'), "couldn't read", '--p-bad')),
+      h('div', { class: 'pgprev' }, bulkRows.map(r => {
+        const meta = h('span', { class: 'pgps' }, status(r)), kind = r.status === 'check'
+          ? h('select', { 'aria-label': 'Item type for ' + r.n, onchange: e => { r.k = e.target.value; picks[r.n] = r.k; meta.textContent = status(r); row.className = 'pgprow ' + (r.k ? 'ready' : 'check'); drawBulkAct(); } }, h('option', { value: '' }, 'Pick a type'), BULK_KINDS.map(k => h('option', { value: k, selected: k === r.k }, k)))
+          : h('span', { class: 'mute' }, r.status === 'ready' ? r.k : '');
+        const row = h('div', { class: 'pgprow ' + (r.status === 'check' && r.k ? 'ready' : r.status) }, h('span', { class: 'pgpn' }, r.n || '(no name)'), kind, h('span', { class: 'pgpp' }, r.lo === null ? '' : '$' + r.lo + (r.hi !== r.lo ? '–' + r.hi : '')),
+          h('span', { class: 'pgpm' }, meta, r.a.length ? ' · match words: ' + r.a.join(', ') : ''));
+        return row;
+      })));
+    drawBulkAct();
+  };
+  const addBulk = () => {
+    const room = Math.max(BULK_MAX - bulkExisting().length, 0), take = bulkAddable().slice(0, room), left = bulkRows.length - take.length;
+    if (!take.length) return;
+    take.forEach(r => list.append(rowEl({ n: r.n, a: r.a, lo: r.lo, hi: r.hi, k: r.k, low: r.low, note: r.note })));
+    find.value = ''; arrange();
+    bulkText.value = ''; bulkRows = []; bulkPanel.hidden = true; drawBulk();
+    bulkNote.textContent = '';
+    bulkNote.append(msg('good', 'Added ' + take.length + (take.length === 1 ? ' model' : ' models') + ' to the list above. They are not saved yet: press Save price guide to keep them.' + (left ? ' ' + left + ' line' + (left === 1 ? ' was' : 's were') + ' skipped (see the review).' : '')));
+    bulkNote.scrollIntoView({ block: 'center' });
+  };
+  bulkText.addEventListener('input', drawBulk);
   labelGuideTab(j);
   box.append(h('h2', null, 'Price guide'), h('p', { class: 'mute' }, 'Targets, add-on amounts and notes finders see on the "Send a lead" form. All prices CAD. Every save is logged in Finder History.'), ...(requests ? [requests] : []),
     h('details', { class: 'card pgaddons' }, h('summary', null, 'Add-on amounts'),
@@ -2039,7 +2091,9 @@ async function guideEditor(box) {
       lines('addNotes', 'Other add-ons (reminders, one per line)', g.addNotes), lines('deductNotes', 'Deductions to look for (one per line)', g.deductNotes)),
     sheetNote, h('h3', null, 'Models and targets'), h('div', { class: 'qtools' }, find, sorter), h('div', { class: 'pgbar' }, views, h('button', { type: 'button', class: 'btn', onclick: autoSort }, 'Auto sort + match words')), teach, hint, list,
     h('div', { class: 'card' }, h('label', { for: 'pgwhy' }, 'Note to finders about changed prices (optional)'), why, h('label', { class: 'opt' }, tell, h('span', null, 'Announce this change (optional)')), h('div', { class: 'mute' }, 'Changed prices show as "Updated" to finders for 7 days.')),
-    h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { type: 'button', class: 'btn', onclick: () => { const r = rowEl({ n: '', a: [], lo: '', hi: '', k: 'Phone', low: false, note: '' }); find.value = ''; list.append(r); arrange(); r.style.order = '-1'; r.open = true; r.querySelector('input').focus(); } }, 'Add a model'),
+    bulkPanel, bulkNote,
+    h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { type: 'button', class: 'btn', onclick: () => { bulkPanel.hidden = true; const r = rowEl({ n: '', a: [], lo: '', hi: '', k: 'Phone', low: false, note: '' }); find.value = ''; list.append(r); arrange(); r.style.order = '-1'; r.open = true; r.querySelector('input').focus(); } }, 'Add a model'),
+      h('button', { type: 'button', class: 'btn', onclick: () => { bulkNote.textContent = ''; bulkPanel.hidden = !bulkPanel.hidden; if (!bulkPanel.hidden) { drawBulk(); bulkText.focus(); bulkPanel.scrollIntoView({ block: 'center' }); } } }, 'Add many'),
       h('button', { type: 'button', class: 'btn pri', onclick: async e => { const btn = e.currentTarget; btn.disabled = true; try { await send({}); } finally { btn.disabled = false; } } }, 'Save price guide'),
       sureBtn('Back to built-in guide', 'Really reset?', 'bad', async () => { const r = await send({ reset: true }); if (r.ok) guideEditor(box); })), out);
   clean = snapshot();
@@ -2557,6 +2611,86 @@ function matchWords(name) {
   if (/\+/.test(short)) out.push(short.replace(/\s*\+/g, ' plus').replace(/\s+/g, ' ').trim());
   const z = /^z (flip|fold) ?(\d+.*)$/.exec(short); if (z) out.push(z[1] + ' ' + z[2]);
   return out.map(x => x.slice(0, 40).trim()).filter(Boolean);
+}
+/* ---------- bulk add to the price guide ("Add many"): pasted lines become rows to review. Nothing is saved until Save price guide. ---------- */
+const BULK_MAX = 200;                                   // same cap as the script's guideClean_
+const BULK_KINDS = ['Phone', 'PC / Laptop', 'Accessory'];
+const BULK_P = '\\$?\\d[\\d,]*(?:\\.\\d{1,2})?';        // one price: 500, $500, 1,200, 499.99
+const BULK_NUM = s => { const n = parseFloat(String(s).replace(/[$,\s]/g, '')); return isNaN(n) ? null : n; };
+const BULK_RANGE = new RegExp('^(' + BULK_P + ')\\s*(?:-|–|—|to)\\s*(' + BULK_P + ')$', 'i'), BULK_ONE = new RegExp('^(' + BULK_P + ')$');
+// Same idea as guideKind_() in the script, with a few accessory words. '' means "can't tell, ask".
+function bulkKindOf(name) {
+  if (/\b(airpods?|buds|watch|ipad|tablet|monitor|keyboard|mouse|charger|speaker|console|ps5|xbox|headphones?|earbuds|galaxy tab)\b/i.test(name)) return 'Accessory';
+  if (/laptop|macbook|surface|vivobook|thinkpad|chromebook|notebook|desktop|\brtx\b|\bgtx\b|\bpc\b/i.test(name)) return 'PC / Laptop';
+  if (/iphone|pixel|galaxy|samsung|oneplus|motorola|\bs\d\d\b|\bz (flip|fold)/i.test(name)) return 'Phone';
+  return '';
+}
+function bulkKindWord(v) {
+  const t = String(v || '').trim().toLowerCase();
+  return /^phones?$/.test(t) ? 'Phone' : /^(pc|laptop|computer)s?$|^pc ?\/ ?laptop$/.test(t) ? 'PC / Laptop' : /^accessor(y|ies)$/.test(t) ? 'Accessory' : '';
+}
+// "Samsung Galaxy S26 500-550 low "note"" -> name, lo, hi, low, note. Reads from the end so numbers inside names (S26, Pixel 11) stay in the name.
+function bulkTail(s) {
+  let t = String(s).trim(), note = '', low = false;
+  const q = /["“]([^"”]*)["”]\s*$/.exec(t); if (q) { note = q[1].trim(); t = t.slice(0, q.index).trim(); }
+  const l = /(?:^|[\s,;])low(?:\s+priority)?\s*$/i.exec(t); if (l && t.slice(0, l.index).trim()) { low = true; t = t.slice(0, l.index).trim(); }
+  const m = new RegExp('(?:^|[\\s,:;])(' + BULK_P + ')(?:\\s*(?:-|–|—|to)\\s*(' + BULK_P + '))?\\s*$', 'i').exec(t);
+  let lo = null, hi = null, name = t;
+  if (m) {
+    const a = BULK_NUM(m[1]), b = m[2] ? BULK_NUM(m[2]) : a;
+    if (m[2] || /\$/.test(m[1]) || a >= 30) { lo = a; hi = b; name = t.slice(0, m.index); }   // a bare "11" in "Pixel 11" is a name, not a price
+  }
+  return { name: name.replace(/[\s,:;\-–—]+$/, '').trim(), lo: lo, hi: hi, low: low, note: note };
+}
+// existing = models already in the editor: [{ n, a: [match words] }]. Returns one row per pasted line with a status:
+// ready (can be added), check (pick the item type first), dup (already there, skipped), bad (could not read it, skipped).
+function parseBulkModels(text, existing) {
+  const names = new Map(), taken = new Map(), rows = [];
+  (existing || []).forEach(x => { names.set(normG(x.n).trim(), x.n); (x.a || []).forEach(w => { const k = normG(w).trim(); if (k && !taken.has(k)) taken.set(k, x.n); }); });
+  String(text || '').split(/\r?\n/).forEach((raw, idx) => {
+    const line = raw.trim(); if (!line) return;
+    const tabbed = raw.indexOf('\t') >= 0, cells = (tabbed ? raw.split('\t') : line.split(/,\s+|\s*;\s*/)).map(c => c.trim());
+    if (/^model( name)?$/i.test(cells[0])) return;      // header row copied from the sheet
+    let n, lo = null, hi = null, low = false, note = '', kind = '', words = '';
+    if (tabbed && cells.length >= 3 && BULK_NUM(cells[1]) !== null && BULK_ONE.test(cells[1])) {   // same column order as the "Finder Price Guide" tab
+      n = cells[0]; lo = BULK_NUM(cells[1]); hi = cells[2] === '' ? lo : (BULK_ONE.test(cells[2]) ? BULK_NUM(cells[2]) : null);
+      kind = bulkKindWord(cells[3]); words = cells[4] || ''; note = cells[5] || ''; low = /^(yes|y|true|x|1|low)$/i.test(cells[6] || '');
+    } else {
+      const first = bulkTail(cells[0]); n = first.name; lo = first.lo; hi = first.hi; low = first.low; note = first.note;
+      const nums = [];
+      cells.slice(1).forEach(c => {
+        if (!c) return;
+        let m;
+        if ((m = BULK_RANGE.exec(c))) nums.push([BULK_NUM(m[1]), BULK_NUM(m[2])]);
+        else if (BULK_ONE.test(c)) nums.push([BULK_NUM(c)]);
+        else if (bulkKindWord(c)) kind = bulkKindWord(c);
+        else if (/^(low( priority)?|yes|y|true|x)$/i.test(c)) low = true;
+        else if (n.toLowerCase().indexOf(c.toLowerCase()) >= 0) return;   // a brand column ("Samsung") that is already in the name
+        else if (!note) note = c.replace(/^["“]|["”]$/g, '');
+      });
+      if (lo === null && nums.length) { lo = nums[0][0]; hi = nums[0].length === 2 ? nums[0][1] : (nums[1] && nums[1].length === 1 ? nums[1][0] : lo); }
+    }
+    const r = { line: idx + 1, n: n, lo: lo, hi: hi, k: '', a: [], low: low, note: String(note).slice(0, 200), status: 'ready', why: '' };
+    const bad = why => { r.status = 'bad'; r.why = why; rows.push(r); };
+    if (!n) return bad('No model name.');
+    if (n.length > 80) return bad('Name is longer than 80 characters.');
+    if (lo === null || hi === null) return bad('No price found. Add it like 500-550.');
+    if (lo > 20000 || hi > 20000) return bad('Price is over $20,000.');
+    if (hi < lo) return bad('High is lower than low.');
+    const key = normG(n).trim();
+    if (names.has(key)) { r.status = 'dup'; r.why = 'Already in the guide.'; rows.push(r); return; }
+    let a = String(words).split(',').map(x => normG(x).trim()).filter(Boolean);
+    if (!a.length) a = matchWords(n).filter(x => !taken.has(x));
+    if (!a.length || a.every(x => taken.has(x))) {
+      const same = taken.get(normG(matchWords(n)[0] || n).trim()) || taken.get(a[0]);
+      r.status = 'dup'; r.why = same ? 'Looks like "' + same + '" already in the guide.' : 'Same match words as a model already in the guide.'; rows.push(r); return;
+    }
+    r.a = a; r.k = kind || bulkKindOf(n);
+    if (!r.k) { r.status = 'check'; r.why = 'Pick the item type.'; }
+    names.set(key, n); a.forEach(x => taken.set(x, n));
+    rows.push(r);
+  });
+  return rows;
 }
 function cadR(lo, hi) { return lo === hi ? '$' + lo : '$' + lo + ' to $' + hi; }
 function sendForm() {
