@@ -1,6 +1,8 @@
 # Run with: python3 tests/ui-finder-part-payouts.py   (needs playwright + chromium). Local mock sheet only.
 # Your side: Pay part pop-up (live preview, limits, copy buttons, two-tap confirm), the request pop-up copy buttons, and what the scout sees.
 import json, subprocess, pathlib, os
+import sys; sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parent / 'helpers'))
+from finder_ui import open_scout
 from playwright.sync_api import sync_playwright
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 env = dict(os.environ, FINDER_SEED_MONEY='1')
@@ -41,7 +43,7 @@ try:
         pop.get_by_role('button', name='View in Payouts').click(); ad.get_by_text('Payout requests (1)').wait_for()
         ad.screenshot(path='/tmp/pp1.png')
 
-        ad.get_by_role('button', name='Pay part...').click()
+        open_scout(ad); ad.get_by_role('button', name='Pay part...').click()
         dlg = ad.get_by_role('dialog', name='Pay part of the balance'); dlg.wait_for()
         amt = dlg.get_by_label('Amount to send now')
         assert 'owed $30.20' in dlg.inner_text(), dlg.inner_text()
@@ -95,7 +97,7 @@ try:
         # Phone screen for the pop-up (your side on a phone).
         ph = page('admin', adm, '', {'width': 390, 'height': 844}); ph.wait_for_timeout(1500)
         while ph.get_by_role('dialog').count(): ph.get_by_role('dialog').last.get_by_role('button', name='Later').click(); ph.wait_for_timeout(300)
-        ph.get_by_role('tab', name='Payouts').click(); ph.get_by_role('button', name='Pay part...').click()
+        ph.get_by_role('tab', name='Payouts').click(); open_scout(ph); ph.get_by_role('button', name='Pay part...').click()
         d2 = ph.get_by_role('dialog', name='Pay part of the balance'); d2.wait_for(); d2.get_by_label('Amount to send now').fill('10'); ph.screenshot(path='/tmp/pp5.png')
         d2.get_by_role('button', name='Cancel').click(); d2.wait_for(state='detached')
         assert not errors, errors

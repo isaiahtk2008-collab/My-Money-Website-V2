@@ -15,3 +15,9 @@ def open_tab(pg, name):
     pg.locator('[role=tab]').first.wait_for()
     if not tab.first.is_visible() and more.first.is_visible(): more.first.click()
     tab.first.click()
+
+def open_scout(pg, owed=True):
+    """Payouts screen: open the (closed by default) Scouts card if needed, then open a scout tile. owed=True opens the first scout who is owed money."""
+    if not pg.locator('.sq').first.is_visible():
+        pg.get_by_role('button', name='Scouts (').click()
+    pg.locator('.sq.owed' if owed else '.sq').first.click()

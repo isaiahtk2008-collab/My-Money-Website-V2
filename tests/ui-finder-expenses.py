@@ -3,7 +3,7 @@
 import json, os, subprocess, sys, pathlib
 from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / 'helpers'))
-from finder_ui import open_tab
+from finder_ui import open_tab, open_scout
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails, passed = [], 0
 def check(n, c, x=''):
@@ -21,6 +21,7 @@ for width, height in ((390, 800), (1200, 850)):
             pg.add_init_script("sessionStorage.setItem('fp.role','admin');sessionStorage.setItem('fp.token','%s')" % info['admin'])
             pg.goto(url); open_tab(pg, 'Payouts')
             pg.wait_for_selector('.scout-month')
+            open_scout(pg)
             line = pg.inner_text('.split-line')
             check(f'{width}: says what paying adds', 'adds $0.20 to Expenses' in line and '$10 is finder fees' in line, line)
             if shots: pg.screenshot(path=f'{shots}/pay-{width}.png', full_page=True)
@@ -30,6 +31,7 @@ for width, height in ((390, 800), (1200, 850)):
             pg.wait_for_function("() => { const h = [...document.querySelectorAll('div')].find(d => d.shadowRoot); const r = h ? h.shadowRoot : document; const c = r.querySelector('.scout-month'); return c && c.innerText.includes('$0.20') && !r.querySelector('.split-line'); }")
             month = pg.inner_text('.scout-month')
             check(f'{width}: month totals', '$0.20' in month and '$10' in month and '$10.20' in month, month)
+            open_scout(pg, owed=False)
             pg.get_by_role('button', name='Add bonus or extra').click()
             pg.fill('#xamt', '5'); pg.fill('#xwhy', 'Holiday bonus')
             if shots: pg.screenshot(path=f'{shots}/bonus-{width}.png')
@@ -42,7 +44,11 @@ for width, height in ((390, 800), (1200, 850)):
             open_tab(pg, 'Settings')
             pg.wait_for_selector('#set_log_expenses')
             check(f'{width}: switch is on by default', pg.is_checked('#set_log_expenses'))
-            pg.uncheck('#set_log_expenses'); pg.get_by_role('button', name='Save settings').click()
+            # The page refreshes itself when the sheet changed (a poll that can land any second), which resets an open settings form. Try again if that happened.
+            for _try in range(3):
+                pg.wait_for_selector('#set_log_expenses'); pg.uncheck('#set_log_expenses'); pg.get_by_role('button', name='Save settings').click()
+                try: pg.wait_for_selector('text=Settings saved', timeout=4000); break
+                except Exception: pg.wait_for_timeout(1500)
             pg.wait_for_selector('text=Settings saved')
             open_tab(pg, 'Payouts'); pg.wait_for_selector('text=Payment history')
             pg.wait_for_timeout(500)
