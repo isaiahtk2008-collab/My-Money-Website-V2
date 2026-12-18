@@ -44,7 +44,7 @@ for width, height in ((390, 800), (1200, 850)):
             check(f'{width}: switch is on by default', pg.is_checked('#set_log_expenses'))
             pg.uncheck('#set_log_expenses'); pg.get_by_role('button', name='Save settings').click()
             pg.wait_for_selector('text=Settings saved')
-            open_tab(pg, 'Payouts'); pg.wait_for_selector('text=By finder')
+            open_tab(pg, 'Payouts'); pg.wait_for_selector('text=Payment history')
             pg.wait_for_timeout(500)
             check(f'{width}: off hides the Expenses parts', pg.locator('.scout-month').count() == 0 and pg.get_by_role('button', name='Add bonus or extra').count() == 0)
             check(f'{width}: no page errors', not errs, errs)

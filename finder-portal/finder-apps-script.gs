@@ -1621,8 +1621,8 @@ function paysReady_() {
 function payLight_() {
   const s = tab_(TAB.payments), last = s.getLastRow();
   if (last < 2) return [];
-  const head = headOf_(TAB.payments), n = head.indexOf('Row ID') + 1;
-  if (n < 1) throw new Error('missing column: Row ID');
+  const head = headOf_(TAB.payments), n = Math.max(head.indexOf('Row ID'), head.indexOf('Covers')) + 1;
+  if (head.indexOf('Row ID') < 0) throw new Error('missing column: Row ID');
   const v = s.getRange(2, 1, last - 1, n).getValues(), rows = [];
   for (let i = 0; i < v.length; i++) {
     if (v[i].every(x => x === '' || x === null)) continue;
@@ -1681,7 +1681,7 @@ function paysFor_(finderId) {
 function adminPays_() {
   try {
     const names = {}; readTab_(TAB.finders).rows.forEach(f => { names[f['Finder ID']] = f['Name']; });
-    return payLight_().sort((a, b) => (a['Created At'] < b['Created At'] ? 1 : -1)).slice(0, 300).map(r => payView_(r, true, names));
+    return payLight_().sort((a, b) => (a['Created At'] < b['Created At'] ? 1 : -1)).slice(0, 300).map(r => { const v = payView_(r, true, names); v.covered = jsonOr_(r['Covers'], []).map(x => x.f); return v; });
   } catch (e) { return null; }
 }
 // The picture rules shared by both sides. Returns the pieces to store, or an error that is shown to the person.
@@ -1993,11 +1993,18 @@ function adminPayLog_(c, body) {
   const read = readClean_(body.read);
   let proof = null;
   if (body.proof) { proof = proofCheck_(body.proof, body.hash, body.fileTime, '', '', read); if (!proof.ok) return proof; }
+  // Leads that were already paid before receipts existed can be tied to this record. They stay paid; this only says which receipt covers them.
+  const tied = [], allFinds = Array.isArray(body.finds) && body.finds.length ? readTab_(TAB.finds).rows : [];
+  (Array.isArray(body.finds) ? body.finds : []).slice(0, 200).forEach(x => {
+    const row = allFinds.find(y => y['Find ID'] === clean_(x && x.id, 40));
+    if (row && row['Finder ID'] === fid && row['Paid At']) tied.push({ f: row['Find ID'], k: 'fee', g: Math.max(0, Math.round((parseFloat(x.amount) || 0) * 100)), pb: 0, d: true, at: row['Paid At'], x: 0, xn: false, t: row['Model'] || '' });
+  });
+  const coversJson = JSON.stringify(tied);
   const email = clean_(body.email, 120) || f['Payout Req Email'] || f['Email'] || '', ask = body.ask === true;
   const at = nowIso_(), id = 'PAY-' + randCode_(4), ref = clean_(body.ref, 60), amount = (amtC / 100).toFixed(2);
   const all = payLight_(), prev = all.length ? all[all.length - 1]['Code'] : '';
-  const code = payCode_(prev, { id: id, fid: fid, at: at, amount: amount, ref: ref, email: email, covers: '[]' });
-  appendObj_(TAB.payments, { 'Payment ID': id, 'Finder ID': fid, 'Created At': at, 'Sent On': sentDay_(body.sentOn), 'Amount': amount, 'Ref': ref, 'Email': email, 'Covers': '[]', 'Status': ask ? 'Awaiting' : 'Logged', 'Replaces': '',
+  const code = payCode_(prev, { id: id, fid: fid, at: at, amount: amount, ref: ref, email: email, covers: coversJson });
+  appendObj_(TAB.payments, { 'Payment ID': id, 'Finder ID': fid, 'Created At': at, 'Sent On': sentDay_(body.sentOn), 'Amount': amount, 'Ref': ref, 'Email': email, 'Covers': coversJson, 'Status': ask ? 'Awaiting' : 'Logged', 'Replaces': '',
     'Admin Proof': proof ? body.proof : '', 'Admin Read': proof ? JSON.stringify(read) : '', 'Admin Hash': proof ? proof.hash : '', 'Admin Flags': proof ? JSON.stringify(adminFlags_(read, amtC, email, proof.near)) : '',
     'Code': code, 'Prev Code': prev, 'Key': key, 'Row ID': newId_('Y') });
   log_(c, '', fid, 'payment_logged', '', '$' + amount, id + ' (earlier payment, nothing paid or booked)' + (clean_(body.note, 200) ? ': ' + clean_(body.note, 200) : ''));
