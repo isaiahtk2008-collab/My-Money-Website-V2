@@ -5619,8 +5619,8 @@ function vNetWorth(){
   const catRows=cats.length?cats.map(c=>{const last=c.h[c.h.length-1];return `<div class="li" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center"><div style="flex:1 1 160px;min-width:0"><b>${esc(c.name)}</b><small class="muted" style="display:block">${c.type==='asset'?'Asset':'Liability'} · last set ${last?fdy(pd(last.d)):'never'}</small></div><input type="text" inputmode="decimal" id="nw-u-${esc(c.id)}" value="${last?last.v:''}" aria-label="New value for ${esc(c.name)}" style="width:120px"><button type="button" class="btn sec" data-nw="upd" data-v="${esc(c.id)}">Update</button><button type="button" class="btn sec" data-nw="del" data-v="${esc(c.id)}" aria-label="Remove ${esc(c.name)}">Remove</button></div>`}).join(''):'<p class="muted" style="margin:0 0 12px">None yet. Add rent, a car, a loan or anything else.</p>';
   const fixRows=cash.fixes.map((f,i)=>`<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="flex:1">${fdy(pd(f.d))}: set to ${M(f.amt)}</span><button type="button" class="btn sec" data-nw="delfix" data-v="${i}">Remove</button></div>`).join('');
   const legHint=cash.date?'':'<small class="muted">Cash is not counted yet. Set your opening cash below to include it.</small>';
-  const html=`<div id="nwroot" style="display:flex;flex-direction:column;gap:18px">
-  <section class="card" style="padding:22px 22px 14px">
+  const html=`<div id="nwroot" data-bx-group="net-worth" style="display:flex;flex-direction:column;gap:18px">
+  <section class="card" data-bx-name="net worth chart" style="padding:22px 22px 14px">
     <div style="display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;align-items:flex-start">
       <div><div class="muted" style="font-size:13px;font-weight:600">Net worth</div>
         <div style="font-size:40px;font-weight:800;letter-spacing:-.03em;line-height:1.1;margin-top:4px">${M(cur.net)}</div>
@@ -5631,7 +5631,7 @@ function vNetWorth(){
     <small class="muted" style="display:block;margin:8px 0 4px">Worked out from your whole sheet history. Open loans count at the full amount lent in the past.</small>
   </section>
   <div class="grid g3">
-    ${[['Total assets',cur.assets,slices.length+(slices.length===1?' source':' sources'),'invest','var(--c3)'],['Total liabilities',cur.liabs,liabs.length?liabs.length+(liabs.length===1?' item':' items'):'Nothing owed','tag','var(--bad)'],['Business share',null,'stock plus owed to you','box','var(--c2)']].map(([l,v,sub,ic,col],k)=>`<div class="card" style="display:flex;gap:14px;align-items:center">${tile(ic,col)}<div style="min-width:0"><div class="muted" style="font-size:12.5px;font-weight:600">${l}</div><div style="font-size:24px;font-weight:800;letter-spacing:-.02em;line-height:1.2">${k===2?pct(cur.assets?(cur.stock+cur.owed)/cur.assets:0):M(v)}</div><small class="muted">${sub}</small></div></div>`).join('')}
+    ${[['Total assets',cur.assets,slices.length+(slices.length===1?' source':' sources'),'invest','var(--c3)'],['Total liabilities',cur.liabs,liabs.length?liabs.length+(liabs.length===1?' item':' items'):'Nothing owed','tag','var(--bad)'],['Business share',null,'stock plus owed to you','box','var(--c2)']].map(([l,v,sub,ic,col],k)=>`<div class="card" data-bx-name="${l}" style="display:flex;gap:14px;align-items:center">${tile(ic,col)}<div style="min-width:0"><div class="muted" style="font-size:12.5px;font-weight:600">${l}</div><div style="font-size:24px;font-weight:800;letter-spacing:-.02em;line-height:1.2">${k===2?pct(cur.assets?(cur.stock+cur.owed)/cur.assets:0):M(v)}</div><small class="muted">${sub}</small></div></div>`).join('')}
   </div>
   ${card('Where it all comes from',slices.length?`<div style="display:flex;flex-wrap:wrap;gap:28px;align-items:center"><div style="position:relative;width:230px;height:230px;flex:none;margin:0 auto"><canvas id="nwDonut"></canvas><div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none"><small class="muted">Assets</small><b style="font-size:22px;letter-spacing:-.02em">${mny(cur.assets)}</b></div></div><div style="flex:1 1 340px;display:flex;flex-direction:column;gap:16px;min-width:0">${leg}${legHint}</div></div>`:'<div class="empty">Nothing counted yet. Set your opening cash below or add a category.</div>')}
   <div class="grid g2">
@@ -13400,6 +13400,7 @@ setInterval(()=>{adoptInflight();if(qn()&&!document.hidden)flush(true)},60000);
   function containers() {
     var v = viewEl(); if (!v) return [];
     var list = [{ el: v, id: 'root' }], seen = {};
+    each(v.querySelectorAll('[data-bx-group]'), function (g) { list.push({ el: g, id: 'b:' + bxSlug(g.getAttribute('data-bx-group')), full: true }); });   /* a tab's own wrapper: its boxes move one by one */
     each(v.querySelectorAll('.grid'), function (g) {
       if (g.parentElement && g.parentElement.closest('.card')) return;
       var sig = 'g:' + bxSlug(cls(g)); seen[sig] = (seen[sig] || 0) + 1;
@@ -13411,9 +13412,11 @@ setInterval(()=>{adoptInflight();if(qn()&&!document.hidden)flush(true)},60000);
     var out = [], seen = {};
     each(c.el.children, function (ch) {
       if (ch.classList.contains('bx-ui') || ch.hidden || /^(SCRIPT|STYLE)$/.test(ch.tagName)) return;
+      if (c.id === 'root' && ch.hasAttribute('data-bx-group')) return;
       try { if (getComputedStyle(ch).display === 'none') return; } catch (e) {}
       var group = ch.classList.contains('grid'), id;
       if (group) id = 'grid-' + bxSlug(cls(ch));
+      else if (ch.getAttribute('data-bx-name')) id = 'c-' + bxSlug(ch.getAttribute('data-bx-name'));
       else { var t = ch.matches('.kpi') ? ch.querySelector('.lab') : ch.querySelector('header h3,.lab'); id = 'c-' + bxSlug(t ? t.textContent : cls(ch)); }
       seen[id] = (seen[id] || 0) + 1; if (seen[id] > 1) id += '~' + seen[id];
       out.push({ el: ch, id: id, group: group });
@@ -13434,7 +13437,7 @@ setInterval(()=>{adoptInflight();if(qn()&&!document.hidden)flush(true)},60000);
     if (hasW) c.el.setAttribute('data-bx-grid', '1'); else c.el.removeAttribute('data-bx-grid');
     items.forEach(function (it) {
       it.el.classList.add('bx-i'); it.el.style.setProperty('--bx-o', String(ord.indexOf(it.id)));
-      if (hasW) it.el.style.setProperty('--bx-s', String(e.w[it.id] || (c.id === 'root' ? COLS : 4))); else it.el.style.removeProperty('--bx-s');
+      if (hasW) it.el.style.setProperty('--bx-s', String(e.w[it.id] || (c.id === 'root' || c.full ? COLS : 4))); else it.el.style.removeProperty('--bx-s');
       var h = e.h[it.id];
       if (h && !it.group) { it.el.style.setProperty('--bx-h', h + 'px'); it.el.setAttribute('data-bx-h', '1'); } else { it.el.style.removeProperty('--bx-h'); it.el.removeAttribute('data-bx-h'); }
     });
