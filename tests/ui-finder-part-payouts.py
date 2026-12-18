@@ -77,6 +77,9 @@ try:
         part = [x for x in f['items'] if x['part'] > 0]; assert len(part) == 1 and part[0]['part'] == 2, part
 
         # The scout sees it, and is told how much of the request was sent.
+        for q in post({'action': 'my_payouts', 'token': t})['payments']:
+            if q['status'] == 'Awaiting':
+                r = raw.evaluate("b => fetch('/api', {method:'POST', body: JSON.stringify(b)}).then(r => r.json())", {'action': 'pay_confirm', 'token': t, 'payId': q['id'], 'proof': 'data:image/jpeg;base64,' + __import__('base64').b64encode(('shot-' + q['id']).encode()).decode(), 'hash': {}, 'read': {'ok': False}, 'final': {'amount': '%.2f' % q['amount'], 'date': ''}}); assert r['ok'], r
         sc = page('finder', t, "sessionStorage.setItem('fp.name','Sam');sessionStorage.setItem('fp.fid','%s')" % info['fid'])
         sc.wait_for_selector('.tab'); sc.wait_for_timeout(1500)
         al = sc.get_by_role('dialog')
@@ -91,7 +94,7 @@ try:
 
         # Phone screen for the pop-up (your side on a phone).
         ph = page('admin', adm, '', {'width': 390, 'height': 844}); ph.wait_for_timeout(1500)
-        if ph.get_by_role('dialog', name='Payout requested').count(): ph.get_by_role('button', name='Later').click()
+        while ph.get_by_role('dialog').count(): ph.get_by_role('dialog').last.get_by_role('button', name='Later').click(); ph.wait_for_timeout(300)
         ph.get_by_role('tab', name='Payouts').click(); ph.get_by_role('button', name='Pay part...').click()
         d2 = ph.get_by_role('dialog', name='Pay part of the balance'); d2.wait_for(); d2.get_by_label('Amount to send now').fill('10'); ph.screenshot(path='/tmp/pp5.png')
         d2.get_by_role('button', name='Cancel').click(); d2.wait_for(state='detached')
