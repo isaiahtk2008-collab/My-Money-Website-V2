@@ -570,7 +570,7 @@ async function copyInvite(name, code) {
   try { const r = await api('admin_settings'); base = (r && r.settings && r.settings.finder_site_url) || ''; } catch (e) { }
   if (!base && !HOST.classList.contains('fp-embed')) base = location.origin + location.pathname;
   const link = base ? base.replace(/[?#].*$/, '') + '?invite=' + encodeURIComponent(code) : '';
-  const text = 'Hi ' + name + ', you are invited to join the finder team.\n' + (link ? 'Open this link to sign up: ' + link + '\n' : '') + 'Your invite code: ' + code + (link ? '' : '\nOpen the finder site, choose Sign up and enter it.') + '\nIt works once.';
+  const text = 'Hey ' + name + '! \uD83D\uDC4B\n\nYou\'re invited to join the Finder team.\n\n' + (link ? '\uD83D\uDC49 Sign up here:\n' + link + '\n\n' : '') + '\uD83D\uDD11 Your invite code: ' + code + (link ? '' : '\n\nOpen the finder site, choose Sign up and enter it.') + '\n\n\u26A0\uFE0F Heads up: this invite only works once, so use it on your own device and don\'t share it.\n\nAny trouble signing up, just message me.';
   try { await navigator.clipboard.writeText(text); toast(link ? 'Invite message copied.' : 'Invite message copied. Add the finder site address in Settings to include a link.'); } catch (e) { toast('Could not copy. Select the code instead.'); }
 }
 function signUp() {
