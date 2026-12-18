@@ -2,6 +2,8 @@
 # You record a payment with a screenshot; the scout cannot dismiss "Did your $X arrive?", confirms with a screenshot (scan + edit), a copy of the same picture is refused,
 # then a second payment is disputed and you resolve it. Phone and desktop sizes.
 import json, subprocess, pathlib, sys, os, tempfile
+import sys; sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parent / 'helpers'))
+from finder_ui import open_scout
 from PIL import Image, ImageDraw
 from playwright.sync_api import sync_playwright
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -39,7 +41,7 @@ try:
             ad = page('admin', adm, '', size); ad.wait_for_selector('.tab')
             for _ in range(3):
                 if ad.get_by_role('dialog').count(): ad.get_by_role('dialog').last.get_by_role('button', name='Later').click(); ad.wait_for_timeout(200)
-            ad.get_by_role('tab', name='Payouts').click(); ad.get_by_role('button', name='Pay part...').first.click()
+            ad.get_by_role('tab', name='Payouts').click(); open_scout(ad); ad.get_by_role('button', name='Pay part...').first.click()
             d = ad.get_by_role('dialog', name='Pay part of the balance'); d.wait_for(); d.get_by_label('Amount to send now').fill('10')
             d.get_by_label('Screenshot of your sent screen (optional)').set_input_files(sent_for(label))
             d.get_by_text(__import__('re').compile('Screenshot read|Could not read the screenshot')).first.wait_for(timeout=90000)
@@ -66,7 +68,7 @@ try:
         ad = page('admin', adm, '', {'width': 390, 'height': 844}); ad.wait_for_selector('.tab')
         for _ in range(4):
             if ad.get_by_role('dialog').count(): ad.get_by_role('dialog').last.get_by_role('button', name='Later').click(); ad.wait_for_timeout(200)
-        ad.get_by_role('tab', name='Payouts').click(); ad.get_by_role('button', name='Pay $10 balance').click()
+        ad.get_by_role('tab', name='Payouts').click(); open_scout(ad); ad.get_by_role('button', name='Pay $10 balance').click()
         d = ad.get_by_role('dialog', name='Record payment'); d.wait_for()
         ok('pay balance opens the same record form with the amount fixed', d.get_by_label('Amount to send now').is_disabled() or d.get_by_label('Amount to send now').get_attribute('readonly') is not None)
         d.get_by_role('button', name='Mark sent').click(); d.get_by_role('button', name='Tap again: mark $10 sent').click()

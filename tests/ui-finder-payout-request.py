@@ -1,6 +1,8 @@
 # Run with: python3 tests/ui-finder-payout-request.py   (needs playwright + chromium). Local mock sheet only.
 # Scout asks for a payout on a phone screen, your side gets the pop-up once, and paying closes the request.
 import json, subprocess, pathlib, sys
+import sys; sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parent / 'helpers'))
+from finder_ui import open_scout
 from playwright.sync_api import sync_playwright
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 srv = subprocess.Popen(['node', 'tests/helpers/finder-ui-seed.mjs'], cwd=ROOT, stdout=subprocess.PIPE, text=True)
@@ -58,7 +60,7 @@ try:
         assert 'sam@example.com' in pop.inner_text() and '$' in pop.inner_text(); ad.screenshot(path='/tmp/a1.png')
         pop.get_by_role('button', name='View in Payouts').click(); ad.get_by_text('Payout requests (1)').wait_for(); ad.screenshot(path='/tmp/a2.png')
         ad.reload(); ad.wait_for_timeout(3000); assert ad.get_by_role('dialog').count() == 0, 'pop-up came back'
-        ad.get_by_role('tab', name='Payouts').click(); ad.get_by_role('button', name='Pay $').click(); dlg = ad.get_by_role('dialog', name='Record payment'); dlg.get_by_role('button', name='Mark sent').click(); dlg.get_by_role('button', name='Tap again').click(); ad.get_by_role('dialog').get_by_role('button', name='Done').click()
+        ad.get_by_role('tab', name='Payouts').click(); open_scout(ad); ad.get_by_role('button', name='Pay $').click(); dlg = ad.get_by_role('dialog', name='Record payment'); dlg.get_by_role('button', name='Mark sent').click(); dlg.get_by_role('button', name='Tap again').click(); ad.get_by_role('dialog').get_by_role('button', name='Done').click()
         ad.get_by_text('Payout requests (1)').wait_for(state='detached')
         confirm_all(t)
         sc.reload(); sc.get_by_role('dialog', name='Money just landed').get_by_role('button', name='Nice').click(); earn(sc); sc.wait_for_timeout(3000)

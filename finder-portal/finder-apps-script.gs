@@ -2165,7 +2165,12 @@ function scoutMonth_(finds) {
   let inExp = 0;
   try { expRows_().forEach(r => { if (r.id.indexOf('sp') === 0 && monthOf(r.day) === month) inExp += r.cents; }); } catch (e) { }
   const inCost = finds.reduce((a, r) => a + (r['Purchased'] === 'yes' && !r['Pay Expense ID'] && r['Paid At'] && localDay_(r['Paid At']).slice(0, 7) === month ? cents_(r['Pay Amount']) : 0), 0);
-  return { month: month, expenses: inExp / 100, deviceCost: inCost / 100 };
+  // Day-by-day history for the Payouts charts (added only; the month totals above are unchanged). [yyyy-MM-dd, dollars] pairs.
+  const dayOf = v => { if (v instanceof Date) { try { return Utilities.formatDate(v, cfg_('timezone'), 'yyyy-MM-dd'); } catch (e) { return v.toISOString().slice(0, 10); } } const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(String(v)); return m ? m[3] + '-' + ('0' + m[1]).slice(-2) + '-' + ('0' + m[2]).slice(-2) : String(v).slice(0, 10); };
+  const expSeries = [], costSeries = [];
+  try { expRows_().forEach(r => { if (r.id.indexOf('sp') === 0 && r.cents) expSeries.push([dayOf(r.day), r.cents / 100]); }); } catch (e) { }
+  try { finds.forEach(r => { if (r['Purchased'] === 'yes' && !r['Pay Expense ID'] && r['Paid At'] && cents_(r['Pay Amount'])) costSeries.push([localDay_(r['Paid At']), cents_(r['Pay Amount']) / 100]); }); } catch (e) { }
+  return { month: month, expenses: inExp / 100, deviceCost: inCost / 100, expSeries: expSeries, costSeries: costSeries };
 }
 
 function payRow_(r) {

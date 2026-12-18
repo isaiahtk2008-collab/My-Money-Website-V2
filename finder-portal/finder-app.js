@@ -1715,63 +1715,201 @@ async function payouts(box) {
     } }, 'Save'), note), h('div', { class: 'mute' }, 'Paid once per lead, when it first goes In negotiation. New negotiations only.'));
   }
   const asks = j.finders.filter(f => f.request);
-  if (asks.length) box.append(h('div', { class: 'card pay-reqs' }, h('h3', null, 'Payout requests (' + asks.length + ')'), ...asks.map(f => h('div', { class: 'pop-item' },
-    h('div', { class: 'row between' }, h('span', { class: 'grow' }, h('b', null, nm(f.name, f.username)), h('div', { class: 'mute' }, f.request.email + ' · ' + fmt(f.request.at))), h('b', { class: 'led-bal' }, cad(f.request.amount))),
-    f.request.sent > 0 ? h('div', { class: 'mute' }, cad(f.request.sent) + ' of the ' + cad(f.request.requested) + ' they asked for is already sent.') : null,
-    copyBar(f, () => f.request.amount))),
-    h('div', { class: 'mute' }, 'Send the e-Transfer, then use Pay balance on their card below to close the request, or Pay part if you are sending only some of it now. A part payment keeps the request open until the amount they asked for is sent.')));
-  const ex = j.expenses;
-  if (ex) box.append(h('div', { class: 'card scout-month' }, h('h3', null, 'Scout money this month'),
+  const ex = j.expenses, sorted = j.finders.slice().sort((x, y) => payBalance(y).owing - payBalance(x).owing), byFid = {}; j.finders.forEach(f => { byFid[f.finderId] = f; });
+  const openScout = f => scoutPop(f, j, ex);
+  const rates = h('details', { class: 'card pay-rates' }, h('summary', null, h('b', null, 'Pay rates and settings')), rateCard);
+  const E = payEvents(j, ex), topBox = h('div', { class: 'pt-wrap' });
+  const paintTop = () => {
+    topBox.textContent = '';
+    const chips = h('div', { class: 'ph-chips pt-chips', role: 'group', 'aria-label': 'Time period' }, P_RANGES.map(([k, l]) => h('button', { type: 'button', class: 'ph-chip' + (PAYUI.r === k ? ' on' : ''), 'aria-pressed': String(PAYUI.r === k), onclick: () => { PAYUI.r = k; paintTop(); } }, l)));
+    const cu = PAYUI.r === 'C' ? h('div', { class: 'row pt-custom' }, h('label', null, 'From', h('input', { type: 'date', max: today(), value: PAYUI.cs || '', 'aria-label': 'From date', onchange: ev => { PAYUI.cs = ev.currentTarget.value; paintTop(); } })), h('label', null, 'To', h('input', { type: 'date', max: today(), value: PAYUI.ce || '', 'aria-label': 'To date', onchange: ev => { PAYUI.ce = ev.currentTarget.value; paintTop(); } }))) : null;
+    const top = payCalc('paid', PAYUI.r, E);
+    const tiles = h('div', { class: 'pt-grid' }, P_METRICS.map(([m, label]) => {
+      const c = payCalc(m, PAYUI.r, E), dl = payDelta(c), green = m === 'owed' && c.total > 0;
+      return h('button', { type: 'button', class: 'pt', 'aria-label': label + ' ' + (c.noData ? 'not available' : cad(c.total)) + '. Open the chart.', onclick: () => payChartPop(m, j, E, byFid) },
+        h('span', { class: 'mute pt-l' }, label), h('b', { class: 'pt-v' + (green ? ' ok' : '') }, c.noData ? '\u2014' : cad(c.total)), paySpark(c.buckets),
+        h('span', { class: 'pt-foot' }, dl ? h('span', { class: 'pt-d ' + dl.cls }, dl.text) : h('span', { class: 'mute' }, c.noData ? 'Needs the script update' : ''), h('span', { class: 'mute' }, 'View chart \u203A')));
+    }));
+    put(topBox, chips, cu, h('div', { class: 'mute pt-range' }, top.range + (top.prevText ? ' \u00B7 compared with ' + top.prevText : '')), tiles);
+  };
+  paintTop();
+  const owedSc = sorted.filter(f => payBalance(f).owing > 0), owedTotal = Math.round(owedSc.reduce((n, f) => n + payBalance(f).owing, 0) * 100) / 100;
+  const scBody = h('div', { class: 'sc-grid' }, sorted.map(f => {
+    const b = payBalance(f), on = b.owing > 0;
+    return h('button', { type: 'button', class: 'sq' + (on ? ' owed' : ''), 'aria-label': nm(f.name, f.username) + ', ' + (on ? 'owed ' + cad(b.owing) : 'nothing owed') + '. Open.', onclick: () => openScout(f) },
+      finderAvatar(f.finderId, f.name, 34), h('b', { class: 'sq-n' }, nm(f.name, f.username)), h('span', { class: 'mute sq-i' }, f.finderId), h('b', { class: 'sq-a' + (on ? ' ok' : '') }, cad(b.owing)), on ? h('span', { class: 'sq-pay' }, 'Pay') : h('span', { class: 'sq-pay none' }, '\u00A0'));
+  }));
+  const scSum = h('span', { class: owedSc.length ? 'ok' : 'mute' }, owedSc.length ? owedSc.length + ' owed \u00B7 ' + cad(owedTotal) + ' ready to pay' : 'Nobody is owed anything');
+  const scArrow = h('span', { class: 'mute', 'aria-hidden': 'true' }, PAYUI.scOpen ? '\u2303' : '\u2304');
+  const scHead = h('button', { type: 'button', class: 'sc-head', 'aria-expanded': String(!!PAYUI.scOpen), onclick: () => { PAYUI.scOpen = !PAYUI.scOpen; scBody.style.display = PAYUI.scOpen ? '' : 'none'; scHead.setAttribute('aria-expanded', String(PAYUI.scOpen)); scArrow.textContent = PAYUI.scOpen ? '\u2303' : '\u2304'; } },
+    h('b', null, 'Scouts (' + j.finders.length + ')'), h('span', { class: 'grow' }), scSum, scArrow);
+  if (!PAYUI.scOpen) scBody.style.display = 'none';
+  const scCard = h('div', { class: 'card sc-card' }, scHead, scBody);
+  const monthCard = ex ? h('div', { class: 'card scout-month' }, h('h3', null, 'Scout money this month'),
     ex.ready ? h('div', { class: 'led-rows' },
       h('div', { class: 'led-row' }, h('span', null, 'In your Expenses'), h('span', null, cad(ex.expenses))),
       h('div', { class: 'led-row' }, h('span', null, 'Finder fees paid, counted in device cost'), h('span', null, cad(ex.deviceCost))),
       h('div', { class: 'led-row tot' }, h('span', null, 'Total'), h('span', null, cad(Math.round((ex.expenses + ex.deviceCost) * 100) / 100))))
-      : msg('warn', 'Nothing can be added: your Expenses tab needs the columns Item Purchased, Date of Purchase, Amount and Row ID.')));
-  const rates = h('details', { class: 'card pay-rates' }, h('summary', null, h('b', null, 'Pay rates and settings')), rateCard);
-  const owedNow = Math.round(j.finders.reduce((n, f) => n + payBalance(f).owing, 0) * 100) / 100, mo = new Date().toISOString().slice(0, 7);
-  const paidMonth = Math.round((j.payments || []).filter(x => x.status !== 'Cancelled' && String(x.at).slice(0, 7) === mo).reduce((n, x) => n + x.amount, 0) * 100) / 100;
-  box.append(h('div', { class: 'ph-top' }, h('div', { class: 'ph-met' }, h('span', { class: 'mute' }, 'Owed now'), h('b', null, cad(owedNow))), h('div', { class: 'ph-met' }, h('span', { class: 'mute' }, 'Paid this month'), h('b', null, cad(paidMonth))),
-    ex && ex.ready ? h('div', { class: 'ph-met' }, h('span', { class: 'mute' }, 'In your Expenses'), h('b', null, cad(ex.expenses))) : null),
-    h('div', { class: 'row', style: 'flex-wrap:wrap' }, h('button', { type: 'button', class: 'btn', onclick: () => logEarlierPop(j.finders) }, 'Add an earlier payment'), h('button', { type: 'button', class: 'btn', onclick: async ev => {
-      const bt = ev.currentTarget; bt.disabled = true; let x; try { x = await api('admin_pay_verify'); } catch (e) { x = null; } bt.disabled = false;
-      toastNote(!x || !x.ok ? 'Could not check.' : x.bad.length ? 'These receipts do not match their record code: ' + x.bad.join(', ') : 'All ' + x.checked + ' records match.');
-    } }, 'Verify records'), h('button', { class: 'btn', onclick: () => exportPay('all-payouts.csv', [].concat(...j.finders.map(f => f.items)), true) }, 'Export everything (CSV)')));
-  const owedBox = h('div'), sorted = j.finders.slice().sort((x, y) => payBalance(y).owing - payBalance(x).owing);
-  sorted.forEach(f => {
-    const owing = f.items.filter(x => !x.paidAt), b = payBalance(f), negIds = (f.neg && f.neg.owingIds) || [];
-    const msgBox = h('div'), refIn = h('input', { maxlength: '60', placeholder: 'e-Transfer reference (optional)', 'aria-label': 'e-Transfer reference' });
-    // What this payment does to Expenses: new rows, pay already in there, and finder fees that stay in device cost.
-    const sp = ex && ex.ready ? f.split : null, already = sp ? Math.round((b.owing - sp.toExpense - sp.inCost) * 100) / 100 : 0;
-    const sentIn = sp && sp.toExpense > 0 ? h('input', { type: 'date', max: today(), 'aria-label': 'Date sent (optional)' }) : null;
-    const splitLine = sp && b.owing > 0 ? h('div', { class: 'mute split-line', style: 'margin-top:8px' }, [sp.toExpense > 0 ? 'Paying this adds ' + cad(sp.toExpense) + ' to Expenses.' : 'Paying this adds nothing new to Expenses.',
-      already > 0 ? cad(already) + ' is already in Expenses.' : '', sp.inCost > 0 ? cad(sp.inCost) + " is finder fees on devices you bought (in their cost)." : ''].filter(Boolean).join(' ')) : null;
-    // One button pays the whole balance: finder fees and negotiation pay together.
-    const payAll = async () => {
-      const sentOn = sentIn ? sentIn.value : '';
-      if (owing.length) { const x = await api('admin_mark_paid', { findIds: owing.map(o => o.findId), ref: refIn.value, sentOn: sentOn }); if (!x.ok) { msgBox.append(msg('err', x.message || 'Failed.')); return; } }
-      if (negIds.length) { const x = await api('admin_neg_paid', { findIds: negIds, note: refIn.value, sentOn: sentOn }); if (!x.ok) { msgBox.append(msg('err', x.message || 'Finder fees saved, negotiation pay failed.')); render(); return; } }
-      render();
-    };
-    const open = !!f.request, more = h('div', { class: 'pay-more' }, ledgerRows(b, f.stats.bought, false), b.owing > 0 ? copyBar(f, () => b.owing) : null, splitLine, b.owing > 0 ? refIn : null,
-      sentIn ? h('label', null, 'Date sent (optional)', sentIn) : null, f.items.length ? payList(f.items, x => { S.openFind = x.findId; render(); }) : null);
-    if (!open) more.style.display = 'none';
-    const tgl = h('button', { type: 'button', class: 'btn', 'aria-expanded': String(open), onclick: () => { const show = more.style.display === 'none'; more.style.display = show ? '' : 'none'; tgl.setAttribute('aria-expanded', String(show)); tgl.textContent = show ? 'Hide details' : 'Details'; } }, open ? 'Hide details' : 'Details');
-    owedBox.append(h('div', { class: 'card' }, h('div', { class: 'led-top' },
-        h('span', { class: 'who' }, finderAvatar(f.finderId, f.name), h('span', null, h('b', null, nm(f.name, f.username)), h('div', { class: 'mute' }, f.finderId))),
-        h('div', { style: 'text-align:right' }, h('div', { class: 'mute' }, 'Owed now'), h('b', { class: 'led-bal' + (b.owing > 0 ? '' : ' zero') }, cad(b.owing)))),
-      h('div', { class: 'row', style: 'margin-top:8px' },
-        b.owing > 0 ? (f.queue ? h('button', { type: 'button', class: 'btn ok', onclick: () => payPartPopUp(f, b.owing, ex, { fixed: Math.round(b.owing * 100) }) }, 'Pay ' + cad(b.owing) + ' balance') : sureBtn('Pay ' + cad(b.owing) + ' balance', 'Tap again: mark ' + cad(b.owing) + ' paid', 'ok', payAll)) : null,
-        b.owing > 0 && f.queue ? h('button', { type: 'button', class: 'btn', onclick: () => payPartPopUp(f, b.owing, ex) }, 'Pay part...') : null,
-        ex && ex.ready ? h('button', { type: 'button', class: 'btn', onclick: () => extraPopUp(f) }, 'Add bonus or extra') : null,
-        f.items.length ? h('button', { class: 'btn', onclick: () => exportPay(f.name.replace(/[^\w-]+/g, '_') + '-payouts.csv', f.items, true) }, 'Export CSV') : null, tgl), msgBox, more));
+      : msg('warn', 'Nothing can be added: your Expenses tab needs the columns Item Purchased, Date of Purchase, Amount and Row ID.')) : null;
+  const reqCard = asks.length ? h('div', { class: 'card pay-reqs' }, h('h3', null, 'Payout requests (' + asks.length + ')'), ...asks.map(f => h('div', { class: 'pop-item' },
+    h('div', { class: 'row between' }, h('span', { class: 'grow' }, h('b', null, nm(f.name, f.username)), h('div', { class: 'mute' }, f.request.email + ' \u00B7 ' + fmt(f.request.at))), h('b', { class: 'led-bal' }, cad(f.request.amount))),
+    f.request.sent > 0 ? h('div', { class: 'mute' }, cad(f.request.sent) + ' of the ' + cad(f.request.requested) + ' they asked for is already sent.') : null,
+    copyBar(f, () => f.request.amount), h('button', { type: 'button', class: 'btn ok', style: 'margin-top:8px', onclick: () => openScout(f) }, 'Open ' + nm(f.name, f.username) + ' to pay'))),
+    h('div', { class: 'mute' }, 'Send the e-Transfer, then open the scout above and use Pay balance to close the request, or Pay part if you are sending only some of it now. A part payment keeps the request open until the amount they asked for is sent.')) : null;
+  const actions = h('div', { class: 'row', style: 'flex-wrap:wrap' }, h('button', { type: 'button', class: 'btn', onclick: () => logEarlierPop(j.finders) }, 'Add an earlier payment'), h('button', { type: 'button', class: 'btn', onclick: async ev => {
+    const bt = ev.currentTarget; bt.disabled = true; let x; try { x = await api('admin_pay_verify'); } catch (e) { x = null; } bt.disabled = false;
+    toastNote(!x || !x.ok ? 'Could not check.' : x.bad.length ? 'These receipts do not match their record code: ' + x.bad.join(', ') : 'All ' + x.checked + ' records match.');
+  } }, 'Verify records'), h('button', { class: 'btn', onclick: () => exportPay('all-payouts.csv', [].concat(...j.finders.map(f => f.items)), true) }, 'Export everything (CSV)'));
+  box.append(topBox, monthCard || '', scCard, reqCard || '', actions, payHistory(j, openScout), rates);
+}
+// One scout's full card (balance, what it is made of, pay buttons, every lead) in a pop-up. Everything the old card did lives here.
+function scoutPop(f, j, ex) {
+  const owing = f.items.filter(x => !x.paidAt), b = payBalance(f), negIds = (f.neg && f.neg.owingIds) || [];
+  const pop = popUp(nm(f.name, f.username)), msgBox = h('div'), refIn = h('input', { maxlength: '60', placeholder: 'e-Transfer reference (optional)', 'aria-label': 'e-Transfer reference' });
+  const sp = ex && ex.ready ? f.split : null, already = sp ? Math.round((b.owing - sp.toExpense - sp.inCost) * 100) / 100 : 0;
+  const sentIn = sp && sp.toExpense > 0 ? h('input', { type: 'date', max: today(), 'aria-label': 'Date sent (optional)' }) : null;
+  const splitLine = sp && b.owing > 0 ? h('div', { class: 'mute split-line', style: 'margin-top:8px' }, [sp.toExpense > 0 ? 'Paying this adds ' + cad(sp.toExpense) + ' to Expenses.' : 'Paying this adds nothing new to Expenses.',
+    already > 0 ? cad(already) + ' is already in Expenses.' : '', sp.inCost > 0 ? cad(sp.inCost) + " is finder fees on devices you bought (in their cost)." : ''].filter(Boolean).join(' ')) : null;
+  // One button pays the whole balance: finder fees and negotiation pay together.
+  const payAll = async () => {
+    const sentOn = sentIn ? sentIn.value : '';
+    if (owing.length) { const x = await api('admin_mark_paid', { findIds: owing.map(o => o.findId), ref: refIn.value, sentOn: sentOn }); if (!x.ok) { msgBox.append(msg('err', x.message || 'Failed.')); return; } }
+    if (negIds.length) { const x = await api('admin_neg_paid', { findIds: negIds, note: refIn.value, sentOn: sentOn }); if (!x.ok) { msgBox.append(msg('err', x.message || 'Finder fees saved, negotiation pay failed.')); pop.close(); render(); return; } }
+    pop.close(); render();
+  };
+  pop.box.classList.add('sc-pop');
+  put(pop.box, h('div', { class: 'led-top' },
+      h('span', { class: 'who' }, finderAvatar(f.finderId, f.name), h('span', null, h('b', null, nm(f.name, f.username)), h('div', { class: 'mute' }, f.finderId))),
+      h('div', { style: 'text-align:right' }, h('div', { class: 'mute' }, 'Owed now'), h('b', { class: 'led-bal' + (b.owing > 0 ? '' : ' zero') }, cad(b.owing)))),
+    h('div', { class: 'row', style: 'flex-wrap:wrap' },
+      b.owing > 0 ? (f.queue ? h('button', { type: 'button', class: 'btn ok', onclick: () => { pop.close(); payPartPopUp(f, b.owing, ex, { fixed: Math.round(b.owing * 100) }); } }, 'Pay ' + cad(b.owing) + ' balance') : sureBtn('Pay ' + cad(b.owing) + ' balance', 'Tap again: mark ' + cad(b.owing) + ' paid', 'ok', payAll)) : null,
+      b.owing > 0 && f.queue ? h('button', { type: 'button', class: 'btn', onclick: () => { pop.close(); payPartPopUp(f, b.owing, ex); } }, 'Pay part...') : null,
+      ex && ex.ready ? h('button', { type: 'button', class: 'btn', onclick: () => { pop.close(); extraPopUp(f); } }, 'Add bonus or extra') : null,
+      f.items.length ? h('button', { class: 'btn', onclick: () => exportPay(f.name.replace(/[^\w-]+/g, '_') + '-payouts.csv', f.items, true) }, 'Export CSV') : null),
+    msgBox, ledgerRows(b, f.stats.bought, false), b.owing > 0 ? copyBar(f, () => b.owing) : null, splitLine, b.owing > 0 ? refIn : null,
+    sentIn ? h('label', null, 'Date sent (optional)', sentIn) : null, f.items.length ? payList(f.items, x => { pop.close(); S.openFind = x.findId; render(); }) : null,
+    h('button', { type: 'button', class: 'btn', onclick: () => pop.close() }, 'Close'));
+}
+/* ----- the four tiles, their sparklines and the big chart ----- */
+// DOM append() writes the word "null" for a null; this skips empty parts the way h() does.
+const put = (el, ...kids) => { kids.flat(9).forEach(c => { if (c == null || c === false) return; el.append(c.nodeType ? c : document.createTextNode(String(c))); }); return el; };
+const PAYUI = { r: 'M', cs: '', ce: '', scOpen: false };
+const P_RANGES = [['T', 'Today'], ['W', 'WTD'], ['M', 'This month'], ['D30', '30D'], ['D90', '90D'], ['Y', 'YTD'], ['Y12', '12M'], ['A', 'All'], ['C', 'Custom']];
+const P_METRICS = [['paid', 'Paid to scouts'], ['owed', 'Owed now'], ['exp', 'In your Expenses'], ['cost', 'Finder fees in device cost']];
+const P_MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const pDay = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const pDate = s => { const p = String(s).slice(0, 10).split('-').map(Number); return new Date(p[0], p[1] - 1, p[2], 12); };
+const pAdd = (s, n) => { const d = pDate(s); d.setDate(d.getDate() + n); return pDay(d); };
+const pDiff = (a, b) => Math.round((pDate(b) - pDate(a)) / 864e5);
+const pShort = s => { const d = pDate(s); return P_MON[d.getMonth()] + ' ' + d.getDate(); };
+const pLong = s => pShort(s) + ', ' + pDate(s).getFullYear();
+const pOk = s => /^\d{4}-\d{2}-\d{2}/.test(String(s || ''));
+// Everything the charts need, worked out from what the Payouts page already loaded. Nothing here is saved anywhere.
+function payEvents(j, ex) {
+  const covered = new Set(); (j.payments || []).forEach(x => (x.covered || []).forEach(id => covered.add(id)));
+  const paid = [], r2 = v => Math.round(v * 100) / 100;
+  (j.payments || []).forEach(x => { if (x.status === 'Cancelled') return; const d = String(x.sentOn || x.at || '').slice(0, 10); if (pOk(d)) paid.push({ d: d, v: x.amount, who: x.name || x.finderId, h: x.at && String(x.at).slice(0, 10) === d && !isNaN(new Date(x.at)) ? new Date(x.at).getHours() : -1 }); });
+  const items = [];
+  j.finders.forEach(f => f.items.forEach(x => {
+    if (x.paidAt && !covered.has(x.findId) && pOk(x.paidAt)) paid.push({ d: String(x.paidAt).slice(0, 10), v: x.amount, who: f.name || f.finderId, h: -1 });
+    if (pOk(x.date)) items.push({ d: String(x.date).slice(0, 10), p: x.paidAt && pOk(x.paidAt) ? String(x.paidAt).slice(0, 10) : '', v: x.amount });
+  }));
+  const owedNow = r2(j.finders.reduce((n, f) => n + payBalance(f).owing, 0));
+  const series = a => Array.isArray(a) ? a.filter(p => pOk(p[0])).map(p => ({ d: String(p[0]).slice(0, 10), v: +p[1] || 0 })) : null;
+  const E = { paid: paid, items: items, owedNow: owedNow, exp: ex && ex.ready ? series(ex.expSeries) : null, cost: ex && ex.ready ? series(ex.costSeries) : null, ex: ex };
+  const all = paid.concat(items, E.exp || [], E.cost || []).map(x => x.d).sort();
+  E.first = all[0] || '';
+  return E;
+}
+function payOwedAt(E, d) { let n = 0; E.items.forEach(x => { if (x.d <= d && (!x.p || x.p > d)) n += x.v; }); return Math.round(n * 100) / 100; }
+function payCalc(m, R, E, own) {
+  const T = pDay(new Date()), r2 = v => Math.round(v * 100) / 100;
+  let s = T, e = T;
+  if (R === 'W') s = pAdd(T, -((pDate(T).getDay() + 6) % 7)); else if (R === 'M') s = T.slice(0, 8) + '01'; else if (R === 'D30') s = pAdd(T, -29); else if (R === 'D90') s = pAdd(T, -89);
+  else if (R === 'Y') s = T.slice(0, 4) + '-01-01'; else if (R === 'Y12') s = pAdd(T, -364); else if (R === 'A') s = E.first && E.first < T ? E.first : pAdd(T, -29);
+  else if (R === 'C') { s = (own && own.cs) || PAYUI.cs || T.slice(0, 8) + '01'; e = (own && own.ce) || PAYUI.ce || T; if (e < s) { const t = s; s = e; e = t; } if (e > T) e = T; if (s > T) s = T; }
+  const n = pDiff(s, e) + 1, bal = m === 'owed', evs = m === 'owed' ? [] : m === 'paid' ? E.paid : E[m];
+  const out = { range: R === 'T' ? pLong(T) : pShort(s) + ' \u2013 ' + pShort(e) + ', ' + pDate(e).getFullYear(), prevText: '', buckets: [], total: 0, prev: null, noData: false, start: s, end: e, events: [] };
+  if ((m === 'exp' || m === 'cost') && !evs) {
+    // The script has not been updated yet: only this month's total is known.
+    out.noData = R !== 'M'; out.total = R === 'M' ? (E.ex ? (m === 'exp' ? E.ex.expenses : E.ex.deviceCost) : 0) || 0 : 0;
+    out.buckets = [{ lab: 'Month', v: out.total, tip: 'This month: ' + cad(out.total) }]; return out;
+  }
+  const slots = [];
+  if (R === 'T') { const hr = new Date().getHours(); for (let k = 0; k <= hr; k++) slots.push({ a: T, b: T, hr: k, lab: k % 3 === 0 ? (k % 12 || 12) + (k < 12 ? 'a' : 'p') : '', tip: (k % 12 || 12) + (k < 12 ? 'am' : 'pm') }); }
+  else if (n <= 31) for (let k = 0; k < n; k++) { const d = pAdd(s, k); slots.push({ a: d, b: d, lab: R === 'W' ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][pDate(d).getDay()] : String(pDate(d).getDate()), tip: pShort(d) }); }
+  else if (n <= 100) for (let k = 0; k < n; k += 7) { const a = pAdd(s, k), b = pAdd(s, Math.min(k + 6, n - 1)); slots.push({ a: a, b: b, lab: pShort(a), tip: 'Week of ' + pShort(a) }); }
+  else { let d = s; while (d <= e) { const dd = pDate(d), last = pDay(new Date(dd.getFullYear(), dd.getMonth() + 1, 0, 12)), b = last < e ? last : e; slots.push({ a: d, b: b, lab: P_MON[dd.getMonth()], tip: P_MON[dd.getMonth()] + ' ' + dd.getFullYear() }); d = pAdd(b, 1); } }
+  const inRange = (ev, a, b) => ev.d >= a && ev.d <= b;
+  slots.forEach(sl => {
+    let v;
+    if (bal) v = sl.b >= T ? E.owedNow : payOwedAt(E, sl.b);
+    else v = r2(evs.filter(ev => inRange(ev, sl.a, sl.b) && (R !== 'T' || (m !== 'paid' ? sl.hr === slots.length - 1 : (ev.h >= 0 ? ev.h : slots.length - 1) === sl.hr))).reduce((a, ev) => a + ev.v, 0));
+    out.buckets.push({ lab: sl.lab, v: v, tip: sl.tip + ': ' + cad(v) });
   });
-  box.append(h('h3', { style: 'margin-top:14px' }, 'Scouts'), owedBox, payHistory(j), rates);
+  out.events = bal ? [] : evs.filter(ev => inRange(ev, s, e));
+  out.total = bal ? (out.buckets.length ? out.buckets[out.buckets.length - 1].v : 0) : r2(out.buckets.reduce((a, x) => a + x.v, 0));
+  if (R !== 'A') {
+    const ps = pAdd(s, -n), pe = pAdd(s, -1); out.prevText = R === 'T' ? pShort(pe) : pShort(ps) + ' \u2013 ' + pShort(pe);
+    out.prev = bal ? payOwedAt(E, pe) : r2(evs.filter(ev => inRange(ev, ps, pe)).reduce((a, ev) => a + ev.v, 0));
+  }
+  return out;
+}
+// Red when it went up, green when it went down (it is money going out), like the mockup.
+function payDelta(c) {
+  if (c.noData || c.prev === null || c.prev === undefined) return null;
+  if (!c.prev) return c.total ? { text: 'New', cls: 'up' } : null;
+  const p = Math.round(Math.abs(c.total - c.prev) / c.prev * 100); if (!p) return { text: '0%', cls: 'flat' };
+  return c.total > c.prev ? { text: '\u2191 ' + p + '%', cls: 'up' } : { text: '\u2193 ' + p + '%', cls: 'down' };
+}
+function paySpark(buckets) {
+  const v = buckets.map(b => b.v), mx = Math.max.apply(null, v.concat([1])), n = Math.max(v.length - 1, 1);
+  const pts = (v.length > 1 ? v : [v[0] || 0, v[0] || 0]).map((x, i, a) => (Math.round(i / Math.max(a.length - 1, 1) * 840) / 10) + ',' + (Math.round((30 - x / mx * 24) * 10) / 10)).join(' ');
+  const s = document.createElement('span'); s.className = 'pt-spark'; s.setAttribute('aria-hidden', 'true');
+  s.innerHTML = '<svg viewBox="0 0 84 34" preserveAspectRatio="none"><polyline fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="' + pts + '"/></svg>'; return s;
+}
+// The big chart: the same four numbers with every time frame, a bar per day, week or month, and who it was made of.
+function payChartPop(m, j, E, byFid) {
+  const title = P_METRICS.find(x => x[0] === m)[1];
+  let R = PAYUI.r; const own = { cs: PAYUI.cs, ce: PAYUI.ce };
+  const pop = popUp(title), body = h('div', { class: 'pc-body' }); pop.box.classList.add('pc-pop');
+  const draw = () => {
+    body.textContent = '';
+    const c = payCalc(m, R, E, own), dl = payDelta(c);
+    const chips = h('div', { class: 'ph-chips', role: 'group', 'aria-label': 'Time frame' }, P_RANGES.map(([k, l]) => h('button', { type: 'button', class: 'ph-chip' + (R === k ? ' on' : ''), 'aria-pressed': String(R === k), onclick: () => { R = k; draw(); } }, l)));
+    const cu = R === 'C' ? h('div', { class: 'row pt-custom' }, h('label', null, 'From', h('input', { type: 'date', max: today(), value: own.cs || c.start, 'aria-label': 'Chart from date', onchange: ev => { own.cs = ev.currentTarget.value; own.ce = own.ce || c.end; draw(); } })), h('label', null, 'To', h('input', { type: 'date', max: today(), value: own.ce || c.end, 'aria-label': 'Chart to date', onchange: ev => { own.ce = ev.currentTarget.value; own.cs = own.cs || c.start; draw(); } }))) : null;
+    const mx0 = Math.max.apply(null, c.buckets.map(b => b.v).concat([1])), mag = Math.pow(10, Math.floor(Math.log10(mx0)));
+    let nice = Math.ceil(mx0 / mag) * mag; if (nice / mx0 > 1.6) nice = Math.ceil(mx0 / (mag / 2)) * (mag / 2);
+    const step = Math.ceil(c.buckets.length / 10), last = c.buckets.length - 1;
+    const bars = h('div', { class: 'pc-bars' }, c.buckets.map((b, i) => h('div', { class: 'pc-col', title: b.tip, 'aria-label': b.tip, role: 'img' }, h('div', { class: 'pc-barwrap' }, h('div', { class: 'pc-bar' + (i === last ? ' last' : ''), style: 'height:' + (b.v / nice * 100).toFixed(1) + '%;' + (b.v > 0 ? 'min-height:3px' : '') })), h('span', { class: 'pc-lab' }, (i % step === 0 || i === last) ? b.lab : ''))));
+    const axis = h('div', { class: 'pc-axis' }, h('span', null, cad(nice)), h('span', null, cad(nice * 2 / 3)), h('span', null, cad(nice / 3)), h('span', null, '$0'));
+    let listTitle, rows = [];
+    if (m === 'paid') { listTitle = 'Who was paid'; const g = {}; c.events.forEach(ev => { g[ev.who] = (g[ev.who] || 0) + ev.v; }); rows = Object.keys(g).sort((a, b) => g[b] - g[a]).map(k => [k, cad(g[k])]); }
+    else if (m === 'owed') { listTitle = 'Who is owed right now'; rows = j.finders.map(f => [nm(f.name, f.username), payBalance(f).owing]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).map(x => [x[0], cad(x[1])]); if (!rows.length) rows = [['Nobody is owed anything right now', '$0']]; }
+    else { listTitle = m === 'exp' ? 'Entries in this period' : 'Finder fees paid in this period'; rows = c.events.slice().sort((a, b) => (a.d < b.d ? 1 : -1)).slice(0, 25).map(ev => [pLong(ev.d), cad(ev.v)]); if (!rows.length) rows = [[c.noData ? 'History needs the Apps Script update' : 'Nothing in this period', '']]; }
+    put(body, chips, cu, h('div', { class: 'pc-top' }, h('b', { class: 'pc-big' + (m === 'owed' && c.total > 0 ? ' ok' : '') }, c.noData ? '\u2014' : cad(c.total)), dl ? h('span', { class: 'pt-d ' + dl.cls }, dl.text) : null), h('div', { class: 'mute' }, c.range),
+      h('div', { class: 'pc-chart' }, axis, bars), h('h4', { class: 'pc-lt' }, listTitle), h('div', { class: 'led-rows pc-list' }, rows.map(r => h('div', { class: 'led-row' }, h('span', null, r[0]), h('b', null, r[1])))),
+      c.prevText && c.prev !== null ? h('div', { class: 'mute pc-prev' }, 'Compared with ' + c.prevText + ': ' + cad(c.prev)) : null,
+      m === 'owed' ? h('div', { class: 'mute pc-prev' }, 'Past days count finder fees only. Negotiation pay is counted from today.') : null);
+  };
+  pop.box.append(body, h('button', { type: 'button', class: 'btn', onclick: () => pop.close() }, 'Close'));
+  draw();
 }
 /* ---------- payment receipts: proof that a payment was sent and that the scout got it ---------- */
 const PAY_CSS = `.ph-top{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.ph-met{flex:1 1 120px;border:1px solid var(--p-line);border-radius:12px;padding:10px}.ph-met b{display:block;font-size:20px}.ph-chips{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 10px}.ph-chip{border:1px solid var(--p-line);background:none;color:inherit;border-radius:99px;padding:5px 12px;font:inherit;font-size:13px;cursor:pointer}.ph-chip.on{background:var(--p-ok);color:#fff;border-color:var(--p-ok)}.ph-day{font-weight:700;margin:14px 0 4px}.ph-row{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--p-line);cursor:pointer}.ph-more{padding:8px 0 12px}.pay-chip.ph-noreceipt{color:var(--p-warn);border-color:var(--p-warn);background:rgba(255,170,0,.12)}.pay-rates summary{cursor:pointer}.pay-chip{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;font-weight:700;border:1px solid var(--p-line);white-space:nowrap}.pay-chip.Awaiting,.pay-chip.No-reply{color:var(--p-warn);border-color:var(--p-warn)}.pay-chip.Confirmed,.pay-chip.Resolved{color:var(--p-ok);border-color:var(--p-ok)}.pay-chip.Disputed{color:var(--p-bad);border-color:var(--p-bad)}.pay-chip.Cancelled,.pay-chip.Logged{color:var(--p-mute)}
 .pay-thumb{display:block;max-width:100%;max-height:220px;margin:8px 0;border-radius:8px;border:1px solid var(--p-line)}.pay-flag{padding:6px 10px;border-radius:8px;margin:4px 0;font-size:13px;border-left:4px solid var(--p-line)}.pay-flag.green{border-color:var(--p-ok)}.pay-flag.amber{border-color:var(--p-warn)}.pay-flag.red{border-color:var(--p-bad)}.pay-flag.grey{border-color:var(--p-mute)}
 .pay-thread{display:flex;flex-direction:column;gap:6px;margin:8px 0}.pay-thread .m{max-width:85%;padding:8px 12px;border-radius:12px;background:var(--p-card);border:1px solid var(--p-line);font-size:14px;overflow-wrap:anywhere}.pay-thread .m.me{align-self:flex-end;border-color:var(--p-acc)}.pay-thread .m small{display:block;color:var(--p-mute);font-size:11px}
-.pay-reasons{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.pay-reasons .btn.on{border-color:var(--p-acc);font-weight:700}.pay-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--p-line);cursor:pointer}.pay-row:first-child{border-top:0}.pay-code{font-family:ui-monospace,Menlo,monospace;letter-spacing:.04em}`;
+.pay-reasons{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.pay-reasons .btn.on{border-color:var(--p-acc);font-weight:700}.pay-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--p-line);cursor:pointer}.pay-row:first-child{border-top:0}.pay-code{font-family:ui-monospace,Menlo,monospace;letter-spacing:.04em}
+.sc-head .ok,.sq-a.ok{color:var(--p-ok)}.pt-wrap{margin:8px 0}.pt-chips{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch}.pt-chips .ph-chip{flex:0 0 auto;white-space:nowrap}.pt-custom{gap:12px;flex-wrap:wrap;margin:4px 0 8px}.pt-custom label{display:flex;align-items:center;gap:6px;font-size:13px}.pt-range{font-size:13px;margin:0 0 8px}
+.pt-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}@media (min-width:700px){.pt-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.pt{display:flex;flex-direction:column;gap:4px;text-align:left;border:1px solid var(--p-line);background:var(--p-card);color:var(--p-text);border-radius:12px;padding:12px;font:inherit;cursor:pointer;min-height:44px;min-width:0}.pt:hover,.pt:focus-visible{border-color:var(--p-acc)}.pt-l{font-size:12px}.pt-v{font-size:22px;line-height:1.2}.pt-v.ok{color:var(--p-ok)}.pt-spark{display:block;height:34px;color:var(--p-acc)}.pt-spark svg{width:100%;height:100%;display:block}.pt-foot{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:11px}
+.pt-d{border-radius:99px;padding:1px 8px;font-size:11px;font-weight:700}.pt-d.up{color:var(--p-bad);background:color-mix(in srgb,var(--p-bad) 14%,transparent)}.pt-d.down{color:var(--p-ok);background:color-mix(in srgb,var(--p-ok) 14%,transparent)}.pt-d.flat{color:var(--p-mute);border:1px solid var(--p-line)}
+.sc-card{padding:0}.sc-head{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;color:inherit;font:inherit;padding:14px;cursor:pointer;text-align:left;min-height:48px}.sc-head .grow{flex:1}.sc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;padding:0 14px 14px}
+.sq>*{flex:none}.sq{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px;text-align:center;height:140px;padding:10px 6px;border:1px solid var(--p-line);background:var(--p-card);color:var(--p-text);border-radius:12px;font:inherit;cursor:pointer;min-width:0}.sq.owed{border-color:var(--p-ok)}.sq-n{font-size:13px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sq-i{font-size:11px}.sq-a{font-size:16px;color:var(--p-mute)}.sq-a.ok{color:var(--p-ok)}.sq-pay{font-size:11px;font-weight:700;color:var(--p-ok);border:1px solid var(--p-ok);border-radius:99px;padding:0 8px}.sq-pay.none{border-color:transparent}
+.sc-pop{width:min(520px,100%)}.pc-pop{width:min(720px,100%)}.pc-top{display:flex;align-items:center;gap:10px}.pc-big{font-size:30px}.pc-big.ok{color:var(--p-ok)}
+.pc-chart{display:flex;gap:8px;height:190px;margin:10px 0 4px}.pc-axis{display:flex;flex-direction:column;justify-content:space-between;font-size:11px;color:var(--p-mute);text-align:right;padding-bottom:18px}.pc-bars{flex:1;display:flex;align-items:stretch;gap:2px;border-bottom:1px solid var(--p-line);min-width:0}.pc-col{flex:1;display:flex;flex-direction:column;min-width:0}.pc-barwrap{flex:1;display:flex;align-items:flex-end}.pc-bar{width:100%;background:var(--p-acc);border-radius:3px 3px 0 0;opacity:.85}.pc-bar.last{opacity:1}.pc-lab{height:18px;font-size:10px;color:var(--p-mute);text-align:center;white-space:nowrap;overflow:visible}.pc-lt{margin:12px 0 0}.pc-list{margin-top:4px}.pc-prev{font-size:13px;margin-top:6px}
+.ph-card{position:relative}.ph-headrow{align-items:center}.ph-fbtn{display:inline-flex;align-items:center;gap:6px}.ph-badge{background:var(--p-acc);color:#fff;border-radius:99px;font-size:11px;padding:0 7px;min-width:18px;text-align:center}.ph-pop{position:absolute;right:12px;top:52px;z-index:20;width:min(380px,calc(100% - 24px));background:var(--p-card);border:1px solid var(--p-line);border-radius:12px;padding:12px;box-shadow:0 8px 30px rgba(0,0,0,.45);display:flex;flex-direction:column;gap:6px}.ph-active{margin-top:0}@media (max-width:699px){.ph-pop{position:static;width:auto;margin:8px 0;box-shadow:none}}
+.ph-row .who{flex:1}.ph-pend{color:var(--p-mute)}.ph-pend b{color:var(--p-mute)}.ph-pend b.ok{color:var(--p-ok)}.pay-chip.Pending{color:var(--p-mute);border-color:var(--p-line)}`;
 const PAY_REASONS = [['not_yet', 'Not in my bank yet'], ['amount', 'Wrong amount'], ['email', 'Sent to the wrong email'], ['security', 'Asked for a security answer'], ['other', 'Something else']];
 const chipOf = st => h('span', { class: 'pay-chip ' + String(st).replace(' ', '-') }, st);
 async function sha256File(file) { try { const d = await crypto.subtle.digest('SHA-256', await file.arrayBuffer()); return [...new Uint8Array(d)].map(x => x.toString(16).padStart(2, '0')).join(''); } catch (e) { return ''; } }
@@ -1970,7 +2108,7 @@ function logEarlierPop(finders, pre) {
 }
 // Payment history in the style of a bank's activity page: grouped by day, one row per payment, tap a row for its receipt.
 // Payments from before receipts existed show up too, flagged "No receipt", with a way to add the screenshot afterwards.
-function payHistory(j) {
+function payHistory(j, openScout) {
   const byId = {}; j.finders.forEach(f => { byId[f.finderId] = f; });
   const covered = new Set(); (j.payments || []).forEach(x => (x.covered || []).forEach(id => covered.add(id)));
   const rows = (j.payments || []).map(x => ({ kind: 'rcpt', day: String(x.sentOn || x.at || '').slice(0, 10), name: x.name || x.finderId, fid: x.finderId, amount: x.amount, status: x.status, p: x }));
@@ -1978,36 +2116,57 @@ function payHistory(j) {
     f.items.filter(x => x.paidAt && !covered.has(x.findId)).forEach(x => { const d = String(x.paidAt).slice(0, 10), k = d; (g[k] = g[k] || { day: d, amount: 0, ids: [] }); g[k].amount = Math.round((g[k].amount + x.amount) * 100) / 100; g[k].ids.push({ id: x.findId, amount: x.amount }); });
     Object.keys(g).forEach(k => rows.push({ kind: 'none', day: g[k].day, name: f.name || f.finderId, fid: f.finderId, amount: g[k].amount, status: 'No receipt', ids: g[k].ids })); });
   rows.sort((a, b) => (a.day < b.day ? 1 : -1));
-  const F = { q: 'All', who: '', span: 'All time' }, wrap = h('div', { class: 'card ph-card' }), list = h('div'), filt = h('div', { class: 'ph-filters' });
-  filt.style.display = 'none';
-  const QUICK = ['All', 'Awaiting', 'Confirmed', 'Disputed', 'No reply', 'Logged', 'No receipt'], SPAN = ['All time', 'This month', 'Last 30 days'];
+  // Pay that is earned but not sent yet: shown on top in grey, so a lead that went In negotiation or a device you bought is visible straight away.
+  const pend = [];
+  j.finders.forEach(f => {
+    const t = f.totals || { owing: 0 }, un = f.items.filter(x => !x.paidAt), nz = f.neg || { owing: 0, count: 0, owingIds: [] }, nn = (nz.owingIds || []).length || nz.count || 0;
+    if (t.owing > 0 && un.length) pend.push({ kind: 'pend', day: '', name: f.name || f.finderId, fid: f.finderId, amount: t.owing, status: 'Pending', sub: un.length + ' lead' + (un.length === 1 ? '' : 's') + (un.some(x => x.bought !== false) ? ' \u00B7 you bought ' + un.filter(x => x.bought !== false).length : '') + ' \u00B7 finder fee', leads: un.map(x => [x.title, x.amount]) });
+    if (nz.owing > 0) pend.push({ kind: 'pend', day: '', name: f.name || f.finderId, fid: f.finderId, amount: nz.owing, status: 'Pending', sub: nn + ' lead' + (nn === 1 ? '' : 's') + ' In negotiation \u00B7 negotiation pay', leads: [] });
+  });
+  pend.sort((a, b) => b.amount - a.amount);
+  const all = pend.concat(rows);
+  const F = { q: 'All', who: '', span: 'All time' }, wrap = h('div', { class: 'card ph-card' }), list = h('div'), pop = h('div', { class: 'ph-filters ph-pop' }), actv = h('div', { class: 'ph-chips ph-active' });
+  pop.style.display = 'none';
+  let lim = 150;
+  const QUICK = ['All', 'Pending', 'Awaiting', 'Confirmed', 'Disputed', 'No reply', 'Logged', 'No receipt'], SPAN = ['All time', 'This month', 'Last 30 days'];
   const chip = (label, on, fn) => h('button', { type: 'button', class: 'ph-chip' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: fn }, label);
   const nowD = new Date(), mo = nowD.toISOString().slice(0, 7), cut = new Date(nowD.getTime() - 30 * 864e5).toISOString().slice(0, 10), tdy = today(), yst = new Date(nowD.getTime() - 864e5).toISOString().slice(0, 10);
   const dayLabel = d => d === tdy ? 'Today' : d === yst ? 'Yesterday' : (d ? fmt(d) : 'Undated');
+  const count = () => (F.q !== 'All' ? 1 : 0) + (F.who ? 1 : 0) + (F.span !== 'All time' ? 1 : 0);
+  const pass = r => (F.q === 'All' || r.status === F.q) && (!F.who || r.fid === F.who) && (F.span === 'All time' || (r.kind !== 'pend' && (F.span === 'This month' ? r.day.slice(0, 7) === mo : r.day >= cut)));
+  const fb = h('button', { type: 'button', class: 'btn ph-fbtn', 'aria-expanded': 'false', 'aria-haspopup': 'true', onclick: () => { const show = pop.style.display === 'none'; pop.style.display = show ? '' : 'none'; fb.setAttribute('aria-expanded', String(show)); } });
   function paint() {
-    filt.textContent = '';
-    filt.append(h('div', { class: 'mute' }, 'Quick filters'), h('div', { class: 'ph-chips' }, QUICK.map(q => chip(q, F.q === q, () => { F.q = q; paint(); }))),
+    const n = count(), shown = all.filter(pass);
+    fb.textContent = ''; put(fb, 'Filters \u25BE', n ? h('span', { class: 'ph-badge' }, String(n)) : null);
+    actv.textContent = ''; actv.style.display = n ? '' : 'none';
+    if (F.q !== 'All') actv.append(h('button', { type: 'button', class: 'ph-chip on', 'aria-label': 'Remove status filter ' + F.q, onclick: () => { F.q = 'All'; paint(); } }, F.q + ' \u2715'));
+    if (F.who) actv.append(h('button', { type: 'button', class: 'ph-chip on', 'aria-label': 'Remove scout filter', onclick: () => { F.who = ''; paint(); } }, (byId[F.who] ? (byId[F.who].name || F.who) : F.who) + ' \u2715'));
+    if (F.span !== 'All time') actv.append(h('button', { type: 'button', class: 'ph-chip on', 'aria-label': 'Remove timeframe filter ' + F.span, onclick: () => { F.span = 'All time'; paint(); } }, F.span + ' \u2715'));
+    pop.textContent = '';
+    pop.append(h('div', { class: 'mute' }, 'Status'), h('div', { class: 'ph-chips' }, QUICK.map(q => chip(q, F.q === q, () => { F.q = q; paint(); }))),
+      h('div', { class: 'mute' }, 'Timeframe'), h('div', { class: 'ph-chips' }, SPAN.map(t => chip(t, F.span === t, () => { F.span = t; paint(); }))),
       h('div', { class: 'mute' }, 'Scout'), h('div', { class: 'ph-chips' }, [chip('Everyone', !F.who, () => { F.who = ''; paint(); })].concat(j.finders.map(f => chip(f.name || f.finderId, F.who === f.finderId, () => { F.who = f.finderId; paint(); })))),
-      h('div', { class: 'mute' }, 'Timeframe'), h('div', { class: 'ph-chips' }, SPAN.map(t => chip(t, F.span === t, () => { F.span = t; paint(); }))));
-    const shown = rows.filter(r => (F.q === 'All' || r.status === F.q) && (!F.who || r.fid === F.who) && (F.span === 'All time' || (F.span === 'This month' ? r.day.slice(0, 7) === mo : r.day >= cut)));
+      h('div', { class: 'row between' }, h('button', { type: 'button', class: 'btn', onclick: () => { F.q = 'All'; F.who = ''; F.span = 'All time'; paint(); } }, 'Clear all'), h('button', { type: 'button', class: 'btn pri', onclick: () => { pop.style.display = 'none'; fb.setAttribute('aria-expanded', 'false'); } }, 'Show ' + shown.length + ' payment' + (shown.length === 1 ? '' : 's'))));
     list.textContent = '';
-    if (!shown.length) list.append(h('p', { class: 'mute' }, rows.length ? 'Nothing matches these filters.' : 'No payments yet.'));
+    if (!shown.length) list.append(h('p', { class: 'mute' }, all.length ? 'Nothing matches these filters.' : 'No payments yet.'));
     let last = null;
-    shown.slice(0, 150).forEach(r => {
-      if (r.day !== last) { last = r.day; list.append(h('div', { class: 'ph-day' }, dayLabel(r.day))); }
-      const flag = r.kind === 'none' ? h('span', { class: 'pay-chip ph-noreceipt' }, '\u26A0 No receipt') : chipOf(r.status);
-      const sub = r.kind === 'none' ? r.ids.length + ' lead' + (r.ids.length === 1 ? '' : 's') + ' paid before receipts' : 'Interac e-Transfer' + (r.p.ref ? ' \u00B7 ' + r.p.ref : '');
+    shown.slice(0, lim).forEach(r => {
+      const pd = r.kind === 'pend', gk = pd ? 'pending' : r.day;
+      if (gk !== last) { last = gk; list.append(h('div', { class: 'ph-day' }, pd ? 'Pending payouts (not paid yet)' : dayLabel(r.day))); }
+      const flag = pd ? h('span', { class: 'pay-chip Pending' }, 'Pending') : r.kind === 'none' ? h('span', { class: 'pay-chip ph-noreceipt' }, '\u26A0 No receipt') : chipOf(r.status);
+      const sub = pd ? r.sub : r.kind === 'none' ? r.ids.length + ' lead' + (r.ids.length === 1 ? '' : 's') + ' paid before receipts' : 'Interac e-Transfer' + (r.p.ref ? ' \u00B7 ' + r.p.ref : '');
       const more = h('div', { class: 'ph-more' }); more.style.display = 'none';
       const open = () => { const show = more.style.display === 'none'; more.style.display = show ? '' : 'none'; row.setAttribute('aria-expanded', String(show)); };
-      if (r.kind === 'none') more.append(h('p', { class: 'mute' }, 'Paid ' + dayLabel(r.day).toLowerCase() + ', but no screenshot or record code is attached. Add the sent screenshot to keep proof.'), h('button', { type: 'button', class: 'btn pri', onclick: () => logEarlierPop(j.finders, { finderId: r.fid, amount: r.amount, sentOn: r.day, finds: r.ids }) }, 'Add screenshot'));
+      if (pd) { put(more, h('p', { class: 'mute' }, 'Earned but not sent yet. It moves to Paid once you pay the scout.'), ...r.leads.map(l => h('div', { class: 'led-row mute' }, h('span', null, l[0]), h('span', null, cad(l[1])))), openScout && byId[r.fid] ? h('button', { type: 'button', class: 'btn ok', onclick: () => openScout(byId[r.fid]) }, 'Open ' + r.name + ' to pay') : null); }
+      else if (r.kind === 'none') more.append(h('p', { class: 'mute' }, 'Paid ' + dayLabel(r.day).toLowerCase() + ', but no screenshot or record code is attached. Add the sent screenshot to keep proof.'), h('button', { type: 'button', class: 'btn pri', onclick: () => logEarlierPop(j.finders, { finderId: r.fid, amount: r.amount, sentOn: r.day, finds: r.ids }) }, 'Add screenshot'));
       else more.append(h('button', { type: 'button', class: 'btn', onclick: () => openReceipt(r.p.id, true, byId[r.fid]) }, 'Open receipt'));
-      const row = h('div', { class: 'ph-row', role: 'button', tabindex: '0', 'aria-expanded': 'false', onclick: open, onkeydown: e => { if (e.key === 'Enter') open(); } },
-        h('span', null, h('b', null, String(r.name).toUpperCase()), h('div', { class: 'mute' }, sub)), h('span', { style: 'text-align:right' }, h('b', null, '\u2013 ' + cad(r.amount)), h('div', null, flag)));
+      const row = h('div', { class: 'ph-row' + (pd ? ' ph-pend' : ''), role: 'button', tabindex: '0', 'aria-expanded': 'false', onclick: open, onkeydown: e => { if (e.key === 'Enter') open(); } },
+        h('span', { class: 'who' }, finderAvatar(r.fid, r.name, 32), h('span', null, h('b', null, String(r.name).toUpperCase()), h('div', { class: 'mute' }, sub))), h('span', { style: 'text-align:right' }, h('b', { class: pd ? 'ok' : '' }, pd ? cad(r.amount) : '\u2013 ' + cad(r.amount)), h('div', null, flag)));
       list.append(row, more);
     });
+    if (shown.length > lim) list.append(h('button', { type: 'button', class: 'btn', onclick: () => { lim += 150; paint(); } }, 'Show more (' + (shown.length - lim) + ' left)'));
   }
-  const fb = h('button', { type: 'button', class: 'btn', 'aria-expanded': 'false', onclick: () => { const show = filt.style.display === 'none'; filt.style.display = show ? '' : 'none'; fb.setAttribute('aria-expanded', String(show)); } }, 'Quick filters');
-  wrap.append(h('div', { class: 'row between' }, h('h3', { class: 'grow' }, 'Payment history'), fb), filt, list);
+  wrap.append(h('div', { class: 'row between ph-headrow' }, h('h3', { class: 'grow' }, 'Payment history'), fb), pop, actv, list);
   paint();
   return wrap;
 }
