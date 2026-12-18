@@ -108,7 +108,7 @@ try:
         rc = ad.get_by_role('dialog').last; rc.get_by_text('Sent screenshot').first.wait_for()
         ok('logged earlier payment shows its screenshot', True)
         rc.get_by_role('button', name='Close').click()
-        ad.locator('.ph-row', has_text='Resolved').first.click(); ad.get_by_role('button', name='Open receipt').first.click(); rc = ad.get_by_role('dialog').last
+        rr = ad.locator('.ph-row', has_text='Resolved').first; rr.click(); rr.locator('xpath=following-sibling::div[1]').get_by_role('button', name='Open receipt').click(); rc = ad.get_by_role('dialog').last
         rc.get_by_label('Add your sent screenshot').set_input_files(shot('late.png', ['Late proof', '$10.00 CAD', 'ref late']))
         rc.get_by_text(__import__('re').compile('Screenshot read|Could not read the screenshot')).first.wait_for(timeout=90000)
         rc.get_by_role('button', name='Save screenshot').click(); ad.wait_for_timeout(1200)
