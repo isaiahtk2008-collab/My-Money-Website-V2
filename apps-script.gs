@@ -641,7 +641,7 @@ const SETTINGS_ALLOWED = [
   'mm.hfx.round', 'mm.hfx.text', 'mm.hfx.enl', 'mm.hfx.bg', 'mm.hfx.anim', 'mm.hfx.amoled', 'mm.hfx.ink',
   'mm.clr.accent', 'mm.clr.glow', 'mm.clr.outline', 'mm.clr.tile.dark', 'mm.clr.tile.light',
   'mm.hfx.line', 'mm.hfx.bgc', 'mm.inc.col', 'mm.expiry', 'mm.expiry.style', 'mm.kbdtips', 'mm.ap.recent',
-  'mm.fold.corner', 'mm.fold.on', 'mm.notif', 'mm.auth.cred'
+  'mm.fold.corner', 'mm.fold.on', 'mm.notif', 'mm.nw.cash', 'mm.nw.cats', 'mm.auth.cred'
 ];
 const SETTINGS_NEEDS_SECRET = ['mm.auth.cred']; // the salted login hash is only kept/returned when SECRET is not empty
 const SETTINGS_MAX_ITEMS = 40;
