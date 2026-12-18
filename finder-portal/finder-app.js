@@ -709,7 +709,7 @@ const LESSONS = [
     h('p', null, 'Your balance is on Home and under Earnings. At ' + cad(minPayoutNow()) + ' you are asked to request your payout. You can also request it sooner.'),
     h('p', null, 'After you request, expect your money in 1 to 7 days.')]],
   ['Finding your way around', 'Every tab, and where to get help.', () => [
-    h('ul', null, h('li', null, h('b', null, 'Home'), ': your money, recent leads and news.'), h('li', null, h('b', null, 'Send a lead'), ': where you send a link.'), h('li', null, h('b', null, 'My leads'), ' and ', h('b', null, 'Drafts'), ': what you sent and what you saved for later.'), h('li', null, h('b', null, 'Price targets'), ', ', h('b', null, 'Earnings'), ', ', h('b', null, 'Announcements'), ', ', h('b', null, 'Profile'), '.')),
+    h('ul', null, h('li', null, h('b', null, 'Home'), ': your money, recent leads and news.'), h('li', null, h('b', null, 'Send a lead'), ': where you send a link.'), h('li', null, h('b', null, 'My leads'), ': what you sent. Anything you saved for later shows on Home as "unsent drafts".'), h('li', null, h('b', null, 'Price targets'), ', ', h('b', null, 'Earnings'), ', ', h('b', null, 'Announcements'), ', ', h('b', null, 'Profile'), '.')),
     h('p', null, 'On a phone, some tabs sit under More. If you ever feel lost, press the ? button at the top: it explains the screen you are on and reopens this tour.')]]
 ];
 function tourDoneNow() { return Array.isArray(S.tourDone) ? S.tourDone : []; }
@@ -761,7 +761,7 @@ const QUICK = [
   ['What does Passed mean?', 'Isaiah is not going ahead with that one. Open the lead to read its tip for next time.'],
   ['When do I get paid?', 'When your lead is bought or accepted for pay. Request a payout from Home or Earnings once you are owed the minimum. It arrives in 1 to 7 days.'],
   ['I sent something by mistake', 'Tell Isaiah what happened and which lead it was. He can sort it out.'],
-  ['Where is my saved draft?', 'Under Drafts (under More on a phone).']
+  ['Where is my saved draft?', 'On Home, tap "unsent drafts".']
 ];
 function helpHub(box) {
   const d = tourDoneNow(), nx = nextLesson();
@@ -3513,7 +3513,7 @@ function sendForm() {
     curId = curId || 'd' + Date.now().toString(36); autoMade = false;
     const rec = Object.assign(sn, { id: curId, savedAt: new Date().toISOString(), err: lastErr });
     const all = loadDrafts().filter(x => x.id !== curId); all.unshift(rec);
-    out.textContent = ''; out.append(saveDrafts(all) ? msg('good', 'Draft saved on this device. Find it under Drafts.') : msg('err', 'Could not save the draft (browser storage is blocked).'));
+    out.textContent = ''; out.append(saveDrafts(all) ? msg('good', 'Draft saved on this device. Find it on Home under "unsent drafts".') : msg('err', 'Could not save the draft (browser storage is blocked).'));
   } }, 'Save draft');
   const form = h('form', { class: 'lead-form', onsubmit: e => e.preventDefault() },
     h('label', { for: 'url' }, 'Link to listing'), url, dupBox, autoCard,
@@ -3633,7 +3633,7 @@ function sendForm() {
     if (old && (!other || !loadDrafts().some(x => x.id === old.id))) {
       curId = old.id || null; autoMade = !!old.auto; restore(old, 'Brought back what you were typing.');
       if (other) { out.append(msg('err', 'Your drafts are full, so the new link was not added. Send or clear this lead first: ' + link)); return; }
-    } else if (other) out.append(msg('good', 'Your unfinished lead is under Drafts.'));
+    } else if (other) out.append(msg('good', 'Your unfinished lead is saved. Find it on Home under "unsent drafts".'));
     url.value = link; onUrl(); keep();
   }
   if (draft) restore(draft, 'Draft opened. Tick the box at the bottom again before sending.');
@@ -4753,8 +4753,7 @@ function draw(notice) {
   if (S.brief && S.role === 'finder') { briefing(app); return; }
   if ((S.tour || S.help) && S.role === 'finder' && !acting) { if (S.help) loadTour().then(() => { if (S.help && !S.tour && app.isConnected) { app.textContent = ''; helpHub(app); } }); tourScreen(app); return; }
   const content = h('div');
-  const nDrafts = (S.role === 'finder' || acting) ? loadDrafts().length : 0;
-  const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['board', 'Scoreboard'], ['guide', 'Price guide'], ['news', 'Announcements'], ['finders', 'Finders'], ['settings', 'Settings'], ['look', 'Appearance']] : [['home', 'Home'], ['send', 'Send a lead'], ['rewards', 'Rewards'], ['mine', 'My leads'], ['drafts', 'Drafts' + (nDrafts ? ' (' + nDrafts + ')' : '')], ['prices', 'Price targets'], ['earn', 'Earnings'], ['news', 'Announcements'], ['profile', 'Profile']];
+    const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['board', 'Scoreboard'], ['guide', 'Price guide'], ['news', 'Announcements'], ['finders', 'Finders'], ['settings', 'Settings'], ['look', 'Appearance']] : [['home', 'Home'], ['send', 'Send a lead'], ['rewards', 'Rewards'], ['mine', 'My leads'], ['prices', 'Price targets'], ['earn', 'Earnings'], ['news', 'Announcements'], ['profile', 'Profile']];
   const bar = h('div', { class: 'tabs', role: 'tablist', onkeydown: e => { if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; const t = $$('.tab', bar), i = t.indexOf(e.target); if (i < 0) return; e.preventDefault(); t[(i + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : t.length - 1)) % t.length].focus(); } }, tabsFor.map(([k, t]) => h('button', { class: 'tab', role: 'tab', 'aria-selected': String(S.tab === k && !S.openFind), onclick: () => { S.tab = k; S.openFind = null; render(); } }, t)));
   // Phones show four tabs and "More"; wider screens show them all.
   if (S.role === 'finder' || acting) {
