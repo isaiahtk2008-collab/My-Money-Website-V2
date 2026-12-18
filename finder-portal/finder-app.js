@@ -310,7 +310,7 @@ const FRESH_MS = 120000;
 const AFFECTS = { tour_seen: ['profile'], welcome_seen: ['profile', 'announcements'], news_seen: ['announcements'], send_failed: [], payout_request: ['my_payouts', 'admin_payouts'], pay_confirm: ['my_payouts', 'admin_payouts'], pay_dispute: ['my_payouts', 'admin_payouts'], pay_msg: ['my_payouts', 'admin_payouts'], pay_viewed: ['my_payouts', 'admin_payouts'], set_goal: ['my_payouts'], game_seen: ['my_payouts'], report_read: [], change_password: [], set_username: [], set_avatar: [], set_prefs: [], email_send_code: [], email_verify: [], submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
 // Lead changes on your side clear only the lead screens. Before, an admin change wiped every saved screen (price guide, settings, pictures...), so the next tab or chip tap waited on the sheet.
 const LEAD_SCREENS = ['admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'admin_insights', 'admin_payouts', 'admin_matches', 'admin_alerts', 'my_finds', 'get_find', 'my_payouts', 'meet_slots'];
-['admin_set_status', 'admin_mark_purchased', 'admin_unpurchase', 'admin_match_confirm', 'admin_match_dismiss', 'admin_pay_accepted', 'admin_pay_remove', 'admin_neg_paid', 'admin_mark_paid', 'admin_pay_part', 'admin_record_payment', 'admin_pay_resolve', 'admin_pay_reopen', 'admin_pay_remind', 'admin_unpaid', 'admin_purchase_match', 'admin_scout_extra'].forEach(a => { AFFECTS[a] = LEAD_SCREENS; });
+['admin_set_status', 'admin_mark_purchased', 'admin_unpurchase', 'admin_match_confirm', 'admin_match_dismiss', 'admin_pay_accepted', 'admin_pay_remove', 'admin_neg_paid', 'admin_mark_paid', 'admin_pay_part', 'admin_record_payment', 'admin_pay_attach', 'admin_pay_log', 'admin_pay_resolve', 'admin_pay_reopen', 'admin_pay_remind', 'admin_unpaid', 'admin_purchase_match', 'admin_scout_extra'].forEach(a => { AFFECTS[a] = LEAD_SCREENS; });
 const CACHE = new Map();
 function cacheKey(action, data) { return [action, JSON.stringify(data || {}), S.token, S.asFinder].join('|'); }
 let CGEN = 0;
@@ -1759,7 +1759,7 @@ async function payouts(box) {
   });
 }
 /* ---------- payment receipts: proof that a payment was sent and that the scout got it ---------- */
-const PAY_CSS = `.pay-chip{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;font-weight:700;border:1px solid var(--p-line);white-space:nowrap}.pay-chip.Awaiting,.pay-chip.No-reply{color:var(--p-warn);border-color:var(--p-warn)}.pay-chip.Confirmed,.pay-chip.Resolved{color:var(--p-ok);border-color:var(--p-ok)}.pay-chip.Disputed{color:var(--p-bad);border-color:var(--p-bad)}.pay-chip.Cancelled{color:var(--p-mute)}
+const PAY_CSS = `.pay-chip{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;font-weight:700;border:1px solid var(--p-line);white-space:nowrap}.pay-chip.Awaiting,.pay-chip.No-reply{color:var(--p-warn);border-color:var(--p-warn)}.pay-chip.Confirmed,.pay-chip.Resolved{color:var(--p-ok);border-color:var(--p-ok)}.pay-chip.Disputed{color:var(--p-bad);border-color:var(--p-bad)}.pay-chip.Cancelled,.pay-chip.Logged{color:var(--p-mute)}
 .pay-thumb{display:block;max-width:100%;max-height:220px;margin:8px 0;border-radius:8px;border:1px solid var(--p-line)}.pay-flag{padding:6px 10px;border-radius:8px;margin:4px 0;font-size:13px;border-left:4px solid var(--p-line)}.pay-flag.green{border-color:var(--p-ok)}.pay-flag.amber{border-color:var(--p-warn)}.pay-flag.red{border-color:var(--p-bad)}.pay-flag.grey{border-color:var(--p-mute)}
 .pay-thread{display:flex;flex-direction:column;gap:6px;margin:8px 0}.pay-thread .m{max-width:85%;padding:8px 12px;border-radius:12px;background:var(--p-card);border:1px solid var(--p-line);font-size:14px;overflow-wrap:anywhere}.pay-thread .m.me{align-self:flex-end;border-color:var(--p-acc)}.pay-thread .m small{display:block;color:var(--p-mute);font-size:11px}
 .pay-reasons{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.pay-reasons .btn.on{border-color:var(--p-acc);font-weight:700}.pay-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--p-line);cursor:pointer}.pay-row:first-child{border-top:0}.pay-code{font-family:ui-monospace,Menlo,monospace;letter-spacing:.04em}`;
@@ -1911,6 +1911,17 @@ async function openReceipt(id, admin, f) {
   } else if (p.status === 'Awaiting' || p.status === 'No reply') {
     act.append(h('button', { type: 'button', class: 'btn pri', onclick: () => { pop.close(); scoutConfirmPop(p); } }, 'Confirm with a screenshot'));
   }
+  let attachBox = null;
+  if (admin) {
+    const aOut = h('div'), aGo = h('button', { type: 'button', class: 'btn', disabled: 'disabled' }, p.adminProof ? 'Replace screenshot' : 'Save screenshot');
+    const ap = proofPicker(p.adminProof ? 'Replace your sent screenshot' : 'Add your sent screenshot', st => { aGo.disabled = !st.proof || st.busy; });
+    aGo.onclick = async () => {
+      aOut.textContent = ''; aGo.disabled = true; let x; try { x = await api('admin_pay_attach', Object.assign({ payId: p.id }, proofBody(ap.state))); } catch (e) { x = null; }
+      if (!x || !x.ok) { aGo.disabled = false; aOut.append(msg('err', x ? payErr(x) : 'Could not save it.')); return; }
+      toastNote('Screenshot saved.'); pop.close(); openReceipt(p.id, true, f);
+    };
+    attachBox = h('div', { style: 'margin-top:8px' }, h('div', { class: 'mute' }, p.adminProof ? 'Replace your screenshot (the old one is noted in the history)' : 'Add your screenshot of the sent payment, any time (optional)'), ap.el, aOut, aGo);
+  }
   const dl = h('button', { type: 'button', class: 'btn', onclick: () => {
     const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const html = '<!doctype html><meta charset="utf-8"><title>Payment ' + esc(p.id) + '</title><body style="font-family:system-ui;max-width:640px;margin:24px auto;padding:0 12px"><h2>Payment ' + esc(p.id) + '</h2>' +
@@ -1921,20 +1932,42 @@ async function openReceipt(id, admin, f) {
   } }, 'Download receipt');
   pop.box.append(...[led, covers, h('div', { class: 'mute', style: 'margin-top:6px' }, times.map(x => h('div', null, x))), flagBox,
     p.code ? h('div', { class: 'mute' }, 'Record code ', h('span', { class: 'pay-code' }, p.code), p.confirmCode ? [' · Confirm code ', h('span', { class: 'pay-code' }, p.confirmCode)] : '') : '',
-    shot('Sent screenshot', p.adminProof), shot('Deposit screenshot', p.scoutProof),
+    shot('Sent screenshot', p.adminProof), attachBox, shot('Deposit screenshot', p.scoutProof),
     h('h4', null, 'Messages'), thread, h('div', { class: 'row' }, say, sendMsg), sayErr, act, actOut, h('div', { class: 'row', style: 'margin-top:8px' }, dl, h('button', { type: 'button', class: 'btn', onclick: () => pop.close() }, 'Close'))].filter(Boolean));
   if (!admin && !p.viewedAt) { try { api('pay_viewed', { payId: p.id }).catch(() => { }); } catch (e) { } }
 }
+// A payment sent before receipts existed (or one you want on record): nothing is paid or booked, it only keeps the proof.
+function logEarlierPop(finders) {
+  const pop = popUp('Add an earlier payment'), out = h('div', { 'aria-live': 'polite' });
+  const who = h('select', { id: 'lgwho', 'aria-label': 'Scout' }, finders.map(f => h('option', { value: f.finderId }, f.name || f.finderId)));
+  const amt = h('input', { id: 'lgamt', inputmode: 'decimal', maxlength: '10', 'aria-label': 'Amount sent' }), when = h('input', { id: 'lgwhen', type: 'date', max: today(), 'aria-label': 'Date sent (optional)' });
+  const ref = h('input', { id: 'lgref', maxlength: '60', 'aria-label': 'e-Transfer reference (optional)' }), note = h('input', { id: 'lgnote', maxlength: '200', 'aria-label': 'Note (optional)' });
+  const ask = h('input', { id: 'lgask', type: 'checkbox' }), go = h('button', { type: 'button', class: 'btn pri' }, 'Save');
+  const pk = proofPicker('Screenshot of the sent payment (optional)', st => { if (st.read && st.read.ok) { if (st.read.amount !== null && !amt.value) amt.value = st.read.amount.toFixed(2); if (st.read.date && !when.value) when.value = st.read.date; } go.disabled = st.busy; });
+  go.onclick = async () => {
+    out.textContent = ''; if (!(parseFloat(amt.value) > 0)) { out.append(msg('err', 'Enter the amount that was sent.')); return; }
+    go.disabled = true; let x; try { x = await api('admin_pay_log', Object.assign({ finderId: who.value, amount: amt.value, sentOn: when.value, ref: ref.value, note: note.value, ask: ask.checked, payId: 'lg' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) }, proofBody(pk.state))); } catch (e) { x = null; }
+    go.disabled = false;
+    if (!x || !x.ok) { out.append(msg('err', x ? payErr(x) : 'Could not save it.')); return; }
+    toastNote('Saved as ' + x.paymentId + '.'); pop.close(); render();
+  };
+  pop.box.append(h('p', { class: 'mute' }, 'For a payment you already sent. Nothing is paid or added to Expenses again. It only keeps the proof.'),
+    h('label', { for: 'lgwho' }, 'Scout'), who, h('label', { for: 'lgamt' }, 'Amount sent'), h('div', { class: 'amt-box' }, h('span', null, '$'), amt),
+    h('label', { for: 'lgwhen' }, 'Date sent (optional)'), when, h('label', { for: 'lgref' }, 'e-Transfer reference (optional)'), ref, h('label', null, 'Screenshot of the sent payment (optional)'), pk.el,
+    h('label', { for: 'lgnote' }, 'Note (optional)'), note, h('label', { class: 'row', for: 'lgask' }, ask, h('span', null, 'Ask the scout to confirm it with a screenshot (optional)')), out,
+    h('div', { class: 'row' }, go, h('button', { type: 'button', class: 'btn', onclick: () => pop.close() }, 'Cancel')));
+}
 // The list of receipts. Scouts see their own; the admin sees everyone's (with names).
 function paymentsCard(list, admin, finders) {
-  if (!list || !list.length) return null;
+  list = list || [];
+  if (!list.length && !admin) return null;
   const byId = {}; (finders || []).forEach(f => { byId[f.finderId] = f; });
   const open = list.filter(x => x.status === 'Disputed').length;
   const c = h('div', { class: 'card' }, h('div', { class: 'row between' }, h('h3', { class: 'grow' }, 'Payments'), admin && open ? h('span', { class: 'pay-chip Disputed' }, open + ' disputed') : null));
   list.slice(0, 40).forEach(x => c.append(h('div', { class: 'pay-row', role: 'button', tabindex: '0', onclick: () => openReceipt(x.id, admin, byId[x.finderId]), onkeydown: e => { if (e.key === 'Enter') openReceipt(x.id, admin, byId[x.finderId]); } },
     h('span', null, h('b', null, cad(x.amount)), h('div', { class: 'mute' }, (admin && x.name ? x.name + ' · ' : '') + (x.sentOn || fmt(x.at)) + (x.ref ? ' · ' + x.ref : ''))),
     h('span', { style: 'text-align:right' }, chipOf(x.status), admin && (x.flags || []).some(g => g.l === 'amber' || g.l === 'red') ? h('div', { class: 'mute' }, 'check flags') : null))));
-  if (admin) c.append(h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { type: 'button', class: 'btn', onclick: async ev => {
+  if (admin) c.append(h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { type: 'button', class: 'btn', onclick: () => logEarlierPop(finders || []) }, 'Add an earlier payment'), h('button', { type: 'button', class: 'btn', onclick: async ev => {
     const b = ev.currentTarget; b.disabled = true; let x; try { x = await api('admin_pay_verify'); } catch (e) { x = null; } b.disabled = false;
     toastNote(!x || !x.ok ? 'Could not check.' : x.bad.length ? 'These receipts do not match their record code: ' + x.bad.join(', ') : 'All ' + x.checked + ' records match.');
   } }, 'Verify records')));

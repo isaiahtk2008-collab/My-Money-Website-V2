@@ -249,4 +249,46 @@ t('a look-alike picture is NOT refused when the date is unknown or different (tw
   assert.ok(s.act('pay_get', { payId: p2.paymentId }).payment.scoutFlags.some(f => f.k === 'near'), 'flagged near');
 });
 
+t('a screenshot can be added later to an existing receipt, then replaced; the change is in the history', () => {
+  const s = setup(); s.owed10();
+  const p = s.record(10);
+  assert.equal(s.act('pay_get', { payId: p.paymentId }).payment.adminProof, '');
+  const a = s.act('admin_pay_attach', { payId: p.paymentId, proof: img(), hash: { sha: hx(), ph: ph() }, read: { ok: true, amount: 10, email: '' } });
+  assert.equal(a.ok, true, JSON.stringify(a)); assert.equal(a.replaced, false);
+  assert.ok(s.act('pay_get', { payId: p.paymentId }).payment.adminProof.startsWith('data:image'));
+  const b = s.act('admin_pay_attach', { payId: p.paymentId, proof: img(), hash: { sha: hx(), ph: ph() }, read: { ok: true, amount: 12 } });
+  assert.equal(b.replaced, true); assert.ok(b.flags.some(f => f.k === 'amount'));
+  assert.equal(s.act('admin_pay_verify').bad.length, 0, 'proof does not break the record code');
+  const used = s.act('admin_pay_attach', { payId: p.paymentId, proof: 'data:image/jpeg;base64,AAAA'.padEnd(60, 'A'), hash: {} });
+  assert.equal(used.ok, true);
+});
+
+t('a picture already used on another payment cannot be attached', () => {
+  const s = setup(); s.owed10(); s.owed10();
+  const proof = img(), p1 = s.record(10, { proof, hash: { sha: hx(), ph: ph() }, read: { ok: true, amount: 10 } }), p2 = s.record(10);
+  assert.equal(s.act('admin_pay_attach', { payId: p2.paymentId, proof }).error, 'duplicate');
+  assert.equal(s.sc('admin_pay_attach', { payId: p2.paymentId, proof: img() }).ok, false, 'scouts cannot');
+});
+
+t('logging an earlier payment keeps proof only: nothing paid, no Expenses, no lead changes', () => {
+  const s = setup(); const a = s.owed10();
+  const before = s.expTotal();
+  const r = s.act('admin_pay_log', { finderId: s.fid, amount: '25', sentOn: '2026-11-02', ref: 'OLD1', proof: img(), hash: { sha: hx(), ph: ph() }, read: { ok: true, amount: 25 }, payId: 'lgk1' });
+  assert.equal(r.ok, true, JSON.stringify(r)); assert.match(r.paymentId, /^PAY-/);
+  assert.equal(s.expTotal(), before); assert.equal(s.find(a)['Paid At'], '');
+  assert.equal(s.act('admin_pay_log', { finderId: s.fid, amount: '25', payId: 'lgk1' }).already, true);
+  const mine = s.sc('my_payouts').payments;
+  assert.equal(mine[0].status, 'Logged'); assert.equal(mine[0].sentOn, '2026-11-02');
+  assert.equal(s.sc('pay_dispute', { payId: r.paymentId, reason: 'other' }).ok, false, 'no confirm or dispute on a logged record');
+  assert.equal(s.act('admin_pay_log', { finderId: s.fid, amount: '0' }).ok, false);
+  assert.equal(s.act('admin_pay_verify').bad.length, 0);
+});
+
+t('an earlier payment can ask the scout to confirm it', () => {
+  const s = setup();
+  const r = s.act('admin_pay_log', { finderId: s.fid, amount: '15', ask: true });
+  assert.equal(s.sc('my_payouts').payments[0].status, 'Awaiting');
+  assert.equal(s.sc('pay_confirm', s.confirmBody({ paymentId: r.paymentId, amount: '15.00' })).ok, true);
+});
+
 console.log(passed + ' tests passed');
