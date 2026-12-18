@@ -323,7 +323,7 @@ function clearCache(actions) {
 }
 // One request reloads every admin screen; the open screen redraws once if anything changed. Several changes in a row share one reload.
 let RA_T = null;
-function refreshAll() { clearTimeout(RA_T); RA_T = setTimeout(async () => { const before = snapKey(); await prefetch(true); if (snapKey() !== before) staleChanged(); }, 600); }
+function refreshAll() { clearTimeout(RA_T); RA_T = setTimeout(async () => { const before = snapKey(); await prefetch(true); noteDock(); if (snapKey() !== before) staleChanged(); }, 600); }
 const snapKey = () => { let x = ''; CACHE.forEach((v, k) => { x += k.length + ':' + v.j.length + ';'; }); return x + CGEN; };
 // Stale-while-revalidate: a screen whose copy is older than 2 minutes (but under 10) opens at once from that copy and is refreshed quietly behind it, instead of making you wait for the server.
 // Only plain lists are allowed to do this. Anything that must be exact right now (free meetup times, one lead's notes, link previews) always asks the server.
@@ -351,6 +351,7 @@ function refreshQuietly(action, data, ck) {
     const old = CACHE.get(ck), nj = JSON.stringify(j);
     CACHE.set(ck, { t: Date.now(), j: nj });
     if (old && old.j !== nj) staleChanged();
+    if (!old || old.j !== nj) setTimeout(noteDock, 0);
   }).catch(() => { }).finally(() => { REFRESHING.delete(ck); });
 }
 async function api(action, data, force) {
@@ -395,6 +396,7 @@ function screenList() { return S.role === 'admin' && !S.asFinder ? [['admin_find
 function seedCache(boot) {
   const adminSide = S.role === 'admin' && !S.asFinder, now = Date.now();
   screenList().forEach(([a, d, f]) => { const j = boot && boot[f || a]; if (j && j.ok) { CACHE.set(cacheKey(a, d), { t: now, j: JSON.stringify(j) }); if (a === 'price_guide') applyGuide(j); } });
+  setTimeout(noteDock, 0);
   if (adminSide && boot && boot.admin_finds_all && boot.admin_finds_all.ok) LEADS_N = boot.admin_finds_all.allCount;
   if (S.token) { try { (adminSide ? sessionStorage : localStorage).setItem(BOOT_KEY, JSON.stringify({ tok: S.token, t: now, boot: boot })); } catch (e) { } }
   return adminSide;
@@ -430,7 +432,7 @@ async function checkChanged() {
     const r = await apiRaw('version');
     if (S.token !== tok) return;
     if (r && r.ok) {
-      if (S.ver && r.v !== S.ver) { S.ver = r.v; const before = seen(); if (S.role) CACHE.forEach(v => { v.t = 0; }); else CACHE.clear(); QUIET = 0; WARM_MS = 30000; await prefetch(true); const same = before !== '' && before === seen(); const typing = ROOT.activeElement && /^(TEXTAREA|INPUT)$/.test(ROOT.activeElement.tagName) && ROOT.activeElement.type !== 'checkbox'; if (!same && !typing && !S.openFind && ((S.role === 'admin' && !S.asFinder && S.tab === 'queue') || (S.role === 'finder' && (S.tab === 'mine' || S.tab === 'home')))) { if (S.role === 'admin' && SAVE.view && SAVE.view.alive()) await quietRefresh(); else render(); } }
+      if (S.ver && r.v !== S.ver) { S.ver = r.v; const before = seen(); if (S.role) CACHE.forEach(v => { v.t = 0; }); else CACHE.clear(); QUIET = 0; WARM_MS = 30000; await prefetch(true); noteDock(); const same = before !== '' && before === seen(); const typing = ROOT.activeElement && /^(TEXTAREA|INPUT)$/.test(ROOT.activeElement.tagName) && ROOT.activeElement.type !== 'checkbox'; if (!same && !typing && !S.openFind && ((S.role === 'admin' && !S.asFinder && S.tab === 'queue') || (S.role === 'finder' && (S.tab === 'mine' || S.tab === 'home')))) { if (S.role === 'admin' && SAVE.view && SAVE.view.alive()) await quietRefresh(); else render(); } }
       else { S.ver = r.v; QUIET++; WARM_MS = QUIET > 6 ? 90000 : QUIET > 2 ? 60000 : 30000; }
     } else if (r && r.error !== 'auth') WARM_MS = Math.min(WARM_MS * 2, 300000);
   } catch (e) { WARM_MS = Math.min(WARM_MS * 2, 300000); }
@@ -4583,6 +4585,8 @@ async function adminSettings(box) {
     });
     box.append(card);
   });
+  const noteBox = h('input', { type: 'checkbox', id: 'set_notedock', checked: noteOn(), onchange: e => noteSetOn(e.target.checked) });
+  box.append(h('div', { class: 'card' }, h('h3', null, 'Notifications'), h('label', { class: 'opt', style: 'margin-top:10px' }, noteBox, h('span', null, h('b', null, 'Show notification bubbles'), h('div', { class: 'mute' }, 'Payout requests, disputes, payment messages, new leads and price suggestions. Bubbles on wide screens, a small pull-down tab on phones. Applies at once and is saved on this device only.')))));
   reasonsEditor(box, j.reasons);
   gameEditor(box, j.game);
   pointsEditor(box, j.game);
@@ -4687,7 +4691,7 @@ function render(notice) {
 function draw(notice) {
   selecting(false); DOCK_KEYS = null; document.documentElement.classList.remove('fp-panel');
   try { const cr = ROOT && $('#crash'); if (cr) cr.textContent = ''; } catch (x) { }
-  if (!S.role) { $('#who').textContent = ''; renderAuth(notice); return; }
+  if (!S.role) { $('#who').textContent = ''; if (ND.root) ND.root.textContent = ''; renderAuth(notice); return; }
   const app = $('#app'); app.textContent = '';
   const acting = S.role === 'admin' && S.asFinder;
   $('#who').textContent = '';
@@ -4714,6 +4718,7 @@ function draw(notice) {
   const adminView = S.role === 'admin' && !acting;
   if (adminView && !S.openFind && !HOST.classList.contains('fp-embed')) app.insertBefore(searchBar(), content);
   if (adminView) { checkPayRequests(); checkPayEvents(); matchPop(); }
+  noteDock();
   countNews();
   countPrices();
   guard(S.openFind ? 'lead' : S.tab, () => {
@@ -4899,6 +4904,114 @@ function searchKey(e) {
 }
 function searchBar() {
   return h('button', { type: 'button', class: 'fs-open', 'aria-haspopup': 'dialog', onclick: () => openSearch() }, h('span', null, 'Search anything or paste a listing link'), h('kbd', null, '/'));
+}
+
+/* ---------- admin notification dock: bubbles on wide screens, a pull-down tab on phones ----------
+   Counts come from the copies of Payouts, Leads and the Price guide that are already on this device, so it asks the sheet for nothing new.
+   Payout requests, disputes, lead and suggestion alerts stay until you deal with them. Only payment messages can be marked seen (kept on this device). */
+const NOTE_KEY = 'fp.notify', NOTE_SEEN = 'fp.noteseen';
+const NOTE_CSS = `.nd{position:fixed;z-index:60;font-family:inherit}.nd[hidden]{display:none}
+.nd button{font:inherit;cursor:pointer}
+.nd-col{right:16px;bottom:16px;display:flex;flex-direction:column;align-items:center;gap:12px}
+.nd-b{position:relative;width:56px;height:56px;border-radius:50%;border:3px solid var(--p-card,#fff);padding:0;display:flex;align-items:center;justify-content:center;color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.nd-b svg{width:26px;height:26px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.nd-b[aria-pressed=true]{outline:3px solid var(--p-acc);outline-offset:2px}
+.nd-n{position:absolute;top:-6px;right:-6px;min-width:22px;height:22px;box-sizing:border-box;padding:0 5px;border-radius:11px;background:#d93025;color:#fff;border:2px solid var(--p-card,#fff);font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.nd-pulse{animation:ndp 1.8s ease-out infinite}
+@keyframes ndp{0%{box-shadow:0 0 0 0 rgba(24,128,56,.55),0 2px 8px rgba(0,0,0,.35)}70%{box-shadow:0 0 0 14px rgba(24,128,56,0),0 2px 8px rgba(0,0,0,.35)}100%{box-shadow:0 0 0 0 rgba(24,128,56,0),0 2px 8px rgba(0,0,0,.35)}}
+.nd-fold{width:44px;height:44px;border-radius:50%;border:0;background:var(--p-card,#fff);color:var(--p-text);box-shadow:0 2px 8px rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center}
+.nd-fold svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.nd-panel{right:88px;bottom:16px;width:380px;max-width:calc(100vw - 110px);max-height:min(620px,calc(100vh - 32px));background:var(--p-card,#fff);color:var(--p-text);border:1px solid var(--p-line);border-radius:16px;box-shadow:0 8px 28px rgba(0,0,0,.4);display:flex;flex-direction:column;overflow:hidden}
+.nd-h{display:flex;align-items:center;gap:8px;padding:14px 16px 10px;border-bottom:1px solid var(--p-line)}.nd-h b{flex:1;font-size:16px}
+.nd-x{border:0;background:none;color:var(--p-acc);font-weight:600;padding:8px}
+.nd-list{overflow:auto;padding:0 16px}
+.nd-it{display:flex;gap:12px;padding:14px 0;border-bottom:1px solid var(--p-line)}.nd-it:last-child{border-bottom:0}
+.nd-av{flex:none;width:40px;height:40px;border-radius:50%;color:#fff;font-weight:600;font-size:14px;display:flex;align-items:center;justify-content:center}
+.nd-tx{flex:1;min-width:0}.nd-tx b{display:block;font-size:14px;line-height:1.3;overflow-wrap:anywhere}.nd-tx span{display:block;font-size:13px;color:var(--p-mute);margin-top:2px;overflow-wrap:anywhere}
+.nd-act{display:flex;gap:8px;margin-top:8px}.nd-act button{min-height:44px;padding:0 16px;border-radius:8px;border:0;font-weight:600;font-size:13px;background:var(--p-line);color:var(--p-text)}.nd-act .pri{background:var(--p-acc);color:#fff}
+.nd-more{padding:10px 0 14px;font-size:13px;color:var(--p-mute)}
+.nd-tab{left:50%;top:0;transform:translateX(-50%);height:26px;border:0;border-radius:0 0 14px 14px;background:#202124;color:#fff;padding:0 14px;display:flex;align-items:center;gap:10px;font-size:12px;font-weight:700;box-shadow:0 2px 6px rgba(0,0,0,.35)}
+.nd-tab i{display:inline-flex;align-items:center;gap:4px;font-style:normal}.nd-tab i:before{content:'';width:8px;height:8px;border-radius:50%;background:var(--c)}
+.nd-scrim{inset:0;border:0;padding:0;background:rgba(32,33,36,.5)}
+.nd-shade{left:0;right:0;top:0;max-height:82vh;background:var(--p-card,#fff);color:var(--p-text);border-radius:0 0 24px 24px;box-shadow:0 8px 28px rgba(0,0,0,.4);display:flex;flex-direction:column;overflow:hidden;padding-top:env(safe-area-inset-top)}
+.nd-tiles{display:flex;gap:8px;padding:12px 16px}.nd-tiles button{flex:1;min-width:0;border:0;background:none;padding:0;color:var(--p-text);display:flex;flex-direction:column;align-items:center;gap:6px;font-size:11px;font-weight:600}
+.nd-tiles button span{width:100%;height:52px;border-radius:16px;background:var(--p-line);color:var(--p-text);font-size:20px;font-weight:700;display:flex;align-items:center;justify-content:center}
+.nd-tiles button[aria-pressed=true] span{background:var(--c);color:#fff}
+.nd-grab{align-self:center;border:0;background:none;padding:10px 40px 14px}.nd-grab span{display:block;width:36px;height:4px;border-radius:2px;background:var(--p-mute)}
+@media (prefers-reduced-motion:reduce){.nd-pulse{animation:none}}`;
+const NOTE_CATS = [
+  { id: 'pay', name: 'Payouts', title: 'Payout requests', bg: '#188038', icon: '<path d="M12 3v18M16 7.5c-1-1.2-2.4-1.8-4-1.8-2.2 0-3.8 1.1-3.8 2.8 0 4 8 2 8 6 0 1.7-1.7 2.8-4.2 2.8-1.7 0-3.3-.6-4.4-1.9"/>' },
+  { id: 'msg', name: 'Messages', title: 'Payment messages', bg: '#7b1fa2', icon: '<path d="M4 5h16v11H9l-5 4z"/>' },
+  { id: 'proof', name: 'Disputes', title: 'Payment disputes', bg: '#b06000', icon: '<path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M12 8v4M12 15.5v.01"/>' },
+  { id: 'lead', name: 'Leads', title: 'Leads waiting for review', bg: '#1a73e8', icon: '<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1"/>' },
+  { id: 'sugg', name: 'Ideas', title: 'Price suggestions', bg: '#5f6368', icon: '<path d="M3 12V4h8l10 10-8 8z"/><path d="M7.5 8.5v.01"/>' }
+];
+const ND = { open: '', phone: false, root: null, box: null };
+function noteOn() { try { return localStorage.getItem(NOTE_KEY) !== 'off'; } catch (e) { return true; } }
+function noteSetOn(on) { try { if (on) localStorage.removeItem(NOTE_KEY); else localStorage.setItem(NOTE_KEY, 'off'); } catch (e) { } noteDock(); }
+function noteSeen() { try { return JSON.parse(localStorage.getItem(NOTE_SEEN) || '[]'); } catch (e) { return []; } }
+function noteMarkSeen(id) { try { localStorage.setItem(NOTE_SEEN, JSON.stringify(noteSeen().concat(id).slice(-300))); } catch (e) { } noteDock(); }
+function noteIcon(svg) { const s = document.createElement('span'); s.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true">' + svg + '</svg>'; return s.firstChild; }
+function noteGo(tab) { ND.open = ''; S.tab = tab; S.openFind = null; render(); }
+// What is waiting, built only from the screens already on this device.
+function noteItems() {
+  const out = { pay: [], msg: [], proof: [], lead: [], sugg: [] };
+  let pj = null, fj = null, gj = null;
+  try { pj = peek('admin_payouts'); fj = peek('admin_finds', { status: 'Pending' }); gj = peek('price_guide'); } catch (e) { }
+  const fm = {}; if (pj && pj.ok) {
+    (pj.finders || []).forEach(f => { fm[f.finderId] = f; if (f.request) out.pay.push({ id: 'pay|' + f.finderId + '|' + f.request.at, who: f.name || f.username || 'S', title: nm(f.name || 'A scout', f.username) + ' asked for a payout', sub: cad(f.request.amount) + (f.request.email ? ' · ' + f.request.email : ''), time: fmt(f.request.at), at: f.request.at, label: 'Open Payouts', go: () => noteGo('payouts') }); });
+    const seen = noteSeen();
+    (pj.payments || []).forEach(p => {
+      if (p.status === 'Disputed') out.proof.push({ id: 'proof|' + p.id, who: p.name || 'S', title: (p.name || 'A scout') + ' disputed a ' + cad(p.amount) + ' payment', sub: p.reason || 'Stays unpaid until you resolve it.', time: p.disputedAt ? fmt(p.disputedAt) : '', at: p.disputedAt || p.at, label: 'Review', go: () => { ND.open = ''; noteDock(); openReceipt(p.id, true, fm[p.finderId]); } });
+      const ms = p.messages || [], last = ms[ms.length - 1];
+      if (last && !last.fromAdmin && seen.indexOf('m|' + p.id + '|' + last.at) < 0) out.msg.push({ id: 'm|' + p.id + '|' + last.at, who: p.name || 'S', title: (p.name || 'A scout') + ' wrote on a ' + cad(p.amount) + ' payment', sub: String(last.text || '').slice(0, 90), time: fmt(last.at), at: last.at, label: 'Reply', seen: true, go: () => { noteMarkSeen('m|' + p.id + '|' + last.at); ND.open = ''; noteDock(); openReceipt(p.id, true, fm[p.finderId]); } });
+    });
+  }
+  if (fj && fj.ok) (fj.finds || []).forEach(f => out.lead.push({ id: 'lead|' + f['Find ID'], who: f['Finder Name'] || 'S', title: f['Model'] || 'New lead', sub: (f['Finder Name'] ? f['Finder Name'] : 'A scout') + (f['Asking Price'] ? ' · asking ' + (isNaN(+f['Asking Price']) ? f['Asking Price'] : cad(f['Asking Price'])) : ''), time: f['Submitted At'] ? fmt(f['Submitted At']) : '', at: f['Submitted At'], label: 'Open lead', go: () => { ND.open = ''; S.tab = 'queue'; S.openFind = f['Find ID']; render(); } }));
+  if (gj && gj.ok && Array.isArray(gj.requests)) gj.requests.filter(r => r.status === 'pending').forEach(r => out.sugg.push({ id: 'sugg|' + (r.id || r.model + '|' + r.at), who: r.name || r.finderName || 'S', title: 'Price suggestion: ' + r.model, sub: (r.name || r.finderName || 'A scout') + ' suggests ' + cad(r.lo) + ' to ' + cad(r.hi), time: r.at ? fmt(r.at) : '', at: r.at, label: 'Review', go: () => noteGo('guide') }));
+  out.n = {}; Object.keys(out).forEach(k => { if (k !== 'n') out.n[k] = out[k].length; });
+  if (fj && fj.ok && fj.counts && fj.counts.Pending > out.n.lead) out.n.lead = fj.counts.Pending;
+  Object.keys(out).forEach(k => k !== 'n' && out[k].sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0)));
+  return out;
+}
+const noteInit = s => String(s || 'S').trim().split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+const NOTE_AV = ['#7b1fa2', '#c5221f', '#0b6b8a', '#b06000', '#188038', '#1967d2'];
+const noteAvBg = s => NOTE_AV[[...String(s || '')].reduce((a, c) => a + c.charCodeAt(0), 0) % NOTE_AV.length];
+function noteDock() {
+  if (!ROOT) return;
+  if (!ND.root) { ND.root = h('div', { id: 'notedock' }); ROOT.append(h('style', null, NOTE_CSS), ND.root); ND.mq = matchMedia('(max-width:700px)'); ND.mq.addEventListener('change', () => noteDock()); }
+  const box = ND.root; box.textContent = '';
+  const show = S.role === 'admin' && !S.asFinder && S.token && !S.brief && noteOn();
+  if (!show) return;
+  const items = noteItems(), nn = id => items.n[id] || 0, total = NOTE_CATS.reduce((a, c) => a + nn(c.id), 0);
+  if (HOST && !HOST.classList.contains('fp-embed')) { document.title = document.title.replace(/^\(\d+\)\s*/, ''); if (total) document.title = '(' + total + ') ' + document.title; }
+  if (!total) { ND.open = ''; return; }
+  const phone = ND.mq.matches, cur = nn(ND.open) ? ND.open : (ND.open ? (NOTE_CATS.find(c => nn(c.id)) || {}).id : '');
+  const closeAll = () => { ND.open = ''; noteDock(); };
+  const row = (c, x) => h('div', { class: 'nd-it' }, h('div', { class: 'nd-av', style: 'background:' + noteAvBg(x.who) }, noteInit(x.who)),
+    h('div', { class: 'nd-tx' }, h('b', null, x.title), h('span', null, x.sub), x.time ? h('span', null, x.time) : null,
+      h('div', { class: 'nd-act' }, h('button', { type: 'button', class: 'pri', onclick: x.go }, x.label), x.seen ? h('button', { type: 'button', onclick: () => noteMarkSeen(x.id) }, 'Mark seen') : null)));
+  const list = c => { const xs = items[c], shown = xs.slice(0, 8); return h('div', { class: 'nd-list' }, shown.map(x => row(c, x)), nn(c) > shown.length ? h('div', { class: 'nd-more' }, (nn(c) - shown.length) + ' more are on the ' + (c === 'lead' ? 'Queue' : 'Payouts') + ' screen.') : null); };
+  if (phone) {
+    const live = NOTE_CATS.filter(c => nn(c.id));
+    box.append(h('button', { type: 'button', class: 'nd nd-tab', 'aria-label': total + ' notifications waiting. Open them.', onclick: () => { ND.open = ND.open || live[0].id; noteDock(); } },
+      live.map(c => h('i', { style: '--c:' + c.bg }, String(nn(c.id))))));
+    if (cur) {
+      box.append(h('button', { type: 'button', class: 'nd nd-scrim', 'aria-label': 'Close notifications', onclick: closeAll }),
+        h('div', { class: 'nd nd-shade', role: 'dialog', 'aria-label': 'Notifications' },
+          h('div', { class: 'nd-h' }, h('b', null, 'Needs your attention'), h('button', { type: 'button', class: 'nd-x', onclick: closeAll }, 'Close')),
+          h('div', { class: 'nd-tiles' }, NOTE_CATS.map(c => h('button', { type: 'button', style: '--c:' + c.bg, 'aria-pressed': String(cur === c.id), 'aria-label': c.name + ', ' + nn(c.id), onclick: () => { ND.open = c.id; noteDock(); } }, h('span', null, String(nn(c.id))), c.name))),
+          list(cur), h('button', { type: 'button', class: 'nd-grab', 'aria-label': 'Pull up and close', onclick: closeAll }, h('span'))));
+    }
+    return;
+  }
+  const col = h('div', { class: 'nd nd-col' });
+  NOTE_CATS.forEach(c => { const n = nn(c.id); if (!n) return;
+    const b = h('button', { type: 'button', class: 'nd-b' + (c.id === 'pay' ? ' nd-pulse' : ''), style: 'background:' + c.bg, 'aria-pressed': String(cur === c.id), 'aria-label': c.title + ', ' + n + ' waiting', onclick: () => { ND.open = cur === c.id ? '' : c.id; noteDock(); } });
+    b.append(noteIcon(c.icon), h('span', { class: 'nd-n' }, String(n))); col.append(b); });
+  box.append(col);
+  if (cur) { const c = NOTE_CATS.find(k => k.id === cur);
+    box.append(h('div', { class: 'nd nd-panel', role: 'dialog', 'aria-label': c.title }, h('div', { class: 'nd-h' }, h('b', null, c.title), h('button', { type: 'button', class: 'nd-x', onclick: closeAll }, 'Close')), list(cur))); }
 }
 
 let HOST = null;
