@@ -15,6 +15,12 @@ try:
         raw = b.new_page(); raw.goto(base + '/?api=/api')
         def post(body): return raw.evaluate("b => fetch('/api', {method:'POST', body: JSON.stringify(b)}).then(r => r.json())", body)
         t, adm = info['token'], info['admin']
+        def confirm_all(tok):
+            # The scout must confirm each payment with a screenshot before the pop-up goes away; here the confirmation is made directly.
+            for q in post({'action': 'my_payouts', 'token': tok})['payments']:
+                if q['status'] == 'Awaiting':
+                    r = raw.evaluate("b => fetch('/api', {method:'POST', body: JSON.stringify(b)}).then(r => r.json())", {'action': 'pay_confirm', 'token': tok, 'payId': q['id'], 'proof': 'data:image/jpeg;base64,' + __import__('base64').b64encode(('shot-' + q['id']).encode()).decode(), 'hash': {}, 'read': {'ok': False}, 'final': {'amount': '%.2f' % q['amount'], 'date': ''}})
+                    assert r['ok'], r
         assert post({'action': 'submit', 'token': t, 'url': 'https://www.kijiji.ca/v-phone/x/1001001', 'listingType': 'sent', 'deviceType': 'Phone', 'noPrice': True, 'dealbreakersConfirmed': True, 'sendId': 'p1'})['ok']
         fid = post({'action': 'my_finds', 'token': t})['finds'][0]['Find ID']
         post({'action': 'admin_set_status', 'token': adm, 'findId': fid, 'status': 'Accepted'})
@@ -52,8 +58,9 @@ try:
         assert 'sam@example.com' in pop.inner_text() and '$' in pop.inner_text(); ad.screenshot(path='/tmp/a1.png')
         pop.get_by_role('button', name='View in Payouts').click(); ad.get_by_text('Payout requests (1)').wait_for(); ad.screenshot(path='/tmp/a2.png')
         ad.reload(); ad.wait_for_timeout(3000); assert ad.get_by_role('dialog').count() == 0, 'pop-up came back'
-        ad.get_by_role('tab', name='Payouts').click(); ad.get_by_role('button', name='Pay $').click(); ad.get_by_role('button', name='Tap again').click()
+        ad.get_by_role('tab', name='Payouts').click(); ad.get_by_role('button', name='Pay $').click(); dlg = ad.get_by_role('dialog', name='Record payment'); dlg.get_by_role('button', name='Mark sent').click(); dlg.get_by_role('button', name='Tap again').click(); ad.get_by_role('dialog').get_by_role('button', name='Done').click()
         ad.get_by_text('Payout requests (1)').wait_for(state='detached')
+        confirm_all(t)
         sc.reload(); sc.get_by_role('dialog', name='Money just landed').get_by_role('button', name='Nice').click(); earn(sc); sc.wait_for_timeout(3000)
         assert sc.get_by_role('button', name='Payout requested').count() == 0 and sc.get_by_role('button', name='Request payout').count() == 0
         assert not errors, errors

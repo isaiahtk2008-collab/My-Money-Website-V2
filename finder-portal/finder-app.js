@@ -307,10 +307,10 @@ function money(v) { return v === '' || v == null ? '' : '$' + v; }
 // Speed: screens that only read data are remembered for 2 minutes and quietly refreshed in the background every minute, so tabs open instantly and stay current. A change clears only the screens it affects (a new lead clears the lead lists, not Profile).
 const READS = ['announcements', 'link_preview', 'admin_seller', 'admin_blocked', 'admin_insights', 'suggest_places', 'price_guide', 'my_finds', 'my_payouts', 'profile', 'get_find', 'admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_alerts', 'admin_push', 'admin_rates', 'admin_matches', 'meet_slots', 'admin_avatars', 'admin_settings'];
 const FRESH_MS = 120000;
-const AFFECTS = { tour_seen: ['profile'], welcome_seen: ['profile', 'announcements'], news_seen: ['announcements'], send_failed: [], payout_request: ['my_payouts', 'admin_payouts'], set_goal: ['my_payouts'], game_seen: ['my_payouts'], report_read: [], change_password: [], set_username: [], set_avatar: [], set_prefs: [], email_send_code: [], email_verify: [], submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
+const AFFECTS = { tour_seen: ['profile'], welcome_seen: ['profile', 'announcements'], news_seen: ['announcements'], send_failed: [], payout_request: ['my_payouts', 'admin_payouts'], pay_confirm: ['my_payouts', 'admin_payouts'], pay_dispute: ['my_payouts', 'admin_payouts'], pay_msg: ['my_payouts', 'admin_payouts'], pay_viewed: ['my_payouts', 'admin_payouts'], set_goal: ['my_payouts'], game_seen: ['my_payouts'], report_read: [], change_password: [], set_username: [], set_avatar: [], set_prefs: [], email_send_code: [], email_verify: [], submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
 // Lead changes on your side clear only the lead screens. Before, an admin change wiped every saved screen (price guide, settings, pictures...), so the next tab or chip tap waited on the sheet.
 const LEAD_SCREENS = ['admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'admin_insights', 'admin_payouts', 'admin_matches', 'admin_alerts', 'my_finds', 'get_find', 'my_payouts', 'meet_slots'];
-['admin_set_status', 'admin_mark_purchased', 'admin_unpurchase', 'admin_match_confirm', 'admin_match_dismiss', 'admin_pay_accepted', 'admin_pay_remove', 'admin_neg_paid', 'admin_mark_paid', 'admin_pay_part', 'admin_unpaid', 'admin_purchase_match', 'admin_scout_extra'].forEach(a => { AFFECTS[a] = LEAD_SCREENS; });
+['admin_set_status', 'admin_mark_purchased', 'admin_unpurchase', 'admin_match_confirm', 'admin_match_dismiss', 'admin_pay_accepted', 'admin_pay_remove', 'admin_neg_paid', 'admin_mark_paid', 'admin_pay_part', 'admin_record_payment', 'admin_pay_resolve', 'admin_pay_reopen', 'admin_pay_remind', 'admin_unpaid', 'admin_purchase_match', 'admin_scout_extra'].forEach(a => { AFFECTS[a] = LEAD_SCREENS; });
 const CACHE = new Map();
 function cacheKey(action, data) { return [action, JSON.stringify(data || {}), S.token, S.asFinder].join('|'); }
 let CGEN = 0;
@@ -1685,7 +1685,7 @@ async function earnings(box) {
       bd.you && bd.you.rank > 5 ? h('div', { class: 'tl', style: 'font-weight:700' }, '#' + bd.you.rank + ' You - ' + bd.you.bought + ' bought') : null) : null);
   const card = ledgerCard(j, s.bought);
   if (j.payout) card.append(payoutAsk(j));
-  box.append(card, payScheme(), lvCard || '', h('div', { class: 'card' }, h('h3', null, 'Your numbers'), h('div', { class: 'mute' }, s.sent + ' sent - ' + s.accepted + ' accepted - ' + s.rejected + ' rejected - ' + s.pending + ' waiting - ' + s.bought + ' bought')),
+  box.append(card, paymentsCard(j.payments, false) || '', payScheme(), lvCard || '', h('div', { class: 'card' }, h('h3', null, 'Your numbers'), h('div', { class: 'mute' }, s.sent + ' sent - ' + s.accepted + ' accepted - ' + s.rejected + ' rejected - ' + s.pending + ' waiting - ' + s.bought + ' bought')),
     h('div', { class: 'row between' }, h('h3', { class: 'grow' }, 'Your leads that earned'), h('button', { class: 'btn', onclick: () => exportPay('my-payouts.csv', j.items, false) }, 'Export CSV'), h('button', { class: 'btn', onclick: () => statement(j) }, 'Statement')),
     leadEarnings(j, x => { S.openFind = x.findId; render(); }));
 }
@@ -1725,7 +1725,7 @@ async function payouts(box) {
       h('div', { class: 'led-row' }, h('span', null, 'Finder fees paid, counted in device cost'), h('span', null, cad(ex.deviceCost))),
       h('div', { class: 'led-row tot' }, h('span', null, 'Total'), h('span', null, cad(Math.round((ex.expenses + ex.deviceCost) * 100) / 100))))
       : msg('warn', 'Nothing can be added: your Expenses tab needs the columns Item Purchased, Date of Purchase, Amount and Row ID.')));
-  box.append(rateCard);
+  box.append(paymentsCard(j.payments, true, j.finders) || '', rateCard);
   const all = [].concat(...j.finders.map(f => f.items));
   box.append(h('div', { class: 'row', style: 'justify-content:space-between;align-items:center' }, h('h3', null, 'By finder'), h('button', { class: 'btn', onclick: () => exportPay('all-payouts.csv', all, true) }, 'Export everything (CSV)')));
   j.finders.forEach(f => {
@@ -1751,12 +1751,210 @@ async function payouts(box) {
       splitLine, b.owing > 0 ? refIn : null,
       sentIn ? h('label', null, 'Date sent (optional)', sentIn) : null,
       h('div', { class: 'row', style: 'margin-top:8px' },
-        b.owing > 0 ? sureBtn('Pay ' + cad(b.owing) + ' balance', 'Tap again: mark ' + cad(b.owing) + ' paid', 'ok', payAll) : null,
+        b.owing > 0 ? (f.queue ? h('button', { type: 'button', class: 'btn ok', onclick: () => payPartPopUp(f, b.owing, ex, { fixed: Math.round(b.owing * 100) }) }, 'Pay ' + cad(b.owing) + ' balance') : sureBtn('Pay ' + cad(b.owing) + ' balance', 'Tap again: mark ' + cad(b.owing) + ' paid', 'ok', payAll)) : null,
         b.owing > 0 && f.queue ? h('button', { type: 'button', class: 'btn', onclick: () => payPartPopUp(f, b.owing, ex) }, 'Pay part...') : null,
         ex && ex.ready ? h('button', { type: 'button', class: 'btn', onclick: () => extraPopUp(f) }, 'Add bonus or extra') : null,
         f.items.length ? h('button', { class: 'btn', onclick: () => exportPay(f.name.replace(/[^\w-]+/g, '_') + '-payouts.csv', f.items, true) }, 'Export CSV') : null), msgBox,
       f.items.length ? payList(f.items, x => { S.openFind = x.findId; render(); }) : null));
   });
+}
+/* ---------- payment receipts: proof that a payment was sent and that the scout got it ---------- */
+const PAY_CSS = `.pay-chip{display:inline-block;padding:2px 10px;border-radius:99px;font-size:12px;font-weight:700;border:1px solid var(--p-line);white-space:nowrap}.pay-chip.Awaiting,.pay-chip.No-reply{color:var(--p-warn);border-color:var(--p-warn)}.pay-chip.Confirmed,.pay-chip.Resolved{color:var(--p-ok);border-color:var(--p-ok)}.pay-chip.Disputed{color:var(--p-bad);border-color:var(--p-bad)}.pay-chip.Cancelled{color:var(--p-mute)}
+.pay-thumb{display:block;max-width:100%;max-height:220px;margin:8px 0;border-radius:8px;border:1px solid var(--p-line)}.pay-flag{padding:6px 10px;border-radius:8px;margin:4px 0;font-size:13px;border-left:4px solid var(--p-line)}.pay-flag.green{border-color:var(--p-ok)}.pay-flag.amber{border-color:var(--p-warn)}.pay-flag.red{border-color:var(--p-bad)}.pay-flag.grey{border-color:var(--p-mute)}
+.pay-thread{display:flex;flex-direction:column;gap:6px;margin:8px 0}.pay-thread .m{max-width:85%;padding:8px 12px;border-radius:12px;background:var(--p-card);border:1px solid var(--p-line);font-size:14px;overflow-wrap:anywhere}.pay-thread .m.me{align-self:flex-end;border-color:var(--p-acc)}.pay-thread .m small{display:block;color:var(--p-mute);font-size:11px}
+.pay-reasons{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.pay-reasons .btn.on{border-color:var(--p-acc);font-weight:700}.pay-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--p-line);cursor:pointer}.pay-row:first-child{border-top:0}.pay-code{font-family:ui-monospace,Menlo,monospace;letter-spacing:.04em}`;
+const PAY_REASONS = [['not_yet', 'Not in my bank yet'], ['amount', 'Wrong amount'], ['email', 'Sent to the wrong email'], ['security', 'Asked for a security answer'], ['other', 'Something else']];
+const chipOf = st => h('span', { class: 'pay-chip ' + String(st).replace(' ', '-') }, st);
+async function sha256File(file) { try { const d = await crypto.subtle.digest('SHA-256', await file.arrayBuffer()); return [...new Uint8Array(d)].map(x => x.toString(16).padStart(2, '0')).join(''); } catch (e) { return ''; } }
+// A tiny 9x8 grey copy, compared side to side: 16 letters that stay almost the same when a picture is resized or recompressed.
+async function dHash(file) {
+  try {
+    const bmp = await createImageBitmap(file), c = document.createElement('canvas'); c.width = 9; c.height = 8;
+    const g = c.getContext('2d'); g.drawImage(bmp, 0, 0, 9, 8);
+    const d = g.getImageData(0, 0, 9, 8).data, v = i => d[i * 4] * 0.299 + d[i * 4 + 1] * 0.587 + d[i * 4 + 2] * 0.114;
+    let bits = ''; for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) bits += v(y * 9 + x) > v(y * 9 + x + 1) ? '1' : '0';
+    let out = ''; for (let i = 0; i < 64; i += 4) out += parseInt(bits.slice(i, i + 4), 2).toString(16);
+    return out;
+  } catch (e) { return ''; }
+}
+// The plain text of a screenshot, nothing removed (the listing reader above throws away lines that a bank screen needs).
+async function ocrRaw(file) {
+  await loadOcr();
+  const opt = { workerPath: OCR_BASE + 'worker.min.js', corePath: OCR_BASE, langPath: OCR_BASE, workerBlobURL: false, gzip: true };
+  let worker = null; try { worker = await window.Tesseract.createWorker('eng', 1, opt); } catch (e) { worker = null; }
+  try {
+    const img = await smallImage(file);
+    const r = worker ? await worker.recognize(img, {}, { text: true }) : await window.Tesseract.recognize(img, 'eng', opt);
+    return String(r && r.data && r.data.text || '');
+  } finally { if (worker) { try { await worker.terminate(); } catch (e) { } } }
+}
+const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+// What an e-Transfer screen says. A help only: the person can fix every field, and a screen that cannot be read is simply "not checked".
+function readReceipt(text) {
+  const t = String(text || ''), o = { ok: false, amount: null, date: '', email: '', name: '', cue: /all set|has been sent|completed|deposit|received/i.test(t), auto: /auto-?deposit/i.test(t) };
+  const em = t.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/); if (em) o.email = em[0].toLowerCase();
+  const am = t.match(/\$\s?([\d,]+\.\d{2})\s*(?:CAD)?\s*(?:has been|was)/i) || t.match(/amount[^$\n]{0,30}\$\s?([\d,]+(?:\.\d{2})?)/i) || t.match(/\$\s?([\d,]+\.\d{2})/);
+  if (am) { const n = parseFloat(am[1].replace(/,/g, '')); if (isFinite(n) && n >= 0 && n <= 100000) o.amount = Math.round(n * 100) / 100; }
+  const nm_ = t.match(/sent to ([A-Za-z][A-Za-z .'-]{1,40}?)\s+(?:with|via|by|using)\b/i) || t.match(/\bfrom ([A-Za-z][A-Za-z .'-]{1,40}?)\s*(?:\n|$)/im); if (nm_) o.name = nm_[1].trim().slice(0, 60);
+  const iso = t.match(/\b(20\d{2})-(\d{2})-(\d{2})\b/), mon = t.match(/\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.? (\d{1,2}),? (20\d{2})\b/i);
+  if (iso) o.date = iso[0]; else if (mon) o.date = mon[3] + '-' + String(MONTHS[mon[1].toLowerCase()]).padStart(2, '0') + '-' + String(mon[2]).padStart(2, '0');
+  o.ok = o.amount !== null;
+  return o;
+}
+// One screenshot box: shrinks the picture to fit one sheet cell, fingerprints it and reads it. onChange(state) runs when a picture has been read.
+function proofPicker(label, onChange) {
+  const state = { proof: '', hash: null, fileTime: '', read: null, busy: false };
+  const out = h('div', { class: 'mute', 'aria-live': 'polite' }), thumb = h('img', { class: 'pay-thumb', alt: 'Your screenshot', style: 'display:none' });
+  const inp = h('input', { type: 'file', accept: 'image/*', 'aria-label': label, onchange: async () => {
+    const file = inp.files && inp.files[0]; state.proof = ''; state.read = null; thumb.style.display = 'none';
+    if (!file) { out.textContent = ''; onChange && onChange(state); return; }
+    state.busy = true; out.textContent = 'Reading your screenshot...'; onChange && onChange(state);
+    state.proof = await tinyShot(file);
+    if (!state.proof) { state.busy = false; out.textContent = 'That picture could not be used. Take a new screenshot and try again.'; onChange && onChange(state); return; }
+    thumb.src = state.proof; thumb.style.display = '';
+    state.hash = { sha: await sha256File(file), ph: await dHash(file) };
+    state.fileTime = file.lastModified ? new Date(file.lastModified).toISOString() : '';
+    try { state.read = readReceipt(await ocrRaw(file)); } catch (e) { state.read = { ok: false }; }
+    state.busy = false; out.textContent = state.read.ok ? 'Screenshot read.' : 'Could not read the screenshot automatically.';
+    onChange && onChange(state);
+  } });
+  return { el: h('div', null, inp, thumb, out), state: state, reset: () => { inp.value = ''; state.proof = ''; state.read = null; thumb.style.display = 'none'; out.textContent = ''; } };
+}
+const proofBody = st => st.proof ? { proof: st.proof, hash: st.hash || {}, fileTime: st.fileTime, read: st.read || { ok: false } } : {};
+const payErr = x => (x && x.message) || 'Something went wrong. Try again.';
+/* ----- the scout: "Did your $X arrive?" stays until a screenshot is added or they say it did not arrive ----- */
+let PAY_CONFIRM_POP = null;
+async function checkPayConfirm() {
+  if (S.role !== 'finder' || S.asFinder || (PAY_CONFIRM_POP && PAY_CONFIRM_POP.back.isConnected)) return;
+  let j; try { j = await api('my_payouts'); } catch (e) { return; }
+  const p = j && j.ok && (j.payments || []).filter(x => x.status === 'Awaiting' || x.status === 'No reply').sort((a, b) => (a.at < b.at ? -1 : 1))[0];
+  if (!p || (PAY_CONFIRM_POP && PAY_CONFIRM_POP.back.isConnected)) return;
+  scoutConfirmPop(p);
+}
+function scoutConfirmPop(p) {
+  const out = h('div', { 'aria-live': 'polite' }), body = h('div');
+  const amount = h('input', { id: 'pcamt', inputmode: 'decimal', maxlength: '10', value: p.amount.toFixed(2), 'aria-label': 'Amount you received' });
+  const date = h('input', { id: 'pcdate', type: 'date', max: today(), 'aria-label': 'Date you received it' });
+  const from = h('input', { id: 'pcname', maxlength: '60', 'aria-label': 'Who it came from (optional)' });
+  const ok = h('button', { type: 'button', class: 'btn ok', disabled: 'disabled' }, 'Confirm I received it');
+  const no = h('button', { type: 'button', class: 'btn', onclick: () => disputeForm() }, "It didn't arrive");
+  const pk = proofPicker('Screenshot of the deposit', st => {
+    ok.disabled = !st.proof || st.busy;
+    if (st.read && st.read.ok) { if (st.read.amount !== null) amount.value = st.read.amount.toFixed(2); if (st.read.date) date.value = st.read.date; if (st.read.name) from.value = st.read.name; }
+  });
+  const pop = popUp('Did your ' + cad(p.amount) + ' arrive?');
+  pop.back.busy = true;                                              // cannot be closed: it goes away once they confirm or say it did not arrive
+  PAY_CONFIRM_POP = pop;
+  ok.onclick = async () => {
+    out.textContent = ''; ok.disabled = no.disabled = true; ok.textContent = 'Saving...';
+    let x; try { x = await api('pay_confirm', Object.assign({ payId: p.id, final: { amount: amount.value, date: date.value, name: from.value } }, proofBody(pk.state))); } catch (e) { x = null; }
+    ok.textContent = 'Confirm I received it'; no.disabled = false; ok.disabled = !pk.state.proof;
+    if (!x || !x.ok) { out.append(msg('err', x ? payErr(x) : 'Could not confirm that it went through. Try again.')); return; }
+    pop.back.busy = false; pop.close();
+    toastNote('Thanks. Your confirmation is saved.'); render();
+  };
+  const disputeForm = () => {
+    let reason = '';
+    const note = h('input', { maxlength: '300', placeholder: 'Tell us more (optional)', 'aria-label': 'Tell us more (optional)' }), err = h('div', { 'aria-live': 'polite' });
+    const send = h('button', { type: 'button', class: 'btn pri', disabled: 'disabled' }, 'Send');
+    const chips = h('div', { class: 'pay-reasons' }, PAY_REASONS.map(([k, l]) => h('button', { type: 'button', class: 'btn', onclick: e => { reason = k; [...chips.children].forEach(c => c.classList.remove('on')); e.currentTarget.classList.add('on'); send.disabled = false; } }, l)));
+    send.onclick = async () => {
+      send.disabled = true; err.textContent = '';
+      let x; try { x = await api('pay_dispute', { payId: p.id, reason: reason, note: note.value }); } catch (e) { x = null; }
+      if (!x || !x.ok) { send.disabled = false; err.append(msg('err', x ? payErr(x) : 'Could not send. Try again.')); return; }
+      pop.back.busy = false; pop.close(); toastNote('Thanks. We were told it did not arrive and will look into it.'); render();
+    };
+    body.textContent = '';
+    body.append(h('p', { class: 'mute' }, 'What happened?'), chips, note, err, h('div', { class: 'row' }, send, h('button', { type: 'button', class: 'btn', onclick: () => { body.textContent = ''; body.append(main); } }, 'Back')));
+  };
+  const main = h('div', null,
+    h('p', { class: 'mute' }, 'We sent ' + cad(p.amount) + ' by e-Transfer on ' + (p.sentOn || fmt(p.at)) + '. Check your bank, then add a screenshot of the deposit. We read it for you. Fix anything that is wrong.'),
+    h('label', { for: 'pcshot' }, 'Screenshot of the deposit'), pk.el,
+    h('label', { for: 'pcamt' }, 'Amount'), h('div', { class: 'amt-box' }, h('span', null, '$'), amount),
+    h('label', { for: 'pcdate' }, 'Date received (optional)'), date, h('label', { for: 'pcname' }, 'Who it came from (optional)'), from, out,
+    h('div', { class: 'row' }, ok, no));
+  body.append(main); pop.box.append(body);
+}
+function toastNote(text) { try { const t = h('div', { class: 'msg ok', role: 'status', style: 'position:fixed;left:12px;right:12px;bottom:12px;z-index:9999' }, text); ROOT.append(t); setTimeout(() => t.remove(), 3500); } catch (e) { } }
+/* ----- a receipt, for both sides ----- */
+async function openReceipt(id, admin, f) {
+  let r; try { r = await apiRaw('pay_get', { payId: id }); } catch (e) { r = null; }
+  if (!r || !r.ok) { popUp('Receipt', msg('err', r ? payErr(r) : 'Could not load it.'), h('button', { type: 'button', class: 'btn', onclick: ev => ev.currentTarget.closest('.pop-back').remove() }, 'Close')); return; }
+  const p = r.payment, pop = popUp('Payment ' + p.id), flagBox = h('div');
+  const rows = [['Amount', cad(p.amount)], ['Sent', p.sentOn || fmt(p.at)], ['e-Transfer reference', p.ref || 'none'], ['To', p.email || null], ['Status', null]].filter(r => r[1] !== undefined && !(r[0] === 'To' && !p.email));
+  const led = h('div', { class: 'led-rows' }, rows.map(([k, v]) => h('div', { class: 'led-row' }, h('span', { class: 'mute' }, k), v === null ? chipOf(p.status) : h('b', null, v))));
+  const covers = p.covers && p.covers.length ? h('div', { class: 'part-list' }, p.covers.map(c => h('div', null, h('span', null, c.title + (c.kind === 'neg' ? ' (negotiation pay)' : '')), h('span', null, cad(c.paid))))) : null;
+  const times = [p.viewedAt ? 'Opened ' + fmt(p.viewedAt) : '', p.confirmedAt ? 'Confirmed ' + fmt(p.confirmedAt) : '', p.disputedAt ? 'Said it did not arrive ' + fmt(p.disputedAt) + (p.reason ? ' (' + p.reason + ')' : '') : '', p.resolvedAt ? 'Closed ' + fmt(p.resolvedAt) + (p.resolution ? ': ' + p.resolution : '') : ''].filter(Boolean);
+  if (admin) { (p.flags || []).concat(p.scoutFlags || []).forEach(x => flagBox.append(h('div', { class: 'pay-flag ' + x.l }, x.t))); }
+  const shot = (t, u) => u ? h('div', null, h('div', { class: 'mute' }, t), h('img', { class: 'pay-thumb', src: u, alt: t })) : null;
+  const thread = h('div', { class: 'pay-thread' }), draw = ms => { thread.textContent = ''; ms.forEach(m => thread.append(h('div', { class: 'm' + (m.fromAdmin === admin ? ' me' : '') }, h('small', null, (m.fromAdmin ? 'Isaiah' : 'Scout') + ' · ' + fmt(m.at)), m.text))); };
+  draw(p.messages || []);
+  const say = h('input', { maxlength: '600', placeholder: 'Write a message', 'aria-label': 'Write a message' }), sayErr = h('div');
+  const sendMsg = h('button', { type: 'button', class: 'btn', onclick: async () => {
+    if (!say.value.trim()) return; sendMsg.disabled = true; sayErr.textContent = '';
+    let x; try { x = await api(admin ? 'pay_msg' : 'pay_msg', { payId: p.id, text: say.value, sendId: Date.now().toString(36) }); } catch (e) { x = null; }
+    sendMsg.disabled = false;
+    if (!x || !x.ok) { sayErr.append(msg('err', x ? payErr(x) : 'Could not send.')); return; }
+    p.messages.push({ at: new Date().toISOString(), fromAdmin: admin, text: say.value }); say.value = ''; draw(p.messages);
+  } }, 'Send');
+  const act = h('div', { class: 'row', style: 'flex-wrap:wrap;margin-top:8px' }), actOut = h('div');
+  const call = async (action, extra, label) => { actOut.textContent = ''; let x; try { x = await api(action, Object.assign({ payId: p.id }, extra || {})); } catch (e) { x = null; } if (!x || !x.ok) { actOut.append(msg('err', x ? payErr(x) : 'Could not do that.')); return; } if (label) toastNote(label); pop.close(); render(); };
+  if (admin) {
+    if (p.status === 'Awaiting' || p.status === 'No reply') act.append(h('button', { type: 'button', class: 'btn', onclick: () => call('admin_pay_remind', {}, 'Reminder sent.') }, 'Send a reminder'));
+    if (p.status === 'Confirmed') act.append(sureBtn('Reopen', 'Tap again: reopen', '', () => call('admin_pay_reopen', {}, 'Reopened.')));
+    if (p.status === 'Disputed') {
+      const em = p.scoutRead && p.scoutRead.email;
+      act.append(sureBtn('Scout received it', 'Tap again: close as received', 'ok', () => call('admin_pay_resolve', { outcome: 'received' }, 'Closed. The leads are paid again.')),
+        h('button', { type: 'button', class: 'btn', onclick: () => { pop.close(); payPartPopUp(f || { finderId: p.finderId, name: p.name, username: '', email: p.email, queue: null }, p.amount, null, { fixed: Math.round(p.amount * 100), replaces: p.id }); } }, 'Resend'),
+        sureBtn('Cancel (never sent)', 'Tap again: cancel it', '', () => call('admin_pay_resolve', { outcome: 'cancelled' }, 'Cancelled. It is owed again.')));
+    }
+  } else if (p.status === 'Awaiting' || p.status === 'No reply') {
+    act.append(h('button', { type: 'button', class: 'btn pri', onclick: () => { pop.close(); scoutConfirmPop(p); } }, 'Confirm with a screenshot'));
+  }
+  const dl = h('button', { type: 'button', class: 'btn', onclick: () => {
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const html = '<!doctype html><meta charset="utf-8"><title>Payment ' + esc(p.id) + '</title><body style="font-family:system-ui;max-width:640px;margin:24px auto;padding:0 12px"><h2>Payment ' + esc(p.id) + '</h2>' +
+      rows.filter(x => x[1] !== null).map(([k, v]) => '<p><b>' + esc(k) + ':</b> ' + esc(v) + '</p>').join('') + '<p><b>Status:</b> ' + esc(p.status) + '</p>' + times.map(x => '<p>' + esc(x) + '</p>').join('') +
+      (p.code ? '<p><b>Record code:</b> ' + esc(p.code) + '</p>' : '') + (p.confirmCode ? '<p><b>Confirm code:</b> ' + esc(p.confirmCode) + '</p>' : '') +
+      (p.adminProof ? '<h4>Sent screenshot</h4><img style="max-width:100%" src="' + esc(p.adminProof) + '">' : '') + (p.scoutProof ? '<h4>Deposit screenshot</h4><img style="max-width:100%" src="' + esc(p.scoutProof) + '">' : '');
+    download('payment-' + p.id + '.html', html, 'text/html');
+  } }, 'Download receipt');
+  pop.box.append(...[led, covers, h('div', { class: 'mute', style: 'margin-top:6px' }, times.map(x => h('div', null, x))), flagBox,
+    p.code ? h('div', { class: 'mute' }, 'Record code ', h('span', { class: 'pay-code' }, p.code), p.confirmCode ? [' · Confirm code ', h('span', { class: 'pay-code' }, p.confirmCode)] : '') : '',
+    shot('Sent screenshot', p.adminProof), shot('Deposit screenshot', p.scoutProof),
+    h('h4', null, 'Messages'), thread, h('div', { class: 'row' }, say, sendMsg), sayErr, act, actOut, h('div', { class: 'row', style: 'margin-top:8px' }, dl, h('button', { type: 'button', class: 'btn', onclick: () => pop.close() }, 'Close'))].filter(Boolean));
+  if (!admin && !p.viewedAt) { try { api('pay_viewed', { payId: p.id }).catch(() => { }); } catch (e) { } }
+}
+// The list of receipts. Scouts see their own; the admin sees everyone's (with names).
+function paymentsCard(list, admin, finders) {
+  if (!list || !list.length) return null;
+  const byId = {}; (finders || []).forEach(f => { byId[f.finderId] = f; });
+  const open = list.filter(x => x.status === 'Disputed').length;
+  const c = h('div', { class: 'card' }, h('div', { class: 'row between' }, h('h3', { class: 'grow' }, 'Payments'), admin && open ? h('span', { class: 'pay-chip Disputed' }, open + ' disputed') : null));
+  list.slice(0, 40).forEach(x => c.append(h('div', { class: 'pay-row', role: 'button', tabindex: '0', onclick: () => openReceipt(x.id, admin, byId[x.finderId]), onkeydown: e => { if (e.key === 'Enter') openReceipt(x.id, admin, byId[x.finderId]); } },
+    h('span', null, h('b', null, cad(x.amount)), h('div', { class: 'mute' }, (admin && x.name ? x.name + ' · ' : '') + (x.sentOn || fmt(x.at)) + (x.ref ? ' · ' + x.ref : ''))),
+    h('span', { style: 'text-align:right' }, chipOf(x.status), admin && (x.flags || []).some(g => g.l === 'amber' || g.l === 'red') ? h('div', { class: 'mute' }, 'check flags') : null))));
+  if (admin) c.append(h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { type: 'button', class: 'btn', onclick: async ev => {
+    const b = ev.currentTarget; b.disabled = true; let x; try { x = await api('admin_pay_verify'); } catch (e) { x = null; } b.disabled = false;
+    toastNote(!x || !x.ok ? 'Could not check.' : x.bad.length ? 'These receipts do not match their record code: ' + x.bad.join(', ') : 'All ' + x.checked + ' records match.');
+  } }, 'Verify records')));
+  return c;
+}
+// The admin hears about a confirmation or a dispute once.
+let PAY_EVENT_POP = null;
+async function checkPayEvents() {
+  const tok = S.token;
+  let j; try { j = await api('admin_payouts'); } catch (e) { return; }
+  if (!j || !j.ok || !j.payments || S.token !== tok || S.role !== 'admin' || S.asFinder || (PAY_EVENT_POP && PAY_EVENT_POP.back.isConnected)) return;
+  const a = ROOT.activeElement; if (FS || (a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.type !== 'checkbox')) return;
+  const key = p => 'p|' + p.id + '|' + p.status, seen = paySeen(), fresh = j.payments.filter(p => (p.status === 'Confirmed' || p.status === 'Disputed') && seen.indexOf(key(p)) < 0);
+  if (!fresh.length) return;
+  const mark = () => { try { localStorage.setItem(PAY_SEEN, JSON.stringify(paySeen().concat(fresh.map(key)).slice(-200))); } catch (e) { } };
+  const fm = {}; j.finders.forEach(f => { fm[f.finderId] = f; });
+  PAY_EVENT_POP = popUp(fresh.length === 1 ? (fresh[0].status === 'Disputed' ? 'Payment disputed' : 'Payment confirmed') : fresh.length + ' payment updates',
+    h('div', { class: 'pop-list' }, fresh.map(p => h('div', { class: 'pop-item' }, h('div', { class: 'led-row' }, h('b', null, p.name || p.finderId), chipOf(p.status)), h('div', { class: 'mute' }, cad(p.amount) + (p.reason ? ' · ' + p.reason : '')), h('button', { type: 'button', class: 'btn', onclick: () => { mark(); PAY_EVENT_POP.close(); openReceipt(p.id, true, fm[p.finderId]); } }, 'Open receipt')))),
+    h('button', { type: 'button', class: 'btn', onclick: () => { mark(); PAY_EVENT_POP.close(); } }, 'Later'));
+  const watch = new MutationObserver(() => { if (!PAY_EVENT_POP.back.isConnected) { mark(); watch.disconnect(); } }); watch.observe(ROOT, { childList: true });
 }
 /* ---------- helping you send the e-Transfer: one tap copies one thing for your bank ---------- */
 async function copyNow(text) {
@@ -1785,21 +1983,34 @@ function copyBar(f, getAmount) {
 const partOf = v => { const n = parseFloat(v); return n > 0 ? n : 0; };
 const partText = (sent, full) => 'part paid: ' + cad(partOf(sent)) + ' sent, ' + cad(Math.round(((+full || 0) - partOf(sent)) * 100) / 100) + ' owed';
 // Pay part of what a finder is owed. The money goes to their oldest owed pieces first; the one it runs out on is left part paid. The screen shows exactly that before you confirm.
-function payPartPopUp(f, owing, ex) {
-  const queue = f.queue || [], owedC = Math.round(owing * 100), req = f.request;
+function payPartPopUp(f, owing, ex, opt) {
+  opt = opt || {};
+  const queue = f.queue || [], owedC = Math.round(owing * 100), req = f.request, scoutEmail = String((req && req.email) || f.email || '').toLowerCase();
   const payId = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);       // the same payment sent twice is recorded once
-  const amt = h('input', { id: 'ppamt', inputmode: 'decimal', maxlength: '10', autocomplete: 'off', 'aria-label': 'Amount to send now', value: req && Math.round(req.amount * 100) < owedC ? req.amount.toFixed(2) : '' });
+  const amt = h('input', { id: 'ppamt', inputmode: 'decimal', maxlength: '10', autocomplete: 'off', 'aria-label': 'Amount to send now', value: opt.fixed ? (opt.fixed / 100).toFixed(2) : req && Math.round(req.amount * 100) < owedC ? req.amount.toFixed(2) : '' });
+  if (opt.fixed) amt.readOnly = true;
   const ref = h('input', { id: 'ppref', maxlength: '60', placeholder: 'e-Transfer reference (optional)', 'aria-label': 'e-Transfer reference (optional)' });
   const when = h('input', { id: 'ppdate', type: 'date', max: today() });
   const sum = h('div', { 'aria-live': 'polite' }), out = h('div', { 'aria-live': 'polite' });
   const cents = () => { const t = String(amt.value).replace(/[$,\s]/g, ''); return /^\d+(\.\d{1,2})?$/.test(t) ? Math.round(parseFloat(t) * 100) : 0; };
+  const cmp = h('div', { 'aria-live': 'polite' });
+  const pk = proofPicker('Screenshot of your sent screen (optional)', () => { check(); go.disabled = !cents() || cents() > owedC || pk.state.busy; });
+  // Your screenshot against what you are recording, and against the scout's email. A warning never blocks you.
+  const check = () => {
+    cmp.textContent = ''; const r = pk.state.read, c = cents(); if (!pk.state.proof || pk.state.busy || !r) return;
+    if (!r.ok) { cmp.append(h('div', { class: 'pay-flag grey' }, 'Could not read the screenshot. You can still record the payment.')); return; }
+    const bad = [];
+    if (r.amount !== null && Math.round(r.amount * 100) !== c) bad.push('Your screenshot says ' + cad(r.amount) + ' but you are recording ' + cad(c / 100) + '.');
+    if (r.email && scoutEmail && r.email !== scoutEmail) bad.push('The email on your screenshot (' + r.email + ') is not the scout\'s (' + scoutEmail + ').');
+    if (bad.length) bad.forEach(t => cmp.append(h('div', { class: 'pay-flag amber' }, t))); else cmp.append(h('div', { class: 'pay-flag green' }, 'Amount' + (r.email && scoutEmail ? ' and email' : '') + ' match.' + (r.auto ? ' Autodeposit was on.' : '')));
+  };
   let armed = false, timer = null, pop = null;
   const disarm = () => { armed = false; clearTimeout(timer); go.textContent = 'Mark sent'; };
   const go = h('button', { type: 'button', class: 'btn ok', disabled: 'disabled', onclick: async () => {
-    const c = cents(); if (!c || c > owedC) return;
+    const c = cents(); if (!c || c > owedC || pk.state.busy) return;
     if (!armed) { armed = true; go.textContent = 'Tap again: mark ' + cad(c / 100) + ' sent'; timer = setTimeout(disarm, 5000); return; }
     disarm(); go.disabled = true; cancel.disabled = true; pop.back.busy = true; out.textContent = '';
-    let x; try { x = await api('admin_pay_part', { finderId: f.finderId, amount: (c / 100).toFixed(2), owing: (owedC / 100).toFixed(2), ref: ref.value, sentOn: when.value, payId: payId }); } catch (e) { x = null; }
+    let x; try { x = await api('admin_record_payment', Object.assign({ finderId: f.finderId, amount: (c / 100).toFixed(2), owing: (owedC / 100).toFixed(2), ref: ref.value, sentOn: when.value, payId: payId, replaces: opt.replaces || '' }, proofBody(pk.state))); } catch (e) { x = null; }
     pop.back.busy = false; cancel.disabled = false;
     if (!x || !x.ok) {
       go.disabled = false;
@@ -1818,6 +2029,8 @@ function payPartPopUp(f, owing, ex) {
       x.covered && x.covered.length ? h('div', { class: 'part-list' }, x.covered.map(v => h('div', null, h('span', null, v.title + (v.kind === 'neg' ? ' (negotiation pay)' : '')), h('span', { class: v.done ? 'part-ok' : 'part-part' }, v.done ? cad(v.paid) + ' paid' : cad(v.paid) + ' sent, ' + cad(v.left) + ' owed')))) : null,
       x.expensed > 0 ? h('div', { class: 'mute' }, cad(x.expensed) + ' added to Expenses.') : null,
       x.expenseNote ? msg('warn', x.expenseNote) : null,
+      x.receiptError ? msg('warn', x.receiptError) : x.paymentId ? h('div', { class: 'mute' }, 'Receipt ' + x.paymentId + ' saved. The scout was asked to confirm it.') : null,
+      (x.flags || []).filter(g => g.l === 'amber').map(g => h('div', { class: 'pay-flag amber' }, g.t)),
       x.request ? h('div', { class: 'mute' }, 'Their request stays open: ' + cad(x.request.amount) + ' of ' + cad(x.request.requested || x.request.amount) + ' still to send.') : null,
       fin].filter(Boolean));
     fin.focus();
@@ -1853,9 +2066,10 @@ function payPartPopUp(f, owing, ex) {
   if (req && Math.round(req.amount * 100) < owedC) chips.append(chip('Requested ' + cad(req.amount), Math.round(req.amount * 100)));
   const half = Math.floor(owedC / 2); if (half > 0 && half < owedC) chips.append(chip('Half ' + cad(half / 100), half));
   chips.append(chip('All ' + cad(owing), owedC));
-  pop = popUp('Pay part of the balance', h('p', { class: 'mute' }, nm(f.name, f.username) + ' is owed ' + cad(owing) + (req ? '. They asked for ' + cad(req.requested || req.amount) + '.' : '.')),
-    h('label', { for: 'ppamt' }, 'Amount to send now'), h('div', { class: 'amt-box' }, h('span', null, '$'), amt), chips,
+  pop = popUp(opt.fixed ? (opt.replaces ? 'Resend the payment' : 'Record payment') : 'Pay part of the balance', h('p', { class: 'mute' }, nm(f.name, f.username) + ' is owed ' + cad(owing) + (req ? '. They asked for ' + cad(req.requested || req.amount) + '.' : '.')),
+    h('label', { for: 'ppamt' }, 'Amount to send now'), h('div', { class: 'amt-box' }, h('span', null, '$'), amt), opt.fixed ? '' : chips,
     copyBar(f, () => cents() / 100), sum,
+    h('label', null, 'Screenshot of your sent screen (optional)'), pk.el, cmp,
     h('label', { for: 'ppref' }, 'e-Transfer reference (optional)'), ref, h('label', { for: 'ppdate' }, 'Date sent (optional)'), when, out, go, cancel);
   draw();
 }
@@ -4249,6 +4463,8 @@ async function finders(box) {
 const SETTING_GROUPS = [
   ['Money', [
     ['min_payout', 'int', 'Payout amount finders are asked to request at ($)', 'At this amount a finder is asked to request their payout. They can still request sooner. 0 turns the reminder off.'],
+    ['pay_remind_days', 'int', 'Days before a scout is reminded to confirm a payment', 'One reminder email goes to a scout who has not confirmed a payment after this many days. 0 turns it off.'],
+    ['pay_dispute_days', 'int', 'Days a scout has to say a payment did not arrive', 'After this many days they can only message you. You can still reopen a payment.'],
     ['log_expenses', 'yesno', 'Add scout money to my Expenses', "Negotiation pay, pay for accepted links you have not bought, and bonuses, added when you mark them paid. Finder fees on bought devices stay out: they are in the device cost."]]],
   ['Invites', [
     ['finder_site_url', 'text', 'Address of the finder site (optional)', 'Used in the invite message. Leave empty to use the address you are on now.']]],
@@ -4459,11 +4675,12 @@ function draw(notice) {
   }
   if (acting) app.append(msg('warn', 'You are acting as a finder. Everything you do is recorded as "admin acting as ' + S.asFinder + '".'), h('button', { class: 'btn', onclick: () => { S.asFinder = ''; S.tab = 'queue'; S.openFind = null; render(); } }, 'Back to admin'));
   if (S.role === 'finder' || acting) { gameTab(bar); app.append(finderNotices()); }
+  if (S.role === 'finder' && !acting) checkPayConfirm();
   if (HOST.classList.contains('fp-embed')) app.append(h('div', { class: 'fpbar' }, bar, h('div', { class: 'fpwho' }, ...$('#who').childNodes)), content);
   else app.append(bar, content);
   const adminView = S.role === 'admin' && !acting;
   if (adminView && !S.openFind && !HOST.classList.contains('fp-embed')) app.insertBefore(searchBar(), content);
-  if (adminView) { checkPayRequests(); matchPop(); }
+  if (adminView) { checkPayRequests(); checkPayEvents(); matchPop(); }
   countNews();
   countPrices();
   guard(S.openFind ? 'lead' : S.tab, () => {
@@ -4675,7 +4892,7 @@ function host(embed) {
   document.addEventListener('keydown', searchKey);
   wideMQ.addEventListener('change', () => { if (S.role === 'admin' && !S.asFinder && S.tab === 'queue' && !S.openFind) render(); });
   addEventListener('resize', syncDock);
-  ROOT.append(h('style', null, CSS + FS_CSS), h('header', { class: 'top' }, h('b', null, 'Finder Portal'), h('span', { id: 'who', class: 'mute' })), h('div', { id: 'outbox', class: 'wrap', style: 'padding-bottom:0' }), h('div', { id: 'crash', class: 'wrap', style: 'padding-bottom:0' }), h('main', { class: 'wrap', id: 'app' }));
+  ROOT.append(h('style', null, CSS + PAY_CSS + FS_CSS), h('header', { class: 'top' }, h('b', null, 'Finder Portal'), h('span', { id: 'who', class: 'mute' })), h('div', { id: 'outbox', class: 'wrap', style: 'padding-bottom:0' }), h('div', { id: 'crash', class: 'wrap', style: 'padding-bottom:0' }), h('main', { class: 'wrap', id: 'app' }));
   if (!HOST.classList.contains('fp-embed')) { applyLook(); }
   const kept = store('fp.token') ? null : keptAdmin();
   if (kept) { store('fp.role', 'admin'); store('fp.token', kept.token); store('fp.name', kept.name); store('fp.fid', ''); }

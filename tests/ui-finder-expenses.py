@@ -24,7 +24,7 @@ for width, height in ((390, 800), (1200, 850)):
             line = pg.inner_text('.split-line')
             check(f'{width}: says what paying adds', 'adds $0.20 to Expenses' in line and '$10 is finder fees' in line, line)
             if shots: pg.screenshot(path=f'{shots}/pay-{width}.png', full_page=True)
-            btn = pg.get_by_role('button', name='Pay $10.20 balance'); btn.click(); pg.get_by_role('button', name='Tap again: mark $10.20 paid').click()
+            btn = pg.get_by_role('button', name='Pay $10.20 balance'); btn.click(); dlg = pg.get_by_role('dialog', name='Record payment'); dlg.get_by_role('button', name='Mark sent').click(); dlg.get_by_role('button', name='Tap again: mark $10.20 sent').click(); pg.get_by_role('dialog').get_by_role('button', name='Done').click()
             pg.wait_for_selector('.toast')
             check(f'{width}: toast after paying', 'Added $0.20 to Expenses' in pg.inner_text('.toast'), pg.inner_text('.toast'))
             pg.wait_for_function("() => { const h = [...document.querySelectorAll('div')].find(d => d.shadowRoot); const r = h ? h.shadowRoot : document; const c = r.querySelector('.scout-month'); return c && c.innerText.includes('$0.20') && !r.querySelector('.split-line'); }")

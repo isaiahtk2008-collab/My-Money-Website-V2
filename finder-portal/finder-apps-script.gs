@@ -17,9 +17,11 @@ const ADMIN_PASSWORD_TO_SET = 'TYPE-YOUR-ADMIN-PASSWORD-HERE';       // 10+ char
 // Your admin password also works on ANY finder account (every use is recorded in Finder History as "admin acting as").
 // Passwords are stored as salted hashes. Nothing is ever deleted from Finder History or Finder Notes (edits add a new row; old text stays).
 
-const TAB = { finders: 'Finders', finds: 'Finds', notes: 'Finder Notes', history: 'Finder History', rates: 'Finder Rates', settings: 'Finder Settings', avail: 'Finder Availability', sellers: 'Finder Sellers', guide: 'Finder Price Guide', avatars: 'Finder Avatars', news: 'Finder Announcements', comments: 'Finder Comments', reads: 'Finder Reads' };
+const TAB = { finders: 'Finders', finds: 'Finds', notes: 'Finder Notes', history: 'Finder History', rates: 'Finder Rates', settings: 'Finder Settings', avail: 'Finder Availability', sellers: 'Finder Sellers', guide: 'Finder Price Guide', avatars: 'Finder Avatars', news: 'Finder Announcements', comments: 'Finder Comments', reads: 'Finder Reads', payments: 'Finder Payments', payMsgs: 'Finder Pay Messages' };
 // Every column the script uses. setupTabs() creates missing tabs and APPENDS missing columns to the end of the header row. It never changes or deletes anything else.
 const TAB_HEADERS = {
+  'Finder Payments': ['Payment ID', 'Finder ID', 'Created At', 'Sent On', 'Amount', 'Ref', 'Email', 'Status', 'Replaces', 'Admin Hash', 'Admin Flags', 'Admin Read', 'Viewed At', 'Confirmed At', 'Scout Hash', 'Scout Flags', 'Scout Final', 'Scout Read', 'Remind At', 'Disputed At', 'Dispute Reason', 'Dispute Note', 'Resolved At', 'Resolution', 'Resolution Note', 'Code', 'Prev Code', 'Confirm Code', 'Key', 'Row ID', 'Covers', 'Admin Proof', 'Scout Proof'],
+  'Finder Pay Messages': ['Message ID', 'Payment ID', 'Posted At', 'Finder ID', 'From Admin', 'Message'],
   'Finder Comments': ['Comment ID', 'Announcement ID', 'Posted At', 'Finder ID', 'From Admin', 'Message', 'Removed At', 'Kind', 'Done At'],
   'Finder Reads': ['Read ID', 'Reported At', 'Finder ID', 'Kind', 'Listing Text', 'Screenshot', 'Read As', 'Corrected To'],
   'Finder Announcements': ['Announcement ID', 'Posted At', 'Title', 'Message', 'Important', 'Removed At'],
@@ -1568,7 +1570,7 @@ function adminPayPart_(c, body) {
   if (take > owed) return { ok: false, error: 'invalid', message: 'They are owed $' + (owed / 100).toFixed(2) + ', so you cannot send more than that.' };
   // A request made before part payments existed does not remember its amount: remember it now, so a part payment can leave it open.
   if (f['Payout Req At'] && !(cents_(f['Payout Req Amount']) > 0)) setCells_(TAB.finders, f._row, { 'Payout Req Amount': (owed / 100).toFixed(2), 'Payout Req Base': (paidTotalCents_(mine) / 100).toFixed(2) });
-  const feeBook = expenseBook_('pay', body.sentOn), negBook = expenseBook_('neg', body.sentOn), covered = [];
+  const feeBook = expenseBook_('pay', body.sentOn), negBook = expenseBook_('neg', body.sentOn), covered = [], recs = [];
   let left = take, note = '';
   queue.forEach(p => {
     if (left <= 0) return;
@@ -1579,14 +1581,17 @@ function adminPayPart_(c, body) {
     else set[partCol] = ((p.part + give) / 100).toFixed(2);
     // Expenses: negotiation pay always counts. A finder fee counts unless you bought the device (it is already in that device's cost).
     // Money already in Expenses for this lead (an earlier part payment, or pay imported earlier) is never added a second time.
+    let exAdded = 0, exNew = false;
     if (neg || r['Purchased'] !== 'yes') {
-      if (!r[idCol]) { const x = book.add(fid, done ? p.full : give); if (x) set[idCol] = x; }
-      else if (p.part > 0 && !(neg && isImported_(r[idCol])) && !expAdjust_(r[idCol], give)) note = EXPENSE_STUCK;
+      if (!r[idCol]) { const x = book.add(fid, done ? p.full : give); if (x) { set[idCol] = x; exAdded = done ? p.full : give; exNew = true; } }
+      else if (p.part > 0 && !(neg && isImported_(r[idCol]))) { if (expAdjust_(r[idCol], give)) exAdded = give; else note = EXPENSE_STUCK; }
     }
     setCells_(TAB.finds, r._row, set);
     log_(c, r['Find ID'], fid, done ? (neg ? 'neg_paid' : 'paid') : (neg ? 'neg_paid_part' : 'paid_part'), '', '$' + (give / 100).toFixed(2),
       (done ? 'finished' : 'part payment') + ' (' + (p.part > 0 || !done ? '$' + ((p.part + give) / 100).toFixed(2) + ' of $' + (p.full / 100).toFixed(2) : 'all of it') + ')' + (ref ? ', ref ' + ref : ''));
     covered.push({ findId: r['Find ID'], kind: p.kind, title: r['Model'] || ('Link from ' + r['Source Site']), paid: give / 100, done: done, left: (p.due - give) / 100 });
+    // What this payment changed on the lead, so a disputed payment can be put back exactly (see the payment receipts below).
+    recs.push({ f: r['Find ID'], k: p.kind, g: give, pb: p.part, d: done, at: done ? set[paidAt] : '', x: exAdded, xn: exNew, t: r['Model'] || ('Link from ' + r['Source Site']) });
   });
   const a = feeBook.write(c), b = negBook.write(c);
   log_(c, '', fid, 'paid_part_total', '', '$' + (take / 100).toFixed(2), 'id ' + (payId || '-') + (ref ? ', ref ' + ref : '') + ', still owed $' + ((owed - take) / 100).toFixed(2));
@@ -1596,9 +1601,373 @@ function adminPayPart_(c, body) {
   if (!hadRequest) notifyFinder_(fid, 'You got paid', 'Part of what you are owed was sent. Open the portal to see your earnings.');
   else if (!payoutPaid_(fid)) {
     request = openRequest_(findFinder_(fid), readTab_(TAB.finds).rows.filter(r => r['Finder ID'] === fid));
-    if (request) payMail_(request.email, 'Part of your payout has been sent', 'Hi ' + f['Name'] + ',\n\nWe sent $' + (take / 100).toFixed(2) + ' of your payout request by e-Transfer to this email address. The other $' + request.amount.toFixed(2) + ' is still coming.\n\nThank you for scouting.');
+    if (request) payMail_(request.email, 'Part of your payout has been sent', 'Hi ' + f['Name'] + ',\n\nWe sent $' + (take / 100).toFixed(2) + ' of your payout request by e-Transfer to this email address. The other $' + request.amount.toFixed(2) + ' is still coming.\n\nPlease open the portal, check your bank, and confirm this part arrived with a screenshot of the deposit.' + portalLine_() + '\n\nThank you for scouting.');
   }
-  return { ok: true, paid: take / 100, covered: covered, owing: (owed - take) / 100, expensed: a.added + b.added, expenseNote: a.note || b.note || note, request: request };
+  return { ok: true, paid: take / 100, covered: covered, owing: (owed - take) / 100, expensed: a.added + b.added, expenseNote: a.note || b.note || note, request: request, _recs: recs, _hadRequest: hadRequest };
+}
+/* ---------- payment receipts: proof that a payment was sent, and that the scout got it ----------
+   Every payment you record (Pay balance or Pay part) also gets a receipt here: amount, e-Transfer reference, the leads it covered and, if you add it, your bank screenshot.
+   The scout is asked to confirm with a screenshot of the deposit. A scout who says it did not arrive opens a dispute: the leads go back to owed (never "paid") until you resolve it.
+   Nothing is ever deleted. A receipt's record code is built from its own details and the receipt before it, so an edited receipt can be spotted ("Verify records").
+   Screenshots are shrunk in the browser to fit one cell (limit 50,000 characters). Duplicate screenshots are refused: the same file (exact fingerprint) is always refused, a near copy only when its details match too. */
+const PAYS_SETUP = { ok: false, error: 'setup', message: 'Payment receipts are not switched on yet. Run setupTabs in the finder script.' };
+const PAY_REASONS = { not_yet: 'Not in my bank yet', amount: 'Wrong amount', email: 'Sent to the wrong email', security: 'Asked for a security answer', other: 'Something else' };
+const PAY_IMG_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+\/]+={0,2}$/;
+function paysReady_() {
+  try { return headOf_(TAB.payments).indexOf('Confirm Code') >= 0 && headOf_(TAB.payMsgs).indexOf('Message') >= 0; }
+  catch (e) { if (/missing tab/.test(String(e.message || e))) return false; throw e; }
+}
+// Reads every receipt WITHOUT its pictures: one read of the columns up to Row ID (the pictures and the lead list sit at the far right and are only read for one receipt at a time).
+function payLight_() {
+  const s = tab_(TAB.payments), last = s.getLastRow();
+  if (last < 2) return [];
+  const head = headOf_(TAB.payments), n = head.indexOf('Row ID') + 1;
+  if (n < 1) throw new Error('missing column: Row ID');
+  const v = s.getRange(2, 1, last - 1, n).getValues(), rows = [];
+  for (let i = 0; i < v.length; i++) {
+    if (v[i].every(x => x === '' || x === null)) continue;
+    const o = { _row: i + 2 };
+    for (let j = 0; j < n; j++) o[head[j]] = str_(v[i][j]);
+    rows.push(o);
+  }
+  return rows;
+}
+// One whole receipt, pictures included.
+function payRowById_(id) {
+  const light = payLight_().find(r => r['Payment ID'] === id);
+  if (!light) return null;
+  const head = headOf_(TAB.payments), v = tab_(TAB.payments).getRange(light._row, 1, 1, head.length).getValues()[0], o = { _row: light._row };
+  head.forEach((h, j) => { o[h] = str_(v[j]); });
+  return o;
+}
+function jsonOr_(v, d) { try { const o = JSON.parse(v); return o === null || o === undefined ? d : o; } catch (e) { return d; } }
+function hamming_(a, b) {
+  if (!a || !b || a.length !== b.length) return 999;
+  let n = 0;
+  for (let i = 0; i < a.length; i++) { let x = parseInt(a[i], 16) ^ parseInt(b[i], 16); while (x) { n += x & 1; x >>= 1; } }
+  return n;
+}
+// What the browser's scan read from a screenshot, cleaned. The scan is a help, never the proof: the picture itself is kept.
+function readClean_(x) {
+  x = x && typeof x === 'object' ? x : {};
+  const amt = typeof x.amount === 'number' && isFinite(x.amount) && x.amount >= 0 && x.amount <= 100000 ? Math.round(x.amount * 100) / 100 : null;
+  return { amount: amt, date: /^\d{4}-\d{2}-\d{2}$/.test(String(x.date || '')) ? x.date : '', email: clean_(x.email, 120), name: clean_(x.name, 60), cue: x.cue === true, auto: x.auto === true, ok: x.ok === true };
+}
+function payCode_(prev, o) { const x = sha256_([prev, o.id, o.fid, o.at, o.amount, o.ref, o.email, o.covers].join('|')).slice(0, 12).toUpperCase(); return x.slice(0, 4) + '-' + x.slice(4, 8) + '-' + x.slice(8, 12); }
+function payConfirmCode_(code, at, hash, fin) { const x = sha256_([code, at, hash, fin].join('|')).slice(0, 12).toUpperCase(); return x.slice(0, 4) + '-' + x.slice(4, 8) + '-' + x.slice(8, 12); }
+function payDisputeDays_() { return opt_('pay_dispute_days') || 14; }
+function payStatus_(r) {
+  const st = r['Status'] || 'Awaiting';
+  if (st !== 'Awaiting') return st;
+  const d = opt_('pay_remind_days') || 0, t = Date.parse(r['Created At']);
+  return d > 0 && !isNaN(t) && Date.now() - t > d * 86400000 ? 'No reply' : 'Awaiting';
+}
+function payCanDispute_(r) {
+  const st = r['Status'] || 'Awaiting', t = Date.parse(r['Created At']);
+  return st === 'Awaiting' && !isNaN(t) && Date.now() - t <= payDisputeDays_() * 86400000;
+}
+function payView_(r, admin, names) {
+  const o = { id: r['Payment ID'], finderId: r['Finder ID'], at: r['Created At'], sentOn: r['Sent On'], amount: parseFloat(r['Amount']) || 0, ref: r['Ref'], email: r['Email'], status: payStatus_(r), viewedAt: r['Viewed At'], confirmedAt: r['Confirmed At'],
+    disputedAt: r['Disputed At'], reasonKey: r['Dispute Reason'], reason: PAY_REASONS[r['Dispute Reason']] || '', note: r['Dispute Note'], resolvedAt: r['Resolved At'], resolution: r['Resolution'], resolutionNote: admin ? r['Resolution Note'] : '', replaces: r['Replaces'],
+    code: r['Code'], confirmCode: r['Confirm Code'], hasAdminProof: !!r['Admin Hash'], hasScoutProof: !!r['Scout Hash'], canDispute: payCanDispute_(r) };
+  if (admin) { o.name = names && names[r['Finder ID']] || ''; o.flags = jsonOr_(r['Admin Flags'], []); o.scoutFlags = jsonOr_(r['Scout Flags'], []); }
+  return o;
+}
+function paysFor_(finderId) {
+  try {
+    return payLight_().filter(r => r['Finder ID'] === finderId).sort((a, b) => (a['Created At'] < b['Created At'] ? 1 : -1)).slice(0, 60).map(r => payView_(r, false));
+  } catch (e) { return []; }
+}
+function adminPays_() {
+  try {
+    const names = {}; readTab_(TAB.finders).rows.forEach(f => { names[f['Finder ID']] = f['Name']; });
+    return payLight_().sort((a, b) => (a['Created At'] < b['Created At'] ? 1 : -1)).slice(0, 300).map(r => payView_(r, true, names));
+  } catch (e) { return null; }
+}
+// The picture rules shared by both sides. Returns the pieces to store, or an error that is shown to the person.
+function proofCheck_(shot, hash, fileTime, exceptPay, exceptCol, read) {   // exceptCol is no longer used
+  if (typeof shot !== 'string' || shot.length > 49000 || !PAY_IMG_RE.test(shot)) return { ok: false, error: 'invalid', message: 'That picture could not be used. Take a screenshot and try again.' };
+  const srv = sha256_(shot), hh = hash && typeof hash === 'object' ? hash : {};
+  const cli = /^[0-9a-f]{64}$/.test(String(hh.sha || '')) ? hh.sha : '', ph = /^[0-9a-f]{16}$/.test(String(hh.ph || '')) ? hh.ph : '';
+  const ft = /^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(String(fileTime || '')) ? fileTime : '';
+  const me = read || {}, near = [];
+  let dupOf = '';
+  payLight_().forEach(r => {
+    if (r['Payment ID'] === exceptPay) return;            // the same payment's own pictures are checked against each other by the caller
+    ['Admin Hash', 'Scout Hash'].forEach(col => {
+      if (dupOf || !r[col]) return;
+      const p = String(r[col]).split('|'), d = hamming_(ph, p[2]);
+      if ((srv && p[0] === srv) || (cli && p[1] === cli)) { dupOf = r['Payment ID']; return; }       // the very same picture
+      // A very close copy is refused only when the details match too (amount and a date both read and equal). Two real deposits from the same bank app look alike, so a look-alone never blocks an honest scout; it is only flagged for you.
+      const other = jsonOr_(r[col === 'Admin Hash' ? 'Admin Read' : 'Scout Final'], {});
+      if (d <= 8 && me.amount !== undefined && me.amount !== null && other && other.amount !== undefined && other.amount !== null && Number(other.amount) === Number(me.amount) && me.date && other.date && me.date === other.date) { dupOf = r['Payment ID']; return; }
+      if (d <= 24) near.push(r['Payment ID']);
+    });
+  });
+  if (dupOf) return { ok: false, error: 'duplicate', message: 'This screenshot was already used for another payment. Take a new screenshot of this payment.' };
+  return { ok: true, hash: [srv, cli, ph, ft].join('|'), near: near[0] || '', fileTime: ft };
+}
+function adminFlags_(read, amountCents, email, near) {
+  const f = [];
+  if (!read.ok || read.amount === null) f.push({ k: 'unread', l: 'grey', t: 'Could not read the screenshot. Check it yourself.' });
+  else if (Math.round(read.amount * 100) !== amountCents) f.push({ k: 'amount', l: 'amber', t: 'Your screenshot reads $' + read.amount.toFixed(2) + ', not $' + (amountCents / 100).toFixed(2) + '.' });
+  if (read.email && email && read.email.toLowerCase() !== String(email).toLowerCase()) f.push({ k: 'email', l: 'amber', t: 'The screenshot email (' + read.email + ') is not the scout\'s (' + email + ').' });
+  if (near) f.push({ k: 'near', l: 'amber', t: 'Looks very like the proof on ' + near + '.' });
+  if (!f.length) f.push({ k: 'ok', l: 'green', t: 'Amount and email match.' });
+  return f;
+}
+function scoutFlags_(pay, read, fin, check) {
+  const f = [], sentOn = pay['Sent On'], made = Date.parse(pay['Created At']);
+  if (!read.ok || read.amount === null) f.push({ k: 'unread', l: 'grey', t: 'The scan could not read the screenshot. Look at it yourself.' });
+  const edited = [];
+  if (read.ok && read.amount !== null && Math.round(read.amount * 100) !== cents_(fin.amount)) edited.push('amount (screenshot read $' + read.amount.toFixed(2) + ')');
+  if (read.date && fin.date && read.date !== fin.date) edited.push('date (screenshot read ' + read.date + ')');
+  if (read.name && fin.name && read.name.toLowerCase() !== fin.name.toLowerCase()) edited.push('name (screenshot read ' + read.name + ')');
+  if (edited.length) f.push({ k: 'edited', l: 'amber', t: 'The scout changed what the scan read: ' + edited.join(', ') + '.' });
+  const ft = Date.parse(check.fileTime);
+  if (check.fileTime && !isNaN(ft) && !isNaN(made) && ft < made - 300000) f.push({ k: 'old_file', l: 'amber', t: 'The screenshot file was taken before the payment was sent.' });
+  const useDate = read.date || '';
+  if (useDate && sentOn && useDate < sentOn) f.push({ k: 'date_before', l: 'amber', t: 'The date on the screenshot (' + useDate + ') is before the payment was sent (' + sentOn + ').' });
+  if (check.near) f.push({ k: 'near', l: 'amber', t: 'Looks very like the proof on ' + check.near + '.' });
+  if (!f.length) f.push({ k: 'ok', l: 'green', t: 'Amount matched, nothing edited, file taken after the payment.' });
+  return f;
+}
+/* ----- you record a payment ----- */
+function adminRecordPayment_(c, body) {
+  if (!paysReady_()) return PAYS_SETUP;
+  const fid = clean_(body.finderId, 40), f = findFinder_(fid);
+  if (!f) return { ok: false, error: 'not-found' };
+  const key = clean_(body.payId, 40).replace(/[^A-Za-z0-9]/g, '');
+  if (key) { const had = payLight_().find(r => r['Key'] === key && r['Finder ID'] === fid); if (had) return { ok: true, already: true, paymentId: had['Payment ID'] }; }
+  const reqEmail = f['Payout Req Email'] || f['Email'] || '', hadRequest = !!f['Payout Req At'];
+  let proof = null, read = readClean_(body.read);
+  if (body.proof) { proof = proofCheck_(body.proof, body.hash, body.fileTime, '', '', read); if (!proof.ok) return proof; }
+  let replaces = clean_(body.replaces, 40), old = null;
+  if (replaces) { old = payRowById_(replaces); if (!old || old['Finder ID'] !== fid || old['Status'] !== 'Disputed') return { ok: false, error: 'invalid', message: 'That disputed payment is not open any more.' }; }
+  const r = adminPayPart_(c, { finderId: fid, amount: body.amount, owing: body.owing, ref: body.ref, sentOn: body.sentOn, payId: key });
+  if (!r.ok || r.already) return r.already ? { ok: true, already: true } : r;
+  const recs = r._recs || [], cents = Math.round(r.paid * 100);
+  let covers = JSON.stringify(recs);
+  while (covers.length > 40000 && recs.length) { recs.pop(); covers = JSON.stringify(recs); }
+  const at = nowIso_(), id = 'PAY-' + randCode_(4), ref = clean_(body.ref, 60), amount = (cents / 100).toFixed(2);
+  const all = payLight_(), prev = all.length ? all[all.length - 1]['Code'] : '';
+  const rec = { id: id, fid: fid, at: at, amount: amount, ref: ref, email: reqEmail, covers: covers };
+  const code = payCode_(prev, rec);
+  try {
+    appendObj_(TAB.payments, { 'Payment ID': id, 'Finder ID': fid, 'Created At': at, 'Sent On': sentDay_(body.sentOn), 'Amount': amount, 'Ref': ref, 'Email': reqEmail, 'Covers': covers, 'Status': 'Awaiting', 'Replaces': replaces,
+      'Admin Proof': proof ? body.proof : '', 'Admin Read': proof ? JSON.stringify(read) : '', 'Admin Hash': proof ? proof.hash : '', 'Admin Flags': proof ? JSON.stringify(adminFlags_(read, cents, reqEmail, proof.near)) : '',
+      'Code': code, 'Prev Code': prev, 'Key': key, 'Row ID': newId_('Y') });
+  } catch (e) { r.receiptError = 'The payment was recorded, but its receipt could not be saved.'; log2_('PAYMENT RECEIPT FAILED: ' + ((e && e.message) || e)); }
+  if (!r.receiptError) {
+    log_(c, '', fid, 'payment_recorded', '', '$' + amount, id + (ref ? ', ref ' + ref : '') + (proof ? ', screenshot added' : ''));
+    if (old) {
+      setCells_(TAB.payments, old._row, { 'Status': 'Cancelled', 'Resolved At': at, 'Resolution': 'Cancelled: resent as ' + id, 'Resolution Note': clean_(body.note, 300) });
+      log_(c, '', fid, 'payment_resolved', replaces, 'Cancelled', 'resent as ' + id);
+    }
+    // A scout with an open payout request already gets the "sent" email (it carries the same line); the others get one now.
+    const to = reqEmail;
+    if (!r._hadRequest && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) payMail_(to, 'We sent you $' + amount, 'Hi ' + f['Name'] + ',\n\nWe sent $' + amount + ' to this email address by e-Transfer.\n\nPlease open the portal, check your bank, and confirm it arrived with a screenshot of the deposit.' + portalLine_());
+  }
+  delete r._recs; delete r._hadRequest;
+  r.amount = amount;
+  r.paymentId = r.receiptError ? '' : id; r.code = r.receiptError ? '' : code; r.flags = proof ? adminFlags_(read, cents, reqEmail, proof.near) : [];
+  return r;
+}
+/* ----- opening a receipt (both sides) ----- */
+function payGet_(c, body) {
+  if (!paysReady_()) return PAYS_SETUP;
+  const r = payRowById_(clean_(body.payId, 40));
+  const admin = c.role === 'admin';
+  if (!r || (!admin && r['Finder ID'] !== c.id)) return { ok: false, error: 'not-found' };
+  const v = payView_(r, admin, null);
+  const f = findFinder_(r['Finder ID']);
+  v.name = f ? f['Name'] : '';
+  v.covers = jsonOr_(r['Covers'], []).map(x => ({ title: x.t, kind: x.k, paid: x.g / 100, done: !!x.d }));
+  v.adminProof = r['Admin Proof'] || '';
+  v.scoutProof = r['Scout Proof'] || '';
+  v.scoutFinal = jsonOr_(r['Scout Final'], null);
+  if (admin) { v.adminRead = jsonOr_(r['Admin Read'], null); v.scoutRead = jsonOr_(r['Scout Read'], null); v.hashes = { admin: r['Admin Hash'], scout: r['Scout Hash'] }; }
+  const msgs = readTab_(TAB.payMsgs).rows.filter(m => m['Payment ID'] === r['Payment ID']).sort((a, b) => (a['Posted At'] < b['Posted At'] ? -1 : 1));
+  v.messages = msgs.map(m => ({ at: m['Posted At'], fromAdmin: m['From Admin'] === 'yes', text: m['Message'] }));
+  return { ok: true, payment: v, disputeDays: payDisputeDays_() };
+}
+function payViewed_(c, body) {
+  if (!paysReady_()) return PAYS_SETUP;
+  const r = payRowById_(clean_(body.payId, 40));
+  if (!r || r['Finder ID'] !== c.id) return { ok: false, error: 'not-found' };
+  if (!r['Viewed At']) { setCells_(TAB.payments, r._row, { 'Viewed At': nowIso_() }); log_(c, '', c.id, 'payment_viewed', '', '$' + r['Amount'], r['Payment ID']); }
+  return { ok: true };
+}
+function payNotifyAdmin_(title, text) { try { sendAlert_(title, text + portalLine_()); } catch (e) { } try { notifyAdmin_(title, text); } catch (e) { } }
+/* ----- the scout confirms with a screenshot ----- */
+function payConfirm_(c, body) {
+  if (!paysReady_()) return PAYS_SETUP;
+  const r = payRowById_(clean_(body.payId, 40));
+  if (!r || r['Finder ID'] !== c.id) return { ok: false, error: 'not-found' };
+  if (r['Status'] === 'Confirmed') return { ok: true, already: true };
+  if (r['Status'] !== 'Awaiting') return { ok: false, error: 'invalid', message: 'This payment is ' + String(r['Status']).toLowerCase() + ', so it cannot be confirmed now.' };
+  if (!rateOk_(c.id, 'payconfirm', 12, 600)) return TOO_FAST;
+  const fin0 = body.final && typeof body.final === 'object' ? body.final : {};
+  const amtC = Math.round((parseFloat(String(fin0.amount).replace(/[$,\s]/g, '')) || 0) * 100);
+  const fin = { amount: (amtC / 100).toFixed(2), date: /^\d{4}-\d{2}-\d{2}$/.test(String(fin0.date || '')) ? fin0.date : '', name: clean_(fin0.name, 60) };
+  if (amtC !== cents_(r['Amount'])) return { ok: false, error: 'amount', message: 'To confirm, the amount must be $' + r['Amount'] + '. If you were sent a different amount, tap "It didn\'t arrive" and choose "Wrong amount".' };
+  const read = readClean_(body.read);
+  const check = proofCheck_(body.proof, body.hash, body.fileTime, r['Payment ID'], 'Scout Hash', { amount: amtC / 100, date: fin.date });
+  if (!check.ok) return check;
+  const adm = String(r['Admin Hash'] || '').split('|');
+  if (adm.length >= 3 && ((check.hash.split('|')[0] === adm[0]) || (check.hash.split('|')[1] && check.hash.split('|')[1] === adm[1]))) return { ok: false, error: 'duplicate', message: 'Please add a screenshot from your own bank, not the one we sent you.' };
+  const flags = scoutFlags_(r, read, fin, check), at = nowIso_();
+  const cc = payConfirmCode_(r['Code'], at, check.hash.split('|')[0], JSON.stringify(fin));
+  setCells_(TAB.payments, r._row, { 'Status': 'Confirmed', 'Confirmed At': at, 'Viewed At': r['Viewed At'] || at, 'Scout Proof': body.proof, 'Scout Read': JSON.stringify(read), 'Scout Final': JSON.stringify(fin), 'Scout Hash': check.hash, 'Scout Flags': JSON.stringify(flags), 'Confirm Code': cc });
+  log_(c, '', c.id, 'payment_confirmed', '', '$' + r['Amount'], r['Payment ID'] + (flags.some(x => x.l === 'amber' || x.l === 'red') ? ', flagged' : ''));
+  payNotifyAdmin_('Payment confirmed', 'A scout confirmed $' + r['Amount'] + ' (' + r['Payment ID'] + '). Open Payouts to see the screenshot.');
+  return { ok: true, code: cc };
+}
+/* ----- the scout says it did not arrive: the leads go back to owed ----- */
+const COVER_COLS = { fee: { at: 'Paid At', part: 'Paid Amount' }, neg: { at: 'Neg Paid At', part: 'Neg Paid Amount' } };
+function reverseCovers_(covers) {
+  let n = 0;
+  covers.forEach(x => {
+    const row = findRow_(x.f), col = COVER_COLS[x.k];
+    if (!row || !col) return;
+    const set = {};
+    if (x.d) { if (!row[col.at]) return; set[col.at] = ''; set[col.part] = x.pb > 0 ? (x.pb / 100).toFixed(2) : ''; if (x.k === 'fee') set['Pay Ref'] = ''; }
+    else { if (row[col.at] || cents_(row[col.part]) !== x.pb + x.g) return; set[col.part] = x.pb > 0 ? (x.pb / 100).toFixed(2) : ''; }
+    setCells_(TAB.finds, row._row, set); n++;
+  });
+  return n;
+}
+function reapplyCovers_(covers, ref) {
+  let n = 0;
+  covers.forEach(x => {
+    const row = findRow_(x.f), col = COVER_COLS[x.k];
+    if (!row || !col) return;
+    const set = {};
+    if (x.d) { if (row[col.at]) return; set[col.at] = x.at || nowIso_(); set[col.part] = ''; if (x.k === 'fee') set['Pay Ref'] = ref || ''; }
+    else { if (row[col.at] || cents_(row[col.part]) !== x.pb) return; set[col.part] = ((x.pb + x.g) / 100).toFixed(2); }
+    setCells_(TAB.finds, row._row, set); n++;
+  });
+  return n;
+}
+function reverseExpenses_(covers) {
+  let stuck = false;
+  covers.forEach(x => {
+    if (!(x.x > 0)) return;
+    const row = findRow_(x.f), idCol = x.k === 'neg' ? 'Neg Expense ID' : 'Pay Expense ID';
+    if (!row || !row[idCol]) return;
+    if (expAdjust_(row[idCol], -x.x)) { if (x.xn) setCells_(TAB.finds, row._row, (o => { o[idCol] = ''; return o; })({})); } else stuck = true;
+  });
+  return stuck;
+}
+function payDispute_(c, body) {
+  if (!paysReady_()) return PAYS_SETUP;
+  const r = payRowById_(clean_(body.payId, 40));
+  if (!r || r['Finder ID'] !== c.id) return { ok: false, error: 'not-found' };
+  if (r['Status'] === 'Disputed') return { ok: true, already: true };
+  if (r['Status'] === 'Confirmed') return { ok: false, error: 'invalid', message: 'You already confirmed this payment. Message us if something is wrong.' };
+  if (!payCanDispute_(r)) return { ok: false, error: 'invalid', message: 'This payment can no longer be disputed here (' + payDisputeDays_() + ' days). Message us instead.' };
+  if (!rateOk_(c.id, 'paydispute', 6, 600)) return TOO_FAST;
+  const reason = PAY_REASONS[body.reason] ? body.reason : 'other', note = clean_(body.note, 300), at = nowIso_();
+  const n = reverseCovers_(jsonOr_(r['Covers'], []));
+  setCells_(TAB.payments, r._row, { 'Status': 'Disputed', 'Disputed At': at, 'Dispute Reason': reason, 'Dispute Note': note, 'Viewed At': r['Viewed At'] || at });
+  log_(c, '', c.id, 'payment_disputed', '$' + r['Amount'], PAY_REASONS[reason], r['Payment ID'] + (note ? ': ' + note : '') + ' (' + n + ' leads back to owed)');
+  appendObj_(TAB.payMsgs, { 'Message ID': newId_('Q'), 'Payment ID': r['Payment ID'], 'Posted At': at, 'Finder ID': c.id, 'From Admin': 'no', 'Message': 'Says it did not arrive: ' + PAY_REASONS[reason] + (note ? '. ' + note : '') });
+  const f = findFinder_(c.id);
+  payNotifyAdmin_('Payment disputed', (f ? f['Name'] : 'A scout') + ' says $' + r['Amount'] + ' did not arrive (' + PAY_REASONS[reason] + '). The leads are back to owed.');
+  return { ok: true };
+}
+/* ----- the message thread on a payment ----- */
+function payMsg_(c, body) {
+  if (!paysReady_()) return PAYS_SETUP;
+  const r = payRowById_(clean_(body.payId, 40)), admin = c.role === 'admin';
+  if (!r || (!admin && r['Finder ID'] !== c.id)) return { ok: false, error: 'not-found' };
+  const text = clean_(body.text, 600);
+  if (!text) return { ok: false, error: 'invalid', message: 'Write a message first.' };
+  if (!admin && !rateOk_(c.id, 'paymsg', 20, 600)) return TOO_FAST;
+  const sendKey = clean_(body.sendId, 40).replace(/[^A-Za-z0-9]/g, '');
+  if (sendKey && readTab_(TAB.payMsgs).rows.some(m => m['Payment ID'] === r['Payment ID'] && String(m['Message ID']).indexOf(sendKey) >= 0)) return { ok: true, already: true };
+  appendObj_(TAB.payMsgs, { 'Message ID': newId_('Q') + (sendKey ? '-' + sendKey : ''), 'Payment ID': r['Payment ID'], 'Posted At': nowIso_(), 'Finder ID': r['Finder ID'], 'From Admin': admin ? 'yes' : 'no', 'Message': text });
+  if (admin) notifyFinder_(r['Finder ID'], 'Message about your payment', 'You have a new message about your $' + r['Amount'] + ' payment. Open the portal.');
+  else payNotifyAdmin_('Payment message', 'A scout wrote about ' + r['Payment ID'] + ' ($' + r['Amount'] + ').');
+  return { ok: true };
+}
+/* ----- you resolve, reopen or remind ----- */
+function adminPayResolve_(c, body) {
+  if (!paysReady_()) return PAYS_SETUP;
+  const r = payRowById_(clean_(body.payId, 40));
+  if (!r) return { ok: false, error: 'not-found' };
+  if (r['Status'] !== 'Disputed') return { ok: false, error: 'invalid', message: 'This payment is not disputed.' };
+  const out = body.outcome, note = clean_(body.note, 300), at = nowIso_(), covers = jsonOr_(r['Covers'], []);
+  if (out === 'received') {
+    const n = reapplyCovers_(covers, r['Ref']);
+    setCells_(TAB.payments, r._row, { 'Status': 'Resolved', 'Resolved At': at, 'Resolution': 'Scout received it', 'Resolution Note': note });
+    log_(c, '', r['Finder ID'], 'payment_resolved', 'Disputed', 'Scout received it', r['Payment ID'] + (note ? ': ' + note : '') + ' (' + n + ' leads paid again)');
+    notifyFinder_(r['Finder ID'], 'Payment update', 'Your $' + r['Amount'] + ' payment dispute was closed. Open the portal.');
+    return { ok: true, restored: n };
+  }
+  if (out === 'cancelled') {
+    const stuck = reverseExpenses_(covers);
+    setCells_(TAB.payments, r._row, { 'Status': 'Cancelled', 'Resolved At': at, 'Resolution': 'Cancelled: it was never sent', 'Resolution Note': note });
+    log_(c, '', r['Finder ID'], 'payment_resolved', 'Disputed', 'Cancelled', r['Payment ID'] + (note ? ': ' + note : ''));
+    notifyFinder_(r['Finder ID'], 'Payment update', 'Your $' + r['Amount'] + ' payment was cancelled and is still owed. Open the portal.');
+    return { ok: true, expenseNote: stuck ? EXPENSE_STUCK : '' };
+  }
+  return { ok: false, error: 'invalid', message: 'Choose how to resolve it.' };
+}
+function adminPayReopen_(c, body) {
+  if (!paysReady_()) return PAYS_SETUP;
+  const r = payRowById_(clean_(body.payId, 40));
+  if (!r || r['Status'] !== 'Confirmed') return { ok: false, error: 'invalid', message: 'Only a confirmed payment can be reopened.' };
+  setCells_(TAB.payments, r._row, { 'Status': 'Awaiting', 'Remind At': '' });
+  log_(c, '', r['Finder ID'], 'payment_reopened', 'Confirmed', 'Awaiting', r['Payment ID'] + ' (was confirmed ' + r['Confirmed At'] + ')' + (clean_(body.note, 200) ? ': ' + clean_(body.note, 200) : ''));
+  notifyFinder_(r['Finder ID'], 'Payment update', 'We need you to confirm your $' + r['Amount'] + ' payment again. Open the portal.');
+  return { ok: true };
+}
+function payRemindMail_(r) {
+  const f = findFinder_(r['Finder ID']), to = r['Email'] || (f && f['Email']) || '';
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) return false;
+  payMail_(to, 'Please confirm your $' + r['Amount'] + ' payment', 'Hi ' + (f ? f['Name'] : '') + ',\n\nWe are still waiting for you to confirm the $' + r['Amount'] + ' e-Transfer we sent on ' + r['Sent On'] + '. Check your bank, then open the portal and add a screenshot of the deposit.' + portalLine_());
+  return true;
+}
+function adminPayRemind_(c, body) {
+  if (!paysReady_()) return PAYS_SETUP;
+  const r = payRowById_(clean_(body.payId, 40));
+  if (!r || r['Status'] !== 'Awaiting') return { ok: false, error: 'invalid', message: 'This payment is not waiting for confirmation.' };
+  const mailed = payRemindMail_(r);
+  setCells_(TAB.payments, r._row, { 'Remind At': nowIso_() });
+  notifyFinder_(r['Finder ID'], 'Please confirm your payment', 'Please confirm your $' + r['Amount'] + ' payment. Open the portal.');
+  log_(c, '', r['Finder ID'], 'payment_reminded', '', r['Payment ID'], mailed ? 'email sent' : 'no email address');
+  return { ok: true, mailed: mailed };
+}
+// Runs every hour (with the timer): one reminder email for each payment nobody has confirmed after the set number of days.
+function sweepPayments_() {
+  const days = opt_('pay_remind_days') || 0;
+  if (!(days > 0) || !paysReady_()) return 0;
+  let n = 0;
+  payLight_().forEach(r => {
+    if ((r['Status'] || 'Awaiting') !== 'Awaiting' || r['Remind At']) return;
+    const t = Date.parse(r['Created At']);
+    if (isNaN(t) || Date.now() - t < days * 86400000) return;
+    payRemindMail_(r);
+    setCells_(TAB.payments, r._row, { 'Remind At': nowIso_() });
+    notifyFinder_(r['Finder ID'], 'Please confirm your payment', 'Please confirm your $' + r['Amount'] + ' payment. Open the portal.');
+    n++;
+  });
+  return n;
+}
+// Checks every receipt against the one before it. A receipt that was edited by hand in the sheet shows up here.
+function adminPayVerify_() {
+  if (!paysReady_()) return PAYS_SETUP;
+  const rows = readCols_(TAB.payments, ['Payment ID', 'Finder ID', 'Created At', 'Amount', 'Ref', 'Email', 'Covers', 'Code', 'Prev Code', 'Confirm Code', 'Confirmed At', 'Scout Hash', 'Scout Final']), bad = [];
+  let prev = '';
+  rows.forEach(r => {
+    const want = payCode_(prev, { id: r['Payment ID'], fid: r['Finder ID'], at: r['Created At'], amount: r['Amount'], ref: r['Ref'], email: r['Email'], covers: r['Covers'] });
+    let ok = want === r['Code'] && r['Prev Code'] === prev;
+    if (ok && r['Confirm Code']) ok = payConfirmCode_(r['Code'], r['Confirmed At'], String(r['Scout Hash']).split('|')[0], r['Scout Final']) === r['Confirm Code'];
+    if (!ok) bad.push(r['Payment ID']);
+    prev = r['Code'];
+  });
+  return { ok: true, checked: rows.length, bad: bad };
 }
 /* ---------- scout money in your Expenses tab ----------
    What goes in: negotiation pay (always), pay for an accepted link you have not bought, and bonuses or extras you add.
@@ -2039,14 +2408,14 @@ function payoutPaid_(finderId) {
     const sent = Math.max(0, paidTotalCents_(mine) - cents_(f['Payout Req Base']));
     if (!sent) return false;
     setCells_(TAB.finders, f._row, { 'Payout Req At': '', 'Payout Req Amount': '', 'Payout Req Base': '' });
-    payMail_(f['Payout Req Email'], 'Your payout has been sent', 'Hi ' + f['Name'] + ',\n\nYour payout of $' + (sent / 100).toFixed(2) + ' has been sent by e-Transfer to this email address.\n\nThank you for scouting.');
+    payMail_(f['Payout Req Email'], 'Your payout has been sent', 'Hi ' + f['Name'] + ',\n\nYour payout of $' + (sent / 100).toFixed(2) + ' has been sent by e-Transfer to this email address.\n\nPlease open the portal, check your bank, and confirm it arrived with a screenshot of the deposit.' + portalLine_() + '\n\nThank you for scouting.');
     return true;
   }
   if (owing_(mine) > 0) return false;
   const cents = mine.reduce((a, r) => a + (String(r['Paid At'] || '') >= at ? Math.round((parseFloat(r['Pay Amount']) || 0) * 100) : 0) + (String(r['Neg Paid At'] || '') >= at ? Math.round((parseFloat(r['Neg Pay']) || 0) * 100) : 0), 0);
   if (!cents) return false;
   setCells_(TAB.finders, f._row, { 'Payout Req At': '' });
-  payMail_(f['Payout Req Email'], 'Your payout has been sent', 'Hi ' + f['Name'] + ',\n\nYour payout of $' + (cents / 100).toFixed(2) + ' has been sent by e-Transfer to this email address.\n\nThank you for scouting.');
+  payMail_(f['Payout Req Email'], 'Your payout has been sent', 'Hi ' + f['Name'] + ',\n\nYour payout of $' + (cents / 100).toFixed(2) + ' has been sent by e-Transfer to this email address.\n\nPlease open the portal, check your bank, and confirm it arrived with a screenshot of the deposit.' + portalLine_() + '\n\nThank you for scouting.');
   return true;
 }
 function payoutRequest_(c, body) {
@@ -2074,7 +2443,7 @@ function myPayouts_(c) {
   const now = nowIso_(), rates = {};
   Object.keys(DEFAULT_RATES).forEach(k => { rates[k] = rateFor_(k, now); });             // today's pay, for the briefing screen
   const me = findFinder_(c.id);
-  return { ok: true, payout: { open: openRequest_(me, mine), email: me ? me['Payout Req Email'] || me['Email'] || '' : '', min: opt_('min_payout') }, rates: rates, items: list, totals: sumPay_(list), neg: negTotals_(mine), stats: st, level: levelFor_(deals_(mine)), board: gameOn_(me) ? myBoard_(c, all) : { top: [], you: null, total: 0 }, game: gameOn_(me) ? game_(me, mine) : null };
+  return { ok: true, payments: paysFor_(c.id), payout: { open: openRequest_(me, mine), email: me ? me['Payout Req Email'] || me['Email'] || '' : '', min: opt_('min_payout') }, rates: rates, items: list, totals: sumPay_(list), neg: negTotals_(mine), stats: st, level: levelFor_(deals_(mine)), board: gameOn_(me) ? myBoard_(c, all) : { top: [], you: null, total: 0 }, game: gameOn_(me) ? game_(me, mine) : null };
 }
 function adminPayouts_() {
   const rows = readTab_(TAB.finds).rows;
@@ -2090,7 +2459,7 @@ function adminPayouts_() {
     const inCost = mine.reduce((a, r) => a + (r['Purchased'] === 'yes' && !r['Paid At'] && !r['Pay Expense ID'] ? cents_(r['Pay Amount']) - feePartCents_(r) : 0), 0);
     return { finderId: f['Finder ID'], name: f['Name'], username: f['Username'] || '', email: f['Payout Req Email'] || f['Email'] || '', request: openRequest_(f, mine), items: list, totals: sumPay_(list), neg: negTotals_(mine), stats: statsFor_(mine), split: { toExpense: toExpense / 100, inCost: inCost / 100 }, queue: queueView_(payQueue_(mine)) };
   });
-  return { ok: true, finders: out, expenses: opt_('log_expenses') ? Object.assign({ ready: !!expTab_() }, scoutMonth_(rows)) : null };
+  return { ok: true, payments: adminPays_(), finders: out, expenses: opt_('log_expenses') ? Object.assign({ ready: !!expTab_() }, scoutMonth_(rows)) : null };
 }
 function adminScoreboard_(pay) {
   const p = (pay || adminPayouts_()).finders.map(f => ({ finderId: f.finderId, name: f.name, username: f.username, sent: f.stats.sent, accepted: f.stats.accepted, rejected: f.stats.rejected, bought: f.stats.bought,
@@ -2700,6 +3069,8 @@ const ADMIN_SETTINGS = {
   gamification: { type: 'yesno', dflt: 'yes' },
   neg_pay_cents: { type: 'int', min: 0, max: 500, dflt: '10' },      // what a finder earns once when a lead first goes In negotiation (cents)
   log_expenses: { type: 'yesno', dflt: 'yes' },                       // scout money you pay is added to your Expenses tab
+  pay_remind_days: { type: 'int', min: 0, max: 30, dflt: '3' },        // days before a scout who has not confirmed a payment gets a reminder (0 = never)
+  pay_dispute_days: { type: 'int', min: 1, max: 90, dflt: '14' },       // days a scout has to say a payment did not arrive
   min_payout: { type: 'int', min: 0, max: 100000, dflt: '125' },      // a finder can request a payout once this much is owed (dollars). 0 means no minimum
   finder_site_url: { type: 'text', max: 200, dflt: '' }               // the address finders use; only needed when the invite link cannot work it out
 };
@@ -2907,6 +3278,7 @@ function hourlyJob_() {
     report.expired++;
   });
   report.linked = repairShareLinks_(10);
+  try { report.payReminded = sweepPayments_(); } catch (e) { log2_('PAYMENT REMINDERS FAILED: ' + ((e && e.message) || e)); }
   const hrs = parseFloat(p4_('reminder_hours')) || 0;
   if (hrs > 0) {
     const sent = {}; readCols_(TAB.history, ['Action', 'Find ID']).forEach(h => { if (h['Action'] === 'reminder_sent') sent[h['Find ID']] = 1; });
@@ -2926,7 +3298,7 @@ function hourlyJob_() {
 function hourlyJob() {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
-  try { const r = hourlyJob_(); if (r.expired || r.reminded || r.linked) bumpVer_(['all', 'g']); log2_('HOURLY JOB: expired ' + r.expired + ', reminders sent ' + r.reminded); } finally { try { lock.releaseLock(); } catch (x) { } }
+  try { const r = hourlyJob_(); if (r.expired || r.reminded || r.linked || r.payReminded) bumpVer_(['all', 'g']); log2_('HOURLY JOB: expired ' + r.expired + ', reminders sent ' + r.reminded); } finally { try { lock.releaseLock(); } catch (x) { } }
 }
 // Run this once. It adds the hourly timer (and does nothing if the timer already exists).
 function installTimer() {
@@ -2970,7 +3342,7 @@ function adminPushTest_() {
 }
 
 // Speed: only requests that CHANGE the sheet wait in the single-file line (the script lock). Plain reads (tab screens, duplicate check, meetup times) run straight away, so one lead being saved never stalls everyone else's screens.
-const READ_ONLY_ACTIONS = ['announcements', 'admin_seller', 'admin_blocked', 'admin_insights', 'version', 'finder_boot', 'admin_boot', 'suggest_places', 'link_preview', 'check_dup', 'meet_slots', 'my_finds', 'my_payouts', 'profile', 'get_find', 'price_guide', 'admin_finds', 'admin_get_find', 'admin_lookup', 'admin_finders', 'admin_payouts', 'admin_scoreboard', 'admin_rates', 'admin_alerts', 'admin_avail', 'admin_price_guide', 'admin_avatars', 'admin_settings'];
+const READ_ONLY_ACTIONS = ['announcements', 'admin_seller', 'admin_blocked', 'admin_insights', 'version', 'finder_boot', 'admin_boot', 'suggest_places', 'link_preview', 'check_dup', 'meet_slots', 'my_finds', 'my_payouts', 'pay_get', 'profile', 'get_find', 'price_guide', 'admin_finds', 'admin_get_find', 'admin_lookup', 'admin_finders', 'admin_payouts', 'admin_scoreboard', 'admin_rates', 'admin_alerts', 'admin_avail', 'admin_price_guide', 'admin_avatars', 'admin_settings'];
 function needsLock_(a, body) {
   if (READ_ONLY_ACTIONS.indexOf(a) >= 0) return false;
   if (a === 'admin_push' && body && body.enable === undefined) return false;   // just reading the phone-alert status
@@ -2980,7 +3352,7 @@ function needsLock_(a, body) {
 let DEFER_ = null;
 // "Has anything changed?" counters. Every request that changes the sheet bumps them, so the site can ask one tiny question every 30 seconds instead of re-reading whole screens.
 // fp.v.all moves on every change (for you); fp.v.g moves on changes everyone depends on (rates, price guide, schedule, new leads); fp.v.f.<id> moves when one finder's own data changes.
-const GLOBAL_WRITES = ['add_feedback', 'admin_feedback_done', 'add_comment', 'admin_remove_comment', 'admin_post_announcement', 'admin_remove_announcement', 'admin_set_settings', 'admin_set_reasons', 'admin_set_game', 'admin_set_game_finder', 'submit', 'admin_bulk_status', 'admin_block_seller', 'admin_unblock_seller', 'admin_set_rate', 'admin_set_price_guide', 'admin_price_decide', 'admin_set_avail', 'admin_add_rule', 'admin_remove_rule', 'admin_set_status', 'admin_neg_pay', 'admin_neg_paid', 'admin_mark_paid', 'admin_pay_part', 'admin_scout_extra', 'admin_unpaid', 'admin_mark_purchased', 'admin_unpurchase', 'admin_delete_finder'];
+const GLOBAL_WRITES = ['add_feedback', 'admin_feedback_done', 'add_comment', 'admin_remove_comment', 'admin_post_announcement', 'admin_remove_announcement', 'admin_set_settings', 'admin_set_reasons', 'admin_set_game', 'admin_set_game_finder', 'submit', 'admin_bulk_status', 'admin_block_seller', 'admin_unblock_seller', 'admin_set_rate', 'admin_set_price_guide', 'admin_price_decide', 'admin_set_avail', 'admin_add_rule', 'admin_remove_rule', 'admin_set_status', 'admin_neg_pay', 'admin_neg_paid', 'admin_mark_paid', 'admin_pay_part', 'admin_record_payment', 'admin_scout_extra', 'admin_unpaid', 'admin_mark_purchased', 'admin_unpurchase', 'admin_delete_finder'];
 const NO_BUMP = ['login', 'admin_login', 'logout', 'ping', 'version'];
 let VER_ = null;
 function verStamp_() { return Date.now().toString(36) + randCode_(2); }
@@ -3196,7 +3568,14 @@ function doPost(e) {
         case 'admin_match_dismiss': return json(adminMatchDismiss_(c, body));
         case 'admin_unpurchase': return json(adminUnpurchase_(c, body));
         case 'admin_mark_paid': return json(adminMarkPaid_(c, body));
-        case 'admin_pay_part': return json(adminPayPart_(c, body));
+        case 'admin_pay_part': { const r = adminPayPart_(c, body); delete r._recs; delete r._hadRequest; return json(r); }
+        case 'admin_record_payment': return json(adminRecordPayment_(c, body));
+        case 'pay_get': return json(payGet_(c, body));
+        case 'pay_msg': return json(payMsg_(c, body));
+        case 'admin_pay_resolve': return json(adminPayResolve_(c, body));
+        case 'admin_pay_reopen': return json(adminPayReopen_(c, body));
+        case 'admin_pay_remind': return json(adminPayRemind_(c, body));
+        case 'admin_pay_verify': return json(adminPayVerify_());
         case 'admin_scout_extra': return json(adminScoutExtra_(c, body));
         case 'admin_unpaid': return json(adminUnpaid_(c, body));
         case 'admin_payouts': return json(adminPayouts_());
@@ -3254,6 +3633,11 @@ function doPost(e) {
       case 'report_read': return json(reportRead_(c, body));
       case 'my_payouts': return json(myPayouts_(c));
       case 'payout_request': return json(payoutRequest_(c, body));
+      case 'pay_get': return json(payGet_(c, body));
+      case 'pay_viewed': return json(payViewed_(c, body));
+      case 'pay_confirm': return json(payConfirm_(c, body));
+      case 'pay_dispute': return json(payDispute_(c, body));
+      case 'pay_msg': return json(payMsg_(c, body));
       case 'set_goal': return json(setGoal_(c, body));
       case 'game_seen': return json(gameSeen_(c, body));
       case 'meet_slots': return json(meetSlots_(c, body));
