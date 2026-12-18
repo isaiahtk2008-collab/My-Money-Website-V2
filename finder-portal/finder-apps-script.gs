@@ -1969,6 +1969,42 @@ function adminPayVerify_() {
   });
   return { ok: true, checked: rows.length, bad: bad };
 }
+/* ----- add or replace your screenshot afterwards, and log a payment that was sent before receipts existed ----- */
+// Nothing is paid or booked here. It only keeps proof: a screenshot on an existing receipt, or a receipt for an earlier payment.
+function adminPayAttach_(c, body) {
+  if (!paysReady_()) return PAYS_SETUP;
+  const r = payRowById_(clean_(body.payId, 40));
+  if (!r) return { ok: false, error: 'not-found' };
+  const read = readClean_(body.read), proof = proofCheck_(body.proof, body.hash, body.fileTime, r['Payment ID'], '', read);
+  if (!proof.ok) return proof;
+  const cents = cents_(r['Amount']), flags = adminFlags_(read, cents, r['Email'], proof.near), had = !!r['Admin Hash'];
+  setCells_(TAB.payments, r._row, { 'Admin Proof': body.proof, 'Admin Read': JSON.stringify(read), 'Admin Hash': proof.hash, 'Admin Flags': JSON.stringify(flags) });
+  log_(c, '', r['Finder ID'], had ? 'payment_proof_replaced' : 'payment_proof_added', had ? 'old screenshot ' + String(r['Admin Hash']).slice(0, 12) : '', r['Payment ID'], 'screenshot ' + (had ? 'replaced' : 'added') + ' after the payment');
+  return { ok: true, flags: flags, replaced: had };
+}
+function adminPayLog_(c, body) {
+  if (!paysReady_()) return PAYS_SETUP;
+  const fid = clean_(body.finderId, 40), f = findFinder_(fid);
+  if (!f) return { ok: false, error: 'not-found' };
+  const amtC = Math.round((parseFloat(String(body.amount).replace(/[$,\s]/g, '')) || 0) * 100);
+  if (!(amtC > 0) || amtC > 10000000) return { ok: false, error: 'invalid', message: 'Enter the amount that was sent.' };
+  const key = clean_(body.payId, 40).replace(/[^A-Za-z0-9]/g, '');
+  if (key) { const had = payLight_().find(r => r['Key'] === key && r['Finder ID'] === fid); if (had) return { ok: true, already: true, paymentId: had['Payment ID'] }; }
+  const read = readClean_(body.read);
+  let proof = null;
+  if (body.proof) { proof = proofCheck_(body.proof, body.hash, body.fileTime, '', '', read); if (!proof.ok) return proof; }
+  const email = clean_(body.email, 120) || f['Payout Req Email'] || f['Email'] || '', ask = body.ask === true;
+  const at = nowIso_(), id = 'PAY-' + randCode_(4), ref = clean_(body.ref, 60), amount = (amtC / 100).toFixed(2);
+  const all = payLight_(), prev = all.length ? all[all.length - 1]['Code'] : '';
+  const code = payCode_(prev, { id: id, fid: fid, at: at, amount: amount, ref: ref, email: email, covers: '[]' });
+  appendObj_(TAB.payments, { 'Payment ID': id, 'Finder ID': fid, 'Created At': at, 'Sent On': sentDay_(body.sentOn), 'Amount': amount, 'Ref': ref, 'Email': email, 'Covers': '[]', 'Status': ask ? 'Awaiting' : 'Logged', 'Replaces': '',
+    'Admin Proof': proof ? body.proof : '', 'Admin Read': proof ? JSON.stringify(read) : '', 'Admin Hash': proof ? proof.hash : '', 'Admin Flags': proof ? JSON.stringify(adminFlags_(read, amtC, email, proof.near)) : '',
+    'Code': code, 'Prev Code': prev, 'Key': key, 'Row ID': newId_('Y') });
+  log_(c, '', fid, 'payment_logged', '', '$' + amount, id + ' (earlier payment, nothing paid or booked)' + (clean_(body.note, 200) ? ': ' + clean_(body.note, 200) : ''));
+  if (ask && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) payMail_(email, 'Please confirm your $' + amount + ' payment', 'Hi ' + f['Name'] + ',\n\nWe sent $' + amount + ' to this email address by e-Transfer. Please open the portal, check your bank, and confirm it arrived with a screenshot of the deposit.' + portalLine_());
+  if (ask) notifyFinder_(fid, 'Please confirm your payment', 'Please confirm your $' + amount + ' payment. Open the portal.');
+  return { ok: true, paymentId: id, code: code, flags: proof ? adminFlags_(read, amtC, email, proof.near) : [] };
+}
 /* ---------- scout money in your Expenses tab ----------
    What goes in: negotiation pay (always), pay for an accepted link you have not bought, and bonuses or extras you add.
    What stays out: the finder's fee on a device you bought, because you already count it in that device's cost.
@@ -3352,7 +3388,7 @@ function needsLock_(a, body) {
 let DEFER_ = null;
 // "Has anything changed?" counters. Every request that changes the sheet bumps them, so the site can ask one tiny question every 30 seconds instead of re-reading whole screens.
 // fp.v.all moves on every change (for you); fp.v.g moves on changes everyone depends on (rates, price guide, schedule, new leads); fp.v.f.<id> moves when one finder's own data changes.
-const GLOBAL_WRITES = ['add_feedback', 'admin_feedback_done', 'add_comment', 'admin_remove_comment', 'admin_post_announcement', 'admin_remove_announcement', 'admin_set_settings', 'admin_set_reasons', 'admin_set_game', 'admin_set_game_finder', 'submit', 'admin_bulk_status', 'admin_block_seller', 'admin_unblock_seller', 'admin_set_rate', 'admin_set_price_guide', 'admin_price_decide', 'admin_set_avail', 'admin_add_rule', 'admin_remove_rule', 'admin_set_status', 'admin_neg_pay', 'admin_neg_paid', 'admin_mark_paid', 'admin_pay_part', 'admin_record_payment', 'admin_scout_extra', 'admin_unpaid', 'admin_mark_purchased', 'admin_unpurchase', 'admin_delete_finder'];
+const GLOBAL_WRITES = ['add_feedback', 'admin_feedback_done', 'add_comment', 'admin_remove_comment', 'admin_post_announcement', 'admin_remove_announcement', 'admin_set_settings', 'admin_set_reasons', 'admin_set_game', 'admin_set_game_finder', 'submit', 'admin_bulk_status', 'admin_block_seller', 'admin_unblock_seller', 'admin_set_rate', 'admin_set_price_guide', 'admin_price_decide', 'admin_set_avail', 'admin_add_rule', 'admin_remove_rule', 'admin_set_status', 'admin_neg_pay', 'admin_neg_paid', 'admin_mark_paid', 'admin_pay_part', 'admin_record_payment', 'admin_pay_attach', 'admin_pay_log', 'admin_scout_extra', 'admin_unpaid', 'admin_mark_purchased', 'admin_unpurchase', 'admin_delete_finder'];
 const NO_BUMP = ['login', 'admin_login', 'logout', 'ping', 'version'];
 let VER_ = null;
 function verStamp_() { return Date.now().toString(36) + randCode_(2); }
@@ -3576,6 +3612,8 @@ function doPost(e) {
         case 'admin_pay_reopen': return json(adminPayReopen_(c, body));
         case 'admin_pay_remind': return json(adminPayRemind_(c, body));
         case 'admin_pay_verify': return json(adminPayVerify_());
+        case 'admin_pay_attach': return json(adminPayAttach_(c, body));
+        case 'admin_pay_log': return json(adminPayLog_(c, body));
         case 'admin_scout_extra': return json(adminScoutExtra_(c, body));
         case 'admin_unpaid': return json(adminUnpaid_(c, body));
         case 'admin_payouts': return json(adminPayouts_());
