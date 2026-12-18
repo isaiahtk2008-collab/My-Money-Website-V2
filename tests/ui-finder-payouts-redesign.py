@@ -35,7 +35,8 @@ try:
             for it in fi['items']:
                 if it['paidAt'] and it['findId'] not in covered: old_rows[(fi['finderId'], str(it['paidAt'])[:10])] = 1
         pend_rows = sum(1 for fi in j['finders'] if fi['totals']['owing'] > 0 and any(not x['paidAt'] for x in fi['items'])) + sum(1 for fi in j['finders'] if (fi.get('neg') or {}).get('owing', 0) > 0)
-        expect_rows = len(j['payments']) + len(old_rows) + pend_rows
+        earn_rows = sum(1 for fi in j['finders'] for x in (fi.get('neg') or {}).get('items', []) if x.get('date') and x['amount'] > 0) + sum(1 for fi in j['finders'] for x in fi['items'] if str(x.get('date') or '')[:10] and x['amount'] > 0)
+        expect_rows = len(j['payments']) + len(old_rows) + pend_rows + earn_rows
         paid_all = round(sum(x['amount'] for x in j['payments'] if x['status'] != 'Cancelled') + sum(it['amount'] for fi in j['finders'] for it in fi['items'] if it['paidAt'] and it['findId'] not in covered), 2)
         for size, tag in (({'width': 390, 'height': 844}, 'phone'), ({'width': 1200, 'height': 900}, 'desktop')):
             ad = page('admin', adm, size)
@@ -70,6 +71,7 @@ try:
             # pending rows
             ok(tag + ': pending pay shows in gray at the top of the history', ad.locator('.ph-pend').first.is_visible() and ad.locator('.ph-day').first.inner_text().startswith('Pending payouts'))
             ok(tag + ': every payment, old payout and pending row is listed (' + str(expect_rows) + ')', ad.locator('.ph-row').count() == expect_rows)
+            ok(tag + ': negotiation pay and finder fees are listed as earned, one row each', ad.get_by_text('Negotiation pay', exact=False).count() >= 1 and ad.get_by_text('Earned', exact=False).count() >= 1)
             ok(tag + ': old payout carries a No receipt flag', ad.locator('.ph-noreceipt').first.is_visible())
             # filters
             ok(tag + ': filters are closed at first', ad.locator('.ph-filters').is_hidden())
