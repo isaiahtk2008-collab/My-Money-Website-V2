@@ -1299,7 +1299,7 @@ html,body{overscroll-behavior-x:none}.navlink{display:flex;flex-direction:column
 .nav:hover{background:var(--surface2)}
 .nav[aria-current="page"]{background:var(--accent-soft);color:var(--accent)}
 .rail .sp{flex:1}
-@media (min-width:721px){.rail{overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line) transparent}.rail::-webkit-scrollbar{width:6px}.rail::-webkit-scrollbar-thumb{background:var(--line);border-radius:3px}.rail>:not(.sp){flex-shrink:0}}   /* short window: the menu scrolls instead of squeezing the logo and buttons */
+@media (min-width:721px){.rail{overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line) transparent}.rail::-webkit-scrollbar{width:6px}.rail::-webkit-scrollbar-thumb{background:var(--line);border-radius:3px}.rail>:not(.sp){flex-shrink:0}nav.rail#rail button.nav[aria-current="page"]::before{display:none}}   /* short window: the menu scrolls instead of squeezing the logo and buttons */
 .main{min-width:0;padding-left:max(20px,env(safe-area-inset-left,0px));padding-right:max(20px,env(safe-area-inset-right,0px))}
 .top{position:sticky;top:env(safe-area-inset-top,0px);z-index:40;background:var(--bg);padding-block:16px 10px;display:flex;flex-direction:column;gap:10px}
 .top .row1{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
@@ -1644,12 +1644,12 @@ button.iss-btn:hover,button.iss-btn:focus-visible{background:var(--surface2)}
 </style>
 <style id="mm-visibility">
 /* Visibility + nav reorder (additive; delete this block to undo the look). Higher contrast, larger nav, clearer cards and focus. */
-:root{--muted:#4a5364;--faint:#677183;--line:#cdd3de;--rail:84px;--card-shadow:0 1px 2px rgba(22,26,34,.08),0 10px 28px rgba(22,26,34,.07)}
+:root{--muted:#4a5364;--faint:#677183;--line:#cdd3de;--rail:96px;--card-shadow:0 1px 2px rgba(22,26,34,.08),0 10px 28px rgba(22,26,34,.07)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--muted:#c0c8d4;--faint:#9aa5b6;--line:#363e4c;--card-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 8px 24px rgba(0,0,0,.35)}}
 :root[data-theme="dark"]{--muted:#c0c8d4;--faint:#9aa5b6;--line:#363e4c;--card-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 8px 24px rgba(0,0,0,.35)}
 .logo{background:linear-gradient(145deg,var(--accent),color-mix(in srgb,var(--accent) 70%,#7a5cff));box-shadow:0 4px 14px color-mix(in srgb,var(--accent) 35%,transparent)}
 @media (min-width:701px){
-  button.nav{width:68px;min-height:58px;transition:background-color .15s ease,box-shadow .15s ease}
+  button.nav{width:80px;min-height:58px;transition:background-color .15s ease,box-shadow .15s ease}
   button.nav span{font-size:12px;font-weight:700}
   button.nav svg{width:26px;height:26px}
   button.nav:hover{background:color-mix(in srgb,var(--accent-soft) 55%,transparent)}
