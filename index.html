@@ -1497,7 +1497,9 @@ label:has(>input.sw){display:inline-flex;align-items:center;gap:10px;cursor:poin
 .typef .seg button span{opacity:.65;font-weight:500;margin-left:4px}
 .cols{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
 .cols label{display:inline-flex;gap:6px;align-items:center;font-size:12.5px;padding:3px 10px;border:var(--ap3-w,1px) solid var(--ap3-lc,var(--line));border-radius:99px;cursor:pointer}
-.note{font-size:12.5px;color:var(--muted);background:var(--surface2);padding:8px 12px;border-radius:10px}
+.note{font-size:12.5px;color:var(--muted);background:var(--surface2);padding:8px 12px;border-radius:10px;max-width:65ch}
+.card .hint,.empty{max-width:65ch}
+.sec-danger{margin-top:18px;padding-top:12px;border-top:var(--ap3-w,1px) solid var(--ap3-lc,var(--line,#2a303b));display:flex;flex-direction:column;align-items:flex-start;gap:8px}.sec-danger small{color:var(--muted);max-width:65ch}.sec-danger .btn{color:var(--bad);border-color:var(--bad)}
 .sect{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:-4px}
 .sect h2{font-size:15px;font-weight:700}
 .heat{display:flex;gap:6px;align-items:flex-end;height:90px}
@@ -5546,7 +5548,7 @@ function velocityHtml(rs,kind){
   const heat=sold.length?`<div class="vh-wrap"><div class="vh" role="table" aria-label="Days to sell by type"><span></span>${VBK.map(b=>`<span class="hd">${b[0]}</span>`).join('')}<span class="hd">Avg days</span>`+
     kinds.map(k=>{const rows=sold.filter(i=>i.kind===k),n=rows.length;
       return `<span class="rl">${esc(names[k]||k)}<small style="color:var(--muted);font-weight:500"> ${n}</small></span>`+VBK.map(b=>{const c=rows.filter(i=>i.days>=b[1]&&i.days<=b[2]).length;return `<span class="c" style="--a:${(c/n).toFixed(2)}" title="${c} of ${n}">${c||''}</span>`}).join('')+`<span class="av">${Math.round(avg(rows,i=>i.days))}</span>`}).join('')+`</div></div>`
-    :'<div class="empty">No completed sales in this range yet.</div>';
+    :'<div class="empty">No completed sales in this range yet. Try a longer range.</div>';
   const stock=store.D.items.filter(i=>!i.sold&&i.age!=null&&(kind==='All'||i.kind===kind)).sort((a,b)=>b.age-a.age);
   const tied=sum(stock,i=>i.cashSpent!=null?i.cashSpent:i.buyPrice);
   const list=stock.length?`<div class="list">${stock.slice(0,6).map(i=>`<button class="li" data-act="open" data-id="${esc(i.id)}"><span class="tx"><b>${esc(i.name)}</b><span>${plural(i.age,'day')} in stock${i.buyPrice!=null?' · paid '+mny(i.buyPrice):''}</span></span></button>`).join('')}</div><p class="hint" style="color:var(--muted);margin-top:8px">${M(tied)} tied up across ${plural(stock.length,'item')} in stock</p>`:'<div class="empty">Nothing in stock.</div>';
@@ -5562,7 +5564,7 @@ function vReselling(){
   const oiC=incomeColors(),oiShow=oi.loan!==0||oi.dep!==0||oi.pTotal!==0;
   const oiSub=plural(rs.sold.length,'sale')+(oi.loan!==0?` · <span style="color:${oiC.loan}">${oi.loan>0?'+':'−'}${mny(Math.abs(oi.loan))} loans</span>`:'')+(oi.dep!==0?` · <span style="color:${oiC.dep}">+${mny(oi.dep)} deposits</span>`:'');
   const html=`<div class="sect">${seg('kind',[['All','All'],['Phone','Phones'],['PC','PCs'],['Accessory','Accessories']],k)}<span class="hint" style="color:var(--muted)">Sales are counted by sale date</span></div>
-  ${rs.sold.length<3?`<div class="note">${rs.sold.length===0?'No sales in this range.':'Only '+plural(rs.sold.length,'sale')+' in this range, so take the averages with a grain of salt.'} Try a longer range.</div>`:''}
+  ${rs.sold.length<3?`<div class="note">${rs.sold.length===0?'No sales in this range yet.':'Only '+plural(rs.sold.length,'sale')+' in this range, so take the averages with a grain of salt.'} Try a longer range.</div>`:''}
   <div class="grid g6">
     ${oiShow
       ?kpi({label:'Total profit',val:SM(rs.profit+oi.total),delta:dlt(rs.profit+oi.total,rs.prevProfit+oi.pTotal),spark:rs.spark,sub:oiSub,tip:'Reselling profit (sale price − purchase price) plus loan profit/loss and forfeited deposits in the range. The coloured parts underneath are not from reselling.'})
@@ -5774,7 +5776,7 @@ function vNetWorth(){
         const c=nwCash();if(c.fixes.length>=20)return say('You have 20 corrections already. Remove an old one first.');
         c.fixes=c.fixes.filter(f=>f.d!==d).concat([{d,amt}]);nwWrite('cash',c);say('Correction added');render();return;
       }
-      if(k==='delfix'){const c=nwCash();c.fixes.splice(+v,1);nwWrite('cash',c);render();return}
+      if(k==='delfix'){mmHoldConfirm('Remove this correction?','Your cash balance history goes back to the earlier figure.','Remove').then(ok=>{if(ok){const c=nwCash();c.fixes.splice(+v,1);nwWrite('cash',c);render()}});return}
       if(k==='add'){
         const name=val('nw-n').trim().slice(0,30),type=val('nw-t')==='liab'?'liab':'asset',x=nwNum(val('nw-v')),d=nwDate(val('nw-d'))||dkey(TODAY);
         if(!name)return say('Give the category a name.');
@@ -11291,7 +11293,7 @@ function secHtml(){
    ${has?'<div class="lg-f"><label class="lg-l" for="sec-cur">Current password</label><input type="password" class="lg-set" id="sec-cur" autocomplete="current-password"></div>':''}
    <div class="lg-f"><label class="lg-l" for="sec-n1">${has?'New password':'Password'} (8 or more characters)</label><input type="password" class="lg-set" id="sec-n1" autocomplete="new-password"></div>
    <div class="lg-f"><label class="lg-l" for="sec-n2">Repeat password</label><input type="password" class="lg-set" id="sec-n2" autocomplete="new-password"></div>
-   <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-sec="save">${has?'Update username and password':'Save username and password'}</button>${has?'<button class="btn sec" data-sec="remove">Remove</button>':''}</div><p class="lg-st" id="sec-st" role="status"></p>`;
+   <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-sec="save">${has?'Update username and password':'Save username and password'}</button></div>${has?'<div class="sec-danger"><small>This deletes your saved username and password. It needs your current password above.</small><button class="btn sec" data-sec="remove">Remove saved username and password</button></div>':''}<p class="lg-st" id="sec-st" role="status"></p>`;
   const sheetOn=!!LS.get('lgUrl');
   const sheetChip=sheetOn?'<span class="m3-chip on">Connected</span>':'<span class="m3-chip off">Not connected</span>';
   return `<div class="lg-top"><div><h2>Security &amp; Settings</h2><p>Sign-in and sheet connection</p></div><div class="lg-r"><button type="button" class="btn sec" data-act="finders">Finders</button>${xbtn()}</div></div>
@@ -11327,7 +11329,7 @@ ${typeof window.__mmFoldSettingsHtml==='function'?window.__mmFoldSettingsHtml():
 }
 function renderSecurity(){
   const html=secHtml(),d=$('#overlay .drawer.lg');
-  if(d){d.innerHTML=html;d.scrollTop=0}
+  if(d){const keepTop=d.scrollTop;d.innerHTML=html;d.scrollTop=keepTop}
   else openOverlay(`<div class="drawer lg" role="dialog" aria-modal="true" aria-label="Security and settings">${html}</div>`);
   setTimeout(guestRefreshIfOpen,200);   /* opening settings sends nothing; the guest list is fetched only when that card is unfolded */
 }
