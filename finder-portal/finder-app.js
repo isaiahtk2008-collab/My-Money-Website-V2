@@ -2002,9 +2002,12 @@ function scoutConfirmPop(p) {
   const date = h('input', { id: 'pcdate', type: 'date', max: today(), 'aria-label': 'Date you received it' });
   const from = h('input', { id: 'pcname', maxlength: '60', 'aria-label': 'Who it came from (optional)' });
   const ok = h('button', { type: 'button', class: 'btn ok', disabled: 'disabled' }, 'Confirm I received it');
+  const okWhy = h('p', { class: 'mute', id: 'pcwhy', 'aria-live': 'polite' }, 'Add the screenshot of the deposit to unlock Confirm.');
+  ok.setAttribute('aria-describedby', 'pcwhy');
   const no = h('button', { type: 'button', class: 'btn', onclick: () => disputeForm() }, "It didn't arrive");
   const pk = proofPicker('Screenshot of the deposit', st => {
     ok.disabled = !st.proof || st.busy;
+    okWhy.hidden = !!st.proof;
     if (st.read && st.read.ok) { if (st.read.amount !== null) amount.value = st.read.amount.toFixed(2); if (st.read.date) date.value = st.read.date; if (st.read.name) from.value = st.read.name; }
   });
   const pop = popUp('Did your ' + cad(p.amount) + ' arrive?');
@@ -2037,7 +2040,7 @@ function scoutConfirmPop(p) {
     h('label', { for: 'pcshot' }, 'Screenshot of the deposit'), pk.el,
     h('label', { for: 'pcamt' }, 'Amount'), h('div', { class: 'amt-box' }, h('span', null, '$'), amount),
     h('label', { for: 'pcdate' }, 'Date received (optional)'), date, h('label', { for: 'pcname' }, 'Who it came from (optional)'), from, out,
-    h('div', { class: 'row' }, ok, no));
+    okWhy, h('div', { class: 'row' }, ok, no));
   body.append(main); pop.box.append(body);
 }
 function toastNote(text) { try { const t = h('div', { class: 'msg ok', role: 'status', style: 'position:fixed;left:12px;right:12px;bottom:12px;z-index:9999' }, text); ROOT.append(t); setTimeout(() => t.remove(), 3500); } catch (e) { } }
