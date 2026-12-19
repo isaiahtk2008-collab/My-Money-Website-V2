@@ -1,5 +1,5 @@
 // Finder Portal script (Phase 1). This is its OWN Apps Script project (script.google.com > New project). It is NOT the dashboard script.
-// It opens your sheet by ID and can ONLY touch these nine tabs: Finders, Finds, Finder Notes, Finder History, Finder Rates, Finder Settings, Finder Availability, Finder Sellers, Finder Price Guide.
+// It opens your sheet by ID and can ONLY touch the Finder tabs: Finders, Finds, Finder Notes, Finder History, Finder Rates, Finder Settings, Finder Availability, Finder Sellers, Finder Price Guide, plus the tabs setupTabs adds (payments, announcements, comments, review messages, ...).
 // Every other tab (Master Inventory, Owed, ...) is unreachable from this script: tab_() refuses any name that is not in TAB.
 // The one exception is scout money in your Expenses tab (see "scout money in your Expenses tab" below): it adds rows there, and changes or removes only the rows it added itself.
 /* ================= EDIT THESE TWO LINES (the only parts you ever change) ================= */
@@ -17,10 +17,11 @@ const ADMIN_PASSWORD_TO_SET = 'TYPE-YOUR-ADMIN-PASSWORD-HERE';       // 10+ char
 // Your admin password also works on ANY finder account (every use is recorded in Finder History as "admin acting as").
 // Passwords are stored as salted hashes. Nothing is ever deleted from Finder History or Finder Notes (edits add a new row; old text stays).
 
-const TAB = { finders: 'Finders', finds: 'Finds', notes: 'Finder Notes', history: 'Finder History', rates: 'Finder Rates', settings: 'Finder Settings', avail: 'Finder Availability', sellers: 'Finder Sellers', guide: 'Finder Price Guide', avatars: 'Finder Avatars', news: 'Finder Announcements', comments: 'Finder Comments', reads: 'Finder Reads', payments: 'Finder Payments', payMsgs: 'Finder Pay Messages' };
+const TAB = { finders: 'Finders', finds: 'Finds', notes: 'Finder Notes', history: 'Finder History', rates: 'Finder Rates', settings: 'Finder Settings', avail: 'Finder Availability', sellers: 'Finder Sellers', guide: 'Finder Price Guide', avatars: 'Finder Avatars', news: 'Finder Announcements', comments: 'Finder Comments', reads: 'Finder Reads', payments: 'Finder Payments', payMsgs: 'Finder Pay Messages', reviewMsgs: 'Finder Review Messages' };
 // Every column the script uses. setupTabs() creates missing tabs and APPENDS missing columns to the end of the header row. It never changes or deletes anything else.
 const TAB_HEADERS = {
   'Finder Payments': ['Payment ID', 'Finder ID', 'Created At', 'Sent On', 'Amount', 'Ref', 'Email', 'Status', 'Replaces', 'Admin Hash', 'Admin Flags', 'Admin Read', 'Viewed At', 'Confirmed At', 'Scout Hash', 'Scout Flags', 'Scout Final', 'Scout Read', 'Remind At', 'Disputed At', 'Dispute Reason', 'Dispute Note', 'Resolved At', 'Resolution', 'Resolution Note', 'Code', 'Prev Code', 'Confirm Code', 'Key', 'Row ID', 'Covers', 'Admin Proof', 'Scout Proof'],
+  'Finder Review Messages': ['Message ID', 'Find ID', 'Posted At', 'Finder ID', 'From Admin', 'Message', 'Image', 'Image Hash'],
   'Finder Pay Messages': ['Message ID', 'Payment ID', 'Posted At', 'Finder ID', 'From Admin', 'Message'],
   'Finder Comments': ['Comment ID', 'Announcement ID', 'Posted At', 'Finder ID', 'From Admin', 'Message', 'Removed At', 'Kind', 'Done At'],
   'Finder Reads': ['Read ID', 'Reported At', 'Finder ID', 'Kind', 'Listing Text', 'Screenshot', 'Read As', 'Corrected To'],
@@ -28,7 +29,7 @@ const TAB_HEADERS = {
   'Finder Avatars': ['Finder ID', 'Image', 'Changed At'],
   'Finder Price Guide': ['Model Name', 'Low ($)', 'High ($)', 'Item Type', 'Match Words', 'Note', 'Low Priority'],
   'Finders': ['Finder ID', 'Name', 'Password Hash', 'Salt', 'Active', 'Created At', 'Consent Given', 'Consent At', 'Consent Note', 'Email', 'Push On', 'Email On', 'Last Login', 'Failed Attempts', 'Locked Until', 'Row ID', 'Push Topic', 'Username', 'Username Changed At', 'Email Verified', 'Email Code', 'Invite Code', 'Password Changed At', 'Welcomed At', 'Phone', 'News Seen', 'Payout Req At', 'Payout Req Email', 'Goal', 'Payday Seen', 'Visit Days', 'Visit Last', 'Game Off', 'Tour Done', 'Tour Card Hidden', 'Payout Req Amount', 'Payout Req Base'],
-  'Finds': ['Find ID', 'Submitted At', 'Finder ID', 'Finder Name', 'Listing URL', 'Dup Key', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Model', 'Asking Price', 'Purchase Price', 'Meetup At', 'Bought From', 'Phone Number / Email', 'Meetup Location / Address', 'Color', 'Condition', 'Storage (GB)', 'Original Box', 'Case', 'Charger', 'Screen Condition', 'RAM', 'CPU (and specs)', 'GPU 1 (and specs)', 'GPU 2 (and specs)', 'Storage (SSD, HDD or NVME)', 'Screen Size, Hertz', 'Specs', 'Connection Type', 'Included Accessories', 'Quick Note', 'Dealbreakers Confirmed', 'Travel Minutes', 'Over 45 Min Flag', 'Rejection Reason', 'Reopened Count', 'Purchased', 'Purchase Date', 'Final Buy Price', 'Pay Tier', 'Pay Amount', 'Pay Override CAD', 'Paid At', 'Row ID', 'Meetup Checklist', 'Meetup Outcome', 'Calendar Event ID', 'Pay Ref', 'Neg Pay', 'Neg Paid At', 'Match State', 'Match Info', 'Neg Expense ID', 'Pay Expense ID', 'Paid Amount', 'Neg Paid Amount'],
+  'Finds': ['Find ID', 'Submitted At', 'Finder ID', 'Finder Name', 'Listing URL', 'Dup Key', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Model', 'Asking Price', 'Purchase Price', 'Meetup At', 'Bought From', 'Phone Number / Email', 'Meetup Location / Address', 'Color', 'Condition', 'Storage (GB)', 'Original Box', 'Case', 'Charger', 'Screen Condition', 'RAM', 'CPU (and specs)', 'GPU 1 (and specs)', 'GPU 2 (and specs)', 'Storage (SSD, HDD or NVME)', 'Screen Size, Hertz', 'Specs', 'Connection Type', 'Included Accessories', 'Quick Note', 'Dealbreakers Confirmed', 'Travel Minutes', 'Over 45 Min Flag', 'Rejection Reason', 'Reopened Count', 'Purchased', 'Purchase Date', 'Final Buy Price', 'Pay Tier', 'Pay Amount', 'Pay Override CAD', 'Paid At', 'Row ID', 'Meetup Checklist', 'Meetup Outcome', 'Calendar Event ID', 'Pay Ref', 'Neg Pay', 'Neg Paid At', 'Match State', 'Match Info', 'Neg Expense ID', 'Pay Expense ID', 'Paid Amount', 'Neg Paid Amount', 'Review Status', 'Review Reason', 'Review At', 'Review Resolved At', 'Review Outcome', 'Admin Opened At'],
   'Finder Notes': ['Note ID', 'Find ID', 'Created At', 'Author Role', 'Author ID', 'Visibility', 'Text', 'Supersedes Note ID', 'Hidden'],
   'Finder History': ['Event ID', 'Timestamp', 'Find ID', 'Finder ID', 'Actor Role', 'Actor ID', 'Acting As', 'Action', 'Old Value', 'New Value', 'Reason'],
   'Finder Rates': ['Tier', 'Label', 'Amount CAD', 'Effective From', 'Set By', 'Row ID'],
@@ -58,8 +59,8 @@ const FIELD_KEY = { 'Model': 'model', 'Color': 'color', 'Condition': 'condition'
   'Screen Size, Hertz': 'screenSize', 'Specs': 'specs', 'Connection Type': 'connectionType', 'Included Accessories': 'includedAccessories',
   'Bought From': 'boughtFrom', 'Phone Number / Email': 'phone', 'Meetup Location / Address': 'meetupLocation', 'Quick Note': 'quickNote' };
 const DETAIL_FIELDS = Object.keys(FIELD_KEY);
-const FIND_PUBLIC = ['Find ID', 'Submitted At', 'Listing URL', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Asking Price', 'Purchase Price', 'Meetup At', 'Over 45 Min Flag', 'Rejection Reason', 'Purchased', 'Purchase Date', 'Pay Amount', 'Paid At', 'Pay Ref', 'Neg Pay', 'Neg Paid At', 'Paid Amount', 'Neg Paid Amount'].concat(DETAIL_FIELDS);
-const PUBLIC_ACTIONS = ['submitted', 'status_changed', 'status_undone', 'reopened', 'note_added', 'note_edited', 'consent', 'activated', 'purchased', 'purchase_undone', 'paid', 'unpaid', 'neg_pay_set', 'neg_pay_adjusted', 'neg_paid', 'neg_unpaid', 'paid_part', 'unpaid_part', 'neg_paid_part', 'neg_unpaid_part'];
+const FIND_PUBLIC = ['Find ID', 'Submitted At', 'Listing URL', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Asking Price', 'Purchase Price', 'Meetup At', 'Over 45 Min Flag', 'Rejection Reason', 'Purchased', 'Purchase Date', 'Pay Amount', 'Paid At', 'Pay Ref', 'Neg Pay', 'Neg Paid At', 'Paid Amount', 'Neg Paid Amount', 'Review Status', 'Review Reason', 'Review At', 'Review Resolved At', 'Review Outcome'].concat(DETAIL_FIELDS);
+const PUBLIC_ACTIONS = ['submitted', 'status_changed', 'status_undone', 'reopened', 'note_added', 'note_edited', 'consent', 'activated', 'purchased', 'purchase_undone', 'paid', 'unpaid', 'neg_pay_set', 'neg_pay_adjusted', 'neg_paid', 'neg_unpaid', 'paid_part', 'unpaid_part', 'neg_paid_part', 'neg_unpaid_part', 'opened', 'review_requested', 'review_more_info', 'review_message', 'review_overturned', 'review_upheld'];
 const DEFAULT_RATES = { sent: 10, negotiated: 15, delivered: 25 };       // CAD; change them in the Rates screen, never here
 const ADMIN_ONLY_FIELDS = ['Final Buy Price', 'Pay Tier', 'Pay Override CAD', 'Travel Minutes', 'Meetup Checklist', 'Meetup Outcome', 'Match State', 'Match Info', 'Neg Expense ID', 'Pay Expense ID'];
 
@@ -796,6 +797,7 @@ function submit_(c, body) {
     log_(c, id, c.id, 'flag_price_gap', asking, price, 'negotiated more than ' + getSetting_('max_below_asking', '150') + ' below asking');
   sendAlert_('New finder lead: ' + (o['Model'] || d._p.site), (f ? f['Name'] : c.id) + ' sent a ' + LISTING_TYPES[type] + ' lead.\n' + d._p.url + (asking ? '\nAsking $' + asking : '') + (price ? ' / reduced to $' + price : '') + (meetAt ? '\nMeetup: ' + meetAt + ' at ' + o['Meetup Location / Address'] + (far && far.over ? '\nFAR AWAY: ' + far.minutes + ' minutes' : '') : '') + (twin ? '\nPOSSIBLE REPEAT of a lead from ' + twin['Finder Name'] + ': ' + twin['Listing URL'] : '') + portalLine_());
   notifyAdmin_('New finder lead', (f ? f['Name'] : 'A finder') + ' sent a ' + LISTING_TYPES[type] + ' lead' + (meetAt ? ' with a meetup on ' + meetAt.slice(0, 10) : '') + '.');
+  receipt_(c.id, 'received', 'We received your lead', [['Lead', (o['Model'] || d._p.site) + ' (' + id + ')'], ['Status', 'Pending']], 'Isaiah will look at it and decide.', id);
   sendIdSave_(c, body, id);
   return { ok: true, findId: id };
 }
@@ -843,7 +845,7 @@ function historyFor_(findId, adminView) {
 function getFind_(c, body) {
   const r = ownFind_(c, clean_(body.findId, 40));
   if (!r) return { ok: false, error: 'not-found' };
-  return { ok: true, find: publicFind_(r), notes: notesFor_(r['Find ID'], false), history: historyFor_(r['Find ID'], false) };
+  return { ok: true, find: publicFind_(r), notes: notesFor_(r['Find ID'], false), history: historyFor_(r['Find ID'], false), review: reviewInfo_(c, r) };
 }
 function addNote_(c, body, adminRoute) {
   if (!adminRoute && !rateOk_(c.id, 'note', 20, 600)) return TOO_FAST;
@@ -1022,7 +1024,7 @@ function adminGetFind_(c, body) {
   const r = readTab_(TAB.finds).rows.find(x => x['Find ID'] === clean_(body.findId, 40));
   if (!r) return { ok: false, error: 'not-found' };
   const o = publicFind_(r); o['Finder ID'] = r['Finder ID']; o['Finder Name'] = r['Finder Name']; o['Username'] = usernameOf_(r['Finder ID']); o['Dup Key'] = r['Dup Key']; o['Reopened Count'] = r['Reopened Count']; ADMIN_ONLY_FIELDS.forEach(k => { o[k] = r[k] || ''; });
-  return { ok: true, find: o, notes: notesFor_(r['Find ID'], true), history: historyFor_(r['Find ID'], true) };
+  return { ok: true, find: o, notes: notesFor_(r['Find ID'], true), history: historyFor_(r['Find ID'], true), review: reviewInfo_(c, r) };
 }
 // reason is OPTIONAL: you can reject (or accept) without giving one. Reopening a rejected link is logged.
 function adminSetStatus_(c, body) {
@@ -1047,6 +1049,7 @@ function adminSetStatus_(c, body) {
   if (upd['Neg Pay']) log_(c, r['Find ID'], r['Finder ID'], 'neg_pay_set', '', '$' + upd['Neg Pay'], 'In negotiation');
   calSync_(r, to);
   if (to !== 'Pending') notifyFinder_(r['Finder ID'], 'Lead update', 'One of your leads is now: ' + to + '. Open the portal.');
+  if (!undo) statusReceipt_(r, to, reason);
   return { ok: true, status: to };
 }
 // Several leads at once (reject, in negotiation or back to pending). Accepting stays one at a time because each one is checked against your schedule.
@@ -1298,6 +1301,7 @@ function adminMarkPurchased_(c, body) {
     }
     setCells_(TAB.finds, r._row, set);
     log_(c, r['Find ID'], r['Finder ID'], 'purchased', '', '$' + r['Pay Amount'] + ' (recorded when accepted)', moved ? 'taken out of Expenses; counts in the device cost' : '');
+    receipt_(r['Finder ID'], 'bought', 'The device was bought', [['Lead', leadTitle_(r)], ['Pay owed', cad_(r['Pay Amount'])]], 'Your pay for this lead is on your balance.', r['Find ID']);
     return { ok: true, pay: parseFloat(r['Pay Amount']) || 0, tier: r['Pay Tier'], outOfExpenses: moved, expenseNote: note };
   }
   // An optional tier (used when you confirm a matched purchase) wins over the lead's own listing type. Anything unknown is ignored.
@@ -1308,6 +1312,7 @@ function adminMarkPurchased_(c, body) {
   setCells_(TAB.finds, r._row, { 'Purchased': 'yes', 'Purchase Date': date, 'Final Buy Price': finalPrice, 'Pay Tier': key, 'Pay Override CAD': override, 'Pay Amount': String(pay) });
   log_(c, r['Find ID'], r['Finder ID'], 'purchased', '', '$' + pay + ' earned (' + (override !== '' ? 'override' : LISTING_TYPES[key]) + ')', override !== '' ? 'standard pay was $' + auto + (reason ? '; ' + reason : '') : reason);
   if (finalPrice !== '') log_(c, r['Find ID'], r['Finder ID'], 'buy_price_recorded', '', '$' + finalPrice, '');
+  receipt_(r['Finder ID'], 'bought', 'The device was bought', [['Lead', leadTitle_(r)], ['Pay owed', cad_(pay)]], 'Your pay for this lead is on your balance.', r['Find ID']);
   return { ok: true, pay: pay, tier: key };
 }
 /* ---------- pay on accept: you may pay a scout for an accepted link before (or without) buying the device ---------- */
@@ -1765,6 +1770,7 @@ function adminRecordPayment_(c, body) {
       log_(c, '', fid, 'payment_resolved', replaces, 'Cancelled', 'resent as ' + id);
     }
     // A scout with an open payout request already gets the "sent" email (it carries the same line); the others get one now.
+    receipt_(fid, 'paid', 'A payment was sent to you', [['Amount', cad_(amount)], ['Reference', ref || 'None'], ['Sent to', reqEmail ? reqEmail.replace(/^(.).*(@.*)$/, '$1***$2') : 'your e-Transfer email']], 'Please open the portal and confirm it arrived.', '', reqEmail);
     const to = reqEmail;
     if (!r._hadRequest && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(to)) payMail_(to, 'We sent you $' + amount, 'Hi ' + f['Name'] + ',\n\nWe sent $' + amount + ' to this email address by e-Transfer.\n\nPlease open the portal, check your bank, and confirm it arrived with a screenshot of the deposit.' + portalLine_());
   }
@@ -2441,7 +2447,7 @@ function openRequest_(f, mine) {
 // Payout emails go to the address the scout confirmed for this request. Sent after the lock is released; a mail failure never undoes a request or a payment.
 function payMail_(to, subject, text) {
   if (!to) return;
-  const send = () => { try { MailApp.sendEmail(to, subject, text); } catch (e) { log2_('PAYOUT EMAIL FAILED: ' + ((e && e.message) || e)); } };
+  const send = () => { try { mailOut_(to, subject, text, ''); } catch (e) { log2_('PAYOUT EMAIL FAILED: ' + ((e && e.message) || e)); } };
   if (DEFER_) DEFER_.push(send); else send();
 }
 // Called after any payment is recorded. Once a requested payout leaves nothing owing, the scout gets ONE "sent" email and the request is cleared.
@@ -3120,6 +3126,13 @@ const ADMIN_SETTINGS = {
   pay_remind_days: { type: 'int', min: 0, max: 30, dflt: '3' },        // days before a scout who has not confirmed a payment gets a reminder (0 = never)
   pay_dispute_days: { type: 'int', min: 1, max: 90, dflt: '14' },       // days a scout has to say a payment did not arrive
   min_payout: { type: 'int', min: 0, max: 100000, dflt: '125' },      // a finder can request a payout once this much is owed (dollars). 0 means no minimum
+  review_enabled: { type: 'yesno', dflt: 'yes' },                     // scouts may ask for a second look at a rejected lead
+  review_days: { type: 'int', min: 1, max: 60, dflt: '14' },           // days after a rejection a scout can ask
+  review_max_open: { type: 'int', min: 1, max: 10, dflt: '2' },        // review requests one scout can have waiting at once
+  review_proof_required: { type: 'yesno', dflt: 'no' },                // ask for a screenshot with every review request
+  rc_received: { type: 'yesno', dflt: 'no' }, rc_opened: { type: 'yesno', dflt: 'no' }, rc_negotiation: { type: 'yesno', dflt: 'yes' }, rc_decision: { type: 'yesno', dflt: 'yes' },
+  rc_bought: { type: 'yesno', dflt: 'yes' }, rc_paid: { type: 'yesno', dflt: 'yes' }, rc_review: { type: 'yesno', dflt: 'yes' }, rc_weekly: { type: 'yesno', dflt: 'no' },   // which email receipts go out
+  receipt_from: { type: 'text', max: 120, dflt: '' }, receipt_name: { type: 'text', max: 60, dflt: '' }, receipt_reply: { type: 'text', max: 120, dflt: '' },   // who receipts come from (chosen in Settings)
   finder_site_url: { type: 'text', max: 200, dflt: '' }               // the address finders use; only needed when the invite link cannot work it out
 };
 function opt_(key) {
@@ -3167,6 +3180,8 @@ function adminSetSettings_(c, body) {
   for (const k of Object.keys(want)) {
     if (!Object.prototype.hasOwnProperty.call(ADMIN_SETTINGS, k)) return { ok: false, error: 'invalid', message: 'Unknown setting.' };
     const d = ADMIN_SETTINGS[k], v = want[k];
+    if (k === 'receipt_reply' && String(v).trim() && !MAIL_RE.test(String(v).trim())) return { ok: false, error: 'invalid', message: 'Reply-to must be an email address.' };
+    if (k === 'receipt_from' && String(v).trim()) { const al = senderAliases_(), me = ownAddress_(), x = String(v).trim().toLowerCase(); if (!MAIL_RE.test(x) || !(x === me || (al && al.indexOf(x) >= 0))) return { ok: false, error: 'invalid', message: 'That address is not one of your Gmail "Send mail as" addresses yet. Add and verify it in Gmail first, then press Refresh list.' }; }
     if (d.type === 'yesno') { if (typeof v !== 'boolean') return { ok: false, error: 'invalid', message: 'Use on or off.' }; out.push([k, v ? 'yes' : 'no']); }
     else if (d.type === 'int') {
       const t = String(v).trim();
@@ -3323,10 +3338,12 @@ function hourlyJob_() {
     log_(ctx, r['Find ID'], r['Finder ID'], 'status_changed', 'Pending', 'Rejected', 'Expired: nobody answered in ' + days + ' days');
     calSync_(r, 'Rejected');
     notifyFinder_(r['Finder ID'], 'Lead update', 'One of your leads expired because nobody answered in time. Open the portal.');
+    statusReceipt_(r, 'Rejected', 'Expired: nobody answered in ' + days + ' days');
     report.expired++;
   });
   report.linked = repairShareLinks_(10);
   try { report.payReminded = sweepPayments_(); } catch (e) { log2_('PAYMENT REMINDERS FAILED: ' + ((e && e.message) || e)); }
+  try { report.weekly = weeklyStatements_(); } catch (e) { log2_('WEEKLY STATEMENTS FAILED: ' + ((e && e.message) || e)); }
   const hrs = parseFloat(p4_('reminder_hours')) || 0;
   if (hrs > 0) {
     const sent = {}; readCols_(TAB.history, ['Action', 'Find ID']).forEach(h => { if (h['Action'] === 'reminder_sent') sent[h['Find ID']] = 1; });
@@ -3375,7 +3392,8 @@ function notifyFinder_(finderId, title, text) {
   try {
     if (DEFER_) { NOTIFIED_ = NOTIFIED_ || {}; const k = finderId + '|' + title; if (NOTIFIED_[k]) { NOTIFIED_[k].n++; return; } NOTIFIED_[k] = { n: 1 }; const slot = NOTIFIED_[k]; const base = text; text = { toString: () => slot.n > 1 ? slot.n + ' of your leads were updated. Open the portal.' : base }; }
     const f = findFinder_(finderId); if (!f) return;
-    if (f['Email On'] === 'yes' && f['Email Verified'] === 'yes' && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f['Email'] || '')) { const em = f['Email'], send = () => { try { MailApp.sendEmail(em, title, String(text)); } catch (e) { } }; if (DEFER_) DEFER_.push(send); else send(); }
+    // a receipt for the same event already covers the plain alert email (see RC_COVER_)
+    if (f['Email On'] === 'yes' && f['Email Verified'] === 'yes' && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(f['Email'] || '')) { const em = f['Email'], send = () => { try { if (RC_COVER_ && RC_COVER_[finderId]) return; MailApp.sendEmail(em, title, String(text)); } catch (e) { } }; if (DEFER_) DEFER_.push(send); else send(); }
   } catch (e) { }
 }
 function adminPush_(c, body) {
@@ -3389,8 +3407,287 @@ function adminPushTest_() {
   return notifyAdmin_('Test', 'This is a test alert from the Finder Portal.') ? { ok: true } : { ok: false, error: 'push', message: 'Turn on phone alerts first, or try again in a minute.' };
 }
 
+/* ---------- email receipts: the scout's own copy of the record ----------
+   Every status change, review request and payment can email the scout a receipt. They sit in the scout's inbox, so you could not change them later.
+   The sender is chosen in Settings > Email receipts. It must be one of the "Send mail as" addresses of the Google account that runs this script (Gmail > Settings > Accounts),
+   so a new business address only has to be added there. Nothing in this file changes. A failed email never blocks a lead, a status or a payment. */
+const RECEIPT_KINDS = { received: 'rc_received', opened: 'rc_opened', negotiation: 'rc_negotiation', decision: 'rc_decision', bought: 'rc_bought', paid: 'rc_paid', review: 'rc_review', weekly: 'rc_weekly' };
+const RECEIPT_CRITICAL = { decision: 1, bought: 1, paid: 1, review: 1 };    // these still go out when the daily email allowance is nearly used up
+const RECEIPT_RESERVE = 30;                                                 // the lesser receipts stop when fewer than this many emails are left for the day
+const RC_FAIL_KEY = 'fp.rcfail';
+const MAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+function senderAliases_() { try { return (GmailApp.getAliases() || []).map(x => String(x).toLowerCase()); } catch (e) { return null; } }
+function ownAddress_() { try { return typeof Session !== 'undefined' ? String(Session.getEffectiveUser().getEmail() || '').toLowerCase() : ''; } catch (e) { return ''; } }
+function esc_(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function whenText_(iso) {
+  try { if (typeof Utilities.formatDate === 'function') return Utilities.formatDate(new Date(iso || Date.now()), cfg_('timezone'), 'MMM d, yyyy, h:mm a'); } catch (e) { }
+  return String(iso || nowIso_());
+}
+// One place that sends scout-facing email. With a sender chosen it goes out through Gmail "send as"; if that is refused it falls back to the default address, never silently dropping the email.
+function mailOut_(to, subject, text, html) {
+  const from = clean_(opt_('receipt_from'), 120), name = clean_(opt_('receipt_name'), 60), reply = clean_(opt_('receipt_reply'), 120);
+  const o = {}; if (name) o.name = name; if (reply && MAIL_RE.test(reply)) o.replyTo = reply; if (html) o.htmlBody = html;
+  if (from && MAIL_RE.test(from)) {
+    try { GmailApp.sendEmail(to, subject, text, Object.assign({ from: from }, o)); return true; }
+    catch (e) { log2_('RECEIPT SENDER REFUSED (' + from + '), sent from the default address instead: ' + ((e && e.message) || e)); }
+  }
+  MailApp.sendEmail(to, subject, text, o);
+  return true;
+}
+function receiptHtml_(heading, rows, blurb, portal) {
+  const tr = rows.map(x => '<tr><td style="padding:9px 0;border-bottom:1px solid #eceff1;color:#5f6368;font-size:14px">' + esc_(x[0]) + '</td><td style="padding:9px 0;border-bottom:1px solid #eceff1;text-align:right;font-size:14px;color:#202124">' + esc_(x[1]) + '</td></tr>').join('');
+  return '<div style="background:#eef0f3;padding:20px;font-family:Arial,Helvetica,sans-serif"><div style="max-width:560px;margin:0 auto;background:#fff;border:1px solid #dadce0;border-radius:10px;padding:26px 28px">' +
+    '<div style="font-size:12px;font-weight:bold;letter-spacing:.08em;color:#1a56c4">RECEIPT &middot; KEEP THIS EMAIL</div><div style="font-size:21px;font-weight:bold;margin:8px 0 14px;color:#202124">' + esc_(heading) + '</div>' +
+    '<table style="width:100%;border-collapse:collapse">' + tr + '</table><div style="font-size:13px;line-height:1.5;color:#5f6368;margin-top:16px">' + esc_(blurb) + '</div>' +
+    (portal ? '<div style="margin-top:16px;font-size:13px"><a href="' + esc_(portal) + '" style="color:#1a56c4">Open the portal</a></div>' : '') + '</div></div>';
+}
+function receiptFail_(msg) { try { props_().setProperty(RC_FAIL_KEY, JSON.stringify({ at: nowIso_(), msg: String(msg).slice(0, 200) })); } catch (e) { } }
+// kind: see RECEIPT_KINDS. rows: [[label, value], ...]. Queued and sent after the sheet lock is released. Returns true when an email was queued.
+function receipt_(finderId, kind, heading, rows, blurb, findId, skipTo) {
+  try {
+    const key = RECEIPT_KINDS[kind];
+    if (!key || !opt_(key)) return false;
+    const f = findFinder_(finderId); if (!f) return false;
+    const to = String(f['Email'] || '').trim();
+    if (f['Email Verified'] !== 'yes' || !MAIL_RE.test(to)) return false;     // no verified email on file: nothing to send (Settings shows how many scouts this affects)
+    if (skipTo && String(skipTo).trim().toLowerCase() === to.toLowerCase()) return false;     // that address already gets its own email for this event
+    if (!RECEIPT_CRITICAL[kind]) { try { if (MailApp.getRemainingDailyQuota() < RECEIPT_RESERVE) return false; } catch (e) { } }
+    const portal = clean_(p4_('portal_url'), 200), all = [['Sent', whenText_()]];
+    const lines = rows.concat(all).map(x => x[0] + ': ' + x[1]);
+    const text = 'Hi ' + (f['Name'] || '') + ',\n\n' + heading + '\n\n' + lines.join('\n') + '\n\n' + (blurb || '') + '\nThis email is your record. Keep it.' + (portal ? '\nOpen the portal: ' + portal : '');
+    const html = receiptHtml_(heading, rows.concat(all), blurb || '', portal);
+    const subject = String(heading + (rows[0] && rows[0][0] === 'Lead' ? ': ' + rows[0][1] : '')).slice(0, 150);
+    const send = () => { try { mailOut_(to, subject, text, html); } catch (e) { receiptFail_((e && e.message) || e); log2_('RECEIPT EMAIL FAILED: ' + ((e && e.message) || e)); } };
+    log_(SYSTEM_CTX, findId || '', finderId, 'receipt_sent', kind, to.replace(/^(.).*(@.*)$/, '$1***$2'), subject);
+    if (kind === 'negotiation' || kind === 'decision' || kind === 'bought' || kind === 'review') { RC_COVER_ = RC_COVER_ || {}; if (DEFER_) RC_COVER_[finderId] = 1; }
+    if (DEFER_) DEFER_.push(send); else send();
+    return true;
+  } catch (e) { return false; }
+}
+const leadTitle_ = r => String((r && (r['Model'] || r['Device Type'])) || 'Lead').slice(0, 80) + (r && r['Find ID'] ? ' (' + r['Find ID'] + ')' : '');
+// The email for a status change. Called after the status is saved. Never throws.
+function statusReceipt_(r, to, reason) {
+  try {
+    if (to === 'In negotiation') receipt_(r['Finder ID'], 'negotiation', 'Your lead is now in negotiation', [['Lead', leadTitle_(r)], ['Status', 'In negotiation']], 'Isaiah is talking to the seller.', r['Find ID']);
+    else if (to === 'Accepted' || to === 'Rejected') {
+      const rows = [['Lead', leadTitle_(r)], ['Decision', to]]; if (to === 'Rejected' && reason) rows.push(['Reason', reason]);
+      receipt_(r['Finder ID'], 'decision', 'Your lead was ' + to.toLowerCase(), rows, to === 'Rejected' && opt_('review_enabled') ? 'If something looks off, open the lead in the portal and ask for a review within ' + reviewDays_() + ' days.' : 'Thank you for the lead.', r['Find ID']);
+    }
+  } catch (e) { }
+}
+
+/* ---------- review requests: a scout asks for a second look at a rejected lead ---------- */
+const REV_COLS = ['Review Status', 'Review Reason', 'Review At', 'Review Resolved At', 'Review Outcome', 'Admin Opened At'];
+const REV_SETUP = { ok: false, error: 'setup', message: 'Review requests are not switched on yet. Run setupTabs in the finder script, then redeploy.' };
+const REV_REASONS = { bought: 'I think you bought this device', sold: 'The seller told me it sold to you', listed: 'I saw it listed on your page', reason: "The reason given isn't what happened", other: 'Something else' };
+const REV_ACTIVE = ['Open', 'More info'];
+function reviewReady_() {
+  try { const hd = headOf_(TAB.finds); return REV_COLS.every(k => hd.indexOf(k) >= 0) && headOf_(TAB.reviewMsgs).indexOf('Image Hash') >= 0; }
+  catch (e) { if (/missing tab/.test(String(e.message || e))) return false; throw e; }
+}
+const revStatus_ = r => String(r['Review Status'] || '');
+function reviewDays_() { return opt_('review_days') || 14; }
+function rejectedAtMs_(r) {
+  const h = historyFor_(r['Find ID'], true).filter(x => x.action === 'status_changed' && x.to === 'Rejected'), t = h.length ? Date.parse(h[h.length - 1].at) : Date.parse(r['Submitted At']);
+  return isNaN(t) ? Date.now() : t;
+}
+// Can this scout ask for a review of this lead right now? { ok, message, daysLeft }
+function reviewCan_(c, r, finds) {
+  if (!opt_('review_enabled')) return { ok: false, message: 'Review requests are turned off right now.' };
+  if (r['Status'] !== 'Rejected') return { ok: false, message: 'Only a rejected lead can be reviewed.' };
+  if (revStatus_(r)) return { ok: false, message: 'This lead already had a review request.' };
+  const left = Math.ceil((rejectedAtMs_(r) + reviewDays_() * 86400000 - Date.now()) / 86400000);
+  if (left <= 0) return { ok: false, message: 'The ' + reviewDays_() + '-day window to ask for a review has passed.' };
+  const open = (finds || readTab_(TAB.finds).rows).filter(x => x['Finder ID'] === r['Finder ID'] && REV_ACTIVE.indexOf(revStatus_(x)) >= 0).length;
+  if (open >= opt_('review_max_open')) return { ok: false, message: 'You already have ' + open + ' review' + (open === 1 ? '' : 's') + ' waiting for a reply. Please wait for an answer first.' };
+  return { ok: true, daysLeft: left };
+}
+function reviewInfo_(c, r) {
+  if (r['Status'] !== 'Rejected' && !revStatus_(r)) return null;      // only rejected or reviewed leads have anything to show (and this keeps the open of other leads fast)
+  if (!reviewReady_()) return { ready: false, can: false };
+  const can = revStatus_(r) ? { ok: false } : reviewCan_(c, r);
+  return { ready: true, status: revStatus_(r), reason: r['Review Reason'] || '', at: r['Review At'] || '', resolvedAt: r['Review Resolved At'] || '', outcome: r['Review Outcome'] || '', can: can.ok === true, why: can.ok ? '' : (can.message || ''), daysLeft: can.daysLeft || 0, reasons: REV_REASONS };
+}
+function revMsgsFor_(findId) {
+  const mine = readCols_(TAB.reviewMsgs, ['Find ID']).filter(m => m['Find ID'] === findId).map(m => m._row);
+  return readRowsAt_(TAB.reviewMsgs, mine).sort((a, b) => (a['Posted At'] < b['Posted At'] ? -1 : 1))
+    .map(m => ({ id: m['Message ID'], at: m['Posted At'], fromAdmin: m['From Admin'] === 'yes', text: m['Message'], image: !!m['Image'] }));
+}
+function revImgDup_(shot, cliSha) {
+  const srv = sha256_(shot);
+  return readCols_(TAB.reviewMsgs, ['Image Hash']).some(m => { if (!m['Image Hash']) return false; const p = String(m['Image Hash']).split('|'); return p[0] === srv || (cliSha && p[1] === cliSha); });
+}
+function revProofs_(body) {
+  const list = (Array.isArray(body.proofs) ? body.proofs : []).slice(0, 3), out = [];
+  for (let i = 0; i < list.length; i++) {
+    const p = list[i] && typeof list[i] === 'object' ? list[i] : {}, shot = p.img, cli = /^[0-9a-f]{64}$/.test(String(p.sha || '')) ? p.sha : '';
+    if (typeof shot !== 'string' || shot.length > 49000 || !PAY_IMG_RE.test(shot)) return { ok: false, error: 'invalid', message: 'One of the pictures could not be used. Take a screenshot and try again.' };
+    if (revImgDup_(shot, cli) || out.some(x => x.srv === sha256_(shot) || (cli && x.cli === cli))) return { ok: false, error: 'duplicate', message: 'That screenshot was already used. Add a new one.' };
+    out.push({ img: shot, srv: sha256_(shot), cli: cli });
+  }
+  return { ok: true, list: out };
+}
+function revAlert_(title, text) { try { sendAlert_(title, text + portalLine_()); } catch (e) { } try { notifyAdmin_(title, text); } catch (e) { } }
+function reviewRequest_(c, body) {
+  if (!reviewReady_()) return REV_SETUP;
+  const r = ownFind_(c, clean_(body.findId, 40));
+  if (!r || c.role !== 'finder') return { ok: false, error: 'not-found' };
+  if (REV_ACTIVE.indexOf(revStatus_(r)) >= 0 && clean_(body.sendId, 40)) return { ok: true, already: true };
+  const can = reviewCan_(c, r);
+  if (!can.ok) return { ok: false, error: 'invalid', message: can.message };
+  if (!rateOk_(c.id, 'review', 6, 600)) return TOO_FAST;
+  const key = REV_REASONS[body.reason] ? body.reason : '', note = clean_(body.note, 600);
+  if (!key) return { ok: false, error: 'invalid', message: 'Choose what we should look at.' };
+  if (key === 'other' && !note) return { ok: false, error: 'invalid', message: 'Tell us what happened.' };
+  const pr = revProofs_(body); if (!pr.ok) return pr;
+  if (opt_('review_proof_required') && !pr.list.length) return { ok: false, error: 'invalid', message: 'Please add a screenshot.' };
+  const at = nowIso_(), label = REV_REASONS[key], f = findFinder_(c.id);
+  setCells_(TAB.finds, r._row, { 'Review Status': 'Open', 'Review Reason': label, 'Review At': at });
+  appendObj_(TAB.reviewMsgs, { 'Message ID': newId_('R'), 'Find ID': r['Find ID'], 'Posted At': at, 'Finder ID': c.id, 'From Admin': 'no', 'Message': note || label, 'Image': pr.list[0] ? pr.list[0].img : '', 'Image Hash': pr.list[0] ? pr.list[0].srv + '|' + pr.list[0].cli : '' });
+  pr.list.slice(1).forEach(p => appendObj_(TAB.reviewMsgs, { 'Message ID': newId_('R'), 'Find ID': r['Find ID'], 'Posted At': nowIso_(), 'Finder ID': c.id, 'From Admin': 'no', 'Message': 'Screenshot', 'Image': p.img, 'Image Hash': p.srv + '|' + p.cli }));
+  log_(c, r['Find ID'], c.id, 'review_requested', 'Rejected', label, (pr.list.length ? pr.list.length + ' screenshot' + (pr.list.length === 1 ? '' : 's') : 'no screenshot'));
+  revAlert_('Review requested', (f ? f['Name'] : 'A scout') + ' asked for a second look at a rejected lead (' + label + ').');
+  receipt_(c.id, 'review', 'Your review request was sent', [['Lead', leadTitle_(r)], ['Decision to review', 'Rejected' + (r['Rejection Reason'] ? ' (' + r['Rejection Reason'] + ')' : '')], ['Your reason', label], ['Proof attached', pr.list.length ? pr.list.length + ' screenshot' + (pr.list.length === 1 ? '' : 's') : 'None']],
+    'Isaiah will reply in the portal and you will get another email with the outcome. Reviews can be requested within ' + reviewDays_() + ' days of a decision.', r['Find ID']);
+  return { ok: true };
+}
+function reviewGet_(c, body) {
+  if (!reviewReady_()) return REV_SETUP;
+  const r = ownFind_(c, clean_(body.findId, 40));
+  if (!r) return { ok: false, error: 'not-found' };
+  return { ok: true, review: reviewInfo_(c, r), messages: revStatus_(r) ? revMsgsFor_(r['Find ID']) : [] };
+}
+function reviewImage_(c, body) {
+  if (!reviewReady_()) return REV_SETUP;
+  const r = ownFind_(c, clean_(body.findId, 40));
+  if (!r) return { ok: false, error: 'not-found' };
+  const id = clean_(body.msgId, 40), m = readTab_(TAB.reviewMsgs).rows.find(x => x['Message ID'] === id && x['Find ID'] === r['Find ID']);
+  return m && m['Image'] ? { ok: true, image: m['Image'] } : { ok: false, error: 'not-found' };
+}
+function reviewMsg_(c, body) {
+  if (!reviewReady_()) return REV_SETUP;
+  const admin = c.role === 'admin', r = ownFind_(c, clean_(body.findId, 40));
+  if (!r || !revStatus_(r)) return { ok: false, error: 'not-found' };
+  if (!admin && REV_ACTIVE.indexOf(revStatus_(r)) < 0) return { ok: false, error: 'invalid', message: 'This review is closed.' };
+  const text = clean_(body.text, 600);
+  if (!text) return { ok: false, error: 'invalid', message: 'Write a message first.' };
+  if (!admin && !rateOk_(c.id, 'revmsg', 20, 600)) return TOO_FAST;
+  const sendKey = clean_(body.sendId, 40).replace(/[^A-Za-z0-9]/g, '');
+  if (sendKey && readTab_(TAB.reviewMsgs).rows.some(m => m['Find ID'] === r['Find ID'] && String(m['Message ID']).indexOf(sendKey) >= 0)) return { ok: true, already: true };
+  appendObj_(TAB.reviewMsgs, { 'Message ID': newId_('R') + (sendKey ? '-' + sendKey : ''), 'Find ID': r['Find ID'], 'Posted At': nowIso_(), 'Finder ID': r['Finder ID'], 'From Admin': admin ? 'yes' : 'no', 'Message': text });
+  if (admin) {
+    const ask = body.askInfo === true && REV_ACTIVE.indexOf(revStatus_(r)) >= 0;
+    if (ask) { setCells_(TAB.finds, r._row, { 'Review Status': 'More info' }); log_(c, r['Find ID'], r['Finder ID'], 'review_more_info', revStatus_(r), 'More info', ''); }
+    notifyFinder_(r['Finder ID'], 'Message about your review request', 'You have a new message about a lead you asked us to review. Open the portal.');
+    if (ask) receipt_(r['Finder ID'], 'review', 'Isaiah asked a question about your review request', [['Lead', leadTitle_(r)], ['Question', text]], 'Reply in the portal and the review will continue.', r['Find ID']);
+  } else {
+    if (revStatus_(r) === 'More info') { setCells_(TAB.finds, r._row, { 'Review Status': 'Open' }); log_(c, r['Find ID'], c.id, 'review_message', 'More info', 'Open', ''); }
+    revAlert_('Review message', 'A scout wrote about a review request (' + leadTitle_(r) + ').');
+  }
+  return { ok: true };
+}
+// What the site found in your own records for this lead: a lead already bought, or a similar device bought from another link.
+function reviewCheck_(r) {
+  const now = Date.now(), out = { similar: [] };
+  readTab_(TAB.finds).rows.forEach(x => {
+    if (x['Find ID'] === r['Find ID'] || x['Purchased'] !== 'yes') return;
+    const price = x['Final Buy Price'] || x['Purchase Price'] || x['Asking Price'];
+    const s = likeness_(x['Model'], price, x['Bought From'], r, now);
+    if (s > 0) out.similar.push({ s: s, findId: x['Find ID'], model: x['Model'], date: x['Purchase Date'], price: price, finder: x['Finder Name'], sameLink: !!x['Dup Key'] && x['Dup Key'] === r['Dup Key'] });
+  });
+  out.similar.sort((a, b) => b.s - a.s); out.similar = out.similar.slice(0, 3).map(x => ({ findId: x.findId, model: x.model, date: x.date, price: x.price, finder: x.finder, sameLink: x.sameLink }));
+  return out;
+}
+function adminReviews_() {
+  if (!reviewReady_()) return { ok: true, ready: false, open: [], resolved: [], stats: { open: 0, overturned: 0, upheld: 0, avgDays: null } };
+  const rows = readTab_(TAB.finds).rows.filter(r => revStatus_(r)), view = r => ({ findId: r['Find ID'], title: leadTitle_(r), model: r['Model'], status: revStatus_(r), reason: r['Review Reason'], at: r['Review At'], resolvedAt: r['Review Resolved At'], outcome: r['Review Outcome'], rejectionReason: r['Rejection Reason'],
+    finderId: r['Finder ID'], finder: r['Finder Name'], username: usernameOf_(r['Finder ID']), daysOpen: Math.max(0, Math.floor((Date.now() - Date.parse(r['Review At'])) / 86400000)) });
+  const open = rows.filter(r => REV_ACTIVE.indexOf(revStatus_(r)) >= 0).sort((a, b) => (a['Review At'] < b['Review At'] ? -1 : 1)).map(view);
+  const done = rows.filter(r => REV_ACTIVE.indexOf(revStatus_(r)) < 0).sort((a, b) => (a['Review Resolved At'] < b['Review Resolved At'] ? 1 : -1));
+  const spans = done.map(r => Date.parse(r['Review Resolved At']) - Date.parse(r['Review At'])).filter(x => x >= 0);
+  return { ok: true, ready: true, open: open, resolved: done.slice(0, 50).map(view), stats: { open: open.length, overturned: done.filter(r => revStatus_(r) === 'Overturned').length, upheld: done.filter(r => revStatus_(r) === 'Upheld').length, avgDays: spans.length ? Math.round(spans.reduce((a, b) => a + b, 0) / spans.length / 8640000) / 10 : null } };
+}
+function adminReviewGet_(c, body) {
+  if (!reviewReady_()) return REV_SETUP;
+  const r = findRow_(body.findId);
+  if (!r || !revStatus_(r)) return { ok: false, error: 'not-found' };
+  return { ok: true, review: reviewInfo_(c, r), messages: revMsgsFor_(r['Find ID']), check: reviewCheck_(r), history: historyFor_(r['Find ID'], true), find: { title: leadTitle_(r), status: r['Status'], rejectionReason: r['Rejection Reason'], finder: r['Finder Name'], username: usernameOf_(r['Finder ID']), link: r['Listing URL'], asking: r['Asking Price'] } };
+}
+// outcome 'overturn' puts the lead back to Accepted (and, unless you untick it, records the pay owed); 'uphold' keeps the rejection. The scout gets an email receipt either way.
+function adminReviewDecide_(c, body) {
+  if (!reviewReady_()) return REV_SETUP;
+  const r = findRow_(body.findId);
+  if (!r || !revStatus_(r)) return { ok: false, error: 'not-found' };
+  if (REV_ACTIVE.indexOf(revStatus_(r)) < 0) return { ok: false, error: 'invalid', message: 'This review is already closed.' };
+  const out = body.outcome, note = clean_(body.note, 300), at = nowIso_();
+  if (out !== 'overturn' && out !== 'uphold') return { ok: false, error: 'invalid', message: 'Choose overturn or uphold.' };
+  let payNote = '';
+  if (out === 'overturn') {
+    const st = adminSetStatus_(c, { findId: r['Find ID'], status: 'Accepted', reason: note || 'Review: the scout was right', force: body.force === true });
+    if (!st.ok) return st;
+    if (body.addPay !== false) { const p = adminPayAccepted_(c, { findId: r['Find ID'] }); if (p.ok) payNote = 'Pay of $' + p.pay + ' added to what you owe this scout.'; }
+    setCells_(TAB.finds, r._row, { 'Review Status': 'Overturned', 'Review Resolved At': at, 'Review Outcome': note });
+    log_(c, r['Find ID'], r['Finder ID'], 'review_overturned', 'Rejected', 'Accepted', note + (payNote ? ' (' + payNote + ')' : ''));
+  } else {
+    setCells_(TAB.finds, r._row, { 'Review Status': 'Upheld', 'Review Resolved At': at, 'Review Outcome': note });
+    log_(c, r['Find ID'], r['Finder ID'], 'review_upheld', 'Rejected', 'Rejected', note);
+  }
+  notifyFinder_(r['Finder ID'], 'Your review request has an answer', 'We looked again at a lead you asked about. Open the portal.');
+  receipt_(r['Finder ID'], 'review', out === 'overturn' ? 'Your review request: the decision was changed' : 'Your review request: the decision stands', [['Lead', leadTitle_(r)], ['Outcome', out === 'overturn' ? 'Now accepted' : 'Rejection stands'], ['Note from Isaiah', note || 'None']],
+    out === 'overturn' ? 'Thank you for speaking up. Any pay owed for this lead is now on your balance.' : 'Thank you for asking. This lead can not be reviewed again, but there are always more to find.', r['Find ID']);
+  return { ok: true, payNote: payNote };
+}
+// A lead's first visit by you leaves a stamp the scout can see on their timeline ("Opened by Isaiah"). It never changes after that.
+function adminOpened_(c, body) {
+  if (!reviewReady_()) return { ok: true, skipped: true };
+  const r = findRow_(body.findId);
+  if (!r || r['Admin Opened At']) return { ok: true };
+  setCells_(TAB.finds, r._row, { 'Admin Opened At': nowIso_() });
+  log_(c, r['Find ID'], r['Finder ID'], 'opened', '', '', '');
+  receipt_(r['Finder ID'], 'opened', 'Your lead was opened', [['Lead', leadTitle_(r)]], 'Isaiah has seen it and will decide soon.', r['Find ID']);
+  return { ok: true };
+}
+/* ----- Settings > Email receipts ----- */
+function adminReceipts_() {
+  const own = ownAddress_(), al = senderAliases_(), list = [], seen = {};
+  (own ? [own] : []).concat(al || []).forEach(a => { if (!seen[a]) { seen[a] = 1; list.push(a); } });
+  let quota = null; try { quota = MailApp.getRemainingDailyQuota(); } catch (e) { }
+  let fail = null; try { fail = JSON.parse(props_().getProperty(RC_FAIL_KEY) || 'null'); } catch (e) { }
+  const sc = {}; Object.keys(RECEIPT_KINDS).forEach(k => { sc[k] = opt_(RECEIPT_KINDS[k]); });
+  const noMail = readTab_(TAB.finders).rows.filter(f => f['Active'] === 'yes' && !(f['Email Verified'] === 'yes' && MAIL_RE.test(String(f['Email'] || '')))).length;
+  return { ok: true, senders: list, aliasesKnown: al !== null, from: opt_('receipt_from'), name: opt_('receipt_name'), reply: opt_('receipt_reply'), kinds: sc, quota: quota, lastFail: fail, scoutsWithoutEmail: noMail, critical: Object.keys(RECEIPT_CRITICAL) };
+}
+function adminReceiptTest_(c) {
+  const to = ownAddress_() || clean_(p4_('alert_email'), 120);
+  if (!MAIL_RE.test(to)) return { ok: false, error: 'invalid', message: 'No address to send the test to. Set your alert email under Schedule first.' };
+  DEFER_ = null;
+  try { mailOut_(to, 'Test receipt', 'Hi,\n\nThis is a test receipt from the Finder Portal. If you can read this from the right address, scouts will see the same sender.', receiptHtml_('Test receipt', [['Lead', 'Example phone (F-TEST)'], ['Status', 'Accepted']], 'This is what a scout sees.', clean_(p4_('portal_url'), 200))); }
+  catch (e) { receiptFail_((e && e.message) || e); return { ok: false, error: 'mail', message: 'The test email could not be sent: ' + String((e && e.message) || e).slice(0, 140) }; }
+  return { ok: true, to: to };
+}
+// Weekly statement: owed, paid and pending, once a week (Sunday evening) from the hourly timer. Off unless you switch it on.
+function weeklyStatements_() {
+  if (!opt_('rc_weekly')) return 0;
+  let day = '', hour = -1;
+  try { day = Utilities.formatDate(new Date(), cfg_('timezone'), 'u'); hour = parseInt(Utilities.formatDate(new Date(), cfg_('timezone'), 'H'), 10); } catch (e) { return 0; }
+  if (day !== '7' || hour < 18) return 0;
+  const wk = Utilities.formatDate(new Date(), cfg_('timezone'), 'yyyy-MM-dd');
+  if (getSetting_('weekly_last', '') === wk) return 0;
+  const rows = readTab_(TAB.finds).rows;
+  let n = 0;
+  readTab_(TAB.finders).rows.filter(f => f['Active'] === 'yes').forEach(f => {
+    const mine = rows.filter(r => r['Finder ID'] === f['Finder ID']);
+    if (!mine.length) return;
+    const owed = owing_(mine), paid = paidTotalCents_(mine) / 100, pending = mine.filter(r => r['Status'] === 'Pending' || r['Status'] === 'In negotiation').length;
+    if (receipt_(f['Finder ID'], 'weekly', 'Your weekly statement', [['Owed to you', cad_(owed)], ['Paid so far', cad_(paid)], ['Leads waiting on a decision', String(pending)]], 'This is a summary of your account as of now.', '')) n++;
+  });
+  setSetting_(SYSTEM_CTX, 'weekly_last', wk);
+  return n;
+}
+const cad_ = n => '$' + (Math.round((+n || 0) * 100) / 100).toFixed(2);
+
 // Speed: only requests that CHANGE the sheet wait in the single-file line (the script lock). Plain reads (tab screens, duplicate check, meetup times) run straight away, so one lead being saved never stalls everyone else's screens.
-const READ_ONLY_ACTIONS = ['announcements', 'admin_seller', 'admin_blocked', 'admin_insights', 'version', 'finder_boot', 'admin_boot', 'suggest_places', 'link_preview', 'check_dup', 'meet_slots', 'my_finds', 'my_payouts', 'pay_get', 'profile', 'get_find', 'price_guide', 'admin_finds', 'admin_get_find', 'admin_lookup', 'admin_finders', 'admin_payouts', 'admin_scoreboard', 'admin_rates', 'admin_alerts', 'admin_avail', 'admin_price_guide', 'admin_avatars', 'admin_settings'];
+const READ_ONLY_ACTIONS = ['review_get', 'review_image', 'admin_reviews', 'admin_review_get', 'admin_receipts', 'announcements', 'admin_seller', 'admin_blocked', 'admin_insights', 'version', 'finder_boot', 'admin_boot', 'suggest_places', 'link_preview', 'check_dup', 'meet_slots', 'my_finds', 'my_payouts', 'pay_get', 'profile', 'get_find', 'price_guide', 'admin_finds', 'admin_get_find', 'admin_lookup', 'admin_finders', 'admin_payouts', 'admin_scoreboard', 'admin_rates', 'admin_alerts', 'admin_avail', 'admin_price_guide', 'admin_avatars', 'admin_settings'];
 function needsLock_(a, body) {
   if (READ_ONLY_ACTIONS.indexOf(a) >= 0) return false;
   if (a === 'admin_push' && body && body.enable === undefined) return false;   // just reading the phone-alert status
@@ -3547,7 +3844,8 @@ function adminBoot_(c, body) {
   add('admin_settings', () => adminSettings_()); add('admin_blocked', () => adminBlocked_());
   return out;
 }
-function flushDeferred_() { const q = DEFER_ || []; DEFER_ = null; q.forEach(fn => { try { fn(); } catch (e) { } }); }
+let RC_COVER_ = null;      // finders who get a receipt email in this request, so they do not also get the plain alert email for the same event
+function flushDeferred_() { const q = DEFER_ || []; DEFER_ = null; q.forEach(fn => { try { fn(); } catch (e) { } }); RC_COVER_ = null; }
 // Crashes used to vanish with only a vague message. Now the reason is written to Finder History (action "server_error", admin only, never shown to finders) and to the Apps Script log. It never records passwords, tokens or what was typed, only the action name and the error text.
 function recordError_(action, why) {
   try { log2_('ERROR in ' + action + ': ' + why); } catch (x) { }
@@ -3639,6 +3937,15 @@ function doPost(e) {
         case 'admin_avatars': return json(adminAvatars_());
         case 'admin_clear_avatar': return json(adminClearAvatar_(c, body));
         case 'admin_set_username': return json(adminSetUsername_(c, body));
+        case 'admin_reviews': return json(adminReviews_());
+        case 'admin_review_get': return json(adminReviewGet_(c, body));
+        case 'review_get': return json(reviewGet_(c, body));
+        case 'review_image': return json(reviewImage_(c, body));
+        case 'review_msg': return json(reviewMsg_(c, body));
+        case 'admin_review_decide': return json(adminReviewDecide_(c, body));
+        case 'admin_opened': return json(adminOpened_(c, body));
+        case 'admin_receipts': return json(adminReceipts_());
+        case 'admin_receipt_test': return json(adminReceiptTest_(c));
         case 'admin_push': return json(adminPush_(c, body));
         case 'admin_push_test': return json(adminPushTest_());
         case 'admin_alerts': return json(adminAlerts_());
@@ -3692,6 +3999,10 @@ function doPost(e) {
       case 'game_seen': return json(gameSeen_(c, body));
       case 'meet_slots': return json(meetSlots_(c, body));
       case 'get_find': return json(getFind_(c, body));
+      case 'review_request': return json(reviewRequest_(c, body));
+      case 'review_get': return json(reviewGet_(c, body));
+      case 'review_image': return json(reviewImage_(c, body));
+      case 'review_msg': return json(reviewMsg_(c, body));
       case 'add_note': return json(addNote_(c, body, false));
       case 'edit_note': return json(editNote_(c, body, false));
     }
