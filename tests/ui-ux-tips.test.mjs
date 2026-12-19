@@ -12,3 +12,8 @@ assert.equal((src.match(/Its status shows up here\./g) || []).length, 2, 'both n
 assert.match(src, /No price changes in the last 7 days\. When a target changes/, 'price empty state teaches');
 assert.match(src, /confirm\('Sign out of Finder Portal\?'\)/, 'sign out asks first');
 console.log('ui-ux-tips: ok');
+// Second pass: line length, Reject kept apart from the other decisions, a duplicate error that says what to do.
+assert.match(src, /\.measure\{max-width:65ch\}/, 'announcement text is capped at about 65 characters');
+assert.match(src, /class: 'btn bad sep'/, 'Reject sits apart from Accept');
+assert.match(src, /send that one instead/, 'duplicate error says what to do');
+console.log('ui-ux-tips pass 2: ok');

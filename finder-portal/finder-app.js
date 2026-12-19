@@ -20,7 +20,7 @@ label{display:block;font-size:13px;color:var(--p-mute);margin:12px 0 4px}
 input,select,textarea{width:100%;background:var(--p-bg);color:var(--p-text);border:1px solid var(--p-line);border-radius:10px;padding:11px 12px;font:inherit}
 input[type=checkbox],input[type=radio]{width:auto;margin-right:8px}
 textarea{min-height:72px;resize:vertical}
-.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1 1 150px}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1 1 150px}.row>.btn.sep{flex:0 1 150px;margin-left:auto}.measure{max-width:65ch}
 .card>h3:first-child{margin-top:0}
 .row.between{align-items:center}.row.between>*{flex:0 0 auto}.row.between>.grow{flex:1 1 150px;margin:0}
 .st{display:inline-block;border-radius:999px;padding:2px 10px;font-size:13px;border:1px solid currentColor}
@@ -1069,7 +1069,7 @@ function commentBlock(n, admin, ready, open, update) {
 }
 function newsCard(n, extra) {
   return h('div', { class: 'card' }, h('div', { class: 'row between' }, h('h3', { class: 'grow' }, n.title), n.important ? h('span', { class: 'st Pending' }, 'Important') : null),
-    n.welcome ? h('div', null, welcomeBody()) : h('p', { style: 'white-space:pre-wrap;overflow-wrap:anywhere' }, n.message), h('div', { class: 'mute' }, fmt(n.at)), extra || null);
+    n.welcome ? h('div', null, welcomeBody()) : h('p', { class: 'measure', style: 'white-space:pre-wrap;overflow-wrap:anywhere' }, n.message), h('div', { class: 'mute' }, fmt(n.at)), extra || null);
 }
 // Puts the number of unread announcements on the finder's tab.
 function countNews() {
@@ -3064,7 +3064,7 @@ function clearMaybe(u) { lsSet(maybeKey(), lsGet(maybeKey(), []).filter(x => x !
 // Why a lead was not accepted, in words a finder can act on. The script's own message is used when it already says it clearly.
 function whyNotSent(j) {
   const e = j && j.error, m = (j && j.message) || '';
-  if (e === 'duplicate') return 'Duplicate: this listing was already sent or rejected.';
+  if (e === 'duplicate') return 'Duplicate: this listing was already sent or rejected. Look for a different listing and send that one instead.';
   if (e === 'bad-url') return 'Invalid link: ' + (m || 'that link does not look right.');
   if (e === 'network') return 'The connection dropped, so we could not confirm this lead arrived. Check My leads first: if it is listed there, it was sent and you do not need to send it again.';
   if (e === 'not-json') return 'The server is not answering properly. Try again later, and tell the admin if it keeps happening.';
@@ -3973,7 +3973,7 @@ async function findDetail(box, admin) {
       else err.append(msg('err', r.message || 'Failed.'));
     };
     box.append(h('div', { class: 'card' }, h('h3', null, 'Decision'), h('label', { for: 'reason' }, 'Reason (optional, shown to the finder if you reject). Tap one or type your own.'), chips, reason,
-      h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn ok', onclick: setSt('Accepted') }, 'Accept'), h('button', { class: 'btn bad', onclick: setSt('Rejected') }, 'Reject'),
+      h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn ok', onclick: setSt('Accepted') }, 'Accept'), h('button', { class: 'btn bad sep', onclick: setSt('Rejected') }, 'Reject'),
         h('button', { class: 'btn', onclick: setSt('In negotiation') }, 'In negotiation'),
         h('button', { class: 'btn', onclick: setSt('Pending') }, j.find['Status'] === 'Rejected' ? 'Reopen' : 'Set to pending')), err));
     if (admin) box.append(h('div', { class: 'row', style: 'margin:8px 0' }, h('button', { class: 'btn', onclick: () => proofPack(j) }, 'Download proof pack')));
