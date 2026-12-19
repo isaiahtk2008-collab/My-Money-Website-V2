@@ -73,6 +73,41 @@ with sync_playwright() as p:
         check(f'{label}: copy button flashes Copied', page.inner_text('#cpt') == 'Copied' and 'copied' in page.get_attribute('#cpt', 'class'))
         page.wait_for_timeout(1700)
         check(f'{label}: and goes back to its label', page.inner_text('#cpt') == 'Copy title')
+
+        # pill glide on the date-range chips
+        page.evaluate("document.querySelector('#overlay [data-act=close]')&&document.querySelector('#overlay [data-act=close]').click()")
+        page.wait_for_selector('#rangebar [data-v="30d"]')
+        page.click('#rangebar [data-v="30d"]'); page.wait_for_timeout(140)
+        check(f'{label}: a glide pill slides under the chips', page.locator('#rangebar .mm-glide').count() == 1 and page.locator('#rangebar .chips.gliding').count() == 1)
+        page.screenshot(path=f'/tmp/shots/dash-{label}-glide.png', clip={'x': 0, 'y': 0, 'width': vp['width'], 'height': 200})
+        page.wait_for_timeout(700)
+        check(f'{label}: glide cleans up and the chip is selected', page.locator('#rangebar .mm-glide').count() == 0 and page.get_attribute('#rangebar [data-v="30d"]', 'aria-pressed') == 'true')
+
+        # search expands from its button
+        page.evaluate("document.querySelector('[data-act=palette]').click()")
+        page.wait_for_selector('.palbox')
+        check(f'{label}: search box animates open from the button', page.evaluate("document.querySelector('.palbox').getAnimations().length>0"))
+        page.keyboard.press('Escape'); page.wait_for_timeout(400)
+
+        # Refresh shows progress then a result
+        page.evaluate("mmBusy('[data-act=refresh]',true)")
+        check(f'{label}: Refresh spins while busy', page.evaluate("document.querySelector('[data-act=refresh]').classList.contains('mm-busy')"))
+        page.evaluate("mmBusy('[data-act=refresh]',false)")
+        page.evaluate("document.querySelector('[data-act=refresh]').click()")
+        try:
+            page.wait_for_function("document.querySelector('[data-act=refresh].mm-ok,[data-act=refresh].mm-err')", timeout=8000); got = True
+        except Exception: got = False
+        check(f'{label}: Refresh ends with a done or failed flash', got)
+        page.wait_for_timeout(1400)
+
+        # Save button progress, then shake on error
+        page.evaluate("""(()=>{const o=document.getElementById('overlay');o.insertAdjacentHTML('beforeend','<form id=tf><p id=ed-msg hidden></p><button type=submit class=btn>Save changes</button></form>');
+          document.getElementById('tf').addEventListener('submit',e=>e.preventDefault())})()""")
+        page.evaluate("document.querySelector('#tf button').click()")
+        check(f'{label}: Save shows progress while working', page.evaluate("document.querySelector('#tf button').classList.contains('mm-prog')"))
+        page.evaluate("(()=>{const m=document.getElementById('ed-msg');m.textContent='Nope';m.hidden=false})()"); page.wait_for_timeout(120)
+        check(f'{label}: an error stops progress and shakes the button', page.evaluate("(()=>{const c=document.querySelector('#tf button').classList;return !c.contains('mm-prog')&&c.contains('mm-shake')})()"))
+        page.evaluate("document.getElementById('tf').remove()")
         check(f'{label}: no page errors', not errors, str(errors[:2]))
     b.close()
 print(f'\n{passed} passed, {len(fails)} failed')
