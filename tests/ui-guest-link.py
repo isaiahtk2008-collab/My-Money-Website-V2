@@ -5,6 +5,9 @@
 #  - a guest page only ever sends "read" (no settings sync, no writes), and owner screens cannot be opened
 #  - expired / revoked / invalid links show "This guest link has expired" (or "not valid") instead of the sign-in screen
 #  - the owner's Guest access card: allowed durations only, create, copy link, list, end one, end all, and the link round-trips
+import sys
+sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent / "helpers"))
+from hold import hold
 import json, pathlib, re, secrets, time
 from playwright.sync_api import sync_playwright
 
@@ -198,8 +201,7 @@ with sync_playwright() as p:
     o.click('[data-guest="create"]'); o.wait_for_timeout(1200)
     o.click('[data-guest="revoke"]'); o.wait_for_timeout(1200)
     check('C4: "End now" sends a revoke for that one link', any(x.get('action') == 'guest_revoke' and x.get('id') for x in fake.log))
-    o.once('dialog', lambda d: d.accept())
-    o.click('[data-guest="revokeall"]'); o.wait_for_timeout(1200)
+    o.click('[data-guest="revokeall"]'); hold(o, '.mmh-box [data-mmh=yes]'); o.wait_for_timeout(1200)
     check('C4: "End all" revokes everything', any(x.get('action') == 'guest_revoke' and x.get('all') is True for x in fake.log) and not fake.guests)
     check('C4: list is empty afterwards', 'No active guest links' in (o.text_content('#gst-list') or ''))
     check('C5: no page errors on the owner side', not [e for e in o.errs if 'gst' in e or 'guest' in e.lower()], str(o.errs[:3]))
@@ -230,8 +232,7 @@ with sync_playwright() as p:
     check('D5: recent visits show the link name, device and time on the page', 'Recent visits' in lst and 'Mike' in lst and 'on the page' in lst and 'on now' in lst, lst)
     check('D5: the owner is told guests are anonymous', 'anonymous' in lst)
     check('D6: typing in the label box is not wiped by the live refresh', (o2.fill('#gst-label', 'Dave') or True) and (o2.wait_for_timeout(16500) or True) and o2.input_value('#gst-label') == 'Dave')
-    o2.once('dialog', lambda d: d.accept())
-    o2.click('[data-guest="revokeall"]'); o2.wait_for_timeout(1500)
+    o2.click('[data-guest="revokeall"]'); hold(o2, '.mmh-box [data-mmh=yes]'); o2.wait_for_timeout(1500)
     check('D7: End all ends every link', not fake2.guests and 'No active guest links' in (o2.text_content('#gst-list') or ''))
     gp.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); gp.wait_for_timeout(2500)
     check('D7: the guest who was on is cut off and shown "This guest link has expired"', 'This guest link has expired' in (gp.text_content('#guest-ended') or ''))

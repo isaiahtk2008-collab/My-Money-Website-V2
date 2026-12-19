@@ -4,7 +4,9 @@
 #  - "Clear all scan results" asks first, and Cancel changes nothing
 #  - after OK: photos, the scan reading and the form pre-filled by the scan are gone; nothing was sent; the offline queue is untouched
 #  - a form entry you typed yourself (not from a scan) is never cleared
-import json, pathlib, tempfile
+import json, pathlib, sys, tempfile
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / 'helpers'))
+from hold import hold
 from PIL import Image
 from playwright.sync_api import sync_playwright
 
@@ -60,7 +62,7 @@ with sync_playwright() as p:
     open_scan()
     check('Clear all scan results button is on the scan screen', page.locator('[data-sc=clear]').count() == 1)
     page.click('[data-sc=clear]')
-    check('nothing to clear: friendly message, no confirm box', not dialogs and 'No scan results' in page.inner_text('#toasts'))
+    check('nothing to clear: friendly message, no confirm box', not page.locator('.mmh-box').count() and 'No scan results' in page.inner_text('#toasts'))
 
     # ---- 2. add photos, read them (fake AI says: $400 e-Transfer sent to Jane Q Tester)
     page.locator('#overlay input[data-sc-file][multiple]').set_input_files(PHOTOS)
@@ -78,14 +80,19 @@ with sync_playwright() as p:
     # ---- 3. Clear: Cancel changes nothing
     open_scan()
     state['ok'] = False
-    n = len(dialogs)
     page.click('[data-sc=clear]')
-    check('Clear asks for confirmation and names the unfinished entry', len(dialogs) == n + 1 and 'Bought phone' in dialogs[-1] and 'NOT touched' in dialogs[-1], dialogs[-1:] )
+    page.wait_for_selector('.mmh-box')
+    txt = page.inner_text('.mmh-box')
+    check('Clear asks for confirmation and names the unfinished entry', 'Bought phone' in txt and 'NOT touched' in txt, txt)
+    page.click('.mmh-box [data-mmh=no]'); page.wait_for_selector('.mmh-box', state='detached')
     check('Cancel kept the scan-filled draft', page.evaluate("!!LS.get('lg.d.bphone')"))
 
     # ---- 4. Clear: OK removes the scan results and the scan-filled draft, nothing else
     state['ok'] = True
-    page.click('[data-sc=clear]')
+    page.click('[data-sc=clear]'); page.wait_for_selector('.mmh-box')
+    page.click('.mmh-box [data-mmh=yes]'); page.wait_for_timeout(300)
+    check('a quick tap on Clear all does not clear (it asks for a hold)', page.locator('.sc-t').count() > 0 or page.evaluate("!!LS.get('lg.d.bphone')"))
+    hold(page, '.mmh-box [data-mmh=yes]')
     page.wait_for_function("!LS.get('lg.d.bphone')")
     check('scan-filled draft removed', page.evaluate("!LS.get('lg.d.bphone')"))
     check('photos removed', page.locator('.sc-t').count() == 0)
@@ -104,7 +111,7 @@ with sync_playwright() as p:
     open_scan()
     page.locator('#overlay input[data-sc-file][multiple]').set_input_files(PHOTOS[:1])
     page.wait_for_function("document.querySelectorAll('.sc-t').length>=1", timeout=60000)
-    page.click('[data-sc=clear]')
+    page.click('[data-sc=clear]'); page.wait_for_selector('.mmh-box'); hold(page, '.mmh-box [data-mmh=yes]')
     page.wait_for_function("document.querySelectorAll('.sc-t').length===0")
     check('photos cleared but your own typed entry kept', page.evaluate("!!LS.get('lg.d.bphone')"))
 

@@ -1437,6 +1437,29 @@ tr.grp:hover td{background:var(--surface2)}
 .btn:hover{filter:brightness(1.07)}
 .dfoot{display:flex;justify-content:space-between;gap:10px;margin-top:20px;padding-top:14px;border-top:var(--ap3-w,1px) solid var(--ap3-lc,var(--line))}
 .btn.danger{background:var(--bad-soft);color:var(--bad)}
+/* ----- button feel: squash switches, hold to confirm, confirm dialog, copied flash ----- */
+input.sw[type="checkbox"]{-webkit-appearance:none;appearance:none;flex:none;position:relative;width:44px;height:26px;min-height:0;margin:0;padding:0;border:0;border-radius:999px;background:var(--line);cursor:pointer;vertical-align:middle;touch-action:manipulation;transition:background .28s ease}
+input.sw[type="checkbox"]::before{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:999px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);transition:left .45s cubic-bezier(.34,1.56,.64,1),width .22s cubic-bezier(.34,1.56,.64,1)}
+input.sw[type="checkbox"]:checked{background:var(--accent)}
+input.sw[type="checkbox"]:checked::before{left:21px}
+input.sw[type="checkbox"]:active::before{width:28px}
+input.sw[type="checkbox"]:checked:active::before{left:13px}
+input.sw[type="checkbox"]:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+label:has(>input.sw){display:inline-flex;align-items:center;gap:10px;cursor:pointer;white-space:nowrap}
+.btn.hold,button.hold{position:relative;overflow:hidden;isolation:isolate;touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;transition:transform .2s cubic-bezier(.34,1.56,.64,1)}
+.hold::before{content:"";position:absolute;inset:0;z-index:-1;background:currentColor;opacity:.2;transform:scaleX(var(--h,0));transform-origin:left}
+.hold:not(.holding)::before{transition:transform .25s cubic-bezier(.2,.7,.2,1)}
+.hold.holding{transform:scale(.97)}
+.mmh-note{display:block;margin:0 0 10px;color:var(--muted);font-size:12.5px}
+.mmh-back{position:fixed;inset:0;z-index:100001;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(8,10,14,.55);animation:mmhFade .18s ease}
+.mmh-box{width:100%;max-width:420px;padding:20px;border:var(--ap3-w,1px) solid var(--ap3-lc,var(--line));border-radius:18px;background:var(--surface);color:var(--ink);box-shadow:var(--shadow),0 20px 50px rgba(0,0,0,.35);animation:mmhPop .32s cubic-bezier(.34,1.56,.64,1)}
+.mmh-box h2{margin:0 0 8px;font-size:18px}
+.mmh-box p{margin:0 0 14px;color:var(--muted);font-size:14px;line-height:1.5;white-space:pre-line}
+.mmh-act{display:flex;gap:10px;justify-content:flex-end}
+.btn.copied{background:var(--good-soft);color:var(--good);animation:mmhPop .35s cubic-bezier(.34,1.56,.64,1)}
+@keyframes mmhFade{from{opacity:0}to{opacity:1}}
+@keyframes mmhPop{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){input.sw[type="checkbox"],input.sw[type="checkbox"]::before,.hold,.hold::before,.mmh-back,.mmh-box,.btn.copied{transition:none!important;animation:none!important}}
 .btn.danger:hover{filter:brightness(.95)}
 .btn.danger:focus-visible{outline:2px solid var(--bad);outline-offset:1px}
 .btn:disabled,.btn:disabled:hover{opacity:.55;cursor:default;filter:none}
@@ -3437,8 +3460,46 @@ function toast(msg){const t=document.createElement('div');t.className='toast';t.
 async function copyText(txt,msg='Copied'){
   try{await navigator.clipboard.writeText(txt);toast(msg)}catch(e){
     const ta=document.createElement('textarea');ta.value=txt;ta.style.cssText='position:fixed;opacity:0';document.body.appendChild(ta);ta.select();
-    try{document.execCommand('copy');toast(msg)}catch(_){toast('Could not copy, select the text manually')}ta.remove()}
+    try{document.execCommand('copy');toast(msg);mmCopied()}catch(_){toast('Could not copy, select the text manually')}ta.remove()}
 }
+
+/* ----- button feel: hold to confirm, confirm dialog, copied flash ----- */
+(function(){
+  const HOLD=900;let last=null,lastT=0;
+  function cancel(b){if(!b._h)return;cancelAnimationFrame(b._h.raf);b._h=null;b.classList.remove('holding');b.style.setProperty('--h',0)}
+  function start(b){
+    if(b._h||b.disabled)return;const t0=performance.now();b._h={raf:0};b.classList.add('holding');
+    const tick=now=>{if(!b._h)return;const p=Math.min(1,(now-t0)/HOLD);b.style.setProperty('--h',p);
+      if(p>=1){cancel(b);b._ok=true;b.click();return}b._h.raf=requestAnimationFrame(tick)};
+    b._h.raf=requestAnimationFrame(tick)}
+  function hint(b){if(b._hint)return;const old=b.textContent;b._hint=1;b.textContent='Press and hold';setTimeout(()=>{b.textContent=old;b._hint=0},1500)}
+  const holdBtn=e=>e.target&&e.target.closest?e.target.closest('button.hold'):null;
+  document.addEventListener('click',e=>{
+    const c=e.target&&e.target.closest?e.target.closest('button'):null;if(c){last=c;lastT=Date.now()}
+    const b=holdBtn(e);if(!b)return;
+    if(b._ok){b._ok=false;return}
+    e.stopImmediatePropagation();e.preventDefault();hint(b)},true);
+  document.addEventListener('pointerdown',e=>{const b=holdBtn(e);if(b&&e.button===0)start(b)},true);
+  ['pointerup','pointercancel'].forEach(t=>document.addEventListener(t,()=>document.querySelectorAll('button.holding').forEach(cancel),true));
+  document.addEventListener('pointerleave',e=>{const b=holdBtn(e);if(b)cancel(b)},true);
+  document.addEventListener('contextmenu',e=>{if(holdBtn(e))e.preventDefault()},true);
+  document.addEventListener('keydown',e=>{const b=holdBtn(e);if(b&&(e.key===' '||e.key==='Enter')){e.preventDefault();if(!e.repeat)start(b)}},true);
+  document.addEventListener('keyup',e=>{const b=holdBtn(e);if(b&&(e.key===' '||e.key==='Enter')){e.preventDefault();cancel(b)}},true);
+  document.addEventListener('focusout',e=>{const b=holdBtn(e);if(b)cancel(b)},true);
+  window.mmCopied=function(){
+    const b=last&&last.isConnected&&Date.now()-lastT<5000?last:null;if(!b||b._cp)return;b._cp=1;b.classList.add('copied');
+    const ns=[...b.childNodes].filter(n=>n.nodeType===3&&n.data.trim()),n=ns[ns.length-1],old=n&&n.data;
+    if(n)n.data=old.replace(/\S[\s\S]*\S|\S/,'Copied');
+    setTimeout(()=>{if(n)n.data=old;b.classList.remove('copied');b._cp=0},1500)};
+  window.mmHoldConfirm=function(title,body,label){return new Promise(res=>{
+    const prev=document.activeElement,w=document.createElement('div');w.className='mmh-back';
+    w.innerHTML='<div class="mmh-box" role="alertdialog" aria-modal="true" aria-label="'+esc(title)+'"><h2>'+esc(title)+'</h2><p>'+esc(body)+'</p><small class="mmh-note">Press and hold the red button to confirm.</small><div class="mmh-act"><button type="button" class="btn sec" data-mmh="no">Cancel</button><button type="button" class="btn danger hold" data-mmh="yes">'+esc(label)+'</button></div></div>';
+    const done=v=>{document.removeEventListener('keydown',key,true);w.remove();try{prev&&prev.focus&&prev.focus()}catch(_){}res(v)};
+    const key=e=>{if(e.key==='Escape'){e.stopPropagation();e.preventDefault();done(false)}};
+    document.addEventListener('keydown',key,true);
+    let bd=false;w.addEventListener('pointerdown',e=>{bd=e.target===w});w.addEventListener('click',e=>{const t=e.target.closest('[data-mmh]');if(t)done(t.dataset.mmh==='yes');else if(e.target===w&&bd)done(false)});
+    document.body.appendChild(w);w.querySelector('[data-mmh=no]').focus()})};
+})();
 
 /*LISTING-GEN-START*/
 /* ================= LISTING GENERATOR (read-only) =================
@@ -3963,7 +4024,8 @@ function openRowDelete(id){
     <p>Are you sure you want to delete this row from your Google Sheet?</p>
     <p class="hint" style="color:var(--muted)">${esc(o.item)} · ${mny(o.amount)} · ${fdy(o.date)}<br>Expenses · ${esc(rowRef(o))}</p>
     <p class="ed-msg" id="ed-msg" role="alert" hidden></p>
-    <div class="ed-actions"><button type="button" class="btn sec" data-act="close" data-focus>Cancel</button><button type="button" class="btn danger" data-act="rowdelgo" data-id="${esc(id)}">Delete row</button></div></div>`,'pal');
+    <small class="mmh-note">Press and hold the red button to delete.</small>
+    <div class="ed-actions"><button type="button" class="btn sec" data-act="close" data-focus>Cancel</button><button type="button" class="btn danger hold" data-act="rowdelgo" data-id="${esc(id)}">Delete row</button></div></div>`,'pal');
 }
 async function deleteRowGo(id){
   if(rowBusy)return;const rec=store.D.byId.get(id);if(!rec||rec.type!=='expense')return;const o=rec.o,ex=rowExpect(o);
@@ -4105,7 +4167,8 @@ function openDeviceSaleDelete(id){
     <p>This removes only the sale from your Google Sheet. The device goes back to inventory. The purchase is not deleted.</p>
     <p class="hint" style="color:var(--muted)">${esc(o.name)} · sold for ${mny(o.sellPrice)} to ${esc(buyer)}<br>${esc(s.tab)} · ID ${esc(s.rowId)}</p>
     <p class="ed-msg" id="ed-msg" role="alert" hidden></p>
-    <div class="ed-actions"><button type="button" class="btn sec" data-act="close" data-focus>Cancel</button><button type="button" class="btn danger" data-act="devdelgo" data-id="${esc(id)}">Delete sale</button></div></div>`,'pal');
+    <small class="mmh-note">Press and hold the red button to delete.</small>
+    <div class="ed-actions"><button type="button" class="btn sec" data-act="close" data-focus>Cancel</button><button type="button" class="btn danger hold" data-act="devdelgo" data-id="${esc(id)}">Delete sale</button></div></div>`,'pal');
 }
 
 async function deleteDeviceSaleGo(id){
@@ -5680,8 +5743,7 @@ function vNetWorth(){
       }
       if(k==='del'){
         const a=nwCats(),c=a.find(z=>z.id===v);if(!c)return;
-        if(!window.confirm('Remove "'+c.name+'"? Net worth for past dates will no longer include it.'))return;
-        saveCats(a.filter(z=>z.id!==v));render();return;
+        mmHoldConfirm('Remove "'+c.name+'"?','Net worth for past dates will no longer include it.','Remove').then(ok=>{if(ok){saveCats(a.filter(z=>z.id!==v));render()}});return;
       }
     });
     const col=cv('--c1'),surf=cv('--surface')||'#fff';
@@ -9330,12 +9392,12 @@ function scTrackDraft(formId,on){
 }
 /* Clear all scan results: the photos, the readings, the "finished" banner, and any form entry a scan pre-filled that was not logged yet.
    It never sends anything, never touches the sheet, the offline queue (lg.q), remembered values or the connection settings. */
-function scClearAll(){
+async function scClearAll(){
   if(SC.busy){toast('A scan is still running. Wait for it to finish, then clear.');return}
   const ids=J('lg.scd',[]).filter(id=>typeof id==='string'&&BY[id]);
   const drafts=ids.filter(id=>J(dKey(id),null));
   if(!(SC.imgs.length||SC.res||SC.pending||SC.fail||drafts.length)){toast('No scan results to clear.');return}
-  if(!confirm('Clear all scan results?\n\nThis removes the photos, the readings'+(drafts.length?' and the unfinished '+drafts.map(id=>'"'+BY[id].t+'"').join(', ')+' entry filled from a scan':'')+'.\n\nYour Google Sheet and everything you already logged are NOT touched.'))return;
+  if(!await mmHoldConfirm('Clear all scan results?','This removes the photos, the readings'+(drafts.length?' and the unfinished '+drafts.map(id=>'"'+BY[id].t+'"').join(', ')+' entry filled from a scan':'')+'.\n\nYour Google Sheet and everything you already logged are NOT touched.','Clear all'))return;
   try{
     if(cur&&ids.includes(cur.id))clearTimeout(saveT);
     ids.forEach(id=>LS.set(dKey(id),''));
@@ -10826,8 +10888,8 @@ function scReview(){
   const id=(SC_FORM[SC.mode]||{})[p.t];
   if(id)scApply(id,p.res);else show(scTypeScreen());
 }
-function scDismiss(){
-  if(SC.pending){if(!confirm('Discard the finished scan? The form will not be filled.'))return;SC.pending=null;toast('Scan discarded.')}
+async function scDismiss(){
+  if(SC.pending){if(!await mmHoldConfirm('Discard the finished scan?','The form will not be filled.','Discard'))return;SC.pending=null;toast('Scan discarded.')}
   SC.fail='';scPillUpdate();
 }
 function scPillUpdate(){
@@ -11168,7 +11230,7 @@ document.addEventListener('click',async e=>{
     case 'create':await guestCreate();break;
     case 'copy':if(g.link)copyText(g.link.url,'Guest link copied');break;
     case 'revoke':await guestCall({action:'guest_revoke',id:t.dataset.id});toast('Guest link ended');await guestRefresh();break;
-    case 'revokeall':if(confirm('End every guest link now? Anyone looking at one will be cut off within about a minute.')){await guestCall({action:'guest_revoke',all:true});g.link=null;g.msg='All guest links ended.';g.bad=false;toast('All guest links ended');await guestRefresh()}break;
+    case 'revokeall':if(await mmHoldConfirm('End every guest link now?','Anyone looking at one will be cut off within about a minute.','End all links')){await guestCall({action:'guest_revoke',all:true});g.link=null;g.msg='All guest links ended.';g.bad=false;toast('All guest links ended');await guestRefresh()}break;
   }}catch(err){g.msg=guestErrText(err);g.bad=true;guestRerender()}
 });
 function secHtml(){
@@ -11204,8 +11266,8 @@ ${typeof window.__mmIncomeColorsHtml==='function'?window.__mmIncomeColorsHtml():
 ${typeof window.__mmFoldSettingsHtml==='function'?window.__mmFoldSettingsHtml():''}
 <section class="m3-card" id="sync-toggles-card">
   <div class="m3-card-head"><span class="m3-icon" aria-hidden="true">toggle_on</span><div><div class="m3-card-title">Sync toggles</div><div class="m3-card-sub">Turn each automatic two-way sync on or off. This device only.</div></div></div>
-  <div class="m3-row"><div><b>Purchase edits update the sold row</b><small style="display:block">When you change a sold device's model, color, price, seller or serial in Edit purchase, the matching sold row is updated too so it stays linked</small></div><label><input type="checkbox" id="sync-de-sale" ${deSyncOn()?'checked':''}> On</label></div>
-  <div class="m3-row"><div><b>Net worth settings follow me across devices</b><small style="display:block">Your opening cash, cash corrections and your own net worth categories are saved to your sheet's settings tab so every device shows the same thing. Off keeps them on this device only</small></div><label><input type="checkbox" id="sync-nw" ${nwSyncOn()?'checked':''}> On</label></div>
+  <div class="m3-row"><div><b>Purchase edits update the sold row</b><small style="display:block">When you change a sold device's model, color, price, seller or serial in Edit purchase, the matching sold row is updated too so it stays linked</small></div><label><input class="sw" role="switch" type="checkbox" id="sync-de-sale" ${deSyncOn()?'checked':''}> On</label></div>
+  <div class="m3-row"><div><b>Net worth settings follow me across devices</b><small style="display:block">Your opening cash, cash corrections and your own net worth categories are saved to your sheet's settings tab so every device shows the same thing. Off keeps them on this device only</small></div><label><input class="sw" role="switch" type="checkbox" id="sync-nw" ${nwSyncOn()?'checked':''}> On</label></div>
 </section>
 <section class="m3-card">
   <div class="m3-card-head"><span class="m3-icon" aria-hidden="true">sync</span><div><div class="m3-card-title">Sheet Sync Connection</div><div class="m3-card-sub">Google Sheet and waiting entries</div></div></div>
@@ -11291,7 +11353,7 @@ function notifSettingsHtml(){ const c=notifLoad();
 <section class="m3-card" id="eb-card">
   <div class="m3-card-head"><span class="m3-icon" aria-hidden="true">notifications</span><div><div class="m3-card-title">In-App Reminders</div><div class="m3-card-sub">Weekly contribution reminder (default Thursday at 5:00 PM) and the deposit / loan expiry banner. Shown inside the app while it is open. Stays on this device.</div></div></div>
   <div class="lg-l" style="font-weight:600;margin:6px 0">Weekly contribution reminder</div>
-  <div class="m3-row"><div><b>Weekly contribution reminder</b><small style="display:block">Show a banner when it is time</small></div><label><input type="checkbox" id="notif-on" ${c.enabled?'checked':''}> On</label></div>
+  <div class="m3-row"><div><b>Weekly contribution reminder</b><small style="display:block">Show a banner when it is time</small></div><label><input class="sw" role="switch" type="checkbox" id="notif-on" ${c.enabled?'checked':''}> On</label></div>
   <div class="lg-f"><label class="lg-l" for="notif-day">Day</label><select class="lg-set" id="notif-day">${days.map((day, index) => `<option value="${index}" ${index===c.day?'selected':''}>${day}</option>`).join('')}</select></div>
   <div class="lg-f"><label class="lg-l" for="notif-time">Time</label><input type="time" class="lg-set" id="notif-time" value="${c.time}"></div>
   <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn sec" data-notif="test">Preview reminder</button></div>
@@ -11674,15 +11736,15 @@ const SPEED_TXT=n=>n+' second'+(n===1?'':'s');
 function settingsHtml(){
   const c=load(), sel=(v,x)=>v===x?' selected':'';
   return `
-  <div class="m3-row"><div><b>Expiry banner</b><small style="display:block">Show a banner for deposits and loans that are due soon</small></div><label><input type="checkbox" id="eb-on" ${c.enabled?'checked':''}> On</label></div>
+  <div class="m3-row"><div><b>Expiry banner</b><small style="display:block">Show a banner for deposits and loans that are due soon</small></div><label><input class="sw" role="switch" type="checkbox" id="eb-on" ${c.enabled?'checked':''}> On</label></div>
   <div class="lg-f"><label class="lg-l" for="eb-style">Banner style</label><select class="lg-set" id="eb-style"><option value="card"${sel(loadStyle(),'card')}>Card (default)</option><option value="bar"${sel(loadStyle(),'bar')}>Top bar</option><option value="pill"${sel(loadStyle(),'pill')}>Pill</option><option value="minimal"${sel(loadStyle(),'minimal')}>Minimal</option></select><small style="display:block;color:var(--muted)">Only changes how the banner looks. Picking one shows a short preview. The Top bar always sits at the top.</small></div>
   <div class="lg-f"><label class="lg-l" for="eb-pos">Position</label><select class="lg-set" id="eb-pos"><option value="bottom"${sel(c.position,'bottom')}>Bottom</option><option value="top"${sel(c.position,'top')}>Top</option><option value="left"${sel(c.position,'left')}>Left</option><option value="right"${sel(c.position,'right')}>Right</option></select><small style="display:block;color:var(--muted)">Left and Right show a slim side card.</small></div>
   <div class="lg-f"><label class="lg-l" for="eb-size">Size</label><select class="lg-set" id="eb-size"><option value="small"${sel(c.size,'small')}>Small</option><option value="medium"${sel(c.size,'medium')}>Medium</option><option value="large"${sel(c.size,'large')}>Large</option></select></div>
   <div class="lg-f"><label class="lg-l" for="eb-dep">Deposits: show this many days before pickup (0 = only today and overdue)</label><input type="number" class="lg-set" id="eb-dep" min="0" max="60" step="1" inputmode="numeric" value="${c.depDays}"></div>
   <div class="lg-f"><label class="lg-l" for="eb-loan">Loans: show this many days before the return date (0 = only today and overdue)</label><input type="number" class="lg-set" id="eb-loan" min="0" max="60" step="1" inputmode="numeric" value="${c.loanDays}"></div>
   <div class="lg-f"><label class="lg-l" for="eb-speed">Rotation speed: <span id="eb-speed-v">${SPEED_TXT(c.speed)}</span> per item</label><input type="range" id="eb-speed" min="3" max="30" step="1" value="${c.speed}" style="width:100%"><small style="display:block;color:var(--muted)">Only matters when more than one item is due.</small></div>
-  <div class="m3-row"><div><b>Pause on hover or tap</b><small style="display:block">Stops rotating while you point at or touch the banner</small></div><label><input type="checkbox" id="eb-pause" ${c.pause?'checked':''}> On</label></div>
-  <div class="m3-row"><div><b>Include weekly investment reminder</b><small style="display:block">Shows the weekly contribution reminder in the banner instead of its own pop-up. Turn on "Weekly contribution reminder" above to use it.</small></div><label><input type="checkbox" id="eb-inv" ${c.invest?'checked':''}> On</label></div>
+  <div class="m3-row"><div><b>Pause on hover or tap</b><small style="display:block">Stops rotating while you point at or touch the banner</small></div><label><input class="sw" role="switch" type="checkbox" id="eb-pause" ${c.pause?'checked':''}> On</label></div>
+  <div class="m3-row"><div><b>Include weekly investment reminder</b><small style="display:block">Shows the weekly contribution reminder in the banner instead of its own pop-up. Turn on "Weekly contribution reminder" above to use it.</small></div><label><input class="sw" role="switch" type="checkbox" id="eb-inv" ${c.invest?'checked':''}> On</label></div>
   <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn sec" data-ebs="preview">Preview banner</button><button type="button" class="btn sec" data-ebs="reset">Reset to defaults</button></div>
   `;
 }

@@ -1,6 +1,9 @@
 # Run with: python3 tests/ui-row-actions.py        (needs: pip install playwright && playwright install chromium)
 # Drives the real page in Chromium with a fake entry script. Proves the popout Edit/Delete buttons, the confirmation,
 # the one-row requests, the safety refusals, and the interactive Data health ring and issue fix menu. Never touches Google.
+import sys
+sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent / "helpers"))
+from hold import hold
 import json, pathlib, sys
 from playwright.sync_api import sync_playwright
 
@@ -65,7 +68,7 @@ with sync_playwright() as p:
 
     # ---- delete: confirm removes exactly that row ----
     page.evaluate(f"openDetail('{e['id']}')"); page.locator('[data-act=rowdel]').click()
-    page.locator('[data-act=rowdelgo]').click()
+    hold(page, '[data-act=rowdelgo]')
     page.wait_for_function(f"store.D.expenses.length=={n0-1}")
     req = posts[-1]
     check('delete request targets only Expenses and that one row', req['action'] == 'delete' and req['target'] == 'Expenses' and req['row'] == e['row'], str(req))
@@ -98,7 +101,7 @@ with sync_playwright() as p:
     mode['reply'] = {'ok': False, 'error': 'row changed'}
     before = page.evaluate("JSON.stringify(store.D.expenses.map(x=>[x.id,x.amount]))")
     e3 = page.evaluate("store.D.expenses[5].id")
-    page.evaluate(f"openDetail('{e3}')"); page.locator('[data-act=rowdel]').click(); page.locator('[data-act=rowdelgo]').click()
+    page.evaluate(f"openDetail('{e3}')"); page.locator('[data-act=rowdel]').click(); hold(page, '[data-act=rowdelgo]')
     page.wait_for_selector('#ed-msg:not([hidden])')
     check('a changed row is refused with a clear message and nothing is removed',
           'changed' in page.locator('#ed-msg').inner_text() and page.evaluate("JSON.stringify(store.D.expenses.map(x=>[x.id,x.amount]))") == before)
@@ -107,7 +110,7 @@ with sync_playwright() as p:
     # ---- old script (no edit support) -> blocked before any POST ----
     mode['edit'] = False; mode['reply'] = {'ok': True}
     n_posts = len(posts)
-    page.evaluate(f"openDetail('{e3}')"); page.locator('[data-act=rowdel]').click(); page.locator('[data-act=rowdelgo]').click()
+    page.evaluate(f"openDetail('{e3}')"); page.locator('[data-act=rowdel]').click(); hold(page, '[data-act=rowdelgo]')
     page.wait_for_selector('#ed-msg:not([hidden])')
     check('an old script is detected and nothing is sent', len(posts) == n_posts and 'newest version' in page.locator('#ed-msg').inner_text())
     page.keyboard.press('Escape')
@@ -131,7 +134,7 @@ with sync_playwright() as p:
     check('edit request carries rowId plus row and expect', len(posts) == n_posts + 1 and req['rowId'] == f'rui{r_edit-2}' and req['row'] == r_edit and set(req['expect']) == {'Item Purchased', 'Amount', 'Date of Purchase'} and req['changes'] == {'Amount': 77.7}, str(req))
     page.evaluate(f"openDetail('{by_row(r_del)}')"); page.locator('[data-act=rowdel]').click()
     check('delete confirmation names the row by its ID', f'ID rui{r_del-2} (row {r_del})' in page.locator('#overlay').inner_text())
-    page.locator('[data-act=rowdelgo]').click()
+    hold(page, '[data-act=rowdelgo]')
     page.wait_for_function("document.querySelectorAll('#overlay *').length===0")
     req = posts[-1]
     check('delete request carries rowId plus row and expect', req['action'] == 'delete' and req['rowId'] == f'rui{r_del-2}' and req['row'] == r_del and set(req['expect']) == {'Item Purchased', 'Amount', 'Date of Purchase'}, str(req))
