@@ -17,3 +17,10 @@ assert.match(src, /\.measure\{max-width:65ch\}/, 'announcement text is capped at
 assert.match(src, /class: 'btn bad sep'/, 'Reject sits apart from Accept');
 assert.match(src, /send that one instead/, 'duplicate error says what to do');
 console.log('ui-ux-tips pass 2: ok');
+
+// pass 3: payout confirm explains why it is disabled
+{
+  const src = (await import('node:fs')).readFileSync(new URL('../finder-portal/finder-app.js', import.meta.url), 'utf8');
+  if (!/Add the screenshot of the deposit to unlock Confirm\./.test(src) || !/aria-describedby', 'pcwhy'/.test(src)) { console.error('FAIL payout confirm reason missing'); process.exit(1); }
+  console.log('ok payout confirm reason');
+}
