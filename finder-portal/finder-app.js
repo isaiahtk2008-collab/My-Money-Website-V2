@@ -321,9 +321,11 @@ function fmt(iso) { const d = new Date(iso); return isNaN(d) ? (iso || '') : d.t
 function money(v) { return v === '' || v == null ? '' : '$' + v; }
 
 // Speed: screens that only read data are remembered for 2 minutes and quietly refreshed in the background every minute, so tabs open instantly and stay current. A change clears only the screens it affects (a new lead clears the lead lists, not Profile).
-const READS = ['announcements', 'link_preview', 'admin_seller', 'admin_blocked', 'admin_insights', 'suggest_places', 'price_guide', 'my_finds', 'my_payouts', 'profile', 'get_find', 'admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_alerts', 'admin_push', 'admin_rates', 'admin_matches', 'meet_slots', 'admin_avatars', 'admin_settings'];
+const READS = ['announcements', 'link_preview', 'admin_seller', 'admin_blocked', 'admin_insights', 'suggest_places', 'price_guide', 'my_finds', 'my_payouts', 'profile', 'get_find', 'admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_alerts', 'admin_push', 'admin_rates', 'admin_matches', 'meet_slots', 'admin_avatars', 'admin_settings', 'admin_reviews', 'admin_receipts'];
 const FRESH_MS = 120000;
-const AFFECTS = { tour_seen: ['profile'], welcome_seen: ['profile', 'announcements'], news_seen: ['announcements'], send_failed: [], payout_request: ['my_payouts', 'admin_payouts'], pay_confirm: ['my_payouts', 'admin_payouts'], pay_dispute: ['my_payouts', 'admin_payouts'], pay_msg: ['my_payouts', 'admin_payouts'], pay_viewed: ['my_payouts', 'admin_payouts'], set_goal: ['my_payouts'], game_seen: ['my_payouts'], report_read: [], change_password: [], set_username: [], set_avatar: [], set_prefs: [], email_send_code: [], email_verify: [], review_request: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find'], review_msg: ['get_find', 'admin_get_find'], admin_review_decide: ['admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_finders', 'my_finds', 'get_find', 'my_payouts', 'admin_alerts'], admin_opened: [], submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
+const AFFECTS = { tour_seen: ['profile'], welcome_seen: ['profile', 'announcements'], news_seen: ['announcements'], send_failed: [], payout_request: ['my_payouts', 'admin_payouts'], pay_confirm: ['my_payouts', 'admin_payouts'], pay_dispute: ['my_payouts', 'admin_payouts'], pay_msg: ['my_payouts', 'admin_payouts'], pay_viewed: ['my_payouts', 'admin_payouts'], set_goal: ['my_payouts'], game_seen: ['my_payouts'], report_read: [], change_password: [], set_username: [], set_avatar: [], set_prefs: [], email_send_code: [], email_verify: [], review_request: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_reviews'], review_msg: ['get_find', 'admin_get_find', 'admin_reviews'], admin_review_decide: ['admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_finders', 'my_finds', 'get_find', 'my_payouts', 'admin_alerts', 'admin_reviews'],
+  // Settings changes touch only the settings screens. Before, any change not listed here marked every screen old and reloaded all twelve admin screens (about 8 seconds each time).
+  admin_set_settings: ['admin_settings', 'admin_receipts', 'admin_alerts', 'admin_payouts', 'admin_scoreboard', 'admin_finds', 'my_payouts', 'my_finds', 'profile', 'announcements'], admin_set_alerts: ['admin_settings', 'admin_alerts'], admin_set_game: ['admin_settings', 'admin_scoreboard'], admin_set_rate: ['admin_rates', 'admin_payouts'], admin_receipt_test: [], admin_post_announcement: ['announcements'], admin_remove_announcement: ['announcements'], admin_remove_comment: ['announcements'], add_comment: ['announcements'], admin_feedback_done: ['announcements'], admin_opened: [], submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
 // Lead changes on your side clear only the lead screens. Before, an admin change wiped every saved screen (price guide, settings, pictures...), so the next tab or chip tap waited on the sheet.
 const LEAD_SCREENS = ['admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'admin_insights', 'admin_payouts', 'admin_matches', 'admin_alerts', 'my_finds', 'get_find', 'my_payouts', 'meet_slots'];
 ['admin_set_status', 'admin_mark_purchased', 'admin_unpurchase', 'admin_match_confirm', 'admin_match_dismiss', 'admin_pay_accepted', 'admin_pay_remove', 'admin_neg_paid', 'admin_mark_paid', 'admin_pay_part', 'admin_record_payment', 'admin_pay_attach', 'admin_pay_log', 'admin_pay_resolve', 'admin_pay_reopen', 'admin_pay_remind', 'admin_unpaid', 'admin_purchase_match', 'admin_scout_extra'].forEach(a => { AFFECTS[a] = LEAD_SCREENS; });
@@ -333,7 +335,7 @@ let CGEN = 0;
 function clearCache(actions) {
   CGEN++;
   const admin = !!S.role;   // both sides keep their copies and reload in one request
-  if (!actions) { if (admin) { CACHE.forEach(v => { v.t = 0; }); refreshAll(true); } else CACHE.clear(); return; }
+  if (!actions) { if (admin) { CACHE.forEach(v => { v.t = 0; }); refreshAll(false); } else CACHE.clear(); return; }
   CACHE.forEach((v, k) => { if (actions.indexOf(k.split('|')[0]) >= 0) { if (admin) v.t = 0; else CACHE.delete(k); } });
   if (admin && actions.length) refreshAll(false);
 }
@@ -345,7 +347,7 @@ function refreshAll(full) { clearTimeout(RA_T); RA_T = setTimeout(async () => { 
 const snapKey = () => { let x = ''; CACHE.forEach((v, k) => { x += k.length + ':' + v.j.length + ';'; }); return x + CGEN; };
 // Stale-while-revalidate: a screen whose copy is older than 2 minutes (but under 10) opens at once from that copy and is refreshed quietly behind it, instead of making you wait for the server.
 // Only plain lists are allowed to do this. Anything that must be exact right now (free meetup times, one lead's notes, link previews) always asks the server.
-const STALE_OK = ['announcements', 'price_guide', 'my_finds', 'my_payouts', 'profile', 'admin_finds', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_rates', 'admin_settings', 'admin_matches', 'admin_insights', 'admin_avatars', 'admin_alerts', 'admin_blocked'];
+const STALE_OK = ['announcements', 'price_guide', 'my_finds', 'my_payouts', 'profile', 'admin_finds', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_rates', 'admin_settings', 'admin_matches', 'admin_insights', 'admin_avatars', 'admin_alerts', 'admin_blocked', 'admin_reviews', 'admin_receipts'];
 const STALE_MAX_MS_FINDER = 600000, REFRESHING = new Map();
 // Your side works like the My Money site: whatever copy is on this device opens at once, however old, and the fresh one loads behind it. A click never waits on the sheet when a copy exists.
 const staleMax = () => 864e5;   // scouts too: any copy opens at once and refreshes behind it
@@ -488,10 +490,12 @@ function notePending(action, j) {
 const MOVES_PENDING = ['admin_set_status', 'admin_bulk_status', 'admin_mark_purchased', 'admin_match_confirm', 'admin_unpurchase', 'admin_block_seller'];
 // Speed check: every call to the sheet is timed (name and milliseconds only, never what was sent) and the last 50 are kept in memory for the admin Settings "Speed check" card.
 const SPEED = [], SPEED_HITS = { n: 0 }, SLOW_MS = 400;
+let SPEED_BOOT = null;   // how long each part of the last big load took inside the script (sent back by the script)
 function noteSpeed(action, ms, ok) { SPEED.push({ a: action, ms: ms, ok: !!ok, t: Date.now() }); if (SPEED.length > 50) SPEED.shift(); }
 async function apiRaw(action, data) {
   const t0 = Date.now(), j = await apiRaw0(action, data);
-  noteSpeed(action, Date.now() - t0, j && j.ok);
+  noteSpeed(action === 'admin_boot' ? (data && data.full ? 'admin_boot (all)' : 'admin_boot (main)') : action, Date.now() - t0, j && j.ok);
+  if (j && j.timing && typeof j.timing === 'object') SPEED_BOOT = j.timing;
   return j;
 }
 // Google's script goes to sleep when nobody uses it and the first call after that is slow. A tiny "ping" as the sign-in screen opens (and when the page comes back to the front) wakes it before the first real tap.
@@ -4148,7 +4152,7 @@ function reviewForm(j, reload) {
 // ----- admin: the Disputes tab -----
 async function disputes(box) {
   loading(box);
-  const j = await api('admin_reviews', undefined, true);
+  const j = await api('admin_reviews');
   box.textContent = '';
   if (!j.ok) { box.append(msg('err', 'Could not load.')); return; }
   if (!j.ready) { box.append(msg('warn', 'Review requests turn on after you paste the updated finder script, run setupTabs, and redeploy.')); return; }
@@ -4184,7 +4188,7 @@ function adminReviewNote(j) {
 // Settings > Email receipts: pick the sender from the Gmail "Send mail as" list, so a new business email needs no script update.
 // Speed check (admin Settings): the last 50 calls to the sheet from this page, worst first, with anything over 0.4 seconds flagged. Only the action name and the time are kept, in memory, never what was sent.
 function speedCard(box) {
-  const NAMES = { ping: 'ping (wake-up)', admin_boot: 'load all screens', finder_boot: 'load all screens', version: 'change check' };
+  const NAMES = { ping: 'ping (wake-up)', 'admin_boot (all)': 'reload all 12 admin screens', 'admin_boot (main)': 'reload the 5 main admin screens', finder_boot: 'load scout screens', version: 'change check' };
   const card = h('div', { class: 'card' }, h('h3', null, 'Speed check'), h('div', { class: 'mute' }, 'How long each call to the sheet took since this page opened. Anything over 0.4 seconds is flagged. Screens opened from this device have no wait and are only counted.'));
   const out = h('div', { 'aria-live': 'polite' });
   const rows = () => {
@@ -4195,14 +4199,16 @@ function speedCard(box) {
   const sec = ms => (ms / 1000).toFixed(ms < 10000 ? 2 : 1) + ' s';
   const report = () => {
     const r = rows(), slow = SPEED.filter(x => x.ms > SLOW_MS).length;
+    const inside = SPEED_BOOT ? 'Inside the script, last big load (seconds): ' + Object.keys(SPEED_BOOT).sort((a, b) => SPEED_BOOT[b] - SPEED_BOOT[a]).map(k => k + ' ' + (SPEED_BOOT[k] / 1000).toFixed(2)).join(', ') : '';
     return ['Speed check: ' + SPEED.length + ' calls, ' + slow + ' over 0.4 s, ' + SPEED_HITS.n + ' screens opened from the device with no wait.']
-      .concat(r.map(o => (NAMES[o.a] || o.a) + ': ' + o.n + ' call' + (o.n === 1 ? '' : 's') + ', average ' + sec(o.sum / o.n) + ', slowest ' + sec(o.max) + (o.slow ? ', ' + o.slow + ' over 0.4 s' : '') + (o.bad ? ', ' + o.bad + ' failed' : ''))).join('\n');
+      .concat(r.map(o => (NAMES[o.a] || o.a) + ': ' + o.n + ' call' + (o.n === 1 ? '' : 's') + ', average ' + sec(o.sum / o.n) + ', slowest ' + sec(o.max) + (o.slow ? ', ' + o.slow + ' over 0.4 s' : '') + (o.bad ? ', ' + o.bad + ' failed' : ''))).concat(inside ? [inside] : []).join('\n');
   };
   const draw = () => {
     out.textContent = '';
     if (!SPEED.length) { out.append(h('p', { class: 'mute' }, 'No calls yet. Use the site for a minute, then press Refresh.')); return; }
     const slow = SPEED.filter(x => x.ms > SLOW_MS).length;
     out.append(h('p', { style: 'margin:10px 0 6px' }, h('b', null, SPEED.length + ' calls, ' + slow + ' over 0.4 s.'), ' ' + SPEED_HITS.n + ' screens opened from this device with no wait.'));
+    if (SPEED_BOOT) out.append(h('p', { class: 'mute', style: 'margin:0 0 6px' }, 'Inside the script, last big load: ' + Object.keys(SPEED_BOOT).sort((a, b) => SPEED_BOOT[b] - SPEED_BOOT[a]).map(k => k + ' ' + (SPEED_BOOT[k] / 1000).toFixed(2) + ' s').join(', ')));
     rows().forEach(o => out.append(h('div', { class: 'row', style: 'justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--p-line)' },
       h('span', null, NAMES[o.a] || o.a, h('span', { class: 'mute' }, ' x' + o.n)),
       h('span', { style: o.max > SLOW_MS ? 'color:var(--p-warn);font-weight:600' : 'color:var(--p-mute)' }, 'avg ' + sec(o.sum / o.n) + ' / slowest ' + sec(o.max) + (o.bad ? ' / ' + o.bad + ' failed' : '') + (o.max > SLOW_MS ? ' (slow)' : '')))));
@@ -4215,8 +4221,8 @@ function speedCard(box) {
 }
 async function receiptsCard(box) {
   const card = h('div', { class: 'card' }, h('h3', null, 'Email receipts'), h('div', { class: 'mute' }, 'Scouts with a verified email get a receipt they can keep.')); box.append(card);
-  const paint = async () => {
-    const r = await api('admin_receipts', undefined, true); card.querySelectorAll('.rcbody').forEach(x => x.remove());
+  const paint = async force => {
+    const r = await api('admin_receipts', undefined, force === true); card.querySelectorAll('.rcbody').forEach(x => x.remove());
     const body = h('div', { class: 'rcbody' }); card.append(body);
     if (!r.ok) { body.append(msg('err', 'Receipts turn on after the finder script is updated.')); return; }
     const sel = h('select', { id: 'rc_from', 'aria-label': 'Send receipts from' }, h('option', { value: '' }, 'The default address (this Google account)'), ...r.senders.map(a => h('option', { value: a, selected: a === r.from }, a)));
@@ -4226,7 +4232,7 @@ async function receiptsCard(box) {
       h('label', { for: 'rc_name', style: 'margin-top:10px;display:block' }, 'Sender name (optional)'), nm2, h('label', { for: 'rc_reply', style: 'margin-top:10px;display:block' }, 'Replies go to (optional)'), rp,
       h('div', { class: 'row', style: 'margin-top:10px' },
         h('button', { class: 'btn ok', onclick: async () => { const x = await api('admin_set_settings', { settings: { receipt_from: sel.value, receipt_name: nm2.value, receipt_reply: rp.value } }); out.textContent = ''; out.append(msg(x.ok ? 'good' : 'err', x.ok ? 'Saved.' : (x.message || 'Could not save.'))); if (!x.ok) shake(sel); } }, 'Save'),
-        h('button', { class: 'btn', onclick: paint }, 'Refresh list'),
+        h('button', { class: 'btn', onclick: () => paint(true) }, 'Refresh list'),
         h('button', { class: 'btn', onclick: async () => { const x = await api('admin_receipt_test', {}); out.textContent = ''; out.append(msg(x.ok ? 'good' : 'err', x.ok ? 'A test receipt was sent to ' + x.to + '.' : (x.message || 'Could not send.'))); } }, 'Send me a test receipt')), out,
       h('div', { class: 'mute', style: 'margin-top:8px' }, (r.quota != null ? 'Emails left today: ' + r.quota + '. ' : '') + (r.scoutsWithoutEmail ? r.scoutsWithoutEmail + ' active scout' + (r.scoutsWithoutEmail === 1 ? ' has' : 's have') + ' no verified email, so they get no receipts.' : 'Every active scout has a verified email.')),
       r.lastFail ? msg('warn', 'The last receipt that failed to send (' + fmt(r.lastFail.at) + '): ' + r.lastFail.msg) : null);
@@ -5233,7 +5239,7 @@ function reasonsEditor(box, current) {
 const SETTINGS_SAVED = 'Settings saved. Finders pick them up within a minute or two.';
 async function adminSettings(box) {
   loading(box);
-  const j = await api('admin_settings', undefined, true);
+  const j = await api('admin_settings');
   box.textContent = '';
   if (!j.ok) { box.append(msg('err', j.error === 'unknown' ? 'Settings turn on after the finder script is updated.' : j.message || 'Could not load.')); return; }
   const inputs = {}, out = h('div', { 'aria-live': 'polite' });

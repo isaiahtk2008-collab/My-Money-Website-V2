@@ -3847,10 +3847,12 @@ function adminRemoveNews_(c, body) {
 }
 function finderBoot_(c) { return { ok: true, announcements: announcements_(c), my_finds: myFinds_(c), my_payouts: myPayouts_(c), profile: profile_(c), price_guide: priceGuideFor_(c) }; }
 function adminBoot_(c, body) {
-  const pay = adminPayouts_(), out = { ok: true, admin_finds: adminFinds_({ status: 'Pending' }), admin_avail: adminAvail_(), admin_payouts: pay, admin_scoreboard: adminScoreboard_(pay), admin_finders: adminFinders_() };
+  // Each part is timed (milliseconds, sent back as "timing") so the Speed check card can show which part of a big load is slow.
+  const tm = {}, T = (k, fn) => { const t0 = Date.now(); const v = fn(); tm[k] = Date.now() - t0; return v; };
+  const pay = T('payouts', () => adminPayouts_()), out = { ok: true, admin_finds: T('finds', () => adminFinds_({ status: 'Pending' })), admin_avail: T('avail', () => adminAvail_()), admin_payouts: pay, admin_scoreboard: T('scoreboard', () => adminScoreboard_(pay)), admin_finders: T('finders', () => adminFinders_()), timing: tm };
   if (!(body && body.full === true)) return out;
   // Everything your screens need, in one request (the site then works from this copy, like the My Money site). Each part is optional: one that fails is just left out and loads on its own.
-  const add = (k, fn) => { try { const v = fn(); if (v && v.ok) out[k] = v; } catch (e) { } };
+  const add = (k, fn) => { try { const v = T(k, fn); if (v && v.ok) out[k] = v; } catch (e) { } };
   add('admin_finds_all', () => adminFinds_({ status: '' }));
   add('price_guide', () => priceGuideFor_(c)); add('announcements', () => announcements_(c)); add('admin_avatars', () => adminAvatars_());
   add('admin_rates', () => adminRates_()); add('admin_alerts', () => adminAlerts_()); add('admin_matches', () => adminMatches_());
