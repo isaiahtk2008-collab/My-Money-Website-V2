@@ -21,3 +21,8 @@ def open_scout(pg, owed=True):
     if not pg.locator('.sq').first.is_visible():
         pg.get_by_role('button', name='Scouts (').click()
     pg.locator('.sq.owed' if owed else '.sq').first.click()
+
+def hold(btn, ms=1300):
+    """Press and hold a confirm button. Money and delete buttons ask for about a second of holding instead of a second tap."""
+    btn.scroll_into_view_if_needed(); box = btn.bounding_box(); pg = btn.page
+    pg.mouse.move(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2); pg.mouse.down(); pg.wait_for_timeout(ms); pg.mouse.up()

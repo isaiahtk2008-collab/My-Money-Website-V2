@@ -3,7 +3,7 @@
 # then a second payment is disputed and you resolve it. Phone and desktop sizes.
 import json, subprocess, pathlib, sys, os, tempfile
 import sys; sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parent / 'helpers'))
-from finder_ui import open_scout
+from finder_ui import open_scout, hold
 from PIL import Image, ImageDraw
 from playwright.sync_api import sync_playwright
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -92,7 +92,7 @@ try:
         rc = ad.get_by_role('dialog').last; rc.get_by_text('Not in my bank yet').first.wait_for()
         rc.get_by_label('Write a message').fill('Please check again'); rc.get_by_role('button', name='Send', exact=True).click(); rc.get_by_text('Please check again').wait_for()
         ok('admin sees the dispute and can post to the thread', True)
-        rc.get_by_role('button', name='Scout received it').click(); rc.get_by_role('button', name='Tap again: close as received').click()
+        hold(rc.get_by_role('button', name='Scout received it'))
         ad.wait_for_timeout(1500)
         ok('resolved: leads are paid again', post({'action': 'admin_payouts', 'token': adm})['finders'][0]['totals']['owing'] == 0)
         ad.get_by_role('tab', name='Payouts').click(); ad.get_by_role('button', name='Verify records').click(); ad.get_by_text('All 3 records match.').wait_for()

@@ -1,6 +1,8 @@
 # Run with: python3 tests/ui-finder-panel-pay.py   Local mock sheet only. Pay a scout straight from the queue's details panel.
 import json, os, subprocess, pathlib, time
 from playwright.sync_api import sync_playwright
+import sys; sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parent / 'helpers'))
+from finder_ui import hold
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
 def check(n, c, x=''):
@@ -23,7 +25,7 @@ for w, h in ((1400, 900), (390, 800)):
             if not pg.locator('#payamt').count(): pg.locator('.lead').first.click()
             pg.locator('#payamt').fill('20')
             pg.screenshot(path=f'/tmp/pay-{w}.png')
-            pg.get_by_role('button', name='I paid them').click(); pg.get_by_role('button', name='Tap again to record as paid').click()
+            pg.get_by_role('button', name='I paid them').click(); hold(pg.get_by_role('button', name='I paid them'))
             pg.get_by_role('button', name='Undo paid').wait_for(timeout=8000)
             check(f'{w}: paid from the panel', '$20' in pg.locator('.quickpay').inner_text(), pg.locator('.quickpay').inner_text())
             check(f'{w}: no errors', not errs, errs)

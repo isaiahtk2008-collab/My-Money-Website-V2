@@ -31,6 +31,22 @@ textarea{min-height:72px;resize:vertical}
 .msg.err{color:var(--p-bad);border-color:var(--p-bad)}.msg.good{color:var(--p-ok);border-color:var(--p-ok)}.msg.warn{color:var(--p-warn);border-color:var(--p-warn)}
 .opt{display:flex;align-items:flex-start;padding:10px;border:1px solid var(--p-line);border-radius:10px;margin:6px 0;cursor:pointer}
 .opt input{margin-top:4px}
+input.tg[type=checkbox]{-webkit-appearance:none;appearance:none;flex:none;position:relative;width:44px;height:26px;min-height:0;padding:0;border:0;margin:2px 12px 0 0;border-radius:999px;background:var(--p-line);cursor:pointer;touch-action:manipulation;transition:background .28s ease}
+.opt input.tg[type=checkbox]{margin:2px 12px 0 0}
+input.tg[type=checkbox]::before{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:999px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);transition:left .45s cubic-bezier(.34,1.56,.64,1),width .22s cubic-bezier(.34,1.56,.64,1)}
+input.tg[type=checkbox]:checked{background:var(--p-acc)}
+input.tg[type=checkbox]:checked::before{left:21px}
+input.tg[type=checkbox]:active::before{width:28px}
+input.tg[type=checkbox]:checked:active::before{left:13px}
+input.tg[type=checkbox]:focus-visible{outline:2px solid var(--p-acc);outline-offset:3px}
+.btn.hold{position:relative;overflow:hidden;user-select:none;-webkit-user-select:none;touch-action:manipulation;-webkit-touch-callout:none;transition:transform .2s cubic-bezier(.34,1.56,.64,1)}
+.btn.hold.holding{transform:scale(.97)}
+.hold-fill{position:absolute;left:0;top:0;bottom:0;right:0;background:rgba(255,255,255,.3);transform-origin:left;transform:scaleX(0);transition:transform .35s ease;pointer-events:none}
+.hold.holding .hold-fill{transition:none}
+.hold-txt{position:relative}
+.cdbar{height:4px;margin-top:10px;border-radius:99px;background:rgba(127,127,127,.28);overflow:hidden}
+.cdbar i{display:block;height:100%;background:currentColor;opacity:.7;transform-origin:left;transform:scaleX(1);transition-property:transform;transition-timing-function:linear}
+@media (prefers-reduced-motion:reduce){.tg,.tg::before,.btn.hold,.hold-fill{transition:none}.cdbar{display:none}}
 .kv{display:grid;grid-template-columns:130px 1fr;gap:4px 10px;font-size:15px}.kv dt{color:var(--p-mute)}.kv dd{margin:0;overflow-wrap:anywhere}
 .note{border-left:3px solid var(--p-line);padding:6px 10px;margin:8px 0}.note.private{border-color:var(--p-warn)}.note.hid{opacity:.55}
 .tl{font-size:14px;margin:4px 0;color:var(--p-mute)}
@@ -1250,7 +1266,9 @@ function countdown(out, text, nowLabel, commit, cancel) {
   const go = () => { if (!live) return; stop(); if (S.token === tok && S.asFinder === as) commit(); };      // signed out or switched account: nothing is sent
   const show = () => { line.textContent = text + ' in ' + left + 's. '; };
   show(); out.textContent = '';
-  out.append(h('div', { class: 'msg warn auto-wait', role: 'status' }, line, h('div', { class: 'row picacts', style: 'margin-top:8px' },
+  const bar = h('i'), barBox = h('div', { class: 'cdbar', 'aria-hidden': 'true' }, bar);
+  if (left > 0) requestAnimationFrame(() => requestAnimationFrame(() => { bar.style.transitionDuration = left + 's'; bar.style.transform = 'scaleX(0)'; }));
+  out.append(h('div', { class: 'msg warn auto-wait', role: 'status' }, line, barBox, h('div', { class: 'row picacts', style: 'margin-top:8px' },
     h('button', { type: 'button', class: 'btn pri', onclick: go }, nowLabel), h('button', { type: 'button', class: 'btn', onclick: () => { stop(); if (cancel) cancel(); } }, 'Cancel'))));
   if (left <= 0) setTimeout(go, 0); else timer = setInterval(() => { left--; if (left <= 0) go(); else show(); }, 1000);
   return { stop: stop, now: go };
@@ -3937,6 +3955,36 @@ async function findDetail(box, admin) {
 }
 // A button that asks "Are you sure?" on the page itself (no pop-up boxes): first tap changes its label, second tap does it. It resets after 5 seconds.
 function sureBtn(label, sureLabel, cls, run) {
+  return /(^|\s)(ok|bad)(\s|$)/.test(cls || '') ? holdBtn(label, cls, run) : sureTap(label, sureLabel, cls, run);
+}
+// Money and delete buttons: press and hold about a second (a fill grows), let go early and it drains back. Space or Enter held down works too.
+function holdBtn(label, cls, run) {
+  const HOLD = 900;
+  let raf = 0, t0 = 0, busy = false, swallow = false, hint = 0;
+  const fill = h('i', { class: 'hold-fill', 'aria-hidden': 'true' }), txt = h('span', { class: 'hold-txt' }, label);
+  const b = h('button', { type: 'button', class: 'btn hold ' + (cls || ''), 'aria-label': label + '. Press and hold to confirm.' }, fill, txt);
+  const reset = () => { cancelAnimationFrame(raf); raf = 0; t0 = 0; b.classList.remove('holding'); fill.style.transform = ''; if (!hint) txt.textContent = label; };
+  const finish = async () => {
+    cancelAnimationFrame(raf); raf = 0; t0 = 0; busy = true; swallow = true; setTimeout(() => { swallow = false; }, 500);
+    b.disabled = true; b.classList.remove('holding'); fill.style.transform = 'scaleX(1)'; txt.textContent = 'Confirmed';
+    try { await run(b); } finally { busy = false; b.disabled = false; txt.textContent = label; fill.style.transform = ''; }
+  };
+  const tick = ts => { if (!t0) return; const p = Math.min(1, (ts - t0) / HOLD); fill.style.transform = 'scaleX(' + p + ')'; if (p >= 1) finish(); else raf = requestAnimationFrame(tick); };
+  const start = () => { if (busy || t0) return; clearTimeout(hint); hint = 0; t0 = performance.now(); b.classList.add('holding'); txt.textContent = 'Keep holding...'; raf = requestAnimationFrame(tick); };
+  const end = () => { if (t0 && !busy) reset(); };
+  b.addEventListener('pointerdown', e => { if (e.button === 0 || e.pointerType === 'touch') start(); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(t => b.addEventListener(t, end));
+  b.addEventListener('contextmenu', e => e.preventDefault());
+  b.addEventListener('keydown', e => { if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) { e.preventDefault(); start(); } });
+  b.addEventListener('keyup', e => { if (e.key === ' ' || e.key === 'Enter') end(); });
+  b.addEventListener('blur', end);
+  b.addEventListener('click', e => {      // a tap that was not a hold (or a screen reader activation) just says how it works
+    e.preventDefault(); if (busy || swallow) return;
+    txt.textContent = 'Press and hold'; clearTimeout(hint); hint = setTimeout(() => { hint = 0; if (!t0 && !busy) txt.textContent = label; }, 1600);
+  });
+  return b;
+}
+function sureTap(label, sureLabel, cls, run) {
   let armed = false, timer = null;
   const b = h('button', { type: 'button', class: 'btn ' + (cls || ''), onclick: async () => {
     if (!armed) { armed = true; b.textContent = sureLabel; timer = setTimeout(() => { armed = false; b.textContent = label; }, 5000); return; }
@@ -4796,7 +4844,7 @@ async function adminSettings(box) {
     rows.forEach(([k, type, label, help]) => {
       if (shown[k] === undefined) return;
       const id = 'set_' + k, note = help ? h('div', { class: 'mute' }, help) : null;
-      if (type === 'yesno') { inputs[k] = h('input', { type: 'checkbox', id: id, checked: shown[k] === true }); card.append(h('label', { class: 'opt', style: 'margin-top:10px' }, inputs[k], h('span', null, h('b', null, label), note))); return; }
+      if (type === 'yesno') { inputs[k] = h('input', { type: 'checkbox', class: 'tg', role: 'switch', id: id, checked: shown[k] === true }); card.append(h('label', { class: 'opt', style: 'margin-top:10px' }, inputs[k], h('span', null, h('b', null, label), note))); return; }
       inputs[k] = h('input', Object.assign({ id: id, value: String(shown[k]) }, type === 'int' ? { inputmode: 'numeric', maxlength: '6' } : { maxlength: k === 'announcement' ? '300' : '200' }));
       if (k === 'neg_pay_cents') {
         // A stepper in 5 cent steps (you can still type any whole number of cents).
