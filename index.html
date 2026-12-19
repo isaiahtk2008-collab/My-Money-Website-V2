@@ -1299,6 +1299,7 @@ html,body{overscroll-behavior-x:none}.navlink{display:flex;flex-direction:column
 .nav:hover{background:var(--surface2)}
 .nav[aria-current="page"]{background:var(--accent-soft);color:var(--accent)}
 .rail .sp{flex:1}
+@media (min-width:721px){.rail{overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line) transparent}.rail::-webkit-scrollbar{width:6px}.rail::-webkit-scrollbar-thumb{background:var(--line);border-radius:3px}.rail>:not(.sp){flex-shrink:0}}   /* short window: the menu scrolls instead of squeezing the logo and buttons */
 .main{min-width:0;padding-left:max(20px,env(safe-area-inset-left,0px));padding-right:max(20px,env(safe-area-inset-right,0px))}
 .top{position:sticky;top:env(safe-area-inset-top,0px);z-index:40;background:var(--bg);padding-block:16px 10px;display:flex;flex-direction:column;gap:10px}
 .top .row1{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
