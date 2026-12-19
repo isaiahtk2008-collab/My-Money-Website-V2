@@ -28,7 +28,7 @@ try:
         def tab(n): open_tab(pg, n); time.sleep(0.8)
         def send(n, link):
             tab('Send a lead')
-            pg.locator('#url').evaluate('(e, v) => { e.value = v }', link); pg.fill('#qn', n); pg.check('#noprice'); pg.check('#db'); pg.click('button[type=submit]')
+            pg.locator('#url').evaluate('(e, v) => { e.value = v }', link); pg.fill('#qn', n); pg.check('#noprice'); pg.check('#db'); pg.click('.sp-send')
         def drafts(): return pg.evaluate("Object.keys(localStorage).filter(k=>k.startsWith('fp.drafts.')).flatMap(k=>JSON.parse(localStorage[k])).map(d=>d.vals.qn)")
         def wait_failed():
             pg.wait_for_selector('text=needs fixing', timeout=40000)

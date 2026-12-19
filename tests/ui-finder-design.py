@@ -3,7 +3,7 @@
 import json, os, subprocess, pathlib, time, re
 from playwright.sync_api import sync_playwright
 import sys; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / 'helpers'))
-from finder_ui import sign_up, open_tab
+from finder_ui import sign_up, open_tab, open_send, close_send
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails, passed = [], 0
 def check(n, c, x=''):
@@ -25,8 +25,8 @@ def login(pg, role, token):
 def to_send(pg):
     # Finders land on Home; open the lead form from there.
     pg.wait_for_selector('#hl, #qn')
-    if pg.locator('#qn').count() == 0: pg.get_by_role('tab', name='Send a lead').click()
-    pg.wait_for_selector('#qn')
+    if pg.locator('#url').count() == 0: open_send(pg)
+    pg.wait_for_selector('#qn'); close_send(pg)
 try:
     with sync_playwright() as p:
         b = p.chromium.launch(); errs = []

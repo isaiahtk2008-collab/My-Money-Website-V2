@@ -25,7 +25,7 @@ try:
         tab = lambda n: open_tab(pg, re.compile(n))
         pg.goto(base + '/?api=/api'); pg.wait_for_selector('.hello'); time.sleep(1.5)
         check('home shows welcome, both posts and the banner', all(x in text() for x in ('Welcome to the team', 'Meetup rules', 'New targets', 'Banner line here')), text())
-        for n in ('Send a lead', 'My leads', 'Price targets', 'Earnings', 'Profile', 'Announcements'):
+        for n in ('My leads', 'Price targets', 'Earnings', 'Profile', 'Announcements'):
             tab(n); time.sleep(1.2)
             check(n + ': no new announcement shown', not any(x in text() for x in ('Welcome to the team', 'Meetup rules body', 'New targets body', 'Banner line here')), text())
         check('visiting the tab does not mark them read', '2 new announcements are waiting on Home' in text(), text())

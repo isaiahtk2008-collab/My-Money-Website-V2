@@ -1,6 +1,8 @@
 # Run with: python3 tests/ui-finder-form.py   (needs playwright + chromium). Local mock sheet only; never touches Google.
 # Checks the finder form: price guide + add-ons, autofill, work kept after a hide/reload, fast repeat entry.
 import json, subprocess, sys, pathlib, time
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / 'helpers'))
+from finder_ui import open_send
 from playwright.sync_api import sync_playwright
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails, passed = [], 0
@@ -19,8 +21,8 @@ info = json.loads(srv.stdout.readline()); url = f"http://localhost:{info['port']
 def to_send(pg, ready='#qn'):
     # Finders land on Home; open the lead form from there.
     pg.wait_for_selector('#hl, input[name=lt]', state='attached')
-    if pg.locator('#qn').count() == 0: pg.get_by_role('tab', name='Send a lead').click()
-    pg.wait_for_selector(ready)
+    if pg.locator('#url').count() == 0: open_send(pg, kind='sent' if ready != 'input[name=lt]' else None)
+    pg.wait_for_selector(ready, state='attached')
 try:
     with sync_playwright() as p:
         b = p.chromium.launch(); pg = b.new_page(viewport={'width': 390, 'height': 800}); errs = []
@@ -42,9 +44,9 @@ try:
         check('within negotiating range', 'within negotiating range' in said('635'))
         check('likely too high, still sendable', 'Likely too high' in said('636'))
         pg.check('#noprice'); check('no price listed turns the box and message off', pg.locator('#ask').is_disabled() and pg.inner_text('#askmsg') == '')
-        pg.uncheck('#noprice'); pg.fill('#ask', ''); pg.fill('#url', 'https://www.facebook.com/marketplace/item/555/'); pg.check('#db'); pg.click('button[type=submit]')
+        pg.uncheck('#noprice'); pg.fill('#ask', ''); pg.fill('#url', 'https://www.facebook.com/marketplace/item/555/'); pg.check('#db'); pg.click('.sp-send')
         check('a lead without a price is not sent', 'Enter the asking price' in pg.inner_text('.lead-form') and pg.input_value('#url') != '')
-        pg.fill('#url', ''); pg.uncheck('#db')
+        pg.fill('#url', 'https://www.facebook.com/marketplace/item/556/'); pg.uncheck('#db')
         pg.fill('#qn', 'Totally unknown gadget')
         check('unknown model shows no guide', pg.locator('#gr').count() == 0)
         # kept after the page is hidden and reloaded
@@ -57,7 +59,7 @@ try:
         # five leads in a row: each press clears the form at once
         t0 = time.time()
         for i in range(5):
-            pg.fill('#url', f'https://www.facebook.com/marketplace/item/90000000{i}/'); pg.fill('#ask', '400'); pg.check('#db'); pg.click('button[type=submit]')
+            pg.fill('#url', f'https://www.facebook.com/marketplace/item/90000000{i}/'); pg.check('input[name=lt][value=sent]'); pg.fill('#ask', '400'); pg.check('#db'); pg.click('.sp-send')
             poll(lambda: pg.input_value('#url') == '')
         check('five leads queued quickly', time.time() - t0 < 15, time.time() - t0)
         poll(lambda: '5 leads sent' in pg.inner_text('#outbox'), 30)

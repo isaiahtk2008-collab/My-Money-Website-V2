@@ -1,6 +1,9 @@
 # Run with: python3 tests/ui-finder-screenshots.py   (needs playwright + chromium + pillow). Local mock sheet only.
 # Checks the "Add a screenshot" button of "Fill it in for me": several screenshots at once are read with one reader and
 # combined (the top of the listing, then its details), the name comes from above the price, and warnings and notes show up.
+import sys as _s, pathlib as _p
+_s.path.insert(0, str(_p.Path(__file__).resolve().parent / 'helpers'))
+from finder_ui import open_send
 import json, subprocess, pathlib, time, os, tempfile
 from playwright.sync_api import sync_playwright
 from PIL import Image, ImageDraw, ImageFont
@@ -20,7 +23,7 @@ srv = subprocess.Popen(['node', 'tests/helpers/finder-ui-seed.mjs'], cwd=ROOT, s
 info = json.loads(srv.stdout.readline()); url = f"http://localhost:{info['port']}/?api=/api"
 SH = "document.querySelector('#mount > div').shadowRoot"
 def val(pg, i): return pg.evaluate("(i) => { const e = %s.querySelector('#' + i); return e ? e.value : null; }" % SH, i)
-def text(pg): return pg.evaluate("%s.querySelector('form').innerText" % SH)
+def text(pg): return pg.evaluate("%s.querySelector('.lead-form').innerText" % SH)
 F = '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'; BIG, SM = ImageFont.truetype(F, 40), ImageFont.truetype(F, 30)
 tmp = tempfile.gettempdir()
 # Screenshot 1: status bar, photo noise, then the name and the price on the same left edge.
@@ -37,8 +40,8 @@ try:
         pg = br.new_page(viewport={'width': 390, 'height': 900}); pg.on('pageerror', lambda e: errs.append(str(e)))
         pg.add_init_script("sessionStorage.setItem('fp.role','finder');sessionStorage.setItem('fp.token','%s');sessionStorage.setItem('fp.name','Sam');sessionStorage.setItem('fp.fid','%s')" % (info['token'], info['fid']))
         pg.goto(url); pg.wait_for_selector('#hl, #qn')
-        if pg.locator('#qn').count() == 0: pg.get_by_role('tab', name='Send a lead').click()
-        pg.wait_for_selector('#qn')
+        if pg.locator('#url').count() == 0: open_send(pg, kind=None)
+        pg.wait_for_selector('#url')
         pg.evaluate("[...%s.querySelectorAll('input[name=lt]')].find(r => r.value === 'negotiated').click()" % SH); time.sleep(0.4)
         check('the screenshot button accepts several images', pg.evaluate("%s.querySelector('#shot').multiple" % SH))
         # details first, top second: the one with the price and name is still used first

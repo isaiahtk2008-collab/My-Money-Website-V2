@@ -298,7 +298,7 @@ const LISTING = [
 ];
 const CONSENT_TEXT = 'I agree to the finder terms. If I am under 18, a parent or guardian has okayed this.';
 const DEALBREAKERS = 'This listing is NOT from a shop or store, NOT heavily damaged or partial, NOT repaired, the seller is NOT asking for money up front, it is NOT a Surface Laptop with 8GB RAM, and I checked the seller\'s account history.';
-const S = { welcome: null, draft: null, role: null, token: '', name: '', finderId: '', asFinder: '', tab: 'send', homeLink: '', link: '', filter: 'Pending', mineRange: 'all', mineKind: 'all', openFind: null };
+const S = { welcome: null, draft: null, role: null, token: '', name: '', finderId: '', asFinder: '', tab: 'home', homeLink: '', link: '', filter: 'Pending', mineRange: 'all', mineKind: 'all', openFind: null };
 
 function h(tag, props, ...kids) {
   const e = document.createElement(tag);
@@ -353,7 +353,7 @@ function staleChanged() {
   clearTimeout(CHANGED_T);
   CHANGED_T = setTimeout(() => {
     if (!S.token || !ROOT || document.hidden || S.openFind || SAVE.run || SAVE.ops.length || OUT.run) return;
-    if (S.tab === 'send' || S.tab === 'drafts' || S.brief) return;
+    if (S.sendOpen || S.tab === 'drafts' || S.brief) return;
     const a = ROOT.activeElement; if (a && /^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName) && a.type !== 'checkbox') return;
     render();
   }, 250);
@@ -704,14 +704,14 @@ const LESSONS = [
     h('p', null, 'You look for phones, laptops and PCs listed for less than they are worth, mostly on Facebook Marketplace and Kijiji.'),
     h('p', null, 'When you find one, you send Isaiah the link here. If he buys it, you get paid. You never buy or pay for anything yourself.')]],
   ['Copy the listing link', 'The link is how Isaiah finds the exact listing.', () => [
-    h('ol', null, h('li', null, 'Open the listing in the Facebook or Kijiji app or website.'), h('li', null, 'Tap Share, then Copy link.'), h('li', null, 'Come back here, open Send a lead, and paste it into the link box.')),
+    h('ol', null, h('li', null, 'Open the listing in the Facebook or Kijiji app or website.'), h('li', null, 'Tap Share, then Copy link.'), h('li', null, 'Come back here, tap the Send a lead button, and paste it into the link box.')),
     h('p', { class: 'mute' }, 'Tip: if you added this site to your home screen on Android, you can also share a listing straight to it.')]],
   ['Check the price target', 'Isaiah only wants listings at a good price.', () => [
-    h('p', null, 'Open Price targets to see the most Isaiah will pay for each model. When you type the asking price on Send a lead, the site checks it for you:'),
+    h('p', null, 'Open Price targets to see the most Isaiah will pay for each model. When you type the asking price in the Send a lead window, the site checks it for you:'),
     h('div', { class: 'msg good' }, 'Great price, at or under target.'), h('div', { class: 'msg warn' }, 'Likely too high. You can still send it.'),
     h('p', { class: 'mute' }, 'A "too high" warning does not stop you. Isaiah makes the call.')]],
   ['Let the site fill it in', 'Save typing: the site can read the listing for you.', () => [
-    h('p', null, 'On Send a lead, the "Fill it in for me" card has a Read my link button. Press it and the site reads the listing and fills in what it can.'),
+    h('p', null, 'In the Send a lead window, open "Fill it in for me (optional)" to find the Read my link button. Press it and the site reads the listing and fills in what it can.'),
     h('p', null, 'Always look over what it filled in. If something is wrong or missing, fix it yourself.')]],
   ['Say what happened', 'Tell Isaiah how far you got with the seller.', () => [
     h('p', null, 'Pick one:'), h('ul', null, h('li', null, h('b', null, 'Sent'), ': you only found it.'), h('li', null, h('b', null, 'Sent, but you negotiated'), ': you talked the price down.'), h('li', null, h('b', null, 'Negotiated, and the seller will deliver'), ': you got a price and delivery.')),
@@ -725,7 +725,7 @@ const LESSONS = [
     h('p', null, 'Your balance is on Home and under Earnings. At ' + cad(minPayoutNow()) + ' you are asked to request your payout. You can also request it sooner.'),
     h('p', null, 'After you request, expect your money in 1 to 7 days.')]],
   ['Finding your way around', 'Every tab, and where to get help.', () => [
-    h('ul', null, h('li', null, h('b', null, 'Home'), ': your money, recent leads and news.'), h('li', null, h('b', null, 'Send a lead'), ': where you send a link.'), h('li', null, h('b', null, 'My leads'), ': what you sent. Anything you saved for later shows on Home as "unsent drafts".'), h('li', null, h('b', null, 'Price targets'), ', ', h('b', null, 'Earnings'), ', ', h('b', null, 'Announcements'), ', ', h('b', null, 'Profile'), '.')),
+    h('ul', null, h('li', null, h('b', null, 'Home'), ': your money, recent leads and news.'), h('li', null, h('b', null, 'Send a lead'), ' (the button at the top of the menu, or the round + in the middle of the bottom bar): opens the window where you send a link.'), h('li', null, h('b', null, 'My leads'), ': what you sent. Anything you saved for later shows on Home as "unsent drafts".'), h('li', null, h('b', null, 'Price targets'), ', ', h('b', null, 'Earnings'), ', ', h('b', null, 'Announcements'), ', ', h('b', null, 'Profile'), '.')),
     h('p', null, 'On a phone, some tabs sit under More. If you ever feel lost, press the ? button at the top: it explains the screen you are on and reopens this tour.')]]
 ];
 function tourDoneNow() { return Array.isArray(S.tourDone) ? S.tourDone : []; }
@@ -773,7 +773,7 @@ function practiceScreen(box) {
     out, h('button', { type: 'button', class: 'btn', style: 'margin-top:10px', onclick: openHelp }, 'Back to the guide'));
 }
 const QUICK = [
-  ['How do I send a lead?', 'Copy the listing link, open Send a lead, paste it, check the price, say what happened, tick the box, press Send.'],
+  ['How do I send a lead?', 'Copy the listing link, tap the Send a lead button, paste it, check the price, say what happened, tick the box, press Send.'],
   ['What does Passed mean?', 'Isaiah is not going ahead with that one. Open the lead to read its tip for next time.'],
   ['When do I get paid?', 'When your lead is bought or accepted for pay. Request a payout from Home or Earnings once you are owed the minimum. It arrives in 1 to 7 days.'],
   ['I sent something by mistake', 'Tell Isaiah what happened and which lead it was. He can sort it out.'],
@@ -825,7 +825,7 @@ function tourCard() {
 
 /* ---------- home: the first screen a finder sees ---------- */
 function shared() { try { return !!sessionStorage.getItem('fp.share'); } catch (e) { return false; } }
-function goTab(tab) { S.tab = tab; S.openFind = null; render(); scrollTo(scrollX, 0); }
+function goTab(tab) { if (tab === 'send') { openSend(); return; } S.tab = tab; S.openFind = null; render(); scrollTo(scrollX, 0); }
 // One card on Home. It fills itself when its data arrives, so a slow or failed read never blocks the others.
 function homeCard(cls, heading, linkText, tab, action, fill) {
   const body = h('div', null, h('div', { class: 'skel', 'aria-hidden': 'true' }));
@@ -3163,7 +3163,7 @@ async function recheckDrafts() {
       if (!c.ok || !c.mine) continue;
       const now = loadDrafts().find(x => x.id === d.id);
       if (!now || !unconfirmed(now) || linkKey((now.vals || {}).url) !== linkKey(url)) continue;     // edited while we were asking
-      if ((lsGet(curKey(), null) || {}).id === d.id) { if (S.tab === 'send') continue; lsSet(curKey(), null); }   // never pull the form from under a finger
+      if ((lsGet(curKey(), null) || {}).id === d.id) { if (S.sendOpen) continue; lsSet(curKey(), null); }   // never pull the form from under a finger
       saveDrafts(loadDrafts().filter(x => x.id !== d.id)); clearMaybe(url); found.push(d.id);
     }
   } finally { RECHECK = false; }
@@ -3181,7 +3181,7 @@ function countDrafts() { const n = loadDrafts().length, t = $$('.tab').find(x =>
 function draftsScreen(box) {
   const list = loadDrafts();
   box.append(h('h2', null, 'Drafts'), h('p', { class: 'mute' }, 'Saved on this phone or computer only. Open one to finish it.'));
-  if (!list.length) { box.append(h('div', { class: 'card mute' }, 'No drafts yet. Anything you type on "Send a lead" is kept here until you send it.')); return; }
+  if (!list.length) { box.append(h('div', { class: 'card mute' }, 'No drafts yet. Anything you type in the Send a lead window is kept here until you send it.')); return; }
   list.forEach(d => {
     const v = d.vals || {};
     const title = v.model || v.qn || (v.url ? v.url.replace(/^https?:\/\/(www\.)?/, '').slice(0, 50) : 'Untitled draft');
@@ -3340,15 +3340,15 @@ function parseBulkModels(text, existing) {
   return rows;
 }
 function cadR(lo, hi) { return lo === hi ? '$' + lo : '$' + lo + ' to $' + hi; }
-function sendForm() {
-  const box = h('div');
-  const st = { type: 'sent', dev: '' };
+function sendForm(closeFn) {
+  const box = h('div', { class: 'sp-wrap' }), top = h('div', { class: 'sp-top' });   // top holds notices (daily limit, "brought back", "not sent")
+  const st = { type: '', dev: '' };   // nothing is picked until the scout says what they did (step 2)
   const draft = S.draft; S.draft = null;
   let curId = draft ? draft.id : null, wantPick = null;
   let autoMade = !!(draft && draft.auto);        // true when the draft was created by typing, not by the Save draft button
   const out = h('div');
   const dupBox = h('div');
-  const url = h('input', { id: 'url', type: 'url', inputmode: 'url', placeholder: 'https://...', autocomplete: 'off', required: true });
+  const url = h('input', { id: 'url', type: 'url', inputmode: 'url', placeholder: 'https://...', autocomplete: 'off', required: true, 'aria-label': 'Link to listing' });
   let dupState = null, badLink = null, lastErr = (draft && draft.err) || '';
   let dupSeq = 0;
   async function checkDup() {
@@ -3360,8 +3360,8 @@ function sendForm() {
     const asked = url.value.trim(), j = await api('check_dup', { url: asked });
     if (my !== dupSeq || asked !== url.value.trim()) return;
     dupBox.textContent = '';   // a newer check (paste + change both fire) owns the box: no doubled messages
-    if (!j.ok) { if (j.error === 'bad-url') badLink = { url: asked, why: whyNotSent(j) }; dupBox.append(msg('err', whyNotSent(j))); return; }
-    dupState = j.duplicate && !j.mine;
+    if (!j.ok) { if (j.error === 'bad-url') badLink = { url: asked, why: whyNotSent(j) }; dupBox.append(msg('err', whyNotSent(j))); paint(); return; }
+    dupState = j.duplicate && !j.mine; paint();
     if (dupState === true) { clearTimeout(saveT); if (curId) { saveDrafts(loadDrafts().filter(x => x.id !== curId)); curId = null; autoMade = false; countDrafts(); } }   // a duplicate is never kept as a draft
     if (j.mine && unconfirmed({ err: lastErr })) {
       // The "not sent" draft on screen did arrive: drop it and its red warning, and give a clean form.
@@ -3499,7 +3499,8 @@ function sendForm() {
   }
   const f = (id, label, props) => h('div', null, h('label', { for: id }, label), h('input', Object.assign({ id: id, maxlength: '300' }, props || {})));
   const sel = (id, label, opts) => h('div', null, h('label', { for: id }, label), h('select', { id: id }, ...opts.map(o => h('option', { value: o }, o || 'Choose...'))));
-  const typeBox = h('div', { class: 'types', role: 'radiogroup', 'aria-label': 'Listing type' });
+  const typeBox = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': 'Listing type' }, h('i', { class: 'seg-thumb', 'aria-hidden': 'true' })), typeNote = h('div', { class: 'mute seg-note', 'aria-live': 'polite' });
+  const SHORT = { sent: 'Sent', negotiated: 'Negotiated', delivered: 'Delivery' };
   const extra = h('div');
   const slotBox = h('div');
   const placeBox = h('div');
@@ -3585,6 +3586,7 @@ function sendForm() {
     }
     wantPick = null;
     slotBox.append(cal, chosen, times);
+    paint();
   }
   /* price guide panel: target range for the model typed, plus add-ons that raise the offer room */
   const guideBox = h('div');
@@ -3666,6 +3668,7 @@ function sendForm() {
   function drawExtra() {
     grab(); extra.textContent = '';
     const q = $('#quick', box); if (q) q.style.display = st.type === 'sent' ? '' : 'none';
+    if (!st.type) return;
     if (st.type === 'sent') { askBox.after(guideBox); drawGuide(); applyAuto(); return; }
     extra.append(h('div', { class: 'fields' }, h('h3', null, 'Negotiated details'),
       sel('dev', 'What kind of item is it?', ['', 'Phone', 'PC / Laptop', 'Accessory']),
@@ -3684,13 +3687,13 @@ function sendForm() {
     $('#ml', extra).addEventListener('focus', () => { if (!$('#ml', extra).value.trim()) suggestNow(); });
     drawGuide(); applyAuto();
   }
-  LISTING.forEach(([k, t, d]) => typeBox.append(h('label', { class: 'opt' }, h('input', { type: 'radio', name: 'lt', value: k, checked: k === 'sent', onchange: () => { st.type = k; const was = { d: pick.d, t: pick.t }; drawExtra(); if (k !== 'sent' && kept.ml && kept.ml.trim()) { wantPick = was.d ? was : wantPick; checkTimes(); } } }), h('span', null, h('b', null, t), h('div', { class: 'mute' }, d)))));
+  LISTING.forEach(([k, t, d]) => typeBox.append(h('label', { class: 'seg-b', title: t }, h('input', { type: 'radio', name: 'lt', value: k, 'aria-label': t, onchange: () => { st.type = k; const was = { d: pick.d, t: pick.t }; drawExtra(); if (k !== 'sent' && kept.ml && kept.ml.trim()) { wantPick = was.d ? was : wantPick; checkTimes(); } paint(); } }), h('span', null, SHORT[k] || t))));
   const dbKey = () => 'fp.db.' + who() + '.' + new Date().toLocaleDateString('en-CA');
   const db = h('input', { type: 'checkbox', id: 'db', checked: !!lsGet(dbKey(), false), onchange: () => lsSet(dbKey(), db.checked ? true : null) });
   const noPrice = h('input', { type: 'checkbox', id: 'noprice', onchange: () => syncPrice() });
   const askBox = h('div', { id: 'askbox' }, f('ask', 'Asking price ($)', { inputmode: 'decimal' }), askHint, askMsg, h('label', { class: 'opt' }, noPrice, h('span', null, 'No price listed')));
   function syncPrice() { const e = $('#ask', form); e.disabled = noPrice.checked; if (noPrice.checked) { e.classList.remove('need'); e.value = ''; } askCalc(); }   // ticking the box empties the price so no stale number is left
-  const submit = h('button', { class: 'btn pri', type: 'submit' }, 'Send lead');
+  const submit = h('button', { class: 'btn sp-send', type: 'submit', 'data-tone': 'f' }, h('i', { class: 'sp-fill', 'aria-hidden': 'true' }), h('span', null, 'Send lead'));
   const snapshot = () => {
     grab();
     const vals = Object.assign({}, kept);
@@ -3698,25 +3701,52 @@ function sendForm() {
     return { type: st.type, dev: st.dev, noPrice: noPrice.checked, vals: vals, pick: { d: pick.d, t: pick.t } };
   };
   const hasContent = sn => Object.keys(sn.vals).some(k => sn.vals[k]);
-  const saveBtn = h('button', { class: 'btn', type: 'button', onclick: () => {
-    if (dupState === true) { out.textContent = ''; out.append(msg('err', whyNotSent({ error: 'duplicate' }))); return; }
-    const sn = snapshot();
-    if (!hasContent(sn)) { out.textContent = ''; out.append(msg('err', 'Nothing to save yet.')); return; }
-    curId = curId || 'd' + Date.now().toString(36); autoMade = false;
-    const rec = Object.assign(sn, { id: curId, savedAt: new Date().toISOString(), err: lastErr });
-    const all = loadDrafts().filter(x => x.id !== curId); all.unshift(rec);
-    out.textContent = ''; out.append(saveDrafts(all) ? msg('good', 'Draft saved on this device. Find it on Home under "unsent drafts".') : msg('err', 'Could not save the draft (browser storage is blocked).'));
-  } }, 'Save draft');
-  const form = h('form', { class: 'lead-form', onsubmit: e => e.preventDefault() },
-    h('label', { for: 'url' }, 'Link to listing'), url, dupBox, autoCard,
-    h('label', null, 'What did you do?'), typeBox,
-    h('div', { id: 'quick' }, f('qn', 'What is it? (optional, one line)', { placeholder: 'e.g. iPhone 13, 128GB, good price', list: 'models' })),
-    askBox, extra, h('label', { class: 'opt', style: 'margin-top:14px' }, db, h('span', null, DEALBREAKERS, h('div', { class: 'mute' }, 'Stays ticked for the rest of today on this device.'))), h('div', { class: 'row', style: 'margin-top:14px' }, submit, saveBtn), out);
-  form.addEventListener('submit', async () => {
+  // The form is three steps. Step 2 appears once the link is good, step 3 once step 2 is done. The Send button fills and changes colour as the steps are finished.
+  const stepEl = (n, title, ...kids) => { const el = h('section', { class: 'sp-st', id: 'sp' + n, 'aria-label': 'Step ' + n + ': ' + title }, h('div', { class: 'sp-rail' }, h('span', { class: 'sp-dot', 'aria-hidden': 'true' }, String(n))), h('div', { class: 'sp-main' }, h('h3', { class: 'sp-h' }, title), ...kids)); if (n > 1) el.hidden = true; return el; };
+  const autoWrap = h('details', { class: 'sp-auto' }, h('summary', null, 'Fill it in for me (optional)'), autoCard);
+  new MutationObserver(() => { if (autoOut.firstChild && !autoWrap.open) autoWrap.open = true; }).observe(autoOut, { childList: true });   // a message from the reader opens its card so it is never missed
+  const sp1 = stepEl(1, 'Paste the link', url, dupBox, autoWrap);
+  const sp2 = stepEl(2, 'What did you do?', typeBox, typeNote, extra);
+  const sp3 = stepEl(3, 'Price and check', h('div', { id: 'quick' }, f('qn', 'What is it? (optional, one line)', { placeholder: 'e.g. iPhone 13, 128GB, good price', list: 'models' })),
+    askBox, h('label', { class: 'opt', style: 'margin-top:14px' }, db, h('span', null, DEALBREAKERS, h('div', { class: 'mute' }, 'Stays ticked for the rest of today on this device.'))));
+  const STEPS = [sp1, sp2, sp3];
+  function paint() {
+    const link = url.value.trim(), gv = id => { const e = $('#' + id, form); return e ? String(e.value).trim() : ''; };
+    const s1 = /^https?:\/\/[^\s\/]+\.[^\s]+/i.test(link) && dupState !== true && !(badLink && badLink.url === link);
+    const s2 = !!st.type && (st.type === 'sent' || !!(gv('dev') && gv('model') && gv('price') && gv('ml') && slotData && pick.d && pick.t));
+    const s3 = (noPrice.checked || askValue() > 0) && db.checked;
+    const ok = [s1, s1 && s2, s1 && s2 && s3], show = [true, s1, s1 && s2], n = ok.filter(Boolean).length;
+    let cur = -1;
+    STEPS.forEach((el, i) => {
+      const was = el.hidden; el.hidden = !show[i];
+      if (was && !el.hidden) { el.classList.remove('rev'); void el.offsetWidth; el.classList.add('rev'); setTimeout(() => { try { const bd = el.closest('.sp-body'); if (!bd) return; const d = el.getBoundingClientRect().bottom - bd.getBoundingClientRect().bottom + 14; if (d > 0) bd.scrollBy({ top: d, behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' }); } catch (e) { } }, 60); }
+      el.classList.toggle('done', ok[i]); if (!ok[i] && show[i] && cur < 0) cur = i;
+      el.querySelector('.sp-dot').textContent = ok[i] ? '\u2713' : String(i + 1);
+      el.classList.toggle('lastv', !show[i + 1]);
+    });
+    STEPS.forEach((el, i) => el.classList.toggle('on', i === cur));
+    typeBox.classList.toggle('picked', !!st.type); typeBox.style.setProperty('--i', String(Math.max(0, LISTING.findIndex(x => x[0] === st.type))));
+    typeNote.textContent = st.type ? (LISTING.find(x => x[0] === st.type) || [])[2] || '' : 'Tap what you did.';
+    submit.dataset.tone = n === 3 ? 'g' : n > 0 ? 'y' : 'f'; submit.style.setProperty('--pct', Math.round(n / 3 * 100) + '%');
+  }
+  const shake = () => { btns.classList.remove('sp-shake'); void btns.offsetWidth; btns.classList.add('sp-shake'); };
+  const clearBtn = holdBtn('Hold to clear', 'sp-clear', () => clearAll());
+  const btns = h('div', { class: 'sp-btns' }, submit, clearBtn);
+  const form = h('form', { class: 'lead-form sp-form', onsubmit: e => e.preventDefault() },
+    h('div', { class: 'sp-body' }, top, sp1, sp2, sp3), h('div', { class: 'sp-foot' }, out, btns, h('div', { class: 'mute sp-note' }, 'Saved automatically as you type.')));
+  form.addEventListener('input', paint); form.addEventListener('change', paint); form.addEventListener('click', () => setTimeout(paint, 0));
+  // Clear listing: empties the form and also deletes the draft that was auto-saved for it.
+  function clearAll() { clearTimeout(saveT); if (curId) saveDrafts(loadDrafts().filter(x => x.id !== curId)); lsSet(curKey(), null); S.draft = null; countDrafts(); mountSend(); }
+  const lastBtn = h('button', { type: 'button', class: 'sp-link' }, 'Copy my last lead'); lastBtn.hidden = true;
+  const head = h('div', { class: 'sp-head' }, h('h2', { id: 'sp-title' }, 'Send a lead'), lastBtn,
+    h('button', { type: 'button', class: 'sp-x', 'aria-label': 'Close', onclick: () => { if (closeFn) closeFn(); } }, h('span', { 'aria-hidden': 'true' }, '\u00d7')));
+  const trySend = async () => {
     out.textContent = '';
     if (badLink && badLink.url === url.value.trim()) { out.append(msg('err', badLink.why)); return; }
     if (dupState === true) { out.append(msg('err', whyNotSent({ error: 'duplicate' }))); return; }
+    if (!st.type) { out.append(msg('err', 'Step 2: tap what you did (Sent, Negotiated or Delivery).')); return; }
     if (st.type !== 'sent' && !(slotData && pick.d && pick.t)) { out.append(msg('err', 'Check the meetup times, then tap a day and a time.')); return; }
+    if (st.type !== 'sent' && !($('#dev', form) && $('#dev', form).value && $('#model', form).value.trim() && $('#price', form).value.trim())) { out.append(msg('err', 'Step 2: fill in the item type, the model and the price it was reduced to.')); return; }
     const v = id => { const e = $('#' + id, form); return e ? e.value : ''; };
     if (!noPrice.checked && !(askValue() > 0)) { out.append(msg('err', 'Enter the asking price as a number, or tick "No price listed".')); $('#ask', form).focus(); return; }
     if (!noPrice.checked && askValue() > 100000) { out.append(msg('err', 'That asking price is too high. Enter it as a number up to 100000.')); $('#ask', form).focus(); return; }
@@ -3732,12 +3762,12 @@ function sendForm() {
     clearTimeout(saveT);
     if (curId) saveDrafts(loadDrafts().filter(x => x.id !== curId));
     lsSet(curKey(), null);
-    S.draft = null; S.tab = 'send'; SHOWN = ''; render(); scrollTo(scrollX, 0);
-    const nb = $('#app'); if (nb) nb.prepend(msg('good', 'Added to the send queue. Start the next one.'));
-  });
-  box.append(form);
+    S.draft = null; countDrafts(); mountSend('Added to the send queue. Start the next one.');   // a fresh form in the same window
+  };
+  form.addEventListener('submit', async () => { await trySend(); if (out.querySelector('.msg.err')) shake(); });
+  box.append(head, form);
   try { const mf = peek('my_finds'); const cap = mf && mf.cap, used = mf && mf.tally && mf.tally.today ? mf.tally.today.all : null;
-    if (cap && used != null && used >= cap - 5) box.prepend(msg(used >= cap ? 'err' : 'warn', used >= cap ? 'You reached today\'s limit of ' + cap + ' leads. New ones wait in Drafts until tomorrow, or ask the admin to raise it.' : 'You have sent ' + used + ' of ' + cap + ' leads today.')); } catch (e) { }
+    if (cap && used != null && used >= cap - 5) top.prepend(msg(used >= cap ? 'err' : 'warn', used >= cap ? 'You reached today\'s limit of ' + cap + ' leads. New ones wait in Drafts until tomorrow, or ask the admin to raise it.' : 'You have sent ' + used + ' of ' + cap + ' leads today.')); } catch (e) { }
   askBox.after(guideBox);
   askCalc();
   const restore = (rec, notice) => {
@@ -3754,8 +3784,9 @@ function sendForm() {
     if (rec.vals && rec.vals.url) checkDup();
     if (st.type !== 'sent' && rec.vals && rec.vals.ml && rec.vals.ml.trim()) { wantPick = rec.pick; checkTimes(); }
     drawGuide();
-    if (rec.err) { lastErr = rec.err; $$('.not-sent', box).forEach(x => x.remove()); const m = msg('err', 'This lead was not sent. ' + rec.err); m.classList.add('not-sent'); box.prepend(m); }
-    if (notice) out.append(msg('good', notice));
+    if (rec.err) { lastErr = rec.err; $$('.not-sent', box).forEach(x => x.remove()); const m = msg('err', 'This lead was not sent. ' + rec.err); m.classList.add('not-sent'); top.prepend(m); }
+    if (notice) top.prepend(msg('good', notice));
+    paint();
   };
   // Never lose what was typed: it is kept on this device as you type, and comes back if the page is swiped away, refreshed or closed.
   let saveT = null;
@@ -3771,7 +3802,7 @@ function sendForm() {
       else if (list.length < 30) saveDrafts([d].concat(list));        // a full list never loses an older draft; the form itself is still kept
     } else if (autoMade && curId) { saveDrafts(list.filter(x => x.id !== curId)); curId = null; autoMade = false; }
     lsSet(curKey(), has ? Object.assign({}, sn, { id: curId, auto: autoMade, err: lastErr }) : null);
-    countDrafts();
+    countDrafts(); refreshSendDot();
   };
   const autosave = () => { clearTimeout(saveT); saveT = setTimeout(() => { if (form.isConnected) keep(); }, 350); };
   form.addEventListener('input', autosave); form.addEventListener('change', autosave);
@@ -3817,7 +3848,8 @@ function sendForm() {
   });
   if (recents.length && !draft) {
     const last = recents[0];
-    box.prepend(h('div', { style: 'margin-bottom:8px' }, h('button', { class: 'btn', type: 'button', onclick: () => { const c = Object.assign({}, last, { noPrice: false, vals: Object.assign({}, last.vals, { url: '', ask: '' }), pick: { d: '', t: '' } }); restore(c, 'Copied your last lead. Paste the new link and change what is different.'); } }, 'Start from my last lead')));
+    lastBtn.hidden = false;
+    lastBtn.onclick = () => { const c = Object.assign({}, last, { noPrice: false, vals: Object.assign({}, last.vals, { url: '', ask: '' }), pick: { d: '', t: '' } }); restore(c, 'Copied your last lead. Paste the new link and change what is different.'); };
   }
   // A link pasted on Home. Typing that is already saved under Drafts stays there; typing that could not be saved there is never replaced.
   function startFromLink(link) {
@@ -3826,7 +3858,7 @@ function sendForm() {
       curId = old.id || null; autoMade = !!old.auto; restore(old, 'Brought back what you were typing.');
       if (other) { out.append(msg('err', 'Your drafts are full, so the new link was not added. Send or clear this lead first: ' + link)); return; }
     } else if (other) out.append(msg('good', 'Your unfinished lead is saved. Find it on Home under "unsent drafts".'));
-    url.value = link; onUrl(); keep();
+    url.value = link; onUrl(); keep(); paint();
   }
   if (draft) restore(draft, 'Draft opened. Tick the box at the bottom again before sending.');
   const homeLink = S.link; S.link = '';
@@ -3838,7 +3870,8 @@ function sendForm() {
     if (rest.length > 12) { paste.value = rest; absorb(parseListingText(rest), 'Read the text you shared.'); }
   }, 50);
   else if (homeLink && !draft) setTimeout(() => startFromLink(homeLink), 0);
-  else { const cur = lsGet(curKey(), null); if (cur && hasContent(cur)) { curId = cur.id || null; autoMade = !!cur.auto; restore(cur, 'Brought back what you were typing.'); out.append(h('button', { class: 'btn', type: 'button', onclick: () => { clearTimeout(saveT); if (autoMade && curId) saveDrafts(loadDrafts().filter(x => x.id !== curId)); lsSet(curKey(), null); S.draft = null; render(); } }, 'Clear form')); } }
+  else { const cur = lsGet(curKey(), null); if (cur && hasContent(cur)) { curId = cur.id || null; autoMade = !!cur.auto; restore(cur, 'Brought back what you were typing.'); } }
+  paint();
   return box;
 }
 async function myLeads(box) {
@@ -3952,6 +3985,108 @@ async function findDetail(box, admin) {
     if (flags.length) box.append(msg('warn', 'Price gap flag: negotiated more than the allowed amount below asking ($' + flags[0].from + ' to $' + flags[0].to + ').'));
   }
   box.append(h('div', { class: 'card' }, h('h3', null, 'Notes'), noteThread(S.openFind, j.notes, admin, reload)), h('div', { class: 'card' }, h('h3', null, 'History'), timeline(j.history, admin)));
+}
+/* ---------- the Send a lead window and its buttons ---------- */
+const SP_CSS = `.sendbtn{position:relative;display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:var(--p-tap,44px);padding:10px 16px;border:0;border-radius:14px;background:var(--p-acc);color:#fff;font:inherit;font-weight:700;cursor:pointer;box-shadow:0 4px 0 color-mix(in srgb,var(--p-acc) 55%,#000);transition:transform .14s cubic-bezier(.34,1.56,.64,1),box-shadow .14s,filter .15s;touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+.sendbtn:hover{filter:brightness(1.07)}.sendbtn:active{transform:translateY(3px);box-shadow:0 1px 0 color-mix(in srgb,var(--p-acc) 55%,#000)}
+.sendbtn .sbc{font-size:20px;line-height:1;font-weight:600}.sendbtn .sb-short{display:none}
+.sendbtn .sbd{display:none;position:absolute;top:7px;right:9px;width:9px;height:9px;border-radius:50%;background:var(--p-warn);box-shadow:0 0 0 2px var(--p-acc)}.sendbtn.has-draft .sbd{display:block}
+.sbnote{display:none;font-size:12.5px;color:var(--p-mute);margin:-2px 4px 8px}
+@media (min-width:900px){:host(:not(.fp-embed)) .sbnote:not([hidden]){display:block}:host(:not(.fp-embed)) #app>.tabs .sendbtn{margin-bottom:10px}}
+:host(.fp-embed) .sendbtn{width:auto;flex:none;min-height:32px;padding:5px 14px;border-radius:calc(18px * var(--ap3-rf,1));font-size:13px;box-shadow:0 2px 0 color-mix(in srgb,var(--p-acc) 55%,#000);margin-right:4px}
+:host(.fp-embed) .sendbtn:active{transform:translateY(2px);box-shadow:none}:host(.fp-embed) .sendbtn .sbd{top:3px;right:5px;width:7px;height:7px}
+@media (max-width:700px){
+:host(:not(.fp-embed)) #app>.tabs{overflow:visible}
+:host(:not(.fp-embed)) #app>.tabs>*{order:6}
+:host(:not(.fp-embed)) #app>.tabs .tab[data-tab=home]{order:1}:host(:not(.fp-embed)) #app>.tabs .tab[data-tab=mine]{order:2}:host(:not(.fp-embed)) #app>.tabs .sendbtn{order:3}:host(:not(.fp-embed)) #app>.tabs .tab[data-tab=rewards]{order:4}:host(:not(.fp-embed)) #app>.tabs .tab.more{order:5}
+:host(:not(.fp-embed)) #app>.tabs .sendbtn{flex:1 1 auto;width:auto;min-width:0;min-height:0;flex-direction:column;justify-content:flex-end;gap:2px;padding:0 2px 4px;background:transparent;box-shadow:none;color:var(--p-acc);font-size:12px;border-radius:14px;filter:none}
+:host(:not(.fp-embed)) #app>.tabs .sendbtn .sbc{display:flex;align-items:center;justify-content:center;width:56px;height:56px;margin-top:-30px;border-radius:50%;background:var(--p-acc);color:#fff;font-size:32px;box-shadow:0 4px 12px rgba(0,0,0,.35),0 0 0 5px var(--p-card);transition:transform .16s cubic-bezier(.34,1.56,.64,1)}
+:host(:not(.fp-embed)) #app>.tabs .sendbtn:active{transform:none}:host(:not(.fp-embed)) #app>.tabs .sendbtn:active .sbc{transform:scale(.92)}
+:host(:not(.fp-embed)) #app>.tabs .sendbtn .sb-long{display:none}:host(:not(.fp-embed)) #app>.tabs .sendbtn .sb-short{display:inline;font-weight:600}
+:host(:not(.fp-embed)) #app>.tabs .sendbtn .sbd{top:-28px;right:calc(50% - 32px);width:12px;height:12px;box-shadow:0 0 0 3px var(--p-card)}
+:host(:not(.fp-embed)) #app>.tabs.open .sendbtn{flex:1 0 30%}:host(:not(.fp-embed)) #app>.tabs.open .sendbtn .sbc{margin-top:0}:host(:not(.fp-embed)) #app>.tabs.open .sendbtn .sbd{top:2px;right:calc(50% - 40px)}}
+.sp-back{position:fixed;inset:0;z-index:45;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(4,9,18,.64);animation:sp-fade .18s ease-out}
+.sp-box{outline:none;width:min(700px,100%);max-height:min(780px,calc(100dvh - 32px));display:flex;flex-direction:column;background:var(--p-card);color:var(--p-text);border:1px solid var(--p-line);border-radius:24px;box-shadow:0 24px 80px rgba(0,0,0,.5);overflow:hidden;animation:sp-pop .28s cubic-bezier(.34,1.56,.64,1)}
+.sp-wrap{display:flex;flex-direction:column;min-height:0;flex:1}
+.sp-head{display:flex;align-items:center;gap:10px;padding:14px 14px 14px 22px;border-bottom:1px solid var(--p-line)}.sp-head h2{margin:0;flex:1;font-size:19px}
+.sp-link{background:none;border:0;color:var(--p-acc);font:inherit;font-size:14px;text-decoration:underline;cursor:pointer;padding:6px 4px;min-height:36px}
+.sp-x{flex:none;width:44px;height:44px;border-radius:50%;border:0;background:transparent;color:var(--p-text);cursor:pointer;font-size:28px;line-height:1;transition:background .15s}.sp-x:hover{background:color-mix(in srgb,var(--p-text) 10%,transparent)}
+.sp-form{display:flex;flex-direction:column;min-height:0;flex:1;margin:0}
+.sp-body{overflow-y:auto;overscroll-behavior:contain;padding:18px 22px;flex:1;min-height:0}
+.sp-foot{border-top:1px solid var(--p-line);padding:14px 22px calc(14px + env(safe-area-inset-bottom,0px));background:var(--p-card)}.sp-foot .msg{margin:0 0 10px}
+.sp-btns{display:flex;gap:10px}.sp-btns .sp-send{flex:1 1 auto}.sp-btns .btn.hold{flex:0 0 auto;min-height:52px;border-radius:14px}.sp-note{margin-top:8px;font-size:13px}
+.sp-top>.msg:first-child{margin-top:0}
+.sp-st{display:flex;gap:14px;padding-bottom:24px}.sp-st[hidden]{display:none}.sp-st.lastv{padding-bottom:0}
+.sp-rail{flex:0 0 28px;display:flex;flex-direction:column;align-items:center}.sp-rail::after{content:"";flex:1;width:2px;margin-top:6px;background:var(--p-line);border-radius:2px;transition:background .3s}.sp-st.lastv .sp-rail::after{display:none}.sp-st.done .sp-rail::after{background:var(--p-ok)}
+.sp-dot{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;border:2px solid var(--p-line);font-size:13px;font-weight:700;color:var(--p-mute);background:var(--p-card);transition:background .25s,border-color .25s,color .25s,transform .3s cubic-bezier(.34,1.56,.64,1)}
+.sp-st.on .sp-dot{border-color:var(--p-acc);color:var(--p-text)}.sp-st.done .sp-dot{background:var(--p-ok);border-color:var(--p-ok);color:#06210f;transform:scale(1.06)}
+.sp-main{flex:1;min-width:0}.sp-h{margin:3px 0 8px;font-size:16px}.sp-main label:not(.opt):not(.seg-b){margin-top:10px}
+.sp-st.rev{animation:sp-rev .34s cubic-bezier(.22,1,.36,1)}
+.seg{position:relative;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));background:var(--p-bg);border:1px solid var(--p-line);border-radius:999px;padding:4px;margin:2px 0 8px}
+.seg-thumb{position:absolute;top:4px;bottom:4px;left:4px;width:calc((100% - 8px) / 3);border-radius:999px;background:var(--p-acc);transform:translateX(calc(var(--i,0) * 100%));transition:transform .4s cubic-bezier(.34,1.3,.64,1),opacity .2s;opacity:0}.seg.picked .seg-thumb{opacity:1}
+.seg-b{position:relative;z-index:1;display:flex;align-items:center;justify-content:center;min-height:42px;padding:6px 6px;border-radius:999px;font-size:14px;font-weight:600;text-align:center;cursor:pointer;color:var(--p-text);margin:0;transition:color .2s}
+.seg-b input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}.seg-b:has(input:checked){color:#fff}.seg-b:has(input:focus-visible){outline:3px solid var(--p-acc);outline-offset:2px}.seg-note{min-height:20px}
+.sp-auto{margin:12px 0 0;border:1px dashed var(--p-line);border-radius:12px;padding:0 12px}.sp-auto>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-size:14px;font-weight:600;color:var(--p-acc)}.sp-auto[open]{padding-bottom:10px}.sp-auto .card{box-shadow:none;border:0;padding:0;background:transparent;margin:0}.sp-auto .card>b:first-child{display:none}
+.sp-send{position:relative;overflow:hidden;min-height:52px;font-size:16px;font-weight:700;border-radius:14px;color:var(--p-text);background:var(--p-card);border:1px solid var(--p-line);transition:opacity .3s,border-color .3s,color .3s,background .3s,transform .2s cubic-bezier(.34,1.56,.64,1)}
+.sp-send>span{position:relative}.sp-fill{position:absolute;left:0;top:0;bottom:0;width:var(--pct,0%);background:var(--sp-c,transparent);opacity:.35;transition:width .45s cubic-bezier(.34,1.2,.64,1)}
+.sp-send[data-tone=f]{opacity:.55;color:var(--p-mute)}.sp-send[data-tone=y]{--sp-c:var(--p-warn);border-color:var(--p-warn)}.sp-send[data-tone=g]{background:var(--p-ok);border-color:var(--p-ok);color:#05200f}.sp-send[data-tone=g] .sp-fill{opacity:0}.sp-send:active{transform:scale(.98)}
+.sp-btns.sp-shake{animation:sp-shake .42s cubic-bezier(.36,.07,.19,.97)}
+@keyframes sp-fade{from{opacity:0}to{opacity:1}}@keyframes sp-pop{from{opacity:0;transform:translateY(14px) scale(.97)}to{opacity:1;transform:none}}@keyframes sp-up{from{transform:translateY(100%)}to{transform:none}}@keyframes sp-rev{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes sp-shake{10%,90%{transform:translateX(-1px)}20%,80%{transform:translateX(2px)}30%,50%,70%{transform:translateX(-4px)}40%,60%{transform:translateX(4px)}}
+@media (max-width:700px){.sp-back{align-items:flex-end;padding:48px 0 0}.sp-box{width:100%;height:calc(100dvh - 48px);max-height:none;border-radius:22px 22px 0 0;border-bottom:0;animation:sp-up .3s cubic-bezier(.22,1,.36,1)}.sp-box::before{content:"";display:block;flex:none;width:40px;height:4px;border-radius:99px;background:var(--p-line);margin:8px auto 0}.sp-head{padding-left:18px}.sp-body{padding:16px 16px}.sp-foot{padding-left:16px;padding-right:16px}}
+@media (prefers-reduced-motion:reduce){.sendbtn,.sp-send,.seg-thumb{transition:none}}`;
+
+let SEND = null;   // the open Send a lead window: { back, body, prevFocus, hist, overflow }
+const hasLiveDraft = () => { try { const c = lsGet(curKey(), null); return !!(c && c.vals && Object.keys(c.vals).some(k => c.vals[k])); } catch (e) { return false; } };
+// The amber dot on the Send a lead button (and the note under it on wide screens) says there is an unfinished lead waiting.
+function refreshSendDot() {
+  try { const on = !!S.role && !SEND && hasLiveDraft(); $$('.sendbtn').forEach(b => b.classList.toggle('has-draft', on)); $$('.sbnote').forEach(n => { n.hidden = !on; }); } catch (e) { }
+}
+function sendLauncher() {
+  return h('button', { type: 'button', class: 'sendbtn', 'aria-haspopup': 'dialog', 'aria-label': 'Send a lead', onclick: () => openSend() },
+    h('span', { class: 'sbc', 'aria-hidden': 'true' }, '+'), h('span', { class: 'sb-long', 'aria-hidden': 'true' }, 'Send a lead'), h('span', { class: 'sb-short', 'aria-hidden': 'true' }, 'Send'), h('i', { class: 'sbd', 'aria-hidden': 'true' }));
+}
+// The form lives in its own window on top of whatever screen you were on. Opening it again (a draft, a link from Home) rebuilds the form inside the same window.
+function openSend() {
+  if (!S.role || (S.role === 'admin' && !S.asFinder)) return;
+  S.sendOpen = true;
+  if (!SEND) {
+    const body = h('div', { class: 'sp-body-host', style: 'display:flex;flex-direction:column;min-height:0;flex:1' });
+    const box = h('div', { class: 'sp-box', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'sp-title' }, body);
+    const back = h('div', { class: 'sp-back', onclick: e => { if (e.target === back) closeSend(); }, onkeydown: e => {
+      if (e.key === 'Escape') { e.stopPropagation(); closeSend(); return; }
+      if (e.key !== 'Tab') return;
+      const t = [...box.querySelectorAll('button,input,select,textarea,summary,a[href]')].filter(x => !x.disabled && !x.closest('[hidden]') && x.offsetParent !== null), i = t.indexOf(ROOT.activeElement);
+      if (!t.length) return;
+      if (e.shiftKey && i <= 0) { e.preventDefault(); t[t.length - 1].focus(); } else if (!e.shiftKey && i === t.length - 1) { e.preventDefault(); t[0].focus(); }
+    } }, box);
+    const root = document.documentElement;
+    SEND = { back: back, body: body, prevFocus: ROOT.activeElement, overflow: root.style.overflow, hist: false };
+    root.style.overflow = 'hidden';
+    if (!HOST.classList.contains('fp-embed')) { try { history.pushState({ fpSend: 1 }, ''); SEND.hist = true; } catch (e) { } }   // the phone's Back button closes the window
+    ROOT.append(back);
+    refreshSendDot();
+  }
+  mountSend();
+}
+function mountSend(note) {
+  if (!SEND) return;
+  const f = sendForm(closeSend);
+  SEND.body.replaceChildren(f);
+  if (note) { const t = f.querySelector('.sp-top'); if (t) t.prepend(msg('good', note)); }
+  // Focus goes into the window so Escape and Tab work at once. The link box is focused on a computer; on a phone the window itself, so the keyboard does not cover the form.
+  const u = f.querySelector('#url'), dlg = SEND.body.parentNode;
+  dlg.tabIndex = -1; try { (u && matchMedia('(pointer:fine)').matches ? u : dlg).focus({ preventScroll: true }); } catch (e) { }
+}
+// Closing keeps what was typed (it is saved as you type), so the button shows the amber dot until the lead is sent or cleared.
+function closeSend(fromBack) {
+  if (!SEND) return;
+  try { if (FLUSH) FLUSH(); } catch (e) { }
+  const x = SEND; SEND = null; S.sendOpen = false;
+  x.back.remove(); document.documentElement.style.overflow = x.overflow;
+  if (!fromBack && x.hist) { try { if (history.state && history.state.fpSend) history.back(); } catch (e) { } }
+  refreshSendDot(); countDrafts();
+  try { if (x.prevFocus && x.prevFocus.isConnected) x.prevFocus.focus({ preventScroll: true }); } catch (e) { }
 }
 // A button that asks "Are you sure?" on the page itself (no pop-up boxes): first tap changes its label, second tap does it. It resets after 5 seconds.
 function sureBtn(label, sureLabel, cls, run) {
@@ -4879,7 +5014,7 @@ async function adminSettings(box) {
 }
 // The one-time welcome message every finder gets.
 const WELCOME_LINES = ['Find phones, laptops and PCs.',
-  'Send each listing under "Send a lead". If you negotiated with the seller, pick that option.',
+  'Send each listing with the Send a lead button. If you negotiated with the seller, pick that option.',
   'Follow your leads under "My leads". You are paid when your lead is bought or accepted for pay; the pay scheme is under "Earnings".',
   'Check "Price targets" for what to pay, and "Announcements" for news.'];
 const welcomeBody = () => [h('p', null, 'Glad to have you. Here is your role in short:'), h('ul', null, WELCOME_LINES.map(t => h('li', null, t))), h('p', null, h('b', null, 'Good luck!'))];
@@ -4963,20 +5098,21 @@ function render(notice) {
   if (copy) showHeld(copy, y);
 }
 function draw(notice) {
+  if (S.tab === 'send') { S.tab = 'home'; S.sendAuto = true; }   // older paths (a shared link, a saved draft) ask for the form this way
   selecting(false); DOCK_KEYS = null; document.documentElement.classList.remove('fp-panel');
   try { const cr = ROOT && $('#crash'); if (cr) cr.textContent = ''; } catch (x) { }
-  if (!S.role) { $('#who').textContent = ''; if (ND.root) ND.root.textContent = ''; renderAuth(notice); return; }
+  if (!S.role) { closeSend(true); $('#who').textContent = ''; if (ND.root) ND.root.textContent = ''; renderAuth(notice); return; }
   const app = $('#app'); app.textContent = '';
   const acting = S.role === 'admin' && S.asFinder;
   $('#who').textContent = '';
   if (S.role === 'finder' || acting) $('#who').append(headerAvatar());
   $('#who').append(acting ? 'Admin, acting as ' + S.asFinder + ' ' : (S.role === 'admin' ? 'Admin ' : h('span', { class: 'whoname' }, S.name + ' ')), h('button', { class: 'btn', onclick: () => signOut(false) }, 'Sign out'));
   if (S.role === 'finder' && !acting) $('#who').append(' ', helpButton());
-  if (S.brief && S.role === 'finder') { briefing(app); return; }
+  if (S.brief && S.role === 'finder') { closeSend(true); briefing(app); return; }
   if ((S.tour || S.help) && S.role === 'finder' && !acting) { if (S.help) loadTour().then(() => { if (S.help && !S.tour && app.isConnected) { app.textContent = ''; helpHub(app); } }); tourScreen(app); return; }
   const content = h('div');
-    const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['board', 'Scoreboard'], ['guide', 'Price guide'], ['news', 'Announcements'], ['finders', 'Finders'], ['settings', 'Settings'], ['look', 'Appearance']] : [['home', 'Home'], ['send', 'Send a lead'], ['rewards', 'Rewards'], ['mine', 'My leads'], ['prices', 'Price targets'], ['earn', 'Earnings'], ['news', 'Announcements'], ['profile', 'Profile']];
-  const bar = h('div', { class: 'tabs', role: 'tablist', onkeydown: e => { if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; const t = $$('.tab', bar), i = t.indexOf(e.target); if (i < 0) return; e.preventDefault(); t[(i + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : t.length - 1)) % t.length].focus(); } }, tabsFor.map(([k, t]) => h('button', { class: 'tab', role: 'tab', 'aria-selected': String(S.tab === k && !S.openFind), onclick: () => { S.tab = k; S.openFind = null; render(); } }, t)));
+    const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['board', 'Scoreboard'], ['guide', 'Price guide'], ['news', 'Announcements'], ['finders', 'Finders'], ['settings', 'Settings'], ['look', 'Appearance']] : [['home', 'Home'], ['rewards', 'Rewards'], ['mine', 'My leads'], ['prices', 'Price targets'], ['earn', 'Earnings'], ['news', 'Announcements'], ['profile', 'Profile']];
+  const bar = h('div', { class: 'tabs', role: 'tablist', onkeydown: e => { if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; const t = $$('.tab', bar), i = t.indexOf(e.target); if (i < 0) return; e.preventDefault(); t[(i + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : t.length - 1)) % t.length].focus(); } }, tabsFor.map(([k, t]) => h('button', { class: 'tab', role: 'tab', 'data-tab': k, 'aria-selected': String(S.tab === k && !S.openFind), onclick: () => { S.tab = k; S.openFind = null; render(); } }, t)));
   // Phones show four tabs and "More"; wider screens show them all.
   if (S.role === 'finder' || acting) {
     const extra = ['drafts', 'prices', 'earn', 'news', 'profile'];
@@ -4984,8 +5120,9 @@ function draw(notice) {
     bar.append(h('button', { class: 'tab more' + (extra.indexOf(S.tab) >= 0 ? ' on' : ''), type: 'button', 'aria-expanded': 'false', onclick: e => e.currentTarget.setAttribute('aria-expanded', String(bar.classList.toggle('open'))) }, 'More'));
   }
   if (acting) app.append(msg('warn', 'You are acting as a finder. Everything you do is recorded as "admin acting as ' + S.asFinder + '".'), h('button', { class: 'btn', onclick: () => { S.asFinder = ''; S.tab = 'queue'; S.openFind = null; render(); } }, 'Back to admin'));
-  if (S.role === 'finder' || acting) { gameTab(bar); app.append(finderNotices()); }
+  if (S.role === 'finder' || acting) { bar.prepend(sendLauncher(), h('div', { class: 'sbnote', hidden: true }, 'Draft kept. Tap to continue.')); refreshSendDot(); gameTab(bar); app.append(finderNotices()); }
   if (S.role === 'finder' && !acting) checkPayConfirm();
+  if (S.sendAuto) { S.sendAuto = false; setTimeout(openSend, 0); }
   if (HOST.classList.contains('fp-embed')) app.append(h('div', { class: 'fpbar' }, bar, h('div', { class: 'fpwho' }, ...$('#who').childNodes)), content);
   else app.append(bar, content);
   const adminView = S.role === 'admin' && !acting;
@@ -5311,7 +5448,8 @@ function host(embed) {
   document.addEventListener('keydown', searchKey);
   wideMQ.addEventListener('change', () => { if (S.role === 'admin' && !S.asFinder && S.tab === 'queue' && !S.openFind) render(); });
   addEventListener('resize', syncDock);
-  ROOT.append(h('style', null, CSS + PAY_CSS + FS_CSS), h('header', { class: 'top' }, h('b', null, 'Finder Portal'), h('span', { id: 'who', class: 'mute' })), h('div', { id: 'outbox', class: 'wrap', style: 'padding-bottom:0' }), h('div', { id: 'crash', class: 'wrap', style: 'padding-bottom:0' }), h('main', { class: 'wrap', id: 'app' }));
+  addEventListener('popstate', () => { if (SEND && !(history.state && history.state.fpSend)) closeSend(true); });
+  ROOT.append(h('style', null, CSS + PAY_CSS + FS_CSS + SP_CSS), h('header', { class: 'top' }, h('b', null, 'Finder Portal'), h('span', { id: 'who', class: 'mute' })), h('div', { id: 'outbox', class: 'wrap', style: 'padding-bottom:0' }), h('div', { id: 'crash', class: 'wrap', style: 'padding-bottom:0' }), h('main', { class: 'wrap', id: 'app' }));
   if (!HOST.classList.contains('fp-embed')) { applyLook(); }
   const kept = store('fp.token') ? null : keptAdmin();
   if (kept) { store('fp.role', 'admin'); store('fp.token', kept.token); store('fp.name', kept.name); store('fp.fid', ''); }

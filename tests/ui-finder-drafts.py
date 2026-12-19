@@ -35,12 +35,12 @@ try:
         check('the edit is saved to the same draft', pg.locator('.card', has_text='Draft one changed').count() == 1 and pg.get_by_role('button', name='Edit draft').count() == 2)
         # reasons
         tab('Send a lead'); clear(); 
-        pg.fill('#url', 'https://bit.ly/abc123'); pg.dispatch_event('#url', 'change'); time.sleep(1); pg.check('#db'); pg.click('button[type=submit]'); time.sleep(0.3)
+        pg.fill('#url', 'https://bit.ly/abc123'); pg.dispatch_event('#url', 'change'); time.sleep(1); pg.check('#db'); pg.click('.sp-send'); time.sleep(0.3)
         check('invalid link says why', 'Invalid link: That is a short' in pg.inner_text('.lead-form'), pg.inner_text('.lead-form')[-300:])
         # another finder already sent this link: the server refuses it as a duplicate
         for i in range(1):
             tab('Home'); tab('Send a lead'); clear(); 
-            pg.locator('#url').evaluate("(e, v) => { e.value = v }", LINK); pg.locator('#qn').fill('Dup phone'); pg.check('#noprice'); pg.check('#db'); pg.click('button[type=submit]'); time.sleep(2.5)
+            pg.locator('#url').evaluate("(e, v) => { e.value = v }", LINK); pg.locator('#qn').fill('Dup phone'); pg.check('#noprice'); pg.check('#db'); pg.click('.sp-send'); time.sleep(2.5)
         check('banner says it was rejected as a duplicate', 'Rejected as a duplicate' in pg.inner_text('#outbox') and 'Duplicate: this listing was already sent or rejected.' in pg.inner_text('#outbox'), pg.inner_text('#outbox'))
         tab('Drafts')
         check('a duplicate is never kept as a draft', pg.locator('.card', has_text='Dup phone').count() == 0, pg.inner_text('#app')[:300])
