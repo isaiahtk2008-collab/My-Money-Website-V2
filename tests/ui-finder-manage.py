@@ -2,6 +2,8 @@
 # Admin Finders tab: filter chips, sort menu, and Delete (only on deactivated finders, never while a bought lead is unpaid).
 import json, subprocess, pathlib, time
 from playwright.sync_api import sync_playwright
+import sys; sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parent / 'helpers'))
+from finder_ui import hold
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 srv = subprocess.Popen(['node', 'tests/helpers/finder-ui-seed-manage.mjs'], cwd=ROOT, stdout=subprocess.PIPE, text=True)
 info = json.loads(srv.stdout.readline()); url = f"http://localhost:{info['port']}/?api=/api"
@@ -47,10 +49,10 @@ try:
         check('deactivated finder with no money owed has Delete', state['Ben'][0], state)
         check('deactivated finder with an unpaid bought lead cannot be deleted', not state['Eli'][0] and state['Eli'][1], state)
         ap.evaluate("()=>{const c=Array.from(" + SH + ".querySelectorAll('#app .card')).find(c=>c.querySelector('.who b')&&c.querySelector('.who b').textContent.startsWith('Ben')); Array.from(c.querySelectorAll('button')).find(x=>x.textContent==='Delete').click()}"); time.sleep(0.3)
-        txt = ap.evaluate(SH + ".querySelector('#app').innerText"); check('first tap only asks to confirm', 'Tap again: delete Ben' in txt and 'Ben (' in txt)
-        ap.evaluate("()=>{const c=Array.from(" + SH + ".querySelectorAll('#app .card')).find(c=>c.querySelector('.who b')&&c.querySelector('.who b').textContent.startsWith('Ben')); Array.from(c.querySelectorAll('button')).find(x=>x.textContent.startsWith('Tap again: delete')).click()}"); time.sleep(1.5)
+        txt = ap.evaluate(SH + ".querySelector('#app').innerText"); check('a quick tap does not delete, it says to hold', 'Press and hold' in txt and 'Ben (' in txt)
+        hold(ap.locator('#mount > div').locator('css=.card', has=ap.locator('css=.who b', has_text='Ben')).get_by_role('button', name='Delete')); time.sleep(1.5)
         txt = ap.evaluate(SH + ".querySelector('#app').innerText")
-        check('second tap deletes Ben and confirms', 'Deleted Ben' in txt and 'Ben' not in names(), txt[:300])
+        check('holding Delete deletes Ben and confirms', 'Deleted Ben' in txt and 'Ben' not in names(), txt[:300])
         check('five becomes four finders', len(names()) == 4, names())
         check('no script errors', not errs, errs)
         ap.screenshot(path='/tmp/finders-manage.png')
