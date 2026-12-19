@@ -2,8 +2,8 @@
 (function () {
 'use strict';
 const CSS = `.fp-note{font-size:13px;margin:4px 0 0;min-height:18px}.fp-note.good{color:var(--p-ok)}.fp-note.bad{color:var(--p-bad)}.helpbtn{min-width:36px;min-height:36px;padding:4px 10px;font-weight:700;margin-right:6px}.card details{padding:8px 0;border-top:1px solid var(--p-line)}.card details:first-child{border-top:0}
-:host{--p-bg:#0f1419;--p-card:#18202a;--p-line:#2a3542;--p-text:#e8edf2;--p-mute:#8fa0b3;--p-acc:#4da3ff;--p-ok:#3ecf8e;--p-warn:#f5b942;--p-bad:#ff6b6b;--p-r:12px}
-@media (prefers-color-scheme:light){:host{--p-bg:#f4f6f9;--p-card:#fff;--p-line:#d9e0e8;--p-text:#17202a;--p-mute:#5b6b7d;--p-acc:#1a73e8;--p-ok:#188a5b;--p-warn:#a86a00;--p-bad:#c62828}}
+:host{--p-ink:#06131f;--p-bg:#0f1419;--p-card:#18202a;--p-line:#2a3542;--p-text:#e8edf2;--p-mute:#8fa0b3;--p-acc:#4da3ff;--p-ok:#3ecf8e;--p-warn:#f5b942;--p-bad:#ff6b6b;--p-r:12px}
+@media (prefers-color-scheme:light){:host{--p-ink:#fff;--p-bg:#f4f6f9;--p-card:#fff;--p-line:#d9e0e8;--p-text:#17202a;--p-mute:#5b6b7d;--p-acc:#1a73e8;--p-ok:#188a5b;--p-warn:#a86a00;--p-bad:#c62828}}
 *{box-sizing:border-box}
 :host{display:block;background:var(--p-bg);color:var(--p-text);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 .wrap{max-width:720px;margin:0 auto;padding:16px}
@@ -12,7 +12,7 @@ header.top b{font-size:17px}
 .tabs{display:flex;gap:6px;margin:14px 0;flex-wrap:wrap}.tabs .tab.more{display:none}#outbox:empty,#crash:empty{display:none}
 .tab,.btn,.pill{border:1px solid var(--p-line);background:var(--p-card);color:var(--p-text);border-radius:999px;padding:9px 16px;font:inherit;cursor:pointer}
 .tab[aria-selected=true]{background:var(--p-acc);color:#fff;border-color:var(--p-acc)}
-.btn{border-radius:10px}.btn.pri{background:var(--p-acc);color:#fff;border-color:var(--p-acc)}.btn.bad{color:var(--p-bad)}.btn.ok{color:var(--p-ok)}
+.btn{border-radius:10px}.btn.pri{background:var(--p-acc);color:var(--p-ink,#fff);border-color:var(--p-acc)}.btn.bad{color:var(--p-bad)}.btn.ok{color:var(--p-ok)}
 .btn:disabled{opacity:.5;cursor:not-allowed}
 .card{background:var(--p-card);border:1px solid var(--p-line);border-radius:var(--p-r);padding:14px;margin:10px 0}
 .card.click{cursor:pointer}.card.click:hover{border-color:var(--p-acc)}
@@ -85,7 +85,7 @@ a{color:var(--p-acc)}
 .band{margin:10px 0 4px}.band .bl{font-size:13px;color:var(--p-mute);margin-bottom:2px}.band .slots{margin:4px 0}
 .gb{padding:10px 14px;border-radius:10px;background:color-mix(in srgb,var(--p-line) 45%,transparent);color:var(--p-mute);font-size:14px}
 .slot{border:1px solid var(--p-line);background:var(--p-card);color:var(--p-text);border-radius:999px;padding:9px 16px;font:inherit;cursor:pointer}
-.slot[aria-pressed=true]{background:var(--p-acc);border-color:var(--p-acc);color:#fff}
+.slot[aria-pressed=true]{background:var(--p-acc);border-color:var(--p-acc);color:var(--p-ink,#fff)}
 .pttiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 8px}.pttile{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:18px 14px;min-height:96px;background:var(--p-card);border:1px solid var(--p-line);border-radius:var(--p-r);color:var(--p-text);font:inherit;text-align:left;cursor:pointer}.pttile b{font-size:17px}.pttile:active,.pttile:hover{border-color:var(--p-acc)}.ptttl{font-size:16px}.ptg{margin:0 0 8px;padding:0!important;border:1px solid var(--p-line)!important;background:var(--p-card);border-radius:var(--p-r);overflow:hidden}.ptg>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;min-height:var(--p-tap,44px);padding:8px 14px}.ptg>summary::-webkit-details-marker{display:none}.ptkind>summary{font-weight:600}.ptchev{width:8px;height:8px;border-right:2px solid var(--p-mute);border-bottom:2px solid var(--p-mute);transform:rotate(-45deg);transition:transform .15s;flex:none;margin:0 4px}.ptg[open]>summary>.ptchev{transform:rotate(45deg)}.ptcnt{font-size:12px;color:var(--p-mute);border:1px solid var(--p-line);border-radius:999px;padding:1px 9px}.ptupd{font-size:12px;color:var(--p-warn);border:1px solid var(--p-warn);border-radius:999px;padding:1px 9px}.ptbody{padding:0 10px 4px}.ptbrand{background:transparent}.ptmodels{padding:0 8px 8px}.ptmodels .card{margin:8px 0 0}.pttools{display:flex;align-items:center;gap:8px;margin:8px 0}.pttools .btn{min-height:34px;padding:4px 12px;font-size:14px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.chip{border:1px solid var(--p-line);background:transparent;color:var(--p-text);border-radius:999px;padding:6px 12px;font:inherit;font-size:14px;cursor:pointer}.chip[aria-pressed=true]{background:var(--p-acc);border-color:var(--p-acc);color:#fff}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:max(16px,env(safe-area-inset-bottom));z-index:50;max-width:min(92vw,520px);display:flex;gap:14px;align-items:center;background:#1f2933;color:#f1f5f9;border-radius:12px;padding:12px 16px;box-shadow:0 6px 24px rgba(0,0,0,.35)}.toast button{background:transparent;border:0;color:#8ab4f8;font:inherit;font-weight:600;cursor:pointer;padding:4px 8px}
@@ -101,9 +101,9 @@ a{color:var(--p-acc)}
 :host([data-dens=compact]){--p-pad:9px;--p-tap:36px}
 @media (prefers-color-scheme:light){:host{--p-e1:0 1px 2px rgba(20,30,50,.08),0 1px 3px rgba(20,30,50,.06);--p-e2:0 2px 6px rgba(20,30,50,.1),0 6px 18px rgba(20,30,50,.08)}}
 :host(:not(.fp-embed)[data-theme=dark]){--p-bg:#0f1419;--p-card:#18202a;--p-line:#2a3542;--p-text:#e8edf2;--p-mute:#9aabbd;--p-ok:#3ecf8e;--p-warn:#f5b942;--p-bad:#ff6b6b}
-:host(:not(.fp-embed)[data-theme=light]){--p-bg:#f4f6f9;--p-card:#fff;--p-line:#d9e0e8;--p-text:#17202a;--p-mute:#566678;--p-ok:#188a5b;--p-warn:#a86a00;--p-bad:#c62828}
+:host(:not(.fp-embed)[data-theme=light]){--p-ink:#fff;--p-bg:#f4f6f9;--p-card:#fff;--p-line:#d9e0e8;--p-text:#17202a;--p-mute:#566678;--p-ok:#188a5b;--p-warn:#a86a00;--p-bad:#c62828}
 :host(:not(.fp-embed)[data-acc=blue][data-theme=dark]),:host(:not(.fp-embed)[data-acc=blue]:not([data-theme=light])){--p-acc:#4da3ff}
-:host(:not(.fp-embed)[data-acc=green]){--p-acc:#188a5b}:host(:not(.fp-embed)[data-acc=purple]){--p-acc:#7c4dff}:host(:not(.fp-embed)[data-acc=orange]){--p-acc:#c25e00}:host(:not(.fp-embed)[data-acc=pink]){--p-acc:#d81b60}
+:host(:not(.fp-embed)[data-acc=green]),:host(:not(.fp-embed)[data-acc=purple]),:host(:not(.fp-embed)[data-acc=orange]),:host(:not(.fp-embed)[data-acc=pink]){--p-ink:#fff}:host(.fp-embed){--p-ink:var(--accent-ink,#fff)}:host(:not(.fp-embed)[data-acc=green]){--p-acc:#188a5b}:host(:not(.fp-embed)[data-acc=purple]){--p-acc:#7c4dff}:host(:not(.fp-embed)[data-acc=orange]){--p-acc:#c25e00}:host(:not(.fp-embed)[data-acc=pink]){--p-acc:#d81b60}
 .card{border-radius:var(--p-r2);padding:var(--p-pad);box-shadow:var(--p-e1);transition:box-shadow .18s,border-color .18s,transform .18s}
 .card.click:hover{box-shadow:var(--p-e2);transform:translateY(-1px)}
 .btn,.tab,.chip,.slot{min-height:var(--p-tap);transition:background .15s,border-color .15s,box-shadow .15s}
@@ -887,10 +887,10 @@ function homeScreen() {
     const state = f['Purchased'] === 'yes' ? 'Bought' : f['Status'];
     return h('button', { type: 'button', class: 'h-row', onclick: () => { S.openFind = f['Find ID']; render(); scrollTo(scrollX, 0); } },
       h('span', null, h('b', null, title(f)), h('span', { class: 'mute' }, fmt(f['Submitted At']))), h('span', null, h('span', { class: 'st ' + (state === 'Bought' ? 'Accepted' : String(state).replace(/\s+/g, '-')) }, state === 'Rejected' ? 'Passed' : state), ' ', negPill(f)));
-  }) : h('div', { class: 'mute' }, 'No leads yet. Send your first one.'));
+  }) : h('div', { class: 'mute' }, 'No leads yet. Paste a listing link above, or tap the + button, to send your first one. Its status shows up here.'));
   const targets = homeCard('h-prices', 'Price target changes', 'All targets', 'prices', 'price_guide', j => {
     const list = j.changes || [];
-    if (!list.length) return h('div', { class: 'mute' }, 'No changes in the last 7 days.');
+    if (!list.length) return h('div', { class: 'mute' }, 'No price changes in the last 7 days. When a target changes it shows up here, so check All targets before you send a lead.');
     return list.slice(0, 3).map(x => h('div', { class: 'h-row' }, h('span', null, h('b', null, x.model), h('span', { class: 'mute' }, x.oldLo === null ? 'Target ' + cadR(x.lo, x.hi) : 'Was ' + cadR(x.oldLo, x.oldHi) + ', now ' + cadR(x.lo, x.hi))),
       h('span', { class: 'st In-negotiation' }, x.oldLo === null ? 'New' : 'Updated'))).concat(list.length > 3 ? h('div', { class: 'mute' }, 'and ' + (list.length - 3) + ' more') : []);
   });
@@ -3693,6 +3693,7 @@ function sendForm(closeFn) {
   const noPrice = h('input', { type: 'checkbox', id: 'noprice', onchange: () => syncPrice() });
   const askBox = h('div', { id: 'askbox' }, f('ask', 'Asking price ($)', { inputmode: 'decimal' }), askHint, askMsg, h('label', { class: 'opt' }, noPrice, h('span', null, 'No price listed')));
   function syncPrice() { const e = $('#ask', form); e.disabled = noPrice.checked; if (noPrice.checked) { e.classList.remove('need'); e.value = ''; } askCalc(); }   // ticking the box empties the price so no stale number is left
+  const why = h('div', { class: 'mute sp-why', 'aria-live': 'polite' });
   const submit = h('button', { class: 'btn sp-send', type: 'submit', 'data-tone': 'f' }, h('i', { class: 'sp-fill', 'aria-hidden': 'true' }), h('span', null, 'Send lead'));
   const snapshot = () => {
     grab();
@@ -3728,12 +3729,13 @@ function sendForm(closeFn) {
     typeBox.classList.toggle('picked', !!st.type); typeBox.style.setProperty('--i', String(Math.max(0, LISTING.findIndex(x => x[0] === st.type))));
     typeNote.textContent = st.type ? (LISTING.find(x => x[0] === st.type) || [])[2] || '' : 'Tap what you did.';
     submit.dataset.tone = n === 3 ? 'g' : n > 0 ? 'y' : 'f'; submit.style.setProperty('--pct', Math.round(n / 3 * 100) + '%');
+    why.textContent = n === 3 ? '' : cur >= 0 ? 'Finish step ' + (cur + 1) + ' to unlock Send.' : 'Fill in every step to unlock Send.';
   }
   const shake = () => { btns.classList.remove('sp-shake'); void btns.offsetWidth; btns.classList.add('sp-shake'); };
   const clearBtn = holdBtn('Hold to clear', 'sp-clear', () => clearAll());
   const btns = h('div', { class: 'sp-btns' }, submit, clearBtn);
   const form = h('form', { class: 'lead-form sp-form', onsubmit: e => e.preventDefault() },
-    h('div', { class: 'sp-body' }, top, sp1, sp2, sp3), h('div', { class: 'sp-foot' }, out, btns, h('div', { class: 'mute sp-note' }, 'Saved automatically as you type.')));
+    h('div', { class: 'sp-body' }, top, sp1, sp2, sp3), h('div', { class: 'sp-foot' }, out, why, btns, h('div', { class: 'mute sp-note' }, 'Saved automatically as you type.')));
   form.addEventListener('input', paint); form.addEventListener('change', paint); form.addEventListener('click', () => setTimeout(paint, 0));
   // Clear listing: empties the form and also deletes the draft that was auto-saved for it.
   function clearAll() { clearTimeout(saveT); if (curId) saveDrafts(loadDrafts().filter(x => x.id !== curId)); lsSet(curKey(), null); S.draft = null; countDrafts(); mountSend(); }
@@ -3879,7 +3881,7 @@ async function myLeads(box) {
   const j = await api('my_finds');
   box.textContent = '';
   if (!j.ok) { box.append(msg('err', j.message || 'Could not load.')); return; }
-  if (!j.finds.length) { box.append(h('p', { class: 'mute' }, 'No leads yet. Send your first one.')); return; }
+  if (!j.finds.length) { box.append(h('p', { class: 'mute' }, 'No leads yet. Tap the + button or paste a listing link on Home to send your first one. Its status shows up here.')); return; }
   const ranges = h('div', { class: 'ranges', role: 'group', 'aria-label': 'Time period' }), tiles = h('div', { class: 'tiles mine' }), note = h('p', { class: 'mute', role: 'status' }), list = h('div', { class: 'leads' });
   box.append(ranges, tiles, note, list);
   const RANGES = [['today', 'Today'], ['week', '7 days'], ['all', 'All time']];
@@ -4163,7 +4165,7 @@ const SP_CSS = `.sendbtn{position:relative;display:flex;align-items:center;justi
 .sp-form{display:flex;flex-direction:column;min-height:0;flex:1;margin:0}
 .sp-body{overflow-y:auto;overscroll-behavior:contain;padding:18px 22px;flex:1;min-height:0}
 .sp-foot{border-top:1px solid var(--p-line);padding:14px 22px calc(14px + env(safe-area-inset-bottom,0px));background:var(--p-card)}.sp-foot .msg{margin:0 0 10px}
-.sp-btns{display:flex;gap:10px}.sp-btns .sp-send{flex:1 1 auto}.sp-btns .btn.hold{flex:0 0 auto;min-height:52px;border-radius:14px}.sp-note{margin-top:8px;font-size:13px}
+.sp-why{margin-bottom:8px;font-size:13px}.sp-why:empty{display:none}.sp-btns{display:flex;gap:10px}.sp-btns .sp-send{flex:1 1 auto}.sp-btns .btn.hold{flex:0 0 auto;min-height:52px;border-radius:14px}.sp-note{margin-top:8px;font-size:13px}
 .sp-top>.msg:first-child{margin-top:0}
 .sp-st{display:flex;gap:14px;padding-bottom:24px}.sp-st[hidden]{display:none}.sp-st.lastv{padding-bottom:0}
 .sp-rail{flex:0 0 28px;display:flex;flex-direction:column;align-items:center}.sp-rail::after{content:"";flex:1;width:2px;margin-top:6px;background:var(--p-line);border-radius:2px;transition:background .3s}.sp-st.lastv .sp-rail::after{display:none}.sp-st.done .sp-rail::after{background:var(--p-ok)}
@@ -5270,7 +5272,7 @@ function draw(notice) {
   const acting = S.role === 'admin' && S.asFinder;
   $('#who').textContent = '';
   if (S.role === 'finder' || acting) $('#who').append(headerAvatar());
-  $('#who').append(acting ? 'Admin, acting as ' + S.asFinder + ' ' : (S.role === 'admin' ? 'Admin ' : h('span', { class: 'whoname' }, S.name + ' ')), h('button', { class: 'btn', onclick: () => signOut(false) }, 'Sign out'));
+  $('#who').append(acting ? 'Admin, acting as ' + S.asFinder + ' ' : (S.role === 'admin' ? 'Admin ' : h('span', { class: 'whoname' }, S.name + ' ')), h('button', { class: 'btn', onclick: () => { if (confirm('Sign out of Finder Portal?')) signOut(false); } }, 'Sign out'));
   if (S.role === 'finder' && !acting) $('#who').append(' ', helpButton());
   if (S.brief && S.role === 'finder') { closeSend(true); briefing(app); return; }
   if ((S.tour || S.help) && S.role === 'finder' && !acting) { if (S.help) loadTour().then(() => { if (S.help && !S.tour && app.isConnected) { app.textContent = ''; helpHub(app); } }); tourScreen(app); return; }
