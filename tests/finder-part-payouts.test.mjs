@@ -45,7 +45,7 @@ function setup() {
 t('the new columns go at the far right and nothing before them moves', () => {
   const s = setup();
   const h = s.env.grids['Finds'][0], i = h.indexOf('Pay Expense ID');
-  assert.equal(h.slice(i + 1).join('|'), 'Paid Amount|Neg Paid Amount');
+  assert.equal(h.slice(i + 1).join('|'), 'Paid Amount|Neg Paid Amount|Review Status|Review Reason|Review At|Review Resolved At|Review Outcome|Admin Opened At');
   assert.equal(h[0], 'Find ID'); assert.equal(new Set(h).size, h.length);
   const f = s.env.grids['Finders'][0];
   assert.equal(f.slice(-2).join('|'), 'Payout Req Amount|Payout Req Base');

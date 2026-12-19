@@ -50,7 +50,7 @@ export function makeEnv(opts = {}) {
   Object.keys(grids).forEach(n => { sheets[n] = makeSheet(n, grids[n]); });
   Object.keys(sentinel).forEach(n => { sheets[n] = makeSheet(n, sentinel[n]); });
   const props = {};
-  const mail = [], events = {}, triggers = [], pushes = [], stubs = {};
+  const mail = [], events = {}, triggers = [], pushes = [], stubs = {}, mailQuota = { left: 100 }, gmail = { aliases: ['finders@example.com', 'newbiz@example.com'], refuse: false };
   const cache = { on: false, store: {} };
   const maps = { minutes: () => 20, calls: 0 };      // tests change maps.minutes(origin, dest, when) to pretend traffic or a far address
   const ctx = {
@@ -66,7 +66,8 @@ export function makeEnv(opts = {}) {
       newGeocoder() { const g = { setRegion() { return g; }, setBounds() { return g; }, geocode(t) { maps.geocodes = (maps.geocodes || 0) + 1; const r = maps.geocode ? maps.geocode(t) : [t]; return { status: r.length ? 'OK' : 'ZERO_RESULTS', results: r.map(a => ({ formatted_address: a, geometry: { location: { lat: 43.6, lng: -79.6 } } })) }; } }; return g; } },
     CacheService: { getScriptCache: () => ({ get: k => (cache.on && cache.store[k]) || null, put: (k, v) => { if (cache.on) cache.store[k] = v; }, remove: k => { delete cache.store[k]; } }) },   // off unless a test turns cache.on on
     UrlFetchApp: { fetch: (url, o) => { if (stubs.fetch) return stubs.fetch(url, o); pushes.push({ url, body: o && o.payload, title: o && o.headers && o.headers.Title }); return { getResponseCode: () => 200 }; } },
-    MailApp: { sendEmail: (to, subject, body) => { mail.push({ to, subject, body }); } },
+    MailApp: { sendEmail: (to, subject, body, o) => { mail.push({ to, subject, body, opts: o || {}, via: 'mail' }); }, getRemainingDailyQuota: () => mailQuota.left },
+    GmailApp: { getAliases: () => gmail.aliases, sendEmail: (to, subject, body, o) => { if (gmail.refuse) throw new Error('Invalid argument: from'); mail.push({ to, subject, body, opts: o || {}, via: 'gmail', from: o && o.from }); } },
     ScriptApp: { getProjectTriggers: () => triggers, newTrigger: fn => ({ timeBased() { return { everyHours() { return { create() { triggers.push({ getHandlerFunction: () => fn }); } }; } }; } }) },
     CalendarApp: { getDefaultCalendar: () => ({ createEvent: (title, start, end, o) => { const id = 'EV' + (Object.keys(events).length + 1); events[id] = { title, start, end, location: o && o.location, description: o && o.description }; return { getId: () => id, deleteEvent() { delete events[id]; } }; }, getEventById: id => (events[id] ? { deleteEvent() { delete events[id]; } } : null) }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, tryLock: () => true, releaseLock() {} }) },
@@ -80,6 +81,6 @@ export function makeEnv(opts = {}) {
   vm.createContext(ctx);
   vm.runInContext(code.replace("'PASTE-SHEET-ID'", "'TEST-ID'"), ctx);
   const post = body => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(body) } }).text);
-  return { cache, ctx, post, grids, touched, written, sentinel, props, maps, mail, events, triggers, pushes, calls, stubs };
+  return { cache, ctx, post, grids, touched, written, sentinel, props, maps, mail, mailQuota, gmail, events, triggers, pushes, calls, stubs };
 }
 

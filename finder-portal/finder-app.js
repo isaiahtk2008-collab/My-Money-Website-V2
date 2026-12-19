@@ -323,7 +323,7 @@ function money(v) { return v === '' || v == null ? '' : '$' + v; }
 // Speed: screens that only read data are remembered for 2 minutes and quietly refreshed in the background every minute, so tabs open instantly and stay current. A change clears only the screens it affects (a new lead clears the lead lists, not Profile).
 const READS = ['announcements', 'link_preview', 'admin_seller', 'admin_blocked', 'admin_insights', 'suggest_places', 'price_guide', 'my_finds', 'my_payouts', 'profile', 'get_find', 'admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_alerts', 'admin_push', 'admin_rates', 'admin_matches', 'meet_slots', 'admin_avatars', 'admin_settings'];
 const FRESH_MS = 120000;
-const AFFECTS = { tour_seen: ['profile'], welcome_seen: ['profile', 'announcements'], news_seen: ['announcements'], send_failed: [], payout_request: ['my_payouts', 'admin_payouts'], pay_confirm: ['my_payouts', 'admin_payouts'], pay_dispute: ['my_payouts', 'admin_payouts'], pay_msg: ['my_payouts', 'admin_payouts'], pay_viewed: ['my_payouts', 'admin_payouts'], set_goal: ['my_payouts'], game_seen: ['my_payouts'], report_read: [], change_password: [], set_username: [], set_avatar: [], set_prefs: [], email_send_code: [], email_verify: [], submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
+const AFFECTS = { tour_seen: ['profile'], welcome_seen: ['profile', 'announcements'], news_seen: ['announcements'], send_failed: [], payout_request: ['my_payouts', 'admin_payouts'], pay_confirm: ['my_payouts', 'admin_payouts'], pay_dispute: ['my_payouts', 'admin_payouts'], pay_msg: ['my_payouts', 'admin_payouts'], pay_viewed: ['my_payouts', 'admin_payouts'], set_goal: ['my_payouts'], game_seen: ['my_payouts'], report_read: [], change_password: [], set_username: [], set_avatar: [], set_prefs: [], email_send_code: [], email_verify: [], review_request: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find'], review_msg: ['get_find', 'admin_get_find'], admin_review_decide: ['admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_finders', 'my_finds', 'get_find', 'my_payouts', 'admin_alerts'], admin_opened: [], submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
 // Lead changes on your side clear only the lead screens. Before, an admin change wiped every saved screen (price guide, settings, pictures...), so the next tab or chip tap waited on the sheet.
 const LEAD_SCREENS = ['admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'admin_insights', 'admin_payouts', 'admin_matches', 'admin_alerts', 'my_finds', 'get_find', 'my_payouts', 'meet_slots'];
 ['admin_set_status', 'admin_mark_purchased', 'admin_unpurchase', 'admin_match_confirm', 'admin_match_dismiss', 'admin_pay_accepted', 'admin_pay_remove', 'admin_neg_paid', 'admin_mark_paid', 'admin_pay_part', 'admin_record_payment', 'admin_pay_attach', 'admin_pay_log', 'admin_pay_resolve', 'admin_pay_reopen', 'admin_pay_remind', 'admin_unpaid', 'admin_purchase_match', 'admin_scout_extra'].forEach(a => { AFFECTS[a] = LEAD_SCREENS; });
@@ -1380,7 +1380,7 @@ function noteThread(findId, notes, admin, reload) {
 function timeline(hist, admin) {
   const w = h('div');
   hist.forEach(x => {
-    const what = x.action.replace(/_/g, ' ') + (x.from || x.to ? ': ' + [x.from, x.to].filter(Boolean).join(' > ') : '') + (x.reason ? ' (' + x.reason + ')' : '');
+    const what = reviewWords(x, admin) || x.action.replace(/_/g, ' ') + (x.from || x.to ? ': ' + [x.from, x.to].filter(Boolean).join(' > ') : '') + (x.reason ? ' (' + x.reason + ')' : '');
     w.append(h('div', { class: 'tl' }, fmt(x.at) + ' - ' + (x.actor === 'admin' ? 'Admin' : 'Finder') + (admin && x.actingAs ? ' (acting as ' + x.actingAs + ')' : '') + ' - ' + what));
   });
   return w;
@@ -3984,8 +3984,157 @@ async function findDetail(box, admin) {
     const flags = j.history.filter(x => x.action === 'flag_price_gap');
     if (flags.length) box.append(msg('warn', 'Price gap flag: negotiated more than the allowed amount below asking ($' + flags[0].from + ' to $' + flags[0].to + ').'));
   }
+  { const rc = admin ? adminReviewNote(j) : reviewCard(j, reload); if (rc) box.append(rc); }
+  if (admin && !j.history.some(x => x.action === 'opened')) api('admin_opened', { findId: S.openFind }).catch(() => { });      // the scout's timeline shows "Opened by Isaiah"
   box.append(h('div', { class: 'card' }, h('h3', null, 'Notes'), noteThread(S.openFind, j.notes, admin, reload)), h('div', { class: 'card' }, h('h3', null, 'History'), timeline(j.history, admin)));
 }
+/* ---------- review requests (scout) and the Disputes tab (admin only) ---------- */
+// Scouts never see a "Disputes" tab or the word. On a rejected lead they see a quiet card that asks if something looks off.
+const REV_REASON_LIST = [['bought', 'I think you bought this device'], ['sold', 'The seller told me it sold to you'], ['listed', 'I saw it listed on your page'], ['reason', "The reason given isn't what happened"], ['other', 'Something else']];
+const REV_STATE_WORDS = { Open: 'Under review', 'More info': 'More info requested', Overturned: 'Decision changed', Upheld: 'Decision stands' };
+// Friendly words for the new history lines; null leaves the usual wording alone.
+function reviewWords(x, admin) {
+  switch (x.action) {
+    case 'opened': return 'Opened by Isaiah';
+    case 'review_requested': return admin ? 'Review requested' + (x.reason ? ' (' + x.reason + ')' : '') : 'You asked for a review';
+    case 'review_more_info': return admin ? 'More info requested' : 'More info requested from you';
+    case 'review_message': return admin ? 'Scout replied' : 'You replied';
+    case 'review_overturned': return 'Review: decision changed to Accepted' + (x.reason ? ' (' + x.reason + ')' : '');
+    case 'review_upheld': return 'Review: the rejection stands' + (x.reason ? ' (' + x.reason + ')' : '');
+  }
+  return null;
+}
+function reviewPics(list, findId) {
+  const w = h('div', { class: 'row', style: 'gap:8px;margin-top:6px' });
+  list.forEach(m => { if (!m.image) return; const b = h('button', { type: 'button', class: 'btn', onclick: async () => { b.disabled = true; const r = await api('review_image', { findId, msgId: m.id }); b.disabled = false; if (r.ok) { b.replaceWith(h('img', { src: r.image, alt: 'Screenshot', style: 'max-width:100%;border-radius:8px;border:1px solid var(--p-line,#ccc)' })); } } }, 'View screenshot'); w.append(b); });
+  return w;
+}
+// The conversation about one review. admin is true on the Disputes tab.
+function reviewThread(findId, msgs, admin, again) {
+  const w = h('div', { class: 'revthread' });
+  msgs.forEach(m => {
+    const mine = admin ? m.fromAdmin : !m.fromAdmin;
+    w.append(h('div', { style: 'margin:8px 0;padding:8px 10px;border-radius:10px;background:' + (mine ? 'var(--p-acc-soft,#e8f0fe)' : 'var(--p-card2,#f3f4f6)') + ';' }, h('div', { class: 'mute' }, (m.fromAdmin ? 'Isaiah' : 'Scout') + ' - ' + fmt(m.at)), h('div', null, m.text), m.image ? reviewPics([m], findId) : null));
+  });
+  return w;
+}
+function reviewReply(findId, admin, again, withAsk) {
+  const ta = h('textarea', { rows: '2', maxlength: '600', placeholder: admin ? 'Write a reply' : 'Add a message (optional pictures not needed)', 'aria-label': 'Message' }), out = h('div'), sendId = Math.random().toString(36).slice(2, 10);
+  const send = async ask => {
+    if (!ta.value.trim()) { out.textContent = ''; out.append(msg('err', 'Write a message first.')); shake(ta); return; }
+    const r = await api('review_msg', { findId, text: ta.value, askInfo: ask === true, sendId });
+    if (r.ok) { ta.value = ''; again(); } else { out.textContent = ''; out.append(msg('err', r.message || 'Could not send.')); shake(ta); }
+  };
+  return h('div', null, ta, h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn', onclick: () => send(false) }, admin ? 'Send reply only' : 'Send message'), withAsk ? h('button', { class: 'btn', onclick: () => send(true) }, 'Ask for more info') : null), out);
+}
+function shake(el) { try { if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; el.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-6px)' }, { transform: 'translateX(6px)' }, { transform: 'translateX(0)' }], { duration: 260, easing: 'cubic-bezier(.34,1.56,.64,1)' }); } catch (e) { } }
+// What a scout sees on a lead after a rejection (and later, how the review is going).
+function reviewCard(j, reload) {
+  const rv = j.review; if (!rv || !rv.ready) return null;
+  const card = h('div', { class: 'card', id: 'revcard' });
+  if (rv.status) {
+    card.append(h('h3', null, 'Your review request'), h('div', null, h('b', null, REV_STATE_WORDS[rv.status] || rv.status), rv.reason ? h('span', { class: 'mute' }, ' - ' + rv.reason) : null));
+    const body = h('div'); card.append(body);
+    const paint = async () => {
+      const r = await api('review_get', { findId: S.openFind }, true); body.textContent = '';
+      if (!r.ok) { body.append(msg('err', r.message || 'Could not load.')); return; }
+      body.append(reviewThread(S.openFind, r.messages, false, paint));
+      if (r.review.status === 'Open' || r.review.status === 'More info') body.append(reviewReply(S.openFind, false, () => { paint(); }, false));
+      else if (r.review.status === 'Overturned') body.append(msg('good', 'Isaiah changed the decision. This lead is now accepted, and any pay owed is on your balance.'));
+      else if (r.review.status === 'Upheld') body.append(msg('warn', 'Isaiah looked again and the rejection stands. Thank you for asking.' + (r.review.outcome ? ' Note: ' + r.review.outcome : '')));
+    };
+    paint(); return card;
+  }
+  if (j.find['Status'] !== 'Rejected') return null;
+  if (!rv.can) { return rv.why ? h('div', { class: 'mute', style: 'margin:8px 0' }, rv.why) : null; }
+  const open = h('button', { class: 'btn', onclick: () => { card.textContent = ''; card.append(reviewForm(j, reload)); card.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } }, 'Request a review');
+  card.append(h('h3', null, 'Something look off?'), h('div', { class: 'mute' }, 'If you think this was a mistake or a misunderstanding, ask Isaiah to take a second look.'), h('div', { style: 'margin-top:10px' }, open), h('div', { class: 'mute', style: 'margin-top:6px' }, rv.daysLeft + ' day' + (rv.daysLeft === 1 ? '' : 's') + ' left to ask - one review per lead'));
+  return card;
+}
+function reviewForm(j, reload) {
+  const reasons = j.review.reasons || {}, picked = { v: '' }, shots = [], out = h('div'), list = h('div'), note = h('textarea', { rows: '3', maxlength: '600', id: 'revnote', 'aria-label': 'What should we look at' });
+  const radios = REV_REASON_LIST.map(([k, t]) => h('label', { class: 'opt', style: 'margin-top:8px' }, h('input', { type: 'radio', name: 'revreason', value: k, onchange: () => { picked.v = k; } }), h('span', null, reasons[k] || t)));
+  const file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async () => {
+    const f = file.files && file.files[0]; file.value = ''; if (!f || shots.length >= 3) return;
+    const [img, sha] = await Promise.all([tinyShot(f), sha256File(f)]);
+    if (!img) { out.textContent = ''; out.append(msg('err', 'That picture could not be used. Try a screenshot.')); return; }
+    if (shots.some(x => x.sha && x.sha === sha)) { out.textContent = ''; out.append(msg('err', 'You already added that screenshot.')); return; }
+    shots.push({ img, sha }); out.textContent = ''; paintShots();
+  } });
+  const add = h('button', { type: 'button', class: 'btn', onclick: () => file.click() }, 'Add a screenshot (optional)');
+  const paintShots = () => { list.textContent = ''; shots.forEach((s, i) => list.append(h('span', { style: 'display:inline-flex;align-items:center;gap:6px;margin:6px 8px 0 0' }, h('img', { src: s.img, alt: 'Screenshot ' + (i + 1), style: 'height:56px;border-radius:6px' }), h('button', { type: 'button', class: 'btn', 'aria-label': 'Remove screenshot ' + (i + 1), onclick: () => { shots.splice(i, 1); paintShots(); } }, 'Remove')))); add.hidden = shots.length >= 3; };
+  const sendId = Math.random().toString(36).slice(2, 10);
+  const go = h('button', { class: 'btn', onclick: async () => {
+    out.textContent = '';
+    if (!picked.v) { out.append(msg('err', 'Pick what we should look at.')); shake(go); return; }
+    if (picked.v === 'other' && !note.value.trim()) { out.append(msg('err', 'Tell us what happened.')); shake(note); return; }
+    go.disabled = true;
+    const r = await api('review_request', { findId: S.openFind, reason: picked.v, note: note.value, proofs: shots.map(s => ({ img: s.img, sha: s.sha })), sendId });
+    go.disabled = false;
+    if (r.ok) { toast('Review request sent'); reload(); } else { out.append(msg('err', r.message || 'Could not send.')); shake(go); }
+  } }, 'Send request');
+  return h('div', null, h('h3', null, 'Request a review'), h('div', { class: 'mute' }, 'Tell us what looks off and Isaiah will take a second look. You will get an email receipt.'), h('div', { role: 'radiogroup', 'aria-label': 'What should we look at' }, ...radios),
+    h('label', { for: 'revnote', style: 'margin-top:10px;display:block' }, 'What should we look at? (optional)'), note, h('div', { style: 'margin-top:8px' }, add, file, list),
+    h('div', { class: 'row', style: 'margin-top:10px' }, go, h('button', { class: 'btn', onclick: reload }, 'Cancel')), out);
+}
+// ----- admin: the Disputes tab -----
+async function disputes(box) {
+  loading(box);
+  const j = await api('admin_reviews', undefined, true);
+  box.textContent = '';
+  if (!j.ok) { box.append(msg('err', 'Could not load.')); return; }
+  if (!j.ready) { box.append(msg('warn', 'Review requests turn on after you paste the updated finder script, run setupTabs, and redeploy.')); return; }
+  const st = j.stats, tile = (n, l) => h('div', { class: 'card', style: 'flex:1;min-width:120px;text-align:center' }, h('div', { style: 'font-size:24px;font-weight:700' }, String(n)), h('div', { class: 'mute' }, l));
+  box.append(h('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' }, tile(st.open, 'Open'), tile(st.overturned, 'Overturned'), tile(st.upheld, 'Upheld'), tile(st.avgDays == null ? '-' : st.avgDays + 'd', 'Average time to decide')));
+  const det = h('div', { class: 'card', id: 'revdetail', hidden: true });
+  const row = r => h('button', { type: 'button', class: 'card', style: 'display:block;width:100%;text-align:left;cursor:pointer;font:inherit;color:inherit', onclick: () => openOne(r.findId) }, h('b', null, r.title), h('div', { class: 'mute' }, (r.username || r.finder) + ' - ' + (r.reason || '') + ' - ' + (r.status === 'More info' ? 'waiting on scout' : r.daysOpen + ' day' + (r.daysOpen === 1 ? '' : 's') + ' open')));
+  box.append(h('h3', null, 'Needs you'), ...(j.open.length ? j.open.map(row) : [h('div', { class: 'mute' }, 'Nothing waiting. Nice.')]), det, h('h3', null, 'Resolved'), ...(j.resolved.length ? j.resolved.map(r => h('button', { type: 'button', class: 'card', style: 'display:block;width:100%;text-align:left;cursor:pointer;font:inherit;color:inherit', onclick: () => openOne(r.findId) }, h('b', null, r.title), h('div', { class: 'mute' }, (r.username || r.finder) + ' - ' + r.status + (r.outcome ? ' - ' + r.outcome : '')))) : [h('div', { class: 'mute' }, 'None yet.')]));
+  const openOne = async id => {
+    det.hidden = false; det.textContent = ''; loading(det); det.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    const d = await api('admin_review_get', { findId: id }, true); det.textContent = '';
+    if (!d.ok) { det.append(msg('err', d.message || 'Could not open.')); return; }
+    const again = () => openOne(id), done = d.review.status === 'Overturned' || d.review.status === 'Upheld', note = h('input', { maxlength: '300', placeholder: 'Note to the scout (optional)', 'aria-label': 'Note to the scout' }), out = h('div');
+    det.append(h('h3', null, d.find.title), h('div', { class: 'mute' }, 'From ' + (d.find.username || d.find.finder) + ' - rejected' + (d.find.rejectionReason ? ' (' + d.find.rejectionReason + ')' : '')),
+      h('div', { style: 'margin-top:6px' }, h('button', { class: 'btn', onclick: () => { S.openFind = id; render(); } }, 'Open the lead')), h('h4', null, 'The scout says'), reviewThread(id, d.messages, true, again));
+    if (d.check.similar.length) det.append(msg('warn', 'Your records may agree with the scout. Similar purchases: ' + d.check.similar.map(x => x.model + (x.date ? ' (' + x.date + ')' : '') + (x.price ? ' $' + x.price : '') + (x.sameLink ? ', same link' : '')).join('; ') + '.'));
+    else det.append(h('div', { class: 'mute' }, 'Your records show no similar purchase.'));
+    det.append(h('h4', null, 'What happened (cannot be edited)'), timeline(d.history, true));
+    if (!done) {
+      const addPay = h('input', { type: 'checkbox', checked: true, id: 'revpay' });
+      const decide = (outcome, force) => async () => { const r = await api('admin_review_decide', { findId: id, outcome, note: note.value, addPay: addPay.checked, force: force === true }); out.textContent = ''; if (r.ok) { toast(outcome === 'overturn' ? 'Lead accepted' + (r.payNote ? '. ' + r.payNote : '') : 'Rejection upheld'); S.tab = 'disputes'; render(); } else { out.append(msg(r.error === 'clash' ? 'warn' : 'err', r.message || 'Could not save.')); if (r.error === 'clash') out.append(h('button', { class: 'btn', onclick: decide(outcome, true) }, 'Accept anyway')); } };
+      det.append(h('h4', null, 'Reply'), reviewReply(id, true, again, true), h('h4', null, 'Decide'), note, h('label', { class: 'opt', style: 'margin-top:8px' }, addPay, h('span', null, 'Add the pay owed when I overturn')),
+        h('div', { class: 'row', style: 'margin-top:10px' }, holdBtn('Overturn and accept lead', 'ok', decide('overturn')), sureBtn('Uphold rejection', 'Tap again: keep it rejected', '', decide('uphold'))), out);
+    } else det.append(msg(d.review.status === 'Overturned' ? 'good' : 'warn', 'Closed: ' + d.review.status + (d.review.outcome ? ' - ' + d.review.outcome : '')));
+  };
+  if (S.openReview) { const id = S.openReview; S.openReview = ''; openOne(id); }
+}
+// A small card on the admin lead screen when that lead has a review request.
+function adminReviewNote(j) {
+  const rv = j.review; if (!rv || !rv.status) return null;
+  return h('div', { class: 'card' }, h('h3', null, 'Review request: ' + (REV_STATE_WORDS[rv.status] || rv.status)), h('div', { class: 'mute' }, rv.reason || ''), h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn', onclick: () => { S.openReview = S.openFind; S.openFind = null; S.tab = 'disputes'; render(); } }, 'Open in Disputes')));
+}
+// Settings > Email receipts: pick the sender from the Gmail "Send mail as" list, so a new business email needs no script update.
+async function receiptsCard(box) {
+  const card = h('div', { class: 'card' }, h('h3', null, 'Email receipts'), h('div', { class: 'mute' }, 'Scouts with a verified email get a receipt they can keep.')); box.append(card);
+  const paint = async () => {
+    const r = await api('admin_receipts', undefined, true); card.querySelectorAll('.rcbody').forEach(x => x.remove());
+    const body = h('div', { class: 'rcbody' }); card.append(body);
+    if (!r.ok) { body.append(msg('err', 'Receipts turn on after the finder script is updated.')); return; }
+    const sel = h('select', { id: 'rc_from', 'aria-label': 'Send receipts from' }, h('option', { value: '' }, 'The default address (this Google account)'), ...r.senders.map(a => h('option', { value: a, selected: a === r.from }, a)));
+    const nm2 = h('input', { id: 'rc_name', maxlength: '60', value: r.name || '', placeholder: 'Isaiah Finders' }), rp = h('input', { id: 'rc_reply', maxlength: '120', inputmode: 'email', value: r.reply || '', placeholder: 'you@example.com' }), out = h('div', { 'aria-live': 'polite' });
+    body.append(h('label', { for: 'rc_from', style: 'margin-top:10px;display:block' }, 'Send receipts from'), sel,
+      r.aliasesKnown ? h('div', { class: 'mute' }, 'To add a new business email, add it in Gmail under "Send mail as", then press Refresh list.') : msg('warn', 'Google has not given the script permission to read your Gmail sender list yet. Run setupTabs once from the script editor and accept the new permission, then press Refresh list.'),
+      h('label', { for: 'rc_name', style: 'margin-top:10px;display:block' }, 'Sender name (optional)'), nm2, h('label', { for: 'rc_reply', style: 'margin-top:10px;display:block' }, 'Replies go to (optional)'), rp,
+      h('div', { class: 'row', style: 'margin-top:10px' },
+        h('button', { class: 'btn ok', onclick: async () => { const x = await api('admin_set_settings', { settings: { receipt_from: sel.value, receipt_name: nm2.value, receipt_reply: rp.value } }); out.textContent = ''; out.append(msg(x.ok ? 'good' : 'err', x.ok ? 'Saved.' : (x.message || 'Could not save.'))); if (!x.ok) shake(sel); } }, 'Save'),
+        h('button', { class: 'btn', onclick: paint }, 'Refresh list'),
+        h('button', { class: 'btn', onclick: async () => { const x = await api('admin_receipt_test', {}); out.textContent = ''; out.append(msg(x.ok ? 'good' : 'err', x.ok ? 'A test receipt was sent to ' + x.to + '.' : (x.message || 'Could not send.'))); } }, 'Send me a test receipt')), out,
+      h('div', { class: 'mute', style: 'margin-top:8px' }, (r.quota != null ? 'Emails left today: ' + r.quota + '. ' : '') + (r.scoutsWithoutEmail ? r.scoutsWithoutEmail + ' active scout' + (r.scoutsWithoutEmail === 1 ? ' has' : 's have') + ' no verified email, so they get no receipts.' : 'Every active scout has a verified email.')),
+      r.lastFail ? msg('warn', 'The last receipt that failed to send (' + fmt(r.lastFail.at) + '): ' + r.lastFail.msg) : null);
+  };
+  paint();
+}
+
 /* ---------- the Send a lead window and its buttons ---------- */
 const SP_CSS = `.sendbtn{position:relative;display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:var(--p-tap,44px);padding:10px 16px;border:0;border-radius:14px;background:var(--p-acc);color:#fff;font:inherit;font-weight:700;cursor:pointer;box-shadow:0 4px 0 color-mix(in srgb,var(--p-acc) 55%,#000);transition:transform .14s cubic-bezier(.34,1.56,.64,1),box-shadow .14s,filter .15s;touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
 .sendbtn:hover{filter:brightness(1.07)}.sendbtn:active{transform:translateY(3px);box-shadow:0 1px 0 color-mix(in srgb,var(--p-acc) 55%,#000)}
@@ -4910,6 +5059,20 @@ const SETTING_GROUPS = [
     ['pay_remind_days', 'int', 'Days before a scout is reminded to confirm a payment', 'One reminder email goes to a scout who has not confirmed a payment after this many days. 0 turns it off.'],
     ['pay_dispute_days', 'int', 'Days a scout has to say a payment did not arrive', 'After this many days they can only message you. You can still reopen a payment.'],
     ['log_expenses', 'yesno', 'Add scout money to my Expenses', "Negotiation pay, pay for accepted links you have not bought, and bonuses, added when you mark them paid. Finder fees on bought devices stay out: they are in the device cost."]]],
+  ['Review requests', [
+    ['review_enabled', 'yesno', 'Scouts can ask for a review of a rejected lead', 'Off hides the Request a review card on rejected leads.'],
+    ['review_days', 'int', 'Days after a rejection a scout can ask', 'After this many days the card goes away.'],
+    ['review_max_open', 'int', 'Reviews one scout can have open at once', 'Stops a scout filing a pile of them. They can ask again when you answer.'],
+    ['review_proof_required', 'yesno', 'Ask for a screenshot with every review request']]],
+  ['Email receipts: which ones', [
+    ['rc_received', 'yesno', 'Lead received', 'Off by default: Gmail only lets a script send about 100 emails a day.'],
+    ['rc_opened', 'yesno', 'Lead opened by you', 'Off by default for the same reason.'],
+    ['rc_negotiation', 'yesno', 'Lead moved to In negotiation'],
+    ['rc_decision', 'yesno', 'Accepted or rejected, with the reason'],
+    ['rc_bought', 'yesno', 'Device bought'],
+    ['rc_paid', 'yesno', 'Payment sent'],
+    ['rc_review', 'yesno', 'Review requested and decided'],
+    ['rc_weekly', 'yesno', 'Weekly statement (Sunday evening)', 'What you owe, what you paid and what is waiting. Off by default.']]],
   ['Invites', [
     ['finder_site_url', 'text', 'Address of the finder site (optional)', 'Used in the invite message. Leave empty to use the address you are on now.']]],
   ['Auto-save and limits', [
@@ -4994,6 +5157,7 @@ async function adminSettings(box) {
     });
     box.append(card);
   });
+  receiptsCard(box);
   const noteBox = h('input', { type: 'checkbox', id: 'set_notedock', checked: noteOn(), onchange: e => noteSetOn(e.target.checked) });
   box.append(h('div', { class: 'card' }, h('h3', null, 'Notifications'), h('label', { class: 'opt', style: 'margin-top:10px' }, noteBox, h('span', null, h('b', null, 'Show notification bubbles'), h('div', { class: 'mute' }, 'Payout requests, disputes, payment messages, new leads and price suggestions. Bubbles on wide screens, a small pull-down tab on phones. Applies at once and is saved on this device only.')))));
   reasonsEditor(box, j.reasons);
@@ -5111,7 +5275,7 @@ function draw(notice) {
   if (S.brief && S.role === 'finder') { closeSend(true); briefing(app); return; }
   if ((S.tour || S.help) && S.role === 'finder' && !acting) { if (S.help) loadTour().then(() => { if (S.help && !S.tour && app.isConnected) { app.textContent = ''; helpHub(app); } }); tourScreen(app); return; }
   const content = h('div');
-    const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['board', 'Scoreboard'], ['guide', 'Price guide'], ['news', 'Announcements'], ['finders', 'Finders'], ['settings', 'Settings'], ['look', 'Appearance']] : [['home', 'Home'], ['rewards', 'Rewards'], ['mine', 'My leads'], ['prices', 'Price targets'], ['earn', 'Earnings'], ['news', 'Announcements'], ['profile', 'Profile']];
+    const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['disputes', 'Disputes'], ['board', 'Scoreboard'], ['guide', 'Price guide'], ['news', 'Announcements'], ['finders', 'Finders'], ['settings', 'Settings'], ['look', 'Appearance']] : [['home', 'Home'], ['rewards', 'Rewards'], ['mine', 'My leads'], ['prices', 'Price targets'], ['earn', 'Earnings'], ['news', 'Announcements'], ['profile', 'Profile']];
   const bar = h('div', { class: 'tabs', role: 'tablist', onkeydown: e => { if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; const t = $$('.tab', bar), i = t.indexOf(e.target); if (i < 0) return; e.preventDefault(); t[(i + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : t.length - 1)) % t.length].focus(); } }, tabsFor.map(([k, t]) => h('button', { class: 'tab', role: 'tab', 'data-tab': k, 'aria-selected': String(S.tab === k && !S.openFind), onclick: () => { S.tab = k; S.openFind = null; render(); } }, t)));
   // Phones show four tabs and "More"; wider screens show them all.
   if (S.role === 'finder' || acting) {
@@ -5127,7 +5291,7 @@ function draw(notice) {
   else app.append(bar, content);
   const adminView = S.role === 'admin' && !acting;
   if (adminView && !S.openFind && !HOST.classList.contains('fp-embed')) app.insertBefore(searchBar(), content);
-  if (adminView) { checkPayRequests(); checkPayEvents(); matchPop(); }
+  if (adminView) { checkPayRequests(); checkPayEvents(); matchPop(); api('admin_reviews').then(r => { const b = r && r.ok && r.stats && r.stats.open ? $('.tab[data-tab="disputes"]') : null; if (b && !b.querySelector('.revbadge')) b.append(h('span', { class: 'revbadge', style: 'margin-left:6px;padding:0 6px;border-radius:9px;background:var(--p-bad,#c0392b);color:#fff;font-size:12px' }, String(r.stats.open))); }).catch(() => { }); }
   noteDock();
   countNews();
   countPrices();
@@ -5143,6 +5307,7 @@ function draw(notice) {
     else if (S.tab === 'settings') return adminSettings(content);
     else if (S.tab === 'sched') return schedule(content);
     else if (S.tab === 'payouts') return payouts(content);
+    else if (S.tab === 'disputes') return disputes(content);
     else if (S.tab === 'board') return scoreboard(content);
     else if (S.tab === 'guide') return guideEditor(content);
     else if (S.tab === 'earn') return earnings(content);
@@ -5220,7 +5385,7 @@ function fsFix(w, vocab) {
 }
 function fsCommands() {
   const go = t => () => goTab(t);
-  return [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['board', 'Scoreboard'], ['guide', 'Price guide'], ['news', 'Announcements'], ['finders', 'Finders'], ['settings', 'Settings'], ['look', 'Appearance']].map(([k, t]) => fsDoc('Go to', t, '', '', go(k), []))
+  return [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['disputes', 'Disputes'], ['board', 'Scoreboard'], ['guide', 'Price guide'], ['news', 'Announcements'], ['finders', 'Finders'], ['settings', 'Settings'], ['look', 'Appearance']].map(([k, t]) => fsDoc('Go to', t, '', '', go(k), []))
     .concat(['Pending', 'In negotiation', 'Accepted', 'Rejected', 'All'].map(st => fsDoc('Go to', st + ' leads', 'Queue', '', () => { S.filter = st; goTab('queue'); }, ['show'])))
     .concat(fsDoc('Go to', 'Sign out', '', '', () => signOut(false), ['log out']));
 }
