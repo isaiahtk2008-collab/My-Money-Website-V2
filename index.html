@@ -5852,7 +5852,46 @@ button:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:2px so
 @keyframes drain{to{transform:scaleX(0)}}
 .shk{animation:shk .4s}
 @media(min-width:921px){.chartcard{gap:10px}.top{gap:12px}.big{font-size:38px}.main{gap:22px}.chartcol{gap:8px}.side{width:300px}.panel{gap:8px}.hero .v{font-size:28px;margin-top:0}.hero .d,.hero .s{font-size:12.5px}.tr{min-height:30px;font-size:13px;grid-template-columns:1fr 60px 60px 64px}.tr.h{min-height:24px}.btn{min-height:38px}.lc{min-height:38px}.nb{height:38px}.foot{flex-wrap:nowrap;gap:12px}.lt{flex:1 1 auto;min-width:0}.lc{padding:0 8px}.fn{font-size:12px}.hero .vr{display:flex;align-items:center;justify-content:space-between;gap:8px}.hero .hbtns{margin:0}.btns2{display:flex;gap:6px}.btns2 .btn{min-height:34px;padding:0 12px;font-size:13px;white-space:nowrap}.big{font-size:32px}.chartcard{gap:12px}.tr span:first-child{white-space:nowrap}.side{width:318px}}
-@media(min-width:921px){.main{align-items:stretch}.side{width:300px;display:flex;flex-direction:column}.side .tbl{flex:1}.side .tr.tot{margin-top:auto}.panel{gap:14px}.hero .v{font-size:30px}.hero .s{color:var(--muted);font-weight:500;margin-top:2px}.tr{min-height:36px;border-top:0;grid-template-columns:1fr 58px 58px 62px;font-weight:500;font-size:13px}.tr.h{min-height:26px;font-weight:600}.tr>span:nth-child(2),.tr>span:nth-child(3){color:var(--muted)}.tr.h>span:nth-child(n+2){color:var(--muted)}.tr>span:last-child{font-weight:700}.tr.tot{border-top:var(--ap3-w,1px) solid var(--line);margin-top:6px;padding-top:4px;font-weight:700}.tr.tot>span:nth-child(2),.tr.tot>span:nth-child(3){color:var(--ink)}}`;
+@media(min-width:921px){.main{align-items:stretch}.side{width:300px;display:flex;flex-direction:column}.side .tbl{flex:1}.side .tr.tot{margin-top:auto}.panel{gap:14px}.hero .v{font-size:30px}.hero .s{color:var(--muted);font-weight:500;margin-top:2px}.tr{min-height:36px;border-top:0;grid-template-columns:1fr 58px 58px 62px;font-weight:500;font-size:13px}.tr.h{min-height:26px;font-weight:600}.tr>span:nth-child(2),.tr>span:nth-child(3){color:var(--muted)}.tr.h>span:nth-child(n+2){color:var(--muted)}.tr>span:last-child{font-weight:700}.tr.tot{border-top:var(--ap3-w,1px) solid var(--line);margin-top:6px;padding-top:4px;font-weight:700}.tr.tot>span:nth-child(2),.tr.tot>span:nth-child(3){color:var(--ink)}}@media(max-width:560px){
+.chartcard{gap:12px}
+.big{font-size:44px}
+.dl{margin-top:6px}
+.top{gap:12px}
+.rng{width:100%;flex-wrap:wrap;gap:10px}
+#rseg{flex:1 1 100%;min-width:0;order:1}
+#rseg .seg{display:flex;width:100%;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+#rseg .seg::-webkit-scrollbar{display:none}
+#rseg .seg button{flex:1 0 auto;padding:0 13px}
+.seg.fold:not(:hover):not(:focus-within) button[aria-pressed=false]{display:inline-flex}
+.seg.fold:not(:hover):not(:focus-within) button[aria-pressed=true]{background:transparent;box-shadow:none}
+.seg.fold:not(:hover):not(:focus-within) .glide{opacity:1!important}
+.rng>.navb,.rng>.pop{order:2}
+.bar{gap:10px}
+.bar .g{width:100%;gap:10px}
+.bar .g:first-child>span{flex:1 1 0}
+.bar .g:first-child .seg{display:flex;width:100%}
+.bar .g:first-child .seg button{flex:1}
+.bar .g:last-child{justify-content:space-between}
+.main{gap:14px}
+#chart svg{touch-action:none}
+.foot{gap:10px}
+.foot .navb{width:100%}
+.foot .nb{flex:1;min-width:0}
+.fn{font-size:11.5px;line-height:1.35}
+.side{background:var(--surface2);border:var(--ap3-w,1px) solid var(--line);border-radius:18px;padding:14px 14px 8px}
+.hero .v{font-size:32px}
+.tr{grid-template-columns:minmax(0,1fr) 54px 58px 64px;gap:4px;font-size:12.5px}
+.tr span:first-child{min-width:0}
+.btns2 .btn{min-height:46px}
+.bar,.tbl,.btns2,.fn,.foot .navb,.sidebar-t,#show,.hero .vr+*{display:none!important}
+.main.shut .side{display:block}
+.rng>.navb,.rng>.pop{display:none!important}
+#rseg .seg{overflow-y:hidden;align-items:center}
+.side{padding:14px}
+.hero .d{min-height:0}
+.hero .s{margin-top:4px}
+}
+`;
 const NWX_HTML=String.raw`<section class="chartcard" aria-label="Net worth over time">
  <div class="top">
   <div><div class="lab" id="lab">Net worth</div><div class="big" id="big">$0</div><div class="dl" id="delta"></div></div>
@@ -6045,7 +6084,7 @@ $('copy').onclick=async()=>{const A=Math.min(S.A,S.B),B=Math.max(S.A,S.B),a=S.cm
   const rod=new ResizeObserver(()=>draw());rod.observe($('chart'));ros.push(rod);
   function fit(){if(!host.isConnected)return;const xp=host.classList.contains('nwx-xpd');
     if(xp){const p=clamp(innerHeight-300,200,900);if(M.ph!==p){M.ph=p;draw()}return}
-    if(innerWidth<=920){if(M.ph!==250){M.ph=250;draw()}return}
+    if(innerWidth<=920){const q=innerWidth<=560?clamp(Math.round(innerHeight*.4),260,340):250;if(M.ph!==q){M.ph=q;draw()}return}
     M.ph=130;draw();const box=host.parentElement||host,col=root.querySelector('.chartcol'),side=root.querySelector('.side');
     const bottom=box.getBoundingClientRect().bottom+scrollY,e=Math.max(0,innerHeight-8-bottom),sl=side.offsetParent?Math.max(0,side.offsetHeight-col.offsetHeight):0;
     const p=clamp(130+e+sl,130,700);if(p!==M.ph){M.ph=p;draw()}}
@@ -6091,7 +6130,7 @@ function vNetWorth(){
   const catRows=cats.length?cats.map(c=>{const last=c.h[c.h.length-1];return `<div class="li" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center"><div style="flex:1 1 160px;min-width:0"><b>${esc(c.name)}</b><small class="muted" style="display:block">${c.type==='asset'?'Asset':'Liability'} · last set ${last?fdy(pd(last.d)):'never'}</small></div><input type="text" inputmode="decimal" id="nw-u-${esc(c.id)}" value="${last?last.v:''}" aria-label="New value for ${esc(c.name)}" style="width:120px"><button type="button" class="btn sec" data-nw="upd" data-v="${esc(c.id)}">Update</button><button type="button" class="btn sec" data-nw="del" data-v="${esc(c.id)}" aria-label="Remove ${esc(c.name)}">Remove</button></div>`}).join(''):'<p class="muted" style="margin:0 0 12px">None yet. Add rent, a car, a loan or anything else.</p>';
   const fixRows=cash.fixes.map((f,i)=>`<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span style="flex:1">${fdy(pd(f.d))}: set to ${M(f.amt)}</span><button type="button" class="btn sec" data-nw="delfix" data-v="${i}">Remove</button></div>`).join('');
   const days=dm.pts,hasChart=days.length>=2;
-  const html=`<div id="nwroot" data-bx-group="net-worth" style="display:flex;flex-direction:column;gap:18px">
+  const html=`<div id="nwroot" data-bx-group="net-worth" style="display:flex;flex-direction:column;gap:18px"><style>@media(max-width:560px){.nwtx small{display:none!important}#nwroot>section[data-bx-name="net worth chart"]{order:-2;padding:14px 12px!important}#nwroot>#nwsrc{order:-1}}</style>
   ${card('Where it all comes from',srcBody,`<span class="nwchip" title="Stock plus owed to you, as a share of your assets">Business share <b>${pct(bshare)}</b></span>`,'').replace('<section class="card ','<section id="nwsrc" class="card ')}
   <section class="card" data-bx-name="net worth chart" style="padding:16px 20px">${hasChart?'<div id="nwxh"></div>':'<div class="empty">Not enough history yet to draw a chart. It fills in as you log more days.</div>'}<small class="muted" style="display:none"></small></section>
   <div class="grid g2">
