@@ -2,6 +2,9 @@
 # Checks the "Fill it in for me" card: paste text fills the form (both lead types), filled boxes are marked, a link that cannot be read gives a friendly hint.
 import json, subprocess, pathlib, time
 from playwright.sync_api import sync_playwright
+import sys as _s, pathlib as _p
+_s.path.insert(0, str(_p.Path(__file__).resolve().parent / 'helpers'))
+from finder_ui import open_send
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails, passed = [], 0
 def check(n, c, x=''):
@@ -23,7 +26,7 @@ TXT = "iPhone 13 Pro 256GB - Graphite\nCA$480\nListed 3 days ago in Mississauga,
 def to_send(pg):
     # Finders land on Home; open the lead form from there.
     pg.wait_for_selector('#hl, #qn')
-    if pg.locator('#qn').count() == 0: pg.get_by_role('tab', name='Send a lead').click()
+    if pg.locator('#url').count() == 0: open_send(pg)
     pg.wait_for_selector('#qn')
 try:
     with sync_playwright() as p:
@@ -49,7 +52,7 @@ try:
         pg.select_option('#dev', 'Phone')
         # a link that cannot be read gives a friendly hint
         pg.fill('#url', 'https://www.facebook.com/marketplace/item/123456789012/'); pg.dispatch_event('#url', 'change')
-        ok = poll(lambda: 'paste the listing text' in pg.evaluate("%s.querySelector('form').innerText" % SH))
+        ok = poll(lambda: 'paste the listing text' in pg.evaluate("%s.querySelector('.lead-form').innerText" % SH))
         check('unreadable link gives the paste or screenshot hint', ok)
         # screenshot: reads text on the device and fills the form (needs the files in finder-portal/ocr)
         import os, tempfile
@@ -70,9 +73,11 @@ try:
         pg3 = b.new_page(viewport={'width': 390, 'height': 900}); pg3.on('pageerror', lambda e: errs.append(str(e)))
         pg3.add_init_script("if (!sessionStorage.getItem('fp.token')) { sessionStorage.setItem('fp.role','finder');sessionStorage.setItem('fp.token','%s');sessionStorage.setItem('fp.name','Sam');sessionStorage.setItem('fp.fid','%s') }" % (info['token'], info['fid']))
         from urllib.parse import quote
-        pg3.goto(url + '&text=' + quote('Dell XPS 13 laptop 16GB RAM $500 https://www.kijiji.ca/v-laptop/mississauga/dell/1234567890')); pg3.wait_for_selector('#qn')
+        pg3.goto(url + '&text=' + quote('Dell XPS 13 laptop 16GB RAM $500 https://www.kijiji.ca/v-laptop/mississauga/dell/1234567890')); pg3.wait_for_selector('#url')   # a shared link opens the Send a lead window by itself
         ok = poll(lambda: 'kijiji.ca' in (val(pg3, 'url') or ''))
         check('shared link lands in the link box', ok, val(pg3, 'url'))
+        pg3.wait_for_selector('input[name=lt]', state='visible'); pg3.check('input[name=lt][value=sent]')   # the details wait until the scout says what they did
+        poll(lambda: val(pg3, 'qn'))
         check('shared text fills the details and the address is cleaned', 'Dell' in (val(pg3, 'qn') or '') and 'text=' not in pg3.url, (val(pg3, 'qn'), pg3.url))
         check('no page errors', not errs, errs)
         b.close()

@@ -26,3 +26,16 @@ def hold(btn, ms=1300):
     """Press and hold a confirm button. Money and delete buttons ask for about a second of holding instead of a second tap."""
     btn.scroll_into_view_if_needed(); box = btn.bounding_box(); pg = btn.page
     pg.mouse.move(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2); pg.mouse.down(); pg.wait_for_timeout(ms); pg.mouse.up()
+
+def open_send(pg, kind='sent', link=None):
+    """Open the Send a lead window with its button (it is no longer a tab). The form shows its steps one at a time,
+    so this also pastes a link and picks what the scout did (kind='' to stop after the link, kind=None to stop at step 1)."""
+    import time as _t
+    pg.locator('.sendbtn').first.click(); pg.wait_for_selector('#url')
+    if link is not False and not pg.input_value('#url'):
+        pg.fill('#url', link or 'https://www.facebook.com/marketplace/item/%d/' % int(_t.time() * 1000)); pg.dispatch_event('#url', 'change')
+        pg.wait_for_selector('input[name=lt]', state='visible')
+    if kind: pg.check('input[name=lt][value=%s]' % kind)
+
+def close_send(pg):
+    pg.get_by_role('button', name='Close').click()

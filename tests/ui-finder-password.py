@@ -24,7 +24,7 @@ try:
         check('mismatch is refused', 'do not match' in main())
         pg.fill('#pw_again', 'brand-new-secret-9'); go()
         check('changed', 'Password changed' in main(), main()[-600:])
-        pg.get_by_role('tab', name='Send a lead').click(); time.sleep(1); open_tab(pg, 'Profile'); time.sleep(1.2)
+        open_tab(pg, 'My leads'); time.sleep(1); open_tab(pg, 'Profile'); time.sleep(1.2)
         check('still signed in, and the weekly wait shows', 'change your password again on' in main(), main()[-600:])
         pg.get_by_role('button', name='Sign out').click(); time.sleep(0.8)
         pg.fill('#fid', a['finderId']); pg.fill('#pw', 'brand-new-secret-9'); pg.get_by_role('button', name='Sign in').click(); time.sleep(1.5)

@@ -3,7 +3,7 @@
 import json, subprocess, pathlib, re, time
 from playwright.sync_api import sync_playwright
 import sys; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / 'helpers'))
-from finder_ui import sign_up, open_tab
+from finder_ui import sign_up, open_tab, open_send, close_send
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails, passed = [], 0
 def check(n, c, x=''):
@@ -23,8 +23,8 @@ def text(pg): return pg.evaluate("document.querySelector('#mount > div').shadowR
 def to_send(pg):
     # Finders land on Home; open the lead form from there.
     pg.wait_for_selector('#hl, #qn')
-    if pg.locator('#qn').count() == 0: pg.get_by_role('tab', name='Send a lead').click()
-    pg.wait_for_selector('#qn')
+    if pg.locator('#url').count() == 0: open_send(pg)
+    pg.wait_for_selector('#qn'); close_send(pg)
 try:
     with sync_playwright() as p:
         b = p.chromium.launch(); pg = b.new_page(viewport={'width': 390, 'height': 800}); errs = []
@@ -32,7 +32,7 @@ try:
         # finder who has phone alerts on, so the Profile screen shows the extra card that used to print "null"
         pg.add_init_script("sessionStorage.setItem('fp.role','finder');sessionStorage.setItem('fp.token','%s');sessionStorage.setItem('fp.name','Sam');sessionStorage.setItem('fp.fid','%s')" % (info['token'], info['fid']))
         pg.goto(url); to_send(pg)
-        for tab in ['Drafts', 'My leads', 'Earnings', 'Profile', 'Send a lead']:
+        for tab in ['My leads', 'Earnings', 'Profile']:
             open_tab(pg, re.compile(tab)); time.sleep(0.6)
             t = text(pg)
             check('no stray null/undefined on ' + tab, not BAD.search(t), t[-200:])

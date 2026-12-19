@@ -2,6 +2,9 @@
 # Checks the meetup times layout: open times as chips, each unavailable stretch as one gray line.
 import json, subprocess, pathlib, time, os
 from playwright.sync_api import sync_playwright
+import sys as _s, pathlib as _p
+_s.path.insert(0, str(_p.Path(__file__).resolve().parent / 'helpers'))
+from finder_ui import open_send
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails, passed = [], 0
 def check(n, c, x=''):
@@ -20,7 +23,7 @@ SH = "document.querySelector('#mount > div').shadowRoot"
 def to_send(pg):
     # Finders land on Home; open the lead form from there.
     pg.wait_for_selector('#hl, #qn')
-    if pg.locator('#qn').count() == 0: pg.get_by_role('tab', name='Send a lead').click()
+    if pg.locator('#url').count() == 0: open_send(pg)
     pg.wait_for_selector('#qn')
 try:
     with sync_playwright() as p:
