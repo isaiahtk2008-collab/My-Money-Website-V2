@@ -647,6 +647,19 @@ function login_(body) {
   return { ok: true, token: s.token, expires: s.expires, name: f['Username'] || f['Name'], username: f['Username'] || '', finderId: f['Finder ID'], adminActing: isAdmin };
 }
 
+// Speed: a sign-in that asks for it (wantBoot) gets the first screens in the same answer, so the site does not make a second trip right after signing in.
+// If anything in it fails the sign-in still works and the site loads the screens the usual way.
+function withBoot_(r, body, role) {
+  if (!r || r.ok !== true || !body || body.wantBoot !== true) return r;
+  try {
+    if (role === 'admin') r.boot = adminBoot_({ role: 'admin', id: 'admin', actor: 'admin', actorId: 'admin', actingAs: '' }, { full: true });
+    else {
+      const acting = r.adminActing === true, id = r.finderId;
+      r.boot = finderBoot_({ role: 'finder', id: id, actor: acting ? 'admin' : 'finder', actorId: acting ? 'admin' : id, actingAs: acting ? id : '' });
+    }
+  } catch (e) { delete r.boot; }
+  return r;
+}
 function adminLogin_(body) {
   // A stranger typing wrong passwords pauses this screen. A long admin password (16+ characters, far too long to guess) still gets in during a pause, so you are not locked out.
   if (adminPaused_() && !(String(body.password || '').length >= 16 && adminPwOk_(body.password))) return { ok: false, error: 'busy', message: 'Too many wrong admin passwords. Try again in a few minutes.' };
@@ -3869,10 +3882,10 @@ function doPost(e) {
     if (a === 'version') return json(versionFor_(body));
     if (needsLock_(a, body)) { lock.waitLock(20000); held = true; }
     if (a === 'activate') { const r = activate_(body); if (r.ok) bumpVer_(['all']); return json(r); }
-    if (a === 'login') return json(login_(body));
+    if (a === 'login') return json(withBoot_(login_(body), body, 'finder'));
     if (a === 'check_invite') return json(checkInvite_(body));
     if (a === 'check_username') return json(checkUsername_(body));
-    if (a === 'admin_login') return json(adminLogin_(body));
+    if (a === 'admin_login') return json(withBoot_(adminLogin_(body), body, 'admin'));
     const c = ctxFor_(body);
     if (!c) return json({ ok: false, error: 'auth' });
     if (held) VER_ = { a: a, body: body, c: c };

@@ -332,3 +332,16 @@ Built so a scout can trust the site: they get an email record of each step, they
 - **New sheet bits, far right, blank = normal:** `Finds`: `Review Status`, `Review Reason`, `Review At`, `Review Resolved At`, `Review Outcome`, `Admin Opened At`. New tab `Finder Review Messages`. New settings: `review_enabled`, `review_days`, `review_max_open`, `review_proof_required`, `rc_*` switches, `receipt_from`, `receipt_name`, `receipt_reply`.
 - **Install:** paste the new script, run `setupTabs` (accept the new Gmail permission Google asks for), run `selfCheck`, redeploy as a New version. Until `setupTabs` has run, scouts see no review card and the Disputes tab says it is not switched on.
 - Tests: `node tests/finder-review-requests.test.mjs` and `python3 tests/ui-finder-review.py` (phone and desktop).
+
+## Speed: the 400 millisecond rule (Doherty threshold)
+
+People stay in flow when the site answers within about 0.4 seconds, so every tap either changes something on screen in that time or shows progress at once.
+
+- **Signing in.** The button turns into "Signing in..." the moment it is pressed. The site also sends a tiny `ping` as the page opens and when it comes back to the front (at most every 4 minutes) to wake the Google script before the first real tap. A sign-in that sends `wantBoot: true` gets the first screens in the same answer (`withBoot_` in the script), so there is no second trip. Old pages that do not ask get exactly what they always got, and if building those screens fails the sign-in still works.
+- **Links.** A link already in the scout's own list is recognised on the device at once (the sheet still confirms behind it). "Checking the link..." and "Reading the link..." appear after a quarter of a second.
+- **Screenshots.** The reader's files (about 7 MB, once) are saved quietly a few seconds after a scout signs in (not on Data Saver or a slow connection). Reading shows a real progress bar.
+- **Admin lead page.** Accept, Reject, In negotiation and Pending inside a lead work like the Queue: the status shows at once and saves behind it, with Undo, "Accept anyway" if a meetup clashes, and a "Next pending lead" button.
+- **After a save** only the screens a lead change can affect are marked old (before, every saved screen was thrown away). The reload that follows a change fetches the five main admin screens, not all twelve, and waits until saves have gone out.
+- **Slow writes** (payments, notes, settings, goals) show a "Saving..." chip after a tenth of a second.
+- **Speed check** (admin Settings): the last 50 calls to the sheet, worst first, with anything over 0.4 seconds flagged and a Copy report button. Only the action name and the time are kept, in memory, never what was sent.
+- Not done on purpose: meetup times are not pre-loaded when Send a lead opens, because each lookup uses Google Maps, which has a daily limit. Toggles and sliders keep their slower, deliberate animation.

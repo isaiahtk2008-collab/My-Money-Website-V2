@@ -333,13 +333,15 @@ let CGEN = 0;
 function clearCache(actions) {
   CGEN++;
   const admin = !!S.role;   // both sides keep their copies and reload in one request
-  if (!actions) { if (admin) { CACHE.forEach(v => { v.t = 0; }); refreshAll(); } else CACHE.clear(); return; }
+  if (!actions) { if (admin) { CACHE.forEach(v => { v.t = 0; }); refreshAll(true); } else CACHE.clear(); return; }
   CACHE.forEach((v, k) => { if (actions.indexOf(k.split('|')[0]) >= 0) { if (admin) v.t = 0; else CACHE.delete(k); } });
-  if (admin && actions.length) refreshAll();
+  if (admin && actions.length) refreshAll(false);
 }
 // One request reloads every admin screen; the open screen redraws once if anything changed. Several changes in a row share one reload.
 let RA_T = null;
-function refreshAll() { clearTimeout(RA_T); RA_T = setTimeout(async () => { const before = snapKey(); await prefetch(true); noteDock(); if (snapKey() !== before) staleChanged(); }, 600); }
+// Speed: after one change only the five main admin screens are reloaded (not all twelve), and never while saves are still going out, so the reload does not slow the next tap. Other screens are marked old and refresh quietly the moment they are opened.
+let RA_TRIES = 0;
+function refreshAll(full) { clearTimeout(RA_T); RA_T = setTimeout(async () => { if ((SAVE.run || SAVE.ops.length) && RA_TRIES++ < 8) { refreshAll(full); return; } RA_TRIES = 0; const before = snapKey(); await prefetch(true, full !== true); noteDock(); if (snapKey() !== before) staleChanged(); }, 600); }
 const snapKey = () => { let x = ''; CACHE.forEach((v, k) => { x += k.length + ':' + v.j.length + ';'; }); return x + CGEN; };
 // Stale-while-revalidate: a screen whose copy is older than 2 minutes (but under 10) opens at once from that copy and is refreshed quietly behind it, instead of making you wait for the server.
 // Only plain lists are allowed to do this. Anything that must be exact right now (free meetup times, one lead's notes, link previews) always asks the server.
@@ -370,18 +372,24 @@ function refreshQuietly(action, data, ck) {
     if (!old || old.j !== nj) setTimeout(noteDock, 0);
   }).catch(() => { }).finally(() => { REFRESHING.delete(ck); });
 }
+let WRITING = 0;
+const QUIET_WRITES = ['submit', 'send_failed', 'news_seen', 'tour_seen', 'welcome_seen', 'game_seen', 'pay_viewed', 'check_dup', 'report_read', 'ping', 'version', 'logout', 'login', 'admin_login', 'check_invite', 'check_username', 'activate'];
 async function api(action, data, force) {
   const reading = READS.indexOf(action) >= 0, ck = reading ? cacheKey(action, data) : '';
   if (reading && !force) {
     const hit = CACHE.get(ck);
     if (hit) {
       const age = Date.now() - hit.t;
-      if (age < FRESH_MS) return JSON.parse(hit.j);
-      if (age < staleMax() && STALE_OK.indexOf(action) >= 0) { refreshQuietly(action, data, ck); return JSON.parse(hit.j); }
+      if (age < FRESH_MS) { SPEED_HITS.n++; return JSON.parse(hit.j); }
+      if (age < staleMax() && STALE_OK.indexOf(action) >= 0) { SPEED_HITS.n++; refreshQuietly(action, data, ck); return JSON.parse(hit.j); }
     }
   }
   const gen = CGEN;
-  const j = await apiRaw(action, data);
+  // A change that is not instant (payments, notes, settings, goals...) shows "Saving..." after a tenth of a second, so a slow answer from the sheet never looks like nothing happened.
+  const loud = !reading && QUIET_WRITES.indexOf(action) < 0;
+  let j;
+  if (loud) { WRITING++; setTimeout(() => { if (WRITING) drawSaving(); }, 120); }
+  try { j = await apiRaw(action, data); } finally { if (loud) { WRITING--; drawSaving(); } }
   if (reading && j && j.ok) { if (gen === CGEN || force) CACHE.set(ck, { t: Date.now(), j: JSON.stringify(j) }); }
   else if (!reading && action !== 'check_dup') { clearCache(AFFECTS[action]); if (AFFECTS[action] === LEAD_SCREENS && j && j.ok) setTimeout(warmAllLeads, 400); if (j && j.ok) expenseToast(j); }
   return j;
@@ -409,12 +417,12 @@ function warmAllLeads() {
 }
 function screenList() { return S.role === 'admin' && !S.asFinder ? [['admin_finds', { status: 'Pending' }], ['admin_avail'], ['admin_payouts'], ['admin_scoreboard'], ['admin_finders'], ['admin_finds', { status: '' }, 'admin_finds_all'], ['price_guide'], ['announcements'], ['admin_avatars'], ['admin_rates'], ['admin_alerts'], ['admin_matches'], ['admin_settings'], ['admin_blocked']] : [['my_finds'], ['my_payouts'], ['profile'], ['price_guide'], ['announcements']]; }
 // One request fetches the usual first screens together and fills the screen cache (one server start-up instead of four or five).
-function seedCache(boot) {
+function seedCache(boot, partial) {
   const adminSide = S.role === 'admin' && !S.asFinder, now = Date.now();
   screenList().forEach(([a, d, f]) => { const j = boot && boot[f || a]; if (j && j.ok) { CACHE.set(cacheKey(a, d), { t: now, j: JSON.stringify(j) }); if (a === 'price_guide') applyGuide(j); } });
   setTimeout(noteDock, 0);
   if (adminSide && boot && boot.admin_finds_all && boot.admin_finds_all.ok) LEADS_N = boot.admin_finds_all.allCount;
-  if (S.token) { try { (adminSide ? sessionStorage : localStorage).setItem(BOOT_KEY, JSON.stringify({ tok: S.token, t: now, boot: boot })); } catch (e) { } }
+  if (S.token && !partial) { try { (adminSide ? sessionStorage : localStorage).setItem(BOOT_KEY, JSON.stringify({ tok: S.token, t: now, boot: boot })); } catch (e) { } }
   return adminSide;
 }
 const BOOT_KEY = 'fp.boot';
@@ -423,14 +431,16 @@ function seedFromSaved() {
   if (!S.token) return;
   try { const o = JSON.parse(sessionStorage.getItem(BOOT_KEY) || localStorage.getItem(BOOT_KEY) || 'null'); if (!o || o.tok !== S.token || !o.boot) return; seedCache(o.boot); CACHE.forEach(v => { v.t = Math.min(v.t, o.t); }); } catch (e) { }
 }
-let BOOTING = false;
-async function prefetch(force) {
+let BOOTING = false, BOOT_IN_LOGIN = false;
+async function prefetch(force, partial) {
   if (BOOTING) return; BOOTING = true;
   const tok = S.token, adminSide = S.role === 'admin' && !S.asFinder;
   try {
-    const boot = await apiRaw(adminSide ? 'admin_boot' : 'finder_boot', adminSide ? { full: true } : undefined);
+    // The sign-in answer already carried the first screens, so this time only the change marker is read (one trip saved).
+    const boot = BOOT_IN_LOGIN && !force ? null : await apiRaw(adminSide ? 'admin_boot' : 'finder_boot', adminSide ? { full: !partial } : undefined);
+    BOOT_IN_LOGIN = false;
     if (S.token !== tok) return;
-    if (boot && boot.ok) { seedCache(boot); setTimeout(warmAllLeads, 300); }
+    if (boot && boot.ok) { seedCache(boot, adminSide && partial); setTimeout(warmAllLeads, 300); }
     const v = await apiRaw('version'); if (v && v.ok && S.token === tok) S.ver = v.v;
   } catch (e) { } finally { BOOTING = false; }
 }
@@ -476,7 +486,21 @@ function notePending(action, j) {
   if (q && q.ok && q.counts) { setPending(q.counts.Pending || 0); if (q.allCount !== undefined) LEADS_N = q.allCount; }
 }
 const MOVES_PENDING = ['admin_set_status', 'admin_bulk_status', 'admin_mark_purchased', 'admin_match_confirm', 'admin_unpurchase', 'admin_block_seller'];
+// Speed check: every call to the sheet is timed (name and milliseconds only, never what was sent) and the last 50 are kept in memory for the admin Settings "Speed check" card.
+const SPEED = [], SPEED_HITS = { n: 0 }, SLOW_MS = 400;
+function noteSpeed(action, ms, ok) { SPEED.push({ a: action, ms: ms, ok: !!ok, t: Date.now() }); if (SPEED.length > 50) SPEED.shift(); }
 async function apiRaw(action, data) {
+  const t0 = Date.now(), j = await apiRaw0(action, data);
+  noteSpeed(action, Date.now() - t0, j && j.ok);
+  return j;
+}
+// Google's script goes to sleep when nobody uses it and the first call after that is slow. A tiny "ping" as the sign-in screen opens (and when the page comes back to the front) wakes it before the first real tap.
+let LAST_PING = 0;
+function warmScript(force) {
+  const n = Date.now(); if (!force && n - LAST_PING < 240000) return;
+  LAST_PING = n; apiRaw('ping').catch(() => { });
+}
+async function apiRaw0(action, data) {
   const body = Object.assign({ action: action }, data || {});
   if (S.token) body.token = S.token;
   if (S.role === 'admin' && S.asFinder && action.indexOf('admin_') !== 0) body.asFinder = S.asFinder;
@@ -533,8 +557,10 @@ function signedIn(role, j) {
   // Remember who signed in on this device (ID and username only, never the password) so the sign-in box can remind them.
   if (role === 'finder' && !j.adminActing && j.finderId) lsSet(HINT_KEY, { id: j.finderId, un: j.username || '' });
   if (role === 'finder') lsSet(KEEP_FINDER, j.keep && !j.adminActing ? { token: j.token, name: S.name, fid: S.finderId, expires: j.expires } : null);
+  // The sign-in answer can carry the first screens, so the home screen draws from real data at once.
+  if (j.boot && j.boot.ok) { try { seedCache(j.boot); BOOT_IN_LOGIN = true; setTimeout(warmAllLeads, 300); } catch (e) { BOOT_IN_LOGIN = false; } }
   render();
-  seedFromSaved(); setTimeout(() => { prefetch(); pump(); startWarm(); reportFailures(); }, 400);
+  seedFromSaved(); setTimeout(() => { prefetch(); pump(); startWarm(); reportFailures(); idleOcr(); }, BOOT_IN_LOGIN ? 100 : 400);
 }
 function loading(box) { box.textContent = ''; for (let i = 0; i < 3; i++) box.append(h('div', { class: 'skel', 'aria-hidden': 'true' })); box.setAttribute('aria-busy', 'true'); setTimeout(() => box.removeAttribute('aria-busy'), 4000); }
 const ACCENTS = [['blue', '#1a73e8', 'Blue'], ['green', '#188a5b', 'Green'], ['purple', '#7c4dff', 'Purple'], ['orange', '#c25e00', 'Orange'], ['pink', '#d81b60', 'Pink']];
@@ -1176,14 +1202,15 @@ function renderAuth(notice) {
     const btn = h('button', { class: 'btn pri', type: 'submit' }, 'Sign in');
     f.append(h('div', { style: 'margin-top:14px' }, btn));
     f.addEventListener('submit', async () => {
-      btn.disabled = true; out.textContent = '';
+      // Feedback inside 100 ms: the button changes the moment it is pressed, so a slow first answer never looks like nothing happened.
+      btn.disabled = true; out.textContent = ''; const btnText = btn.textContent; btn.textContent = 'Signing in...'; btn.setAttribute('aria-busy', 'true');
       let j;
       try {
         const v = id => ($('#' + id, f) || { value: '' }).value;
-        if (mode === 'login') { const keep = $('#keep', f).checked; j = await api('login', { finderId: v('fid').trim(), password: v('pw') }); if (j && j.ok) j.keep = keep; }
-        else { const keep = $('#keep', f).checked; j = await api('admin_login', { password: v('pw'), keep: keep }); if (j && j.ok) j.keep = keep; }
+        if (mode === 'login') { const keep = $('#keep', f).checked; j = await api('login', { finderId: v('fid').trim(), password: v('pw'), wantBoot: true }); if (j && j.ok) j.keep = keep; }
+        else { const keep = $('#keep', f).checked; j = await api('admin_login', { password: v('pw'), keep: keep, wantBoot: true }); if (j && j.ok) j.keep = keep; }
       } catch (e) { j = { ok: false, message: 'Could not sign in. Check your connection and try again.' }; }
-      btn.disabled = false;
+      btn.disabled = false; btn.textContent = btnText; btn.removeAttribute('aria-busy');
       if (j && j.ok) return signedIn(mode === 'admin' ? 'admin' : 'finder', j);
       out.append(msg('err', (j && j.message) || 'Could not sign in.'));
       if (mode === 'login' && j && j.error === 'invalid') out.append(h('div', { class: 'mute' }, 'Tip: use your Finder ID or your username. Capital letters and a leading @ do not matter.'));
@@ -3028,15 +3055,19 @@ function shotText(data) {
   return col !== raw ? col : startAtTitle(data && data.lines, raw);
 }
 // Reads one or more screenshots with ONE reader (starting it is the slow part). Returns the text of each, the one with the price and name first.
-async function ocrImages(files) {
+async function ocrImages(files, onProgress) {
   files = [...files || []];
   if (!files.length || files.length > 6 || files.some(f => !f || !/^image\//.test(f.type || 'image/png') || f.size > 25 * 1024 * 1024)) throw new Error('image');
+  // Progress for the screen: which stage, which picture, and how far (0 to 1). It only reports; it never changes what is read.
+  let idx = 0; const say = (stage, frac) => { try { if (onProgress) onProgress({ stage: stage, i: idx, n: files.length, frac: frac }); } catch (e) { } };
+  say('load', 0);
   await loadOcr();
-  const opt = { workerPath: OCR_BASE + 'worker.min.js', corePath: OCR_BASE, langPath: OCR_BASE, workerBlobURL: false, gzip: true };
+  const opt = { workerPath: OCR_BASE + 'worker.min.js', corePath: OCR_BASE, langPath: OCR_BASE, workerBlobURL: false, gzip: true, logger: m => { if (m && m.status === 'recognizing text') say('read', m.progress || 0); else if (m && m.status) say('load', m.progress || 0); } };
   let worker = null; try { worker = await window.Tesseract.createWorker('eng', 1, opt); } catch (e) { worker = null; }
   const texts = [];
   try {
     for (const f of files) {
+      idx++; say('read', 0);
       const img = await smallImage(f);
       const r = worker ? await worker.recognize(img, {}, { blocks: true, text: true }) : await window.Tesseract.recognize(img, 'eng', opt);
       texts.push(shotText(r && r.data));
@@ -3046,6 +3077,18 @@ async function ocrImages(files) {
   return texts.map((t, i) => ({ t, i })).sort((x, y) => (hasPrice(y.t) ? 1 : 0) - (hasPrice(x.t) ? 1 : 0) || x.i - y.i).map(x => x.t);
 }
 async function ocrImage(file) { return (await ocrImages([file]))[0]; }
+// Scouts only: quietly save the reader's files (about 7 MB, once) a few seconds after sign-in, so the first screenshot does not wait on a download. Skipped on Data Saver or a slow connection.
+let OCR_IDLE = false;
+function idleOcr() {
+  if (OCR_IDLE || S.role !== 'finder' || S.asFinder) return;
+  try {
+    const c = (navigator && navigator.connection) || {};
+    if (c.saveData || /(^|-)(2g|3g)$/.test(String(c.effectiveType || ''))) return;
+    OCR_IDLE = true;
+    const go = () => ['tesseract.min.js', 'worker.min.js', 'eng.traineddata.gz', 'tesseract-core-simd-lstm.wasm.js'].forEach(f => { try { fetch(OCR_BASE + f).catch(() => { }); } catch (e) { } });
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(go, { timeout: 15000 }); else setTimeout(go, 6000);
+  } catch (e) { }
+}
 const AUTO_LABELS = { model: 'Name', price: 'Price', dev: 'Kind', storageGb: 'Storage', ram: 'RAM', storageType: 'Drive', drives: 'Drive', cpu: 'CPU', gpu1: 'GPU', screenSize: 'Screen', color: 'Color', cond: 'Condition', originalBox: 'Original Box', charger: 'Charger', phone: 'Seller contact', seller: 'Seller name', address: 'Seller address' };
 const TYPE_FIELDS = {
   'Phone': [['storageGb', 'Storage (GB)'], ['originalBox', 'Original Box', YN], ['caseIncl', 'Case', YN], ['charger', 'Charger', YN], ['screenCondition', 'Screen Condition']],
@@ -3359,8 +3402,12 @@ function sendForm(closeFn) {
     dupBox.textContent = ''; dupState = null;
     if (!url.value.trim()) return;
     // Shown only if the check is slow, so the screen never jumps under a finger that is already tapping Send.
-    setTimeout(() => { if (my === dupSeq && dupState === null && !dupBox.firstChild) dupBox.append(h('p', { class: 'mute', 'aria-live': 'polite' }, 'Checking the link... you can keep going.')); }, 500);
-    const asked = url.value.trim(), j = await api('check_dup', { url: asked });
+    const asked = url.value.trim();
+    // Instant answer from this device: a link already in the scout's own list needs no trip to the sheet (the sheet still confirms behind it).
+    try { const mine = peek('my_finds'); if (mine && Array.isArray(mine.finds) && mine.finds.some(x => linkKey(x['Listing URL']) === linkKey(asked))) { dupState = false; dupBox.append(msg('good', 'You already sent this link. It is in My leads, so there is nothing more to do.')); paint(); } } catch (e) { }
+    // Shown after a quarter of a second (inside the 400 ms limit) so slow checks are never silent, yet quick ones do not flash.
+    setTimeout(() => { if (my === dupSeq && dupState === null && !dupBox.firstChild) dupBox.append(h('p', { class: 'mute', 'aria-live': 'polite' }, 'Checking the link... you can keep going.')); }, 250);
+    const j = await api('check_dup', { url: asked });
     if (my !== dupSeq || asked !== url.value.trim()) return;
     dupBox.textContent = '';   // a newer check (paste + change both fire) owns the box: no doubled messages
     if (!j.ok) { if (j.error === 'bad-url') badLink = { url: asked, why: whyNotSent(j) }; dupBox.append(msg('err', whyNotSent(j))); paint(); return; }
@@ -3446,7 +3493,7 @@ function sendForm(closeFn) {
     reportBtn(); autoOut.append(reportBox);
   }
   async function readLink(manual) {
-    let done = false; setTimeout(() => { if (!done && !autoOut.firstChild) autoOut.append(h('p', { class: 'mute' }, 'Reading the link...')); }, 500);   // only when slow: no jump under the finger
+    let done = false; setTimeout(() => { if (!done && !autoOut.firstChild) autoOut.append(h('p', { class: 'mute' }, 'Reading the link...')); }, 250);   // only when slow: no jump under the finger
     const j = await api('link_preview', { url: url.value.trim() }); done = true;
     autoOut.textContent = '';
     if (j.ok && j.url && j.url !== url.value.trim()) { url.value = j.url; await checkDup(); }
@@ -3494,9 +3541,17 @@ function sendForm(closeFn) {
   });
   async function readShot(files) {
     files = [].concat(files);
-    autoOut.textContent = ''; autoOut.append(h('p', { class: 'mute' }, 'Reading ' + (files.length > 1 ? files.length + ' screenshots' : 'the screenshot') + ' on your phone... (first time can take up to 30 seconds)'));
+    // A real progress bar (not just words) from the first moment, so a long read never looks stuck.
+    const lab = h('p', { class: 'mute', 'aria-live': 'polite' }, 'Getting the reader ready...'), bar = h('progress', { max: '100', 'aria-label': 'Reading progress' });
+    autoOut.textContent = ''; autoOut.append(lab, bar);
+    const onProg = p => {
+      if (!lab.isConnected) return;
+      if (p.stage === 'load' && !p.i) { lab.textContent = 'Getting the reader ready...'; bar.removeAttribute('value'); return; }
+      lab.textContent = 'Reading ' + (p.n > 1 ? 'screenshot ' + p.i + ' of ' + p.n : 'the screenshot') + '...';
+      bar.value = Math.round(100 * ((p.i - 1) + (p.stage === 'read' ? p.frac : 0)) / p.n);
+    };
     try {
-      const text = (await window.FinderApp.ocrMany(files)).map(cleanShot).join('\n');
+      const text = (await window.FinderApp.ocrMany(files, onProg)).map(cleanShot).join('\n');
       paste.value = text; absorb(parseListingText(text), files.length > 1 ? 'Read from the screenshots.' : 'Read from the screenshot.'); if (LASTREAD) LASTREAD.files = files;
     } catch (e) { autoOut.textContent = ''; autoOut.append(msg('err', files.length > 6 ? 'Add up to 6 screenshots at a time.' : 'Could not read that screenshot. Try a clearer one, or paste the text.')); }
   }
@@ -3967,13 +4022,21 @@ async function findDetail(box, admin) {
     const err = h('div');
     const prev = j.find['Status'], REASONS = reasonList().map(x => x.r);
     const chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Quick reasons' }, REASONS.map(t => h('button', { type: 'button', class: 'chip', 'aria-pressed': 'false', onclick: e => { const on = reason.value === t; reason.value = on ? '' : t; $$('.chip', chips).forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget && !on))); } }, t)));
+    // Instant, like the Queue: the lead shows its new status at once and the change goes to the sheet behind it (one waiting change per lead; Undo and "Accept anyway" work the same way as in the Queue).
     const setSt = (to, force) => async () => {
-      const r = await api('admin_set_status', { findId: S.openFind, status: to, reason: reason.value, force: force === true });
-      if (r.ok && !r.unchanged) { toast('Marked ' + to, 'Undo', async () => { await api('admin_set_status', { findId: S.openFind, status: prev, undo: true }); render(); }); }
-      if (r.ok) { reload(); return; }
+      if (to === prev && force !== true) return;
+      if (j.find['Purchased'] === 'yes' && to !== 'Accepted') { err.textContent = ''; err.append(msg('err', 'A lead marked as bought cannot change. Undo the purchase first.')); return; }
       err.textContent = '';
-      if (r.error === 'clash') err.append(msg('warn', r.message), h('button', { class: 'btn', onclick: setSt(to, true) }, 'Accept anyway'));
-      else err.append(msg('err', r.message || 'Failed.'));
+      const id = j.find['Find ID'], snap = j.find, why = reason.value;
+      const order = (peek('admin_finds', { status: 'Pending' }) || {}).finds || [];
+      const next = order.map(f => f['Find ID']).find(x => x !== id && !SAVE.ops.some(o => o.id === x));
+      decide(snap, to, why, force === true ? { force: true } : undefined);
+      keepOps(); paintSaving(); kick(0);
+      const nj = Object.assign({}, j, { find: Object.assign({}, j.find, { 'Status': to, 'Rejection Reason': to === 'Rejected' ? why : '' }) });
+      CACHE.set(cacheKey('admin_get_find', { findId: S.openFind }), { t: Date.now(), j: JSON.stringify(nj) });
+      toast('Marked ' + to, 'Undo', async () => { undoDecisions([{ id: id, status: prev, reason: j.find['Rejection Reason'] || '', to: to, snap: snap }]); CACHE.set(cacheKey('admin_get_find', { findId: id }), { t: Date.now(), j: JSON.stringify(j) }); if (S.openFind === id) reload(); });
+      await reload();
+      if (next && to !== 'Pending') box.prepend(h('div', { class: 'row', style: 'margin:8px 0' }, h('button', { class: 'btn pri', type: 'button', onclick: () => { S.openFind = next; render(); } }, 'Next pending lead')));
     };
     box.append(h('div', { class: 'card' }, h('h3', null, 'Decision'), h('label', { for: 'reason' }, 'Reason (optional, shown to the finder if you reject). Tap one or type your own.'), chips, reason,
       h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn ok', onclick: setSt('Accepted') }, 'Accept'), h('button', { class: 'btn bad sep', onclick: setSt('Rejected') }, 'Reject'),
@@ -4119,6 +4182,37 @@ function adminReviewNote(j) {
   return h('div', { class: 'card' }, h('h3', null, 'Review request: ' + (REV_STATE_WORDS[rv.status] || rv.status)), h('div', { class: 'mute' }, rv.reason || ''), h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn', onclick: () => { S.openReview = S.openFind; S.openFind = null; S.tab = 'disputes'; render(); } }, 'Open in Disputes')));
 }
 // Settings > Email receipts: pick the sender from the Gmail "Send mail as" list, so a new business email needs no script update.
+// Speed check (admin Settings): the last 50 calls to the sheet from this page, worst first, with anything over 0.4 seconds flagged. Only the action name and the time are kept, in memory, never what was sent.
+function speedCard(box) {
+  const NAMES = { ping: 'ping (wake-up)', admin_boot: 'load all screens', finder_boot: 'load all screens', version: 'change check' };
+  const card = h('div', { class: 'card' }, h('h3', null, 'Speed check'), h('div', { class: 'mute' }, 'How long each call to the sheet took since this page opened. Anything over 0.4 seconds is flagged. Screens opened from this device have no wait and are only counted.'));
+  const out = h('div', { 'aria-live': 'polite' });
+  const rows = () => {
+    const by = {};
+    SPEED.forEach(x => { const o = by[x.a] || (by[x.a] = { a: x.a, n: 0, sum: 0, max: 0, slow: 0, bad: 0 }); o.n++; o.sum += x.ms; o.max = Math.max(o.max, x.ms); if (x.ms > SLOW_MS) o.slow++; if (!x.ok) o.bad++; });
+    return Object.keys(by).map(k => by[k]).sort((a, b) => b.max - a.max);
+  };
+  const sec = ms => (ms / 1000).toFixed(ms < 10000 ? 2 : 1) + ' s';
+  const report = () => {
+    const r = rows(), slow = SPEED.filter(x => x.ms > SLOW_MS).length;
+    return ['Speed check: ' + SPEED.length + ' calls, ' + slow + ' over 0.4 s, ' + SPEED_HITS.n + ' screens opened from the device with no wait.']
+      .concat(r.map(o => (NAMES[o.a] || o.a) + ': ' + o.n + ' call' + (o.n === 1 ? '' : 's') + ', average ' + sec(o.sum / o.n) + ', slowest ' + sec(o.max) + (o.slow ? ', ' + o.slow + ' over 0.4 s' : '') + (o.bad ? ', ' + o.bad + ' failed' : ''))).join('\n');
+  };
+  const draw = () => {
+    out.textContent = '';
+    if (!SPEED.length) { out.append(h('p', { class: 'mute' }, 'No calls yet. Use the site for a minute, then press Refresh.')); return; }
+    const slow = SPEED.filter(x => x.ms > SLOW_MS).length;
+    out.append(h('p', { style: 'margin:10px 0 6px' }, h('b', null, SPEED.length + ' calls, ' + slow + ' over 0.4 s.'), ' ' + SPEED_HITS.n + ' screens opened from this device with no wait.'));
+    rows().forEach(o => out.append(h('div', { class: 'row', style: 'justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--p-line)' },
+      h('span', null, NAMES[o.a] || o.a, h('span', { class: 'mute' }, ' x' + o.n)),
+      h('span', { style: o.max > SLOW_MS ? 'color:var(--p-warn);font-weight:600' : 'color:var(--p-mute)' }, 'avg ' + sec(o.sum / o.n) + ' / slowest ' + sec(o.max) + (o.bad ? ' / ' + o.bad + ' failed' : '') + (o.max > SLOW_MS ? ' (slow)' : '')))));
+  };
+  card.append(out, h('div', { class: 'row', style: 'margin-top:10px' },
+    h('button', { type: 'button', class: 'btn', onclick: draw }, 'Refresh'),
+    h('button', { type: 'button', class: 'btn', onclick: async ev => { const b = ev.currentTarget; try { await navigator.clipboard.writeText(report()); b.textContent = 'Copied'; } catch (e) { b.textContent = 'Could not copy'; } setTimeout(() => { b.textContent = 'Copy report'; }, 1500); } }, 'Copy report'),
+    h('button', { type: 'button', class: 'btn', onclick: () => { SPEED.length = 0; SPEED_HITS.n = 0; draw(); } }, 'Clear')));
+  draw(); box.append(card);
+}
 async function receiptsCard(box) {
   const card = h('div', { class: 'card' }, h('h3', null, 'Email receipts'), h('div', { class: 'mute' }, 'Scouts with a verified email get a receipt they can keep.')); box.append(card);
   const paint = async () => {
@@ -4506,10 +4600,10 @@ function paintSaving() { if (SAVE.view) SAVE.view.paint(); const v = SAVE.view; 
 function drawSaving() {
   if (!ROOT) return;
   let el = $('.savechip');
-  const n = S.role === 'admin' ? SAVE.ops.length : 0;
+  const n = (S.role === 'admin' ? SAVE.ops.length : 0) + WRITING;
   if (!n) { if (el) el.remove(); return; }
   if (!el) { el = h('div', { class: 'savechip', role: 'status' }); ROOT.append(el); }
-  el.textContent = 'Saving ' + n + ' change' + (n === 1 ? '' : 's') + ' to the sheet...';
+  el.textContent = S.role === 'admin' ? 'Saving ' + n + ' change' + (n === 1 ? '' : 's') + ' to the sheet...' : 'Saving...';
 }
 // One lead, one waiting change: a second tap before the first is sent simply replaces it.
 function decide(f, to, reason, extra) {
@@ -4527,6 +4621,8 @@ function undoDecisions(before) {
   keepOps(); paintSaving(); kick();
 }
 function kick(ms) { if (SAVE.run) return; clearTimeout(SAVE.timer); SAVE.timer = setTimeout(drain, ms === undefined ? 400 : ms); }
+// After a save only the screens a lead change can affect are marked old. Before, every saved screen was thrown away (price guide, settings, announcements...), so the next tab tap waited on the sheet for no reason.
+function softStale() { CACHE.forEach((v, k) => { if (LEAD_SCREENS.indexOf(k.split('|')[0]) >= 0) v.t = 0; }); }
 async function drain() {
   if (SAVE.run || !SAVE.ops.length || !S.token || S.role !== 'admin') return;
   SAVE.run = true;
@@ -4551,7 +4647,7 @@ async function drain() {
           if (done.length) {
             SAVE.ops = SAVE.ops.filter(o => done.indexOf(o) < 0);
             if (SAVE.view) done.forEach(o => applyOp(SAVE.view.raw, SAVE.view.filter, o));
-            CACHE.clear(); keepOps(); paintSaving();
+            softStale(); keepOps(); paintSaving();
             if (done.length === batch.length) continue;
             batch.splice(0, batch.length, ...batch.filter(o => done.indexOf(o) < 0));
           }
@@ -4564,7 +4660,7 @@ async function drain() {
         continue;
       }
       SAVE.ops = SAVE.ops.filter(o => batch.indexOf(o) < 0);
-      CACHE.clear();
+      softStale();
       if (r.ok) {
         if (SAVE.view) batch.forEach(o => applyOp(SAVE.view.raw, SAVE.view.filter, o));
         if (r.skipped) toast(r.skipped + ' lead' + (r.skipped === 1 ? ' was' : 's were') + ' skipped by the sheet.');
@@ -4581,7 +4677,8 @@ async function drain() {
   else if (S.token === tok) kick(5000);
 }
 async function quietRefresh() {
-  const v = SAVE.view; if (!v || !v.alive()) return;
+  const v = SAVE.view;
+  if (!v || !v.alive()) { try { const x = await apiRaw('version'); if (x && x.ok) S.ver = x.v; } catch (e) { } return; }   // no list on screen: just note the new change marker so the next check does not reload everything
   const ver = await apiRaw('version');
   const raw = await api('admin_finds', { status: v.filter === 'All' ? '' : v.filter }, true);
   if (SAVE.view !== v || !v.alive() || !raw.ok) return;
@@ -5163,6 +5260,7 @@ async function adminSettings(box) {
     box.append(card);
   });
   receiptsCard(box);
+  speedCard(box);
   const noteBox = h('input', { type: 'checkbox', id: 'set_notedock', checked: noteOn(), onchange: e => noteSetOn(e.target.checked) });
   box.append(h('div', { class: 'card' }, h('h3', null, 'Notifications'), h('label', { class: 'opt', style: 'margin-top:10px' }, noteBox, h('span', null, h('b', null, 'Show notification bubbles'), h('div', { class: 'mute' }, 'Payout requests, disputes, payment messages, new leads and price suggestions. Bubbles on wide screens, a small pull-down tab on phones. Applies at once and is saved on this device only.')))));
   reasonsEditor(box, j.reasons);
@@ -5603,7 +5701,8 @@ function host(embed) {
   addEventListener('beforeunload', e => { if (S.token && (lsGet(outKey(), []).length || SAVE.ops.length)) { e.preventDefault(); e.returnValue = ''; } });
   addEventListener('error', ev => { if (ev && /finder-app\.js/.test(String(ev.filename || ''))) showCrash('page', ev.error || ev.message); });
   addEventListener('unhandledrejection', ev => { const r = ev && ev.reason; if (r && /finder-app\.js/.test(String(r.stack || ''))) showCrash('background', r); });
-  addEventListener('pagehide', () => { if (FLUSH) FLUSH(); }); document.addEventListener('visibilitychange', () => { if (document.hidden && FLUSH) FLUSH(); });
+  addEventListener('pagehide', () => { if (FLUSH) FLUSH(); }); document.addEventListener('visibilitychange', () => { if (document.hidden && FLUSH) FLUSH(); else if (!document.hidden) warmScript(); });
+  warmScript();
   // A sideways swipe from the screen edge is the browser's Back gesture and would leave the page. Block it here: pan only up/down, and swallow touches that start at the very edge.
   HOST.style.touchAction = 'pan-y pinch-zoom';
   HOST.addEventListener('touchstart', e => {
