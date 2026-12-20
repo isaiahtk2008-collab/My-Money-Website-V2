@@ -346,10 +346,14 @@ const CACHE = new Map();
 const staleT = () => S.role === 'admin' && !S.asFinder ? Date.now() - FRESH_MS - 1000 : 0;   // admin side only: scouts must see their own change at once, so theirs stay "too old to show"
 function cacheKey(action, data) { return [action, JSON.stringify(data || {}), S.token, S.asFinder].join('|'); }
 let CGEN = 0;
-function clearCache(actions) {
+// Writes that only record "seen" (a visit, a read announcement, a viewed payout) change nothing the scout is looking at, so their screens keep the copy on show and refresh quietly behind it.
+// Before, a scout's copy was stamped "too old to show" and a full reload followed, so the next tap waited on the sheet (2 to 5 seconds, a skeleton the whole time).
+const SOFT_WRITES = ['game_seen', 'tour_seen', 'welcome_seen', 'news_seen', 'pay_viewed', 'set_prefs'];
+function clearCache(actions, soft) {
   CGEN++;
   const admin = !!S.role;   // both sides keep their copies and reload in one request
   if (!actions) { if (admin) { CACHE.forEach(v => { v.t = staleT(); }); refreshAll(false); } else CACHE.clear(); return; }
+  if (soft) { const t = Date.now() - FRESH_MS - 1000; CACHE.forEach((v, k) => { if (actions.indexOf(k.split('|')[0]) >= 0) v.t = t; }); return; }   // shown at once, refreshed quietly when opened; no full reload
   CACHE.forEach((v, k) => { if (actions.indexOf(k.split('|')[0]) >= 0) { if (admin) v.t = staleT(); else CACHE.delete(k); } });
   if (admin && actions.length) refreshAll(false);
 }
@@ -376,6 +380,9 @@ function staleChanged() {
     render();
   }, 250);
 }
+// Flags the site flips by itself (a visit marker) are not a reason to redraw a screen.
+const VOLATILE = { visitDue: 1 };
+const sameData = (a, b) => a === b || (typeof a === 'string' && typeof b === 'string' && JSON.stringify(JSON.parse(a), (k, v) => VOLATILE[k] ? undefined : v) === JSON.stringify(JSON.parse(b), (k, v) => VOLATILE[k] ? undefined : v));
 function refreshQuietly(action, data, ck) {
   if (REFRESHING.has(ck)) return;
   const tok = S.token, gen = CGEN;
@@ -384,7 +391,7 @@ function refreshQuietly(action, data, ck) {
     if (S.token !== tok || gen !== CGEN || !j || !j.ok) return;
     const old = CACHE.get(ck), nj = JSON.stringify(j);
     CACHE.set(ck, { t: Date.now(), j: nj });
-    if (old && old.j !== nj) staleChanged();
+    if (old && !sameData(old.j, nj)) staleChanged();
     if (!old || old.j !== nj) setTimeout(noteDock, 0);
   }).catch(() => { }).finally(() => { REFRESHING.delete(ck); });
 }
@@ -407,7 +414,7 @@ async function api(action, data, force) {
   if (loud) { WRITING++; setTimeout(() => { if (WRITING) drawSaving(); }, 120); }
   try { j = await apiRaw(action, data); } finally { if (loud) { WRITING--; drawSaving(); } }
   if (reading && j && j.ok) { if (gen === CGEN || force) CACHE.set(ck, { t: Date.now(), j: JSON.stringify(j) }); }
-  else if (!reading && action !== 'check_dup') { clearCache(AFFECTS[action]); if (AFFECTS[action] === LEAD_SCREENS && j && j.ok) setTimeout(warmAllLeads, 400); if (j && j.ok) expenseToast(j); }
+  else if (!reading && action !== 'check_dup') { clearCache(AFFECTS[action], SOFT_WRITES.indexOf(action) >= 0); if (AFFECTS[action] === LEAD_SCREENS && j && j.ok) setTimeout(warmAllLeads, 400); if (j && j.ok) expenseToast(j); }
   return j;
 }
 // What is already on this device for a screen, however old (never asks the server). Used for tab counts so switching tabs sends no extra requests.
@@ -5401,6 +5408,17 @@ function guard(where, fn) {
 // a still copy of what you were looking at stays up until the new screen has its data, and you keep your place.
 let SHOWN = '', HOLD = null;
 function endHold() { if (!HOLD) return; const x = HOLD; HOLD = null; x.stop(); }
+// A redraw keeps what you had open: expanded sections (like Closed) and the button or field you were on.
+function snapUi(app) {
+  try { const a = ROOT.activeElement, k = a && app.contains(a) ? (a.id ? '#' + a.id : a.dataset && a.dataset.key ? '[data-key="' + a.dataset.key + '"]' : '') : ''; return { d: $$('details', app).map(x => x.open), k: k }; } catch (e) { return null; }
+}
+function restoreUi(app, ui) {
+  if (!ui) return;
+  try {
+    const ds = $$('details', app); if (ds.length === ui.d.length) ds.forEach((x, i) => { if (ui.d[i] && !x.open) x.open = true; });
+    if (ui.k) { const el = app.querySelector(ui.k); if (el && el !== ROOT.activeElement) el.focus({ preventScroll: true }); }
+  } catch (e) { }
+}
 function holdScreen() {
   const app = $('#app'); if (!app || !app.firstChild || $('.skel', app)) return null;
   const copy = app.cloneNode(true), from = $$('input,textarea,select', app);
@@ -5409,24 +5427,24 @@ function holdScreen() {
   copy.setAttribute('inert', ''); copy.setAttribute('aria-hidden', 'true'); copy.classList.add('held');
   return copy;
 }
-function showHeld(copy, y) {
-  const app = $('#app'); if (!$('.skel', app)) { scrollTo(scrollX, y); return; }
+function showHeld(copy, y, ui) {
+  const app = $('#app'); if (!$('.skel', app)) { scrollTo(scrollX, y); restoreUi(app, ui); return; }
   // The copy borrows the app's look while the real screen loads out of sight.
   copy.id = 'app'; app.style.display = 'none'; app.after(copy); scrollTo(scrollX, y);
   const done = () => { if (!$('.skel', app)) endHold(); };
   const mo = new MutationObserver(done), timer = setTimeout(endHold, 45000);
   mo.observe(app, { childList: true, subtree: true });
-  HOLD = { stop: () => { mo.disconnect(); clearTimeout(timer); const at = scrollY; copy.remove(); app.style.display = ''; scrollTo(scrollX, at); } };
+  HOLD = { stop: () => { mo.disconnect(); clearTimeout(timer); const at = scrollY; copy.remove(); app.style.display = ''; scrollTo(scrollX, at); restoreUi(app, ui); } };
 }
 let RS_TOK = null;
 function render(notice) {
   endHold();
   if (S.role === 'admin' && !S.asFinder && S.token && RS_TOK !== S.token) { RS_TOK = S.token; loadReasons(); }       // your chip list, loaded once per sign-in
   const key = [S.role, S.asFinder, S.tab, S.openFind || '', S.brief ? 'b' : '', S.tour ? 't' + S.tour.n : '', S.help ? 'h' : ''].join('|');
-  const copy = S.role && key === SHOWN ? holdScreen() : null, y = scrollY;
+  const copy = S.role && key === SHOWN ? holdScreen() : null, y = scrollY, ui = copy ? snapUi($('#app')) : null;
   SHOWN = S.role ? key : '';
   draw(notice);
-  if (copy) showHeld(copy, y);
+  if (copy) showHeld(copy, y, ui);
 }
 function draw(notice) {
   if (S.tab === 'send') { S.tab = 'home'; S.sendAuto = true; }   // older paths (a shared link, a saved draft) ask for the form this way

@@ -6,7 +6,7 @@ import vm from 'node:vm'; import fs from 'node:fs'; import assert from 'node:ass
 let now = 1_000_000_000_000, calls = [], answers = {}, gate = null;
 class FakeDate extends Date { static now() { return now; } }
 const src = fs.readFileSync(new URL('../finder-portal/finder-app.js', import.meta.url), 'utf8')
-  .replace('window.FinderApp = {', 'window.__t = { api, peek, deriveFinds, warmAllLeads, clearCache, S, CACHE, setLeads: n => { LEADS_N = n; } };\nwindow.FinderApp = {');
+  .replace('window.FinderApp = {', 'window.__t = { api, peek, sameData, deriveFinds, warmAllLeads, clearCache, S, CACHE, setLeads: n => { LEADS_N = n; } };\nwindow.FinderApp = {');
 const win = {};
 const ctx = {
   window: win, console, navigator: {}, document: { addEventListener() {} }, localStorage: {}, sessionStorage: {}, location: { search: '', hostname: 'x.test' },
@@ -111,5 +111,27 @@ await t('the full list is only fetched in the background when there are 300 lead
   T.setLeads(500); T.warmAllLeads(); await tick(); assert.equal(calls.length, 0);
   T.setLeads(40); T.warmAllLeads(); await tick(); assert.deepEqual(calls, ['admin_finds']);
   T.warmAllLeads(); await tick(); assert.equal(calls.length, 1);   // already loaded
+});
+await t('a "seen" write keeps the scout\'s screens on show instead of deleting them (no 3 second wait on the next tap)', async () => {
+  answers.my_payouts = { ok: true, game: { visitDue: true }, v: 1 }; answers.announcements = { ok: true, items: [1] };
+  await T.api('my_payouts'); await T.api('announcements'); calls.length = 0;
+  await T.api('game_seen', { visit: true }); await T.api('news_seen', { ids: ['a'] });
+  let open; gate = new Promise(r => { open = r; });                     // the sheet is slow: if a tap waited on it, this would hang
+  const got = await Promise.race([T.api('my_payouts'), new Promise(r => setTimeout(() => r('WAITED'), 50))]);
+  assert.notEqual(got, 'WAITED'); assert.equal(got.v, 1);
+  const news = await Promise.race([T.api('announcements'), new Promise(r => setTimeout(() => r('WAITED'), 50))]);
+  assert.notEqual(news, 'WAITED');
+  open(); await tick();
+});
+await t('a change the scout must see at once (a new goal) still drops the old copy', async () => {
+  answers.my_payouts = { ok: true, v: 1 };
+  await T.api('my_payouts'); answers.set_goal = { ok: true }; await T.api('set_goal', { name: 'x' });
+  answers.my_payouts = { ok: true, v: 2 };
+  assert.equal((await T.api('my_payouts')).v, 2);
+});
+await t('a refresh that only flips the visit marker is not a change; a real difference is', async () => {
+  const a = JSON.stringify({ ok: true, game: { visitDue: true, points: 5 } });
+  assert.equal(T.sameData(a, JSON.stringify({ ok: true, game: { visitDue: false, points: 5 } })), true);
+  assert.equal(T.sameData(a, JSON.stringify({ ok: true, game: { visitDue: true, points: 6 } })), false);
 });
 console.log(n + ' tests passed');
