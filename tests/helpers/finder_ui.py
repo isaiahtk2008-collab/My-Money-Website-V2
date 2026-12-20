@@ -9,11 +9,13 @@ def sign_up(pg, a, username='', password='my-own-password-1'):
     pg.get_by_role('button', name='Skip for now').click()
 
 def open_tab(pg, name):
-    """Click a tab; on a phone some sit under More."""
+    """Click a tab. On a phone Announcements is the header bell, and Price targets and Profile are in the account menu."""
     tab = pg.get_by_role('tab', name=name)
-    more = pg.locator('.tab.more')
     pg.locator('[role=tab]').first.wait_for()
-    if not tab.first.is_visible() and more.first.is_visible(): more.first.click()
+    plain = getattr(name, 'pattern', name)
+    if not tab.first.is_visible() and pg.locator('.hbell').first.is_visible():
+        if plain.startswith('Announcements'): pg.locator('.hbell').click(); return
+        pg.locator('.hacct').click(); pg.get_by_role('menuitem', name=name).click(); return
     tab.first.click()
 
 def open_scout(pg, owed=True):
@@ -39,3 +41,16 @@ def open_send(pg, kind='sent', link=None):
 
 def close_send(pg):
     pg.get_by_role('button', name='Close').click()
+
+def sign_out(pg):
+    """The header Sign out; on a phone it is in the account menu."""
+    pg.once('dialog', lambda d: d.accept())   # Sign out asks "Sign out of Finder Portal?"
+    b = pg.get_by_role('button', name='Sign out')
+    if b.first.is_visible(): b.first.click(); return
+    pg.locator('.hacct').click(); pg.get_by_role('menuitem', name='Sign out').click()
+
+def open_help(pg):
+    """The ? Help button; on a phone, Help and tour is in the account menu."""
+    b = pg.get_by_role('button', name='Help')
+    if b.first.is_visible(): b.first.click(); return
+    pg.locator('.hacct').click(); pg.get_by_role('menuitem', name='Help and tour').click()

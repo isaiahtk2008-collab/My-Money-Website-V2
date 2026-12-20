@@ -65,6 +65,17 @@ a{color:var(--p-acc)}
 .who{display:flex;align-items:center;gap:10px;min-width:0}.who>span:last-child{min-width:0;overflow-wrap:anywhere}
 .pic{display:flex;align-items:center;gap:16px;margin:12px 0}.picside{flex:1;min-width:0}.picacts{gap:8px;margin-bottom:6px}.picacts>.btn{flex:0 0 auto}
 #who{display:flex;align-items:center;gap:8px}
+.hdrc{display:flex}.hbell{display:none}.hacct{border:0;background:none;width:32px;height:32px}.hbtn{position:relative;width:44px;height:44px;box-sizing:border-box;border-radius:50%;border:1px solid var(--p-line);background:var(--p-card);color:var(--p-text);display:inline-flex;align-items:center;justify-content:center;padding:0;cursor:pointer}
+.hbtn.on{border-color:var(--p-acc);background:color-mix(in srgb,var(--p-acc) 22%,transparent);color:var(--p-acc)}
+.hbell::before{content:'';width:24px;height:24px;background:currentColor;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2 2 0 0 0 4 0'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2 2 0 0 0 4 0'/%3E%3C/svg%3E") center/contain no-repeat}
+.hbadge{position:absolute;top:-3px;right:-3px;min-width:18px;height:18px;box-sizing:border-box;padding:0 4px;border-radius:9px;background:var(--p-acc);color:#06121f;font:700 11px/18px system-ui,sans-serif;text-align:center}.hbadge[hidden]{display:none}
+.acctscrim{position:fixed;inset:0;z-index:14;background:rgba(0,0,0,.5)}
+.acctmenu{position:absolute;right:12px;top:calc(100% + 4px);width:250px;max-width:calc(100vw - 24px);box-sizing:border-box;z-index:16;background:var(--p-card);border:1px solid var(--p-line);border-radius:18px;padding:6px;box-shadow:0 12px 32px rgba(0,0,0,.5)}
+.amr{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:0 12px;border:0;border-radius:12px;background:none;color:var(--p-text);font:inherit;font-size:15px;font-weight:500;text-align:left;cursor:pointer}.amr:hover,.amr:focus-visible{background:color-mix(in srgb,var(--p-acc) 14%,transparent)}.amr.out{color:var(--p-bad)}
+.achip{margin-left:auto;padding:2px 9px;border-radius:10px;background:var(--p-acc);color:#06121f;font-size:12px;font-weight:700}.achip[hidden]{display:none}
+.acctmenu hr{border:0;border-top:1px solid var(--p-line);margin:4px 8px}
+@media (max-width:700px){#who.newhdr .hbell{display:inline-flex}#who.newhdr .hdrc{gap:8px}#who.newhdr .hacct{border:1px solid var(--p-line);background:var(--p-card);width:44px;height:44px}#who.newhdr .helpbtn,#who.fin>.btn{display:none}#who.newhdr .whoname{max-width:min(84px,18vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
+@media (prefers-reduced-motion:no-preference){.hbtn{transition:background-color .28s,border-color .28s,transform .16s cubic-bezier(.34,1.56,.64,1)}.hbtn:active{transform:scale(.94)}}
 /* inside the dashboard: use its colours, drop the page chrome */
 :host(.fp-embed){--p-bg:transparent;--p-card:var(--surface2,#18202a);--p-line:var(--line,#2a3542);--p-text:var(--ink,#e8edf2);--p-mute:var(--muted,#8fa0b3);--p-acc:var(--accent,#4da3ff);--p-ok:var(--good,#3ecf8e);--p-warn:var(--warn,#f5b942);--p-bad:var(--bad,#ff6b6b);font:inherit}
 :host(.fp-embed) header.top{border-bottom:0;padding:0 0 8px;justify-content:flex-end}
@@ -143,13 +154,14 @@ h2{font-size:22px;font-weight:600}h3{font-size:17px;font-weight:600}
 :host(:not(.fp-embed)) #app>.tabs .tab{border:0;background:transparent;flex:1 0 auto;min-width:76px;padding:8px 10px;font-size:13px;border-radius:14px;text-align:center}
 :host(:not(.fp-embed)) #app>.tabs .tab[aria-selected=true]{background:color-mix(in srgb,var(--p-acc) 22%,transparent);color:var(--p-text);font-weight:600}
 :host(:not(.fp-embed)) .wrap{padding-bottom:88px}
-:host(:not(.fp-embed)) #app>.tabs .tab.more{display:block}
-:host(:not(.fp-embed)) #app>.tabs:not(.open) .tab.sec{display:none}
-:host(:not(.fp-embed)) #app>.tabs .tab{flex:1 1 auto;min-width:0;padding:8px 6px;white-space:nowrap}
-:host(:not(.fp-embed)) #app>.tabs.open{flex-wrap:wrap}
-:host(:not(.fp-embed)) #app>.tabs.open .tab{flex:1 0 30%}
-:host(:not(.fp-embed)) #app>.tabs .tab.more.on{background:color-mix(in srgb,var(--p-acc) 22%,transparent);font-weight:600}
-:host(:not(.fp-embed)) #app>.tabs:not(.open):has(.sec[data-new]) .tab.more::after{content:' •';color:var(--p-acc)}
+:host(:not(.fp-embed)) #app>.tabs:not(.fbar) .tab{flex:1 1 auto;min-width:0;padding:8px 6px;white-space:nowrap}
+:host(:not(.fp-embed)) #app>.tabs.fbar .tab.sec{display:none}
+:host(:not(.fp-embed)) #app>.tabs.fbar .tab{flex:1 1 0;min-width:0;min-height:56px;padding:6px 2px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;white-space:nowrap;font-size:12px;font-weight:500;color:var(--p-mute);background:none;border-radius:0}
+:host(:not(.fp-embed)) #app>.tabs.fbar .tab::before{content:'';display:block;width:24px;height:24px;margin:9px 0 6px;background:currentColor;-webkit-mask:var(--ic) center/contain no-repeat;mask:var(--ic) center/contain no-repeat}
+:host(:not(.fp-embed)) #app>.tabs.fbar .tab[data-tab=home]{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z'/%3E%3C/svg%3E")}:host(:not(.fp-embed)) #app>.tabs.fbar .tab[data-tab=mine]{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01'/%3E%3C/svg%3E")}:host(:not(.fp-embed)) #app>.tabs.fbar .tab[data-tab=earn]{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='6' width='18' height='13' rx='2'/%3E%3Cpath d='M3 10h18M16 14.5h2'/%3E%3C/svg%3E")}:host(:not(.fp-embed)) #app>.tabs.fbar .tab[data-tab=rewards]{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z'/%3E%3C/svg%3E")}
+:host(:not(.fp-embed)) #app>.tabs.fbar .tab[aria-selected=true]{color:var(--p-acc);font-weight:700;}
+:host(:not(.fp-embed)) #app>.tabs.fbar .tab{position:relative}:host(:not(.fp-embed)) #app>.tabs.fbar .tab::before{position:relative;z-index:1}
+:host(:not(.fp-embed)) #app>.tabs.fbar .tab[aria-selected=true]::after{content:'';position:absolute;top:6px;left:50%;width:52px;height:30px;margin-left:-26px;border-radius:15px;background:color-mix(in srgb,var(--p-acc) 22%,transparent)}
 :host(:not(.fp-embed)) .toast{bottom:calc(76px + env(safe-area-inset-bottom))}
 :host(:not(.fp-embed)) .bar{bottom:72px}
 .kv{grid-template-columns:104px 1fr}
@@ -702,7 +714,7 @@ function briefing(box) {
     out.textContent = '';
     try {
       const img = await shrinkPhoto(x), r = await saveProfile('set_avatar', { image: img });
-      if (r && r.ok) { drawPic(img); const el = ROOT.querySelector('.whoava'); if (el) paintAvatar(el, r.avatar, r.name); } else out.append(msg('err', 'Your photo did not save. You can add it under Profile.'));
+      if (r && r.ok) { drawPic(img); ROOT.querySelectorAll('.whoava').forEach(el => paintAvatar(el, r.avatar, r.name)); } else out.append(msg('err', 'Your photo did not save. You can add it under Profile.'));
     } catch (e) { out.append(msg('err', 'That picture could not be used. Pick a normal photo.')); }
   });
   drawPic('');
@@ -756,7 +768,7 @@ const LESSONS = [
     h('p', null, 'After you request, expect your money in 1 to 7 days.')]],
   ['Finding your way around', 'Every tab, and where to get help.', () => [
     h('ul', null, h('li', null, h('b', null, 'Home'), ': your money, recent leads and news.'), h('li', null, h('b', null, 'Send a lead'), ' (the button at the top of the menu, or the round + in the middle of the bottom bar): opens the window where you send a link.'), h('li', null, h('b', null, 'My leads'), ': what you sent. Anything you saved for later shows on Home as "unsent drafts".'), h('li', null, h('b', null, 'Price targets'), ', ', h('b', null, 'Earnings'), ', ', h('b', null, 'Announcements'), ', ', h('b', null, 'Profile'), '.')),
-    h('p', null, 'On a phone, some tabs sit under More. If you ever feel lost, press the ? button at the top: it explains the screen you are on and reopens this tour.')]]
+    h('p', null, 'On a phone, Announcements is the bell at the top, and Price targets, Profile and this tour are in the menu under your picture (top right). If you ever feel lost, open that menu and pick Help and tour. On a bigger screen the ? button at the top explains the screen you are on.')]]
 ];
 function tourDoneNow() { return Array.isArray(S.tourDone) ? S.tourDone : []; }
 function nextLesson() { const d = tourDoneNow(); return LESSON_IDS.find(x => d.indexOf(x) < 0) || ''; }
@@ -830,12 +842,13 @@ const TAB_HELP = {
   news: 'Announcements are messages from Isaiah.',
   profile: 'Profile is for your photo, username, email and password.'
 };
+function helpPopup() {
+  let t = TAB_HELP[S.tab] || 'Use the tabs to move around.';
+  if (S.tab === 'earn') t = t.replace('$125', cad(minPayoutNow()));
+  const p = popUp('Help', h('p', null, t), h('button', { type: 'button', class: 'btn pri', style: 'width:100%', onclick: () => { p.close(); openHelp(); } }, 'Open the full guide'), h('button', { type: 'button', class: 'btn', style: 'width:100%;margin-top:8px', onclick: () => p.close() }, 'Close'));
+}
 function helpButton() {
-  return h('button', { type: 'button', class: 'btn helpbtn', 'aria-label': 'Help', onclick: () => {
-    let t = TAB_HELP[S.tab] || 'Use the tabs to move around.';
-    if (S.tab === 'earn') t = t.replace('$125', cad(minPayoutNow()));
-    const p = popUp('Help', h('p', null, t), h('button', { type: 'button', class: 'btn pri', style: 'width:100%', onclick: () => { p.close(); openHelp(); } }, 'Open the full guide'), h('button', { type: 'button', class: 'btn', style: 'width:100%;margin-top:8px', onclick: () => p.close() }, 'Close'));
-  } }, '?');
+  return h('button', { type: 'button', class: 'btn helpbtn', 'aria-label': 'Help', onclick: helpPopup }, '?');
 }
 // A card on Home for the first weeks: Resume the tour, or hide it for good.
 function tourCard() {
@@ -935,7 +948,7 @@ function countPrices() {
   const got = (j) => { if (S.role === 'admin' && !S.asFinder) { if (j && j.ok) labelGuideTab(j); return; }
     const t = $$('.tab').find(x => /^Price targets/.test(x.textContent)); if (!t || !j || !j.ok) return;
     const seen = lsGet(seenPriceKey(), []), n = (j.changes || []).filter(x => seen.indexOf(x.id) < 0).length;
-    t.textContent = 'Price targets' + (n && S.tab !== 'prices' ? ' (' + n + ' new)' : ''); t.toggleAttribute('data-new', !!n && S.tab !== 'prices'); };
+    t.textContent = 'Price targets' + (n && S.tab !== 'prices' ? ' (' + n + ' new)' : ''); t.toggleAttribute('data-new', !!n && S.tab !== 'prices'); syncHdr(); };
   if (S.role !== 'finder' && !(S.role === 'admin' && !S.asFinder)) return;
   const c = peek('price_guide'); if (c) return got(c);
   api('price_guide').then(got).catch(() => { });
@@ -1106,7 +1119,7 @@ function countNews() {
   if (S.role !== 'finder') return;
   const got = (j) => { const t = $$('.tab').find(x => /^Announcements/.test(x.textContent)); if (!t || !j || !j.ok) return;
     const n = j.items.filter(x => !isPast(x)).length;
-    t.textContent = 'Announcements' + (n ? ' (' + n + ' new)' : ''); t.toggleAttribute('data-new', !!n); };
+    t.textContent = 'Announcements' + (n ? ' (' + n + ' new)' : ''); t.toggleAttribute('data-new', !!n); syncHdr(); };
   const c = peek('announcements'); if (c) return got(c);
   api('announcements').then(got).catch(() => { });
 }
@@ -1255,10 +1268,42 @@ function removeSlot(id, make) {
   return slot;
 }
 // The signed-in finder's own picture, shown in the header.
-function headerAvatar() {
+function headerTwin() { const el = avatar('', S.name, 28); el.classList.add('whoava'); return el; }
+function headerAvatar(twin) {
   const el = avatar('', S.name, 28); el.classList.add('whoava'); const tok = S.token, who = S.asFinder;
-  api('profile').then(j => { if (j && j.ok && S.token === tok && S.asFinder === who) paintAvatar(el, j.avatar, j.name); }).catch(() => { });
+  api('profile').then(j => { if (j && j.ok && S.token === tok && S.asFinder === who) { paintAvatar(el, j.avatar, j.name); if (twin) paintAvatar(twin, j.avatar, j.name); } }).catch(() => { });
   return el;
+}
+/* ---------- phone header: bell (Announcements) and account menu (Profile, Price targets, Help and tour, Sign out) ---------- */
+let ACCT = null;
+function goTab(k) { S.tab = k; S.openFind = null; render(); }
+function closeAcct() { if (!ACCT) return; const a = ACCT; ACCT = null; a.scrim.remove(); a.menu.remove(); a.btn.setAttribute('aria-expanded', 'false'); }
+function newCount(k) { const t = $('.tab[data-tab="' + k + '"]'), m = t ? /\((\d+) new\)/.exec(t.textContent) : null; return m ? +m[1] : 0; }
+function syncHdr() {
+  const b = $('.hbadge'), bell = $('.hbell'), n = newCount('news');
+  if (b) { b.textContent = String(n); b.hidden = !n; }
+  if (bell) bell.setAttribute('aria-label', 'Announcements' + (n ? ', ' + n + ' new' : ''));
+  const c = $('.acctmenu .achip'); if (c) c.hidden = !newCount('prices');
+}
+function openAcct(btn) {
+  closeAcct();
+  const item = (k, label, run, extra) => h('button', { type: 'button', role: 'menuitem', class: 'amr' + (k === 'out' ? ' out' : ''), 'data-k': k, onclick: () => { closeAcct(); run(); } }, label, extra || null);
+  const menu = h('div', { class: 'acctmenu', role: 'menu', 'aria-label': 'Account', onkeydown: e => { if (e.key === 'Escape') { e.stopPropagation(); closeAcct(); btn.focus(); } } },
+    item('profile', 'Profile', () => goTab('profile')),
+    item('prices', 'Price targets', () => goTab('prices'), h('span', { class: 'achip', hidden: !newCount('prices') }, 'New')),
+    item('help', 'Help and tour', helpPopup),
+    h('hr'),
+    item('out', 'Sign out', () => { if (confirm('Sign out of Finder Portal?')) signOut(false); }));
+  const scrim = h('div', { class: 'acctscrim', onclick: () => closeAcct() });
+  ROOT.append(scrim); ROOT.querySelector('header.top').append(menu);
+  btn.setAttribute('aria-expanded', 'true'); ACCT = { scrim: scrim, menu: menu, btn: btn };
+  menu.firstChild.focus();
+}
+function headerControls(twin) {
+  const bell = h('button', { type: 'button', class: 'hbtn hbell' + (S.tab === 'news' && !S.openFind ? ' on' : ''), 'aria-label': 'Announcements', onclick: () => goTab('news') }, h('span', { class: 'hbadge', hidden: true, 'aria-hidden': 'true' }, '0'));
+  const btn = h('button', { type: 'button', class: 'hbtn hacct' + ((S.tab === 'profile' || S.tab === 'prices') && !S.openFind ? ' on' : ''), 'aria-label': 'Account menu', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: () => ACCT ? closeAcct() : openAcct(btn) }, twin);
+  setTimeout(syncHdr, 0);
+  return h('span', { class: 'hdrc' }, bell, btn);
 }
 // Cuts the middle square out of a photo and shrinks it on the device, so only a small picture is ever uploaded (and hidden photo details such as location are dropped).
 function shrinkPhoto(file) {
@@ -1311,9 +1356,9 @@ async function saveProfile(action, data) {
   return r;
 }
 function showWho(j) {
-  const nameEl = ROOT.querySelector('.whoname'), avaEl = ROOT.querySelector('.whoava');
+  const nameEl = ROOT.querySelector('.whoname'), avaEls = ROOT.querySelectorAll('.whoava');
   if (!S.asFinder) { S.name = j.name; store('fp.name', S.name); lsSet(HINT_KEY, { id: S.finderId, un: j.username || '' }); if (nameEl) nameEl.textContent = j.name + ' '; }
-  if (avaEl) paintAvatar(avaEl, j.avatar, j.name);
+  avaEls.forEach(avaEl => paintAvatar(avaEl, j.avatar, j.name));
 }
 function pictureEditor(j, saved, note) {
   const big = avatar(j.avatar, j.name, 96), out = h('div', { 'aria-live': 'polite' }), acts = h('div', { class: 'row picacts' });
@@ -4252,13 +4297,13 @@ const SP_CSS = `.sendbtn{position:relative;display:flex;align-items:center;justi
 @media (max-width:700px){
 :host(:not(.fp-embed)) #app>.tabs{overflow:visible}
 :host(:not(.fp-embed)) #app>.tabs>*{order:6}
-:host(:not(.fp-embed)) #app>.tabs .tab[data-tab=home]{order:1}:host(:not(.fp-embed)) #app>.tabs .tab[data-tab=mine]{order:2}:host(:not(.fp-embed)) #app>.tabs .sendbtn{order:3}:host(:not(.fp-embed)) #app>.tabs .tab[data-tab=rewards]{order:4}:host(:not(.fp-embed)) #app>.tabs .tab.more{order:5}
-:host(:not(.fp-embed)) #app>.tabs .sendbtn{flex:1 1 auto;width:auto;min-width:0;min-height:0;flex-direction:column;justify-content:flex-end;gap:2px;padding:0 2px 4px;background:transparent;box-shadow:none;color:var(--p-acc);font-size:12px;border-radius:14px;filter:none}
-:host(:not(.fp-embed)) #app>.tabs .sendbtn .sbc{display:flex;align-items:center;justify-content:center;width:56px;height:56px;margin-top:-30px;border-radius:50%;background:var(--p-acc);color:#fff;font-size:32px;box-shadow:0 4px 12px rgba(0,0,0,.35),0 0 0 5px var(--p-card);transition:transform .16s cubic-bezier(.34,1.56,.64,1)}
+:host(:not(.fp-embed)) #app>.tabs .tab[data-tab=home]{order:1}:host(:not(.fp-embed)) #app>.tabs .tab[data-tab=mine]{order:2}:host(:not(.fp-embed)) #app>.tabs .sendbtn{order:3}:host(:not(.fp-embed)) #app>.tabs .tab[data-tab=earn]{order:4}:host(:not(.fp-embed)) #app>.tabs .tab[data-tab=rewards]{order:5}
+:host(:not(.fp-embed)) #app>.tabs .sendbtn{flex:1 1 0;width:auto;min-width:0;min-height:0;flex-direction:column;justify-content:flex-end;gap:2px;padding:0 2px 4px;background:transparent;box-shadow:none;color:var(--p-acc);font-size:12px;border-radius:14px;filter:none}
+:host(:not(.fp-embed)) #app>.tabs .sendbtn .sbc{display:flex;align-items:center;justify-content:center;width:56px;height:56px;margin-top:-30px;border-radius:50%;background:var(--p-acc);color:#fff;font-size:32px;box-shadow:0 4px 12px rgba(0,0,0,.35),0 0 0 5px var(--p-card);translate:0 -16px;transition:transform .16s cubic-bezier(.34,1.56,.64,1)}
 :host(:not(.fp-embed)) #app>.tabs .sendbtn:active{transform:none}:host(:not(.fp-embed)) #app>.tabs .sendbtn:active .sbc{transform:scale(.92)}
 :host(:not(.fp-embed)) #app>.tabs .sendbtn .sb-long{display:none}:host(:not(.fp-embed)) #app>.tabs .sendbtn .sb-short{display:inline;font-weight:600}
-:host(:not(.fp-embed)) #app>.tabs .sendbtn .sbd{top:-28px;right:calc(50% - 32px);width:12px;height:12px;box-shadow:0 0 0 3px var(--p-card)}
-:host(:not(.fp-embed)) #app>.tabs.open .sendbtn{flex:1 0 30%}:host(:not(.fp-embed)) #app>.tabs.open .sendbtn .sbc{margin-top:0}:host(:not(.fp-embed)) #app>.tabs.open .sendbtn .sbd{top:2px;right:calc(50% - 40px)}}
+:host(:not(.fp-embed)) #app>.tabs .sendbtn .sbd{top:-44px;right:calc(50% - 32px);width:12px;height:12px;box-shadow:0 0 0 3px var(--p-card)}
+}
 .sp-back{position:fixed;inset:0;z-index:45;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(4,9,18,.64);animation:sp-fade .18s ease-out}
 .sp-box{outline:none;width:min(700px,100%);max-height:min(780px,calc(100dvh - 32px));display:flex;flex-direction:column;background:var(--p-card);color:var(--p-text);border:1px solid var(--p-line);border-radius:24px;box-shadow:0 24px 80px rgba(0,0,0,.5);overflow:hidden;animation:sp-pop .28s cubic-bezier(.34,1.56,.64,1)}
 .sp-wrap{display:flex;flex-direction:column;min-height:0;flex:1}
@@ -5378,19 +5423,22 @@ function draw(notice) {
   const app = $('#app'); app.textContent = '';
   const acting = S.role === 'admin' && S.asFinder;
   $('#who').textContent = '';
-  if (S.role === 'finder' || acting) $('#who').append(headerAvatar());
+  const newHdr = (S.role === 'finder' || acting) && !HOST.classList.contains('fp-embed'), twin = newHdr ? headerTwin() : null;
+  closeAcct(); $('#who').classList.toggle('newhdr', newHdr); $('#who').classList.toggle('fin', newHdr && !acting);
+  if (S.role === 'finder' || acting) { const av = headerAvatar(twin); if (!newHdr) $('#who').append(av); }
   $('#who').append(acting ? 'Admin, acting as ' + S.asFinder + ' ' : (S.role === 'admin' ? 'Admin ' : h('span', { class: 'whoname' }, S.name + ' ')), h('button', { class: 'btn', onclick: () => { if (confirm('Sign out of Finder Portal?')) signOut(false); } }, 'Sign out'));
   if (S.role === 'finder' && !acting) $('#who').append(' ', helpButton());
+  if (newHdr) $('#who').append(headerControls(twin));
   if (S.brief && S.role === 'finder') { closeSend(true); briefing(app); return; }
   if ((S.tour || S.help) && S.role === 'finder' && !acting) { if (S.help) loadTour().then(() => { if (S.help && !S.tour && app.isConnected) { app.textContent = ''; helpHub(app); } }); tourScreen(app); return; }
   const content = h('div');
     const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['disputes', 'Disputes'], ['board', 'Scoreboard'], ['guide', 'Price guide'], ['news', 'Announcements'], ['finders', 'Finders'], ['settings', 'Settings'], ['look', 'Appearance']] : [['home', 'Home'], ['rewards', 'Rewards'], ['mine', 'My leads'], ['prices', 'Price targets'], ['earn', 'Earnings'], ['news', 'Announcements'], ['profile', 'Profile']];
   const bar = h('div', { class: 'tabs', role: 'tablist', onkeydown: e => { if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; const t = $$('.tab', bar), i = t.indexOf(e.target); if (i < 0) return; e.preventDefault(); t[(i + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : t.length - 1)) % t.length].focus(); } }, tabsFor.map(([k, t]) => h('button', { class: 'tab', role: 'tab', 'data-tab': k, 'aria-selected': String(S.tab === k && !S.openFind), onclick: () => { S.tab = k; S.openFind = null; render(); } }, t)));
-  // Phones show four tabs and "More"; wider screens show them all.
+  // Phones show Home, My leads, Send, Earnings and Rewards in the bar. Announcements, Price targets and Profile sit in the header (bell and account menu); wider screens show every tab.
   if (S.role === 'finder' || acting) {
-    const extra = ['drafts', 'prices', 'earn', 'news', 'profile'];
+    const extra = ['drafts', 'prices', 'news', 'profile'];
     $$('.tab', bar).forEach((b, i) => { if (extra.indexOf(tabsFor[i][0]) >= 0) b.classList.add('sec'); });
-    bar.append(h('button', { class: 'tab more' + (extra.indexOf(S.tab) >= 0 ? ' on' : ''), type: 'button', 'aria-expanded': 'false', onclick: e => e.currentTarget.setAttribute('aria-expanded', String(bar.classList.toggle('open'))) }, 'More'));
+    bar.classList.add('fbar');
   }
   if (acting) app.append(msg('warn', 'You are acting as a finder. Everything you do is recorded as "admin acting as ' + S.asFinder + '".'), h('button', { class: 'btn', onclick: () => { S.asFinder = ''; S.tab = 'queue'; S.openFind = null; render(); } }, 'Back to admin'));
   if (S.role === 'finder' || acting) { bar.prepend(sendLauncher(), h('div', { class: 'sbnote', hidden: true }, 'Draft kept. Tap to continue.')); refreshSendDot(); gameTab(bar); app.append(finderNotices()); }

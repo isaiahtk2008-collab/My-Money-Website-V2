@@ -2,7 +2,7 @@
 import json, subprocess, pathlib, time, urllib.request
 from playwright.sync_api import sync_playwright
 import sys; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / 'helpers'))
-from finder_ui import sign_up, open_tab
+from finder_ui import sign_up, open_tab, sign_out
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 srv = subprocess.Popen(['node', 'tests/helpers/finder-ui-seed.mjs'], cwd=ROOT, stdout=subprocess.PIPE, text=True)
 info = json.loads(srv.stdout.readline()); port = info['port']; url = f"http://localhost:{port}/?api=/api"
@@ -26,7 +26,7 @@ try:
         check('changed', 'Password changed' in main(), main()[-600:])
         open_tab(pg, 'My leads'); time.sleep(1); open_tab(pg, 'Profile'); time.sleep(1.2)
         check('still signed in, and the weekly wait shows', 'change your password again on' in main(), main()[-600:])
-        pg.get_by_role('button', name='Sign out').click(); time.sleep(0.8)
+        sign_out(pg); time.sleep(0.8)
         pg.fill('#fid', a['finderId']); pg.fill('#pw', 'brand-new-secret-9'); pg.get_by_role('button', name='Sign in').click(); time.sleep(1.5)
         check('new password signs in', pg.locator('.tab', has_text='Profile').count() == 1)
         check('no page errors', errs == [], errs); b.close()

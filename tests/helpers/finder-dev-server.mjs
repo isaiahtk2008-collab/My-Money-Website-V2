@@ -34,7 +34,7 @@ export function startPreview(port = 8765, adminPw = 'preview-admin-pass') {
     }
     res.writeHead(404); res.end('not found');
   });
-  return new Promise(r => srv.listen(port, () => r({ srv, env, port })));
+  return new Promise(r => srv.listen(port, () => r({ srv, env, port: srv.address().port })));
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   startPreview().then(({ port }) => console.log('Preview on http://localhost:' + port + '/?api=/api  (admin password: preview-admin-pass)'));

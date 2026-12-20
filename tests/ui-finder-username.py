@@ -3,7 +3,7 @@
 import json, subprocess, pathlib, time, urllib.request
 from playwright.sync_api import sync_playwright
 import sys; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / 'helpers'))
-from finder_ui import sign_up, open_tab
+from finder_ui import sign_up, open_tab, sign_out
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 srv = subprocess.Popen(['node', 'tests/helpers/finder-ui-seed.mjs'], cwd=ROOT, stdout=subprocess.PIPE, text=True)
 info = json.loads(srv.stdout.readline()); port = info['port']; url = f"http://localhost:{port}/?api=/api"
@@ -25,12 +25,12 @@ try:
         pg.fill('#uname', 'nadia.y'); pg.get_by_role('button', name='Save username').click(); time.sleep(1.2)
         check('header updates at once after a change', who().startswith('nadia.y'), who())
         check('profile shows the new name, with a saved message', 'Username saved: nadia.y' in main() and 'NadiaY' not in main(), main()[:300])
-        pg.get_by_role('button', name='Sign out').click(); time.sleep(1)
+        sign_out(pg); time.sleep(1)
         check('sign-in reminder shows the new name', 'Last signed in on this device as nadia.y' in main(), main()[:300])
         for w in ['@nadia.y', 'NADIA.Y', ' nadia.y ', a['finderId']]:
             pg.fill('#fid', w); pg.fill('#pw', 'my-own-password-1'); pg.get_by_role('button', name='Sign in').click(); time.sleep(1.2)
             check('sign in as ' + repr(w), who().startswith('nadia.y'), who())
-            pg.get_by_role('button', name='Sign out').click(); time.sleep(0.8)
+            sign_out(pg); time.sleep(0.8)
         check('no page errors', errs == [], errs); b.close()
 finally: srv.terminate()
 raise SystemExit(1 if fails else 0)

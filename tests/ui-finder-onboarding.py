@@ -3,6 +3,8 @@
 # the ? button and Help guide, and that a signed-in scout can reopen the tour. No page errors.
 import json, subprocess, pathlib, re, time, urllib.request
 from playwright.sync_api import sync_playwright
+import sys; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / 'helpers'))
+from finder_ui import open_help
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails, passed = [], 0
 def check(n, c, x=''):
@@ -73,7 +75,7 @@ try:
         time.sleep(0.5)
         check('Home no longer nags after all lessons are done', 'Feeling lost?' not in text(pg))
         # ? button
-        pg.get_by_role('button', name='Help').click()
+        open_help(pg)
         check('? opens help for this screen', poll(lambda: 'Open the full guide' in whole(pg)))
         pg.get_by_role('button', name='Open the full guide').click()
         check('guide lists lessons with Done ticks', poll(lambda: 'How it works' in text(pg) and text(pg).count('Done') >= 8), text(pg)[:500])
@@ -87,7 +89,7 @@ try:
         pg2.goto(f"{base}/?api=/api"); pg2.wait_for_selector('#fid')
         pg2.fill('#fid', 'newbie1'); pg2.fill('#pw', 'my-own-password-1'); pg2.get_by_role('button', name='Sign in', exact=True).last.click()
         check('signing in elsewhere keeps the lessons done', poll(lambda: 'Welcome back' in text(pg2)))
-        pg2.get_by_role('button', name='Help').click(); pg2.get_by_role('button', name='Open the full guide').click()
+        open_help(pg2); pg2.get_by_role('button', name='Open the full guide').click()
         check('ticks are still there on the other device', poll(lambda: text(pg2).count('Done') >= 8), text(pg2)[:300])
         # a finder who skipped sees the card, can hide it
         n2 = api({'action': 'admin_add_finder', 'token': adm, 'name': 'Skipper'})
