@@ -5941,7 +5941,7 @@ function nwxMount(host,X){
   {const cc=root.querySelector('.chartcard'),sync=()=>cc.classList.toggle('pv',document.body.classList.contains('privacy'));sync();const mo=new MutationObserver(sync);mo.observe(document.body,{attributes:true,attributeFilter:['class']});ros.push(mo)}
   {const cc=root.querySelector('.chartcard'),gt=root.getElementById('gtog');if(cc&&gt){const set=o=>{cc.classList.toggle('gopen',o);gt.setAttribute('aria-expanded',o);gt.textContent=o?'Hide graph':'Show graph';try{sessionStorage.setItem('nwx.go',o?'1':'')}catch(e){}};let o0=false;try{o0=!!sessionStorage.getItem('nwx.go')}catch(e){}set(o0);gt.addEventListener('click',()=>{set(!cc.classList.contains('gopen'));requestAnimationFrame(()=>{window.dispatchEvent(new Event('resize'))})})}}
   const {D,T0,N,LIABS}=X,cs=getComputedStyle(host),g=n=>cs.getPropertyValue(n).trim();
-  const K={ac:g('--accent')||'#1f6feb',gr:g('--line')||'#ccd',mu:g('--muted')||'#667',ink:g('--ink')||'#111',sf:g('--surface')||'#fff'};
+  const K={ac:g('--accent')||'#1f6feb',gr:g('--line')||'#ccd',mu:g('--muted')||'#667',ink:g('--ink')||'#111',sf:g('--surface')||'#fff',up:g('--good')||'#12915f',dn:g('--bad')||'#d23b4a'};
   const sig=N+'|'+X.LAY.map(l=>l.k).join();
   if(!NWXS||NWXS.sig!==sig){NWXS={sig,S:{a:0,b:N,A:0,B:N,view:'area',iv:'day',cmp:true,range:'All',hv:null,focus:null},on:{},vis:{}};X.LAY.forEach(l=>{NWXS.on[l.k]=1;NWXS.vis[l.k]=1})}
   const NS=NWXS;
@@ -5952,7 +5952,7 @@ const iso=i=>dt(i).toISOString().slice(0,10);
 const usd=(v,s)=>(v<0?'−':s?'+':'')+'$'+Math.abs(Math.round(v)).toLocaleString('en-US');
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
 const LAY=X.LAY;
-const S=NS.S,on=NS.on,vis=NS.vis;
+const S=NS.S,on=NS.on,vis=NS.vis;if(!['area','lines','candles'].includes(S.view))S.view='area';
 const $=id=>root.getElementById(id);
 const reduce=matchMedia('(prefers-reduced-motion:reduce)').matches;
 const allOn=()=>LAY.every(l=>on[l.k]);
@@ -5975,8 +5975,8 @@ function seg(el,opts,cur,cb){el.className='seg fold';el.innerHTML='<span class="
  bs.forEach(b=>b.onclick=()=>{cb(b.textContent);if(matchMedia('(hover:hover)').matches)b.blur()});['mouseenter','mouseleave','focusin','focusout'].forEach(ev=>el.addEventListener(ev,()=>requestAnimationFrame(()=>pos(true))));requestAnimationFrame(pos);if(document.fonts)document.fonts.ready.then(pos);GL(window,'resize',pos);
  return {set(v){bs.forEach(x=>x.setAttribute('aria-pressed',x.textContent===v));pos()}}}
 const rseg=seg($('rseg'),MAIN,'All',n=>setRange(n));
-const VIEWS={Area:'area',Lines:'lines',Bars:'bars',Waterfall:'water'},VLAB={area:'Net worth by day, stacked by layer, with two comparison pins',lines:'Net worth and each layer as separate lines, with two comparison pins',bars:'Net worth as stacked columns by layer, with two comparison pins',water:'Waterfall of how each layer changed between the two pinned dates'};
-const vseg=seg($('segV'),['Area','Lines','Bars','Waterfall'],'Area',v=>{vseg.set(v);S.view=VIEWS[v]||'area';S.hv=null;S.focus=null;render()});
+const VIEWS={Area:'area',Lines:'lines',Candles:'candles'},VLAB={area:'Net worth by day, stacked by layer, with two comparison pins',lines:'Net worth and each layer as separate lines, with two comparison pins',candles:'Net worth as candlesticks: green when it finished the period higher, red when lower. Click a candle to see what it is made of.'};
+const vseg=seg($('segV'),['Area','Lines','Candles'],Object.keys(VIEWS).find(k=>VIEWS[k]===S.view)||'Area',v=>{vseg.set(v);S.view=VIEWS[v]||'area';S.hv=null;S.focus=null;if(S.view==='candles'&&S.iv==='day'&&S.b-S.a>90){S.iv='week';iseg.set('Week');snapPins()}render()});
 const iseg=seg($('segI'),['Day','Week','Month'],'Day',v=>{iseg.set(v);S.iv=v.toLowerCase();snapPins();render()});
 function syncRange(){rseg.set(MAIN.includes(S.range)?S.range:null);const m=MORE.includes(S.range)||S.range==='Custom';const pb=$('more');pb.setAttribute('aria-pressed',m);$('morel').textContent=S.range==='Custom'?'Custom':MORE.includes(S.range)?S.range:'More';[...$('mmi').children].forEach(b=>b.setAttribute('aria-checked',b.dataset.r===S.range))}
 function setRange(n){S.range=n;if(n!=='Custom'){const[a,b]=RANGES[n]();S.a=a;S.b=b}S.A=S.a;S.B=S.b;syncCust();syncRange();render()}
@@ -6009,7 +6009,7 @@ function snapPins(){const p=sample();if(S.A>=S.a&&S.A<=S.b)S.A=snap(S.A,p);if(S.
 let tw=0;function tween(){const from={...vis};const t0=performance.now();cancelAnimationFrame(tw);if(reduce){LAY.forEach(l=>vis[l.k]=on[l.k]);render();return}
  const step=t=>{const p=clamp((t-t0)/320,0,1),e=1-Math.pow(1-p,3);LAY.forEach(l=>vis[l.k]=from[l.k]+(on[l.k]-from[l.k])*e);render();if(p<1)tw=requestAnimationFrame(step)};tw=requestAnimationFrame(step)}
 // geometry
-const M={l:46,r:14,t:36,ph:250,gap:54,bh:44};
+const M={l:54,r:14,t:36,ph:250,gap:54,bh:44};
 let G={};
 const nice=(m)=>{const ts=[1,2,2.5,3,4,5,10];const mag=Math.pow(10,Math.floor(Math.log10(m/4)));for(const t of ts){const s=t*mag;if(m/s<=5)return s}return m/4};
 const kfmt=v=>v===0?'$0':v>=1000?'$'+(+(v/1000).toFixed(2))+'k':'$'+v;
@@ -6018,12 +6018,13 @@ function draw(){
  const svg=$('svg');svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.setAttribute('height',H);
  const X=i=>l+(i-a)/(b-a)*(W-l-r);G={W,X,pts,l,r};
  svg.setAttribute('aria-label',VLAB[S.view]||VLAB.area);
- if(S.view==='water'){drawWF(svg,W,H);return}
- svgEl.style.cursor='';let ymax;
- {let m=0;pts.forEach(i=>{m=Math.max(m,S.view==='lines'?Math.max(tot(i),...LAY.map(q=>D[q.k][i]*vis[q.k])):LAY.reduce((s,q)=>s+D[q.k][i]*vis[q.k],0))});m=Math.max(m,500);ymax=Math.ceil(m*1.04/nice(m))*nice(m)}
- const step=nice(ymax);const Y=v=>t+ph-v/ymax*ph;let g='';
+ svgEl.style.cursor='';let ymax,ymin=0,step;
+ const CD=[];if(S.view==='candles')for(let j=1;j<pts.length;j++){const p0=pts[j-1],p1=pts[j],o=tot(p0),c=tot(p1);let hi=Math.max(o,c),lo=Math.min(o,c);for(let i=p0+1;i<p1;i++){const v=tot(i);hi=Math.max(hi,v);lo=Math.min(lo,v)}CD.push({p0,p1,o,c,hi,lo})}
+ if(S.view==='candles'){let m1=0,m0=0;if(CD.length){m1=-1e18;m0=1e18;CD.forEach(x=>{m1=Math.max(m1,x.hi);m0=Math.min(m0,x.lo)})}const pad=(m1-m0)*.1||50;step=nice(Math.max(m1-m0+2*pad,200));ymin=Math.floor((m0-pad)/step)*step;if(m0>=0)ymin=Math.max(0,ymin);ymax=Math.ceil((m1+pad)/step)*step;if(ymax<=ymin)ymax=ymin+step}
+ else{let m=0;pts.forEach(i=>{m=Math.max(m,S.view==='lines'?Math.max(tot(i),...LAY.map(q=>D[q.k][i]*vis[q.k])):LAY.reduce((s,q)=>s+D[q.k][i]*vis[q.k],0))});m=Math.max(m,500);ymax=Math.ceil(m*1.04/nice(m))*nice(m);step=nice(ymax)}
+ const Y=v=>t+ph-(v-ymin)/(ymax-ymin)*ph;let g='';
  g+=`<defs><clipPath id="cp"><rect x="${l}" y="${t-2}" width="${W-l-r}" height="${ph+4}"/></clipPath><linearGradient id="tg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${K.ac}" stop-opacity=".45"/><stop offset="1" stop-color="${K.ac}" stop-opacity="0"/></linearGradient></defs>`;
- for(let v=0;v<=ymax+1e-6;v+=step)g+=`<line x1="${l}" x2="${W-r}" y1="${Y(v)}" y2="${Y(v)}" stroke="${K.gr}"/><text x="${l-8}" y="${Y(v)+4}" text-anchor="end" fill="${K.mu}" font-size="12">${kfmt(v)}</text>`;
+ for(let v=ymin;v<=ymax+1e-6;v+=step)g+=`<line x1="${l}" x2="${W-r}" y1="${Y(v)}" y2="${Y(v)}" stroke="${K.gr}"/><text x="${l-8}" y="${Y(v)+4}" text-anchor="end" fill="${K.mu}" font-size="12">${v<0?'−':''}${kfmt(Math.abs(v))}</text>`;
  const sp=(W-l-r)/(b-a);
  if(S.iv==='day'&&b-a<=120)for(let i=a;i<=b;i++){const d=dt(i).getUTCDay();if(d===0||d===6)g+=`<rect x="${X(i)-sp/2}" y="${t}" width="${sp}" height="${ph}" fill="${K.ink}" fill-opacity=".05"/>`}
  // x labels
@@ -6037,9 +6038,9 @@ function draw(){
  if(S.view==='lines'){const DASH=['','9 4','1 5','10 3 2 3'];
   LAY.forEach((q,n)=>{if(vis[q.k]>0.002){g+=`<path d="M${pts.map(i=>X(i).toFixed(1)+' '+Y(D[q.k][i]*vis[q.k]).toFixed(1)).join('L')}" fill="none" stroke="${q.c}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" ${DASH[n%4]?`stroke-dasharray="${DASH[n%4]}"`:''}/>`;
    if(pts.length<=100){const e=pts[pts.length-1];g+=`<circle cx="${X(e).toFixed(1)}" cy="${Y(D[q.k][e]*vis[q.k]).toFixed(1)}" r="4" fill="${q.c}" stroke="${K.sf}" stroke-width="2"/>`}}});NETLINE()}
- else if(S.view==='bars'){let dm=Infinity;for(let j=1;j<pts.length;j++)dm=Math.min(dm,pts[j]-pts[j-1]);if(!isFinite(dm))dm=b-a;const dw=dm*sp,bw=dw<6?dw+.5:Math.max(1.5,Math.min(28,dw*.72));let cum=pts.map(()=>0);
-  LAY.forEach(q=>{if(vis[q.k]>0.002){pts.forEach((i,j)=>{const v=D[q.k][i]*vis[q.k],y1=Y(cum[j]+v),y0=Y(cum[j]),h=Math.max(0,y0-y1-(bw>4?1.5:0));if(h>0)g+=`<rect x="${(X(i)-bw/2).toFixed(1)}" y="${y1.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" fill="${q.c}" fill-opacity=".9"/>`;cum[j]+=v})}});
-  if(pts.length<=60)NETLINE()}
+ else if(S.view==='candles'){let dm=Infinity;for(let j=1;j<pts.length;j++)dm=Math.min(dm,pts[j]-pts[j-1]);if(!isFinite(dm))dm=b-a;const cw=Math.max(2,Math.min(26,dm*sp*.62));
+  CD.forEach(x=>{const up=x.c>=x.o,col=up?K.up:K.dn,cx=X((x.p0+x.p1)/2),yo=Y(x.o),yc=Y(x.c),bh=Math.max(2,Math.abs(yo-yc)),hot=S.hv===x.p1||(S.cmp&&Math.min(S.A,S.B)===x.p0&&Math.max(S.A,S.B)===x.p1);
+   g+=`<g><line x1="${cx.toFixed(1)}" x2="${cx.toFixed(1)}" y1="${Y(x.hi).toFixed(1)}" y2="${Y(x.lo).toFixed(1)}" stroke="${col}" stroke-width="${hot?2.4:1.6}" stroke-linecap="round"/><rect x="${(cx-cw/2).toFixed(1)}" y="${Math.min(yo,yc).toFixed(1)}" width="${cw.toFixed(1)}" height="${bh.toFixed(1)}" rx="${cw>8?3:1}" fill="${col}"${hot?` stroke="${K.ink}" stroke-width="1.5"`:''}/></g>`})}
  else{let cum=pts.map(()=>0);LAY.forEach(q=>{const top=pts.map((i,j)=>cum[j]+D[q.k][i]*vis[q.k]);
   if(vis[q.k]>0.002){g+=`<path d="M${pts.map((i,j)=>X(i).toFixed(1)+' '+Y(top[j]).toFixed(1)).join('L')}L${pts.slice().reverse().map((i,j2)=>{const j=pts.length-1-j2;return X(i).toFixed(1)+' '+Y(cum[j]).toFixed(1)}).join('L')}Z" fill="${q.c}" fill-opacity=".86"/>`}cum=top});NETLINE()}
  g+='</g>';
@@ -6056,27 +6057,6 @@ function draw(){
  tip();
 }
 
-function drawWF(svg,W,H){
- const {l,r,t,ph}=M,A=Math.min(S.A,S.B),B=Math.max(S.A,S.B),a=S.cmp?A:S.a,b=S.cmp?B:S.b;
- G={W,X:()=>l,pts:[],l,r};$('tip').style.opacity=0;svgEl.style.cursor='default';
- const items=[{n:'Start',v:totOn(a),kind:'end'}];
- LAY.forEach(q=>{if(on[q.k])items.push({n:q.n,v:D[q.k][b]-D[q.k][a],kind:'d',c:q.c})});
- if(allOn()&&LIABS.length){const d=-(dl(b)-dl(a));items.push({n:'Debts',v:d,kind:'d',c:'#878787'})}
- items.push({n:'End',v:totOn(b),kind:'end'});
- let run=items[0].v,lo=Math.min(0,run),hi=Math.max(0,run);
- items.forEach((it,j)=>{if(it.kind==='end'){it.y0=0;it.y1=it.v;if(j>0){run=it.v}}else{it.y0=run;run+=it.v;it.y1=run}lo=Math.min(lo,it.y0,it.y1);hi=Math.max(hi,it.y0,it.y1)});
- const span=Math.max(hi-lo,500),st=nice(span),ymax=Math.ceil(hi/st)*st||st,ymin=lo<0?Math.floor(lo/st)*st:0,rg=ymax-ymin||1;
- const Y=v=>t+ph-(v-ymin)/rg*ph;let g='';
- g+=`<defs><clipPath id="cp"><rect x="${l}" y="${t-2}" width="${W-l-r}" height="${ph+4}"/></clipPath></defs>`;
- for(let v=ymin;v<=ymax+1e-6;v+=st)g+=`<line x1="${l}" x2="${W-r}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v===0?K.mu:K.gr}"/><text x="${l-8}" y="${Y(v)+4}" text-anchor="end" fill="${K.mu}" font-size="12">${v<0?'−':''}${kfmt(Math.abs(v))}</text>`;
- g+=`<text x="${l}" y="18" fill="${K.mu}" font-size="12.5" font-weight="700">Change from ${fmt(a)} to ${fmt(b)}</text>`;
- const n=items.length,slot=(W-l-r)/n,bw=Math.max(12,Math.min(64,slot*.62));
- items.forEach((it,j)=>{const cx=l+slot*(j+.5),yA=Y(Math.max(it.y0,it.y1)),yB=Y(Math.min(it.y0,it.y1)),h=Math.max(2,yB-yA);
-  const tight=slot<70,ck=v=>Math.abs(v)>=1000?(v<0?'−':'+')+'$'+(+(Math.abs(v)/1000).toFixed(1))+'k':usd(v,1),col=it.kind==='end'?K.mu:(it.v<0?'#dc3c3d':'#0aac23'),lab=it.kind==='end'?(tight&&Math.abs(it.v)>=1000?'$'+(+(it.v/1000).toFixed(1))+'k':usd(it.v)):(tight?ck(it.v):usd(it.v,1)),nm=tight?(it.n.split(' ')[0].length>6?it.n.split(' ')[0].slice(0,5)+'.':it.n.split(' ')[0]):it.n;
-  g+=`<g><title>${it.n}: ${lab}</title><rect x="${(cx-bw/2).toFixed(1)}" y="${yA.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="3" fill="${col}" fill-opacity="${it.kind==='end'?.55:.9}"/>`;
-  g+=`<text x="${cx.toFixed(1)}" y="${(yA-6).toFixed(1)}" text-anchor="middle" fill="${K.ink}" font-size="${tight?11:12}" font-weight="700">${lab}</text><text x="${cx.toFixed(1)}" y="${t+ph+19}" text-anchor="middle" fill="${K.mu}" font-size="${tight?11:12}">${nm}</text></g>`;
-  if(j<n-1){const nx=l+slot*(j+1.5),yl=Y(it.y1);g+=`<line x1="${(cx+bw/2).toFixed(1)}" x2="${(nx-bw/2).toFixed(1)}" y1="${yl.toFixed(1)}" y2="${yl.toFixed(1)}" stroke="${K.mu}" stroke-dasharray="2 3"/>`}});
- busy=true;svg.innerHTML=g;busy=false}
 function tip(){const el=$('tip');if(S.hv==null||drag){el.style.opacity=0;return}const i=S.hv,x=G.X(i);
  el.innerHTML=`<b>${fmtW(i)}</b>`+LAY.filter(q=>on[q.k]).map(q=>`<div><span><i style="background:${q.c}"></i>${q.n}</span><span>${usd(D[q.k][i])}</span></div>`).join('')+(allOn()?depTip(i):'')+`<div style="border-top:var(--ap3-w,1px) solid var(--line);margin-top:4px;padding-top:4px;color:var(--ink);font-weight:800"><span>${allOn()?'Net worth':'Selected'}</span><span>${usd(totOn(i))}</span></div>`;
  const w=el.offsetWidth;el.style.left=clamp(x+14,0,G.W-w)+'px';el.style.top='44px';el.style.opacity=1}
@@ -6086,24 +6066,26 @@ function setWin(a,b){const len=clamp(Math.round(b-a),6,N);a=clamp(Math.round(a),
 function zoomBy(f,frac){frac=frac==null?.5:frac;const len=S.b-S.a,nl=clamp(Math.round(len*f)||len+(f<1?-1:1),6,N),anchor=S.a+frac*len;setWin(anchor-frac*nl,anchor-frac*nl+nl);snapPins();render()}
 function panBy(d){setWin(S.a+d,S.b+d);render()}
 let busy=false,drag=null;const svgEl=$('svg');
-const idxAt=e=>{const r=svgEl.getBoundingClientRect(),x=(e.clientX-r.left)*(G.W/r.width);return {x,f:clamp((x-G.l)/(G.W-G.l-G.r),0,1),i:snap(clamp(S.a+(x-G.l)/(G.W-G.l-G.r)*(S.b-S.a),S.a,S.b),G.pts),sc:G.W/r.width}};
+const idxAt=e=>{const r=svgEl.getBoundingClientRect(),x=(e.clientX-r.left)*(G.W/r.width),raw=clamp(S.a+(x-G.l)/(G.W-G.l-G.r)*(S.b-S.a),S.a,S.b);let i=snap(raw,G.pts);
+ if(S.view==='candles'&&G.pts.length>1){const p=G.pts;let j=1;while(j<p.length-1&&raw>p[j])j++;i=p[j]}   /* a candle covers the days up to its end point */
+ return {x,f:clamp((x-G.l)/(G.W-G.l-G.r),0,1),i,sc:G.W/r.width}};
 let lastTap=null;const ptrs=new Map();let pan=null,pinch=null;
-svgEl.addEventListener('pointerdown',e=>{if(S.view==='water')return;ptrs.set(e.pointerId,e);svgEl.setPointerCapture(e.pointerId);S.hv=null;
+svgEl.addEventListener('pointerdown',e=>{ptrs.set(e.pointerId,e);svgEl.setPointerCapture(e.pointerId);S.hv=null;
  if(lastTap&&performance.now()-lastTap.t<380&&Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<24){lastTap=null;pan=null;drag=null;setRange('All');return}
  if(ptrs.size===2){const[p,q]=[...ptrs.values()];pinch={d:Math.hypot(p.clientX-q.clientX,p.clientY-q.clientY),len:S.b-S.a,a:S.a};drag=null;pan=null;return}
  const{x,i}=idxAt(e);let w=null,best=18;if(S.cmp)[['A',S.A],['B',S.B]].forEach(([n,v])=>{if(v<S.a||v>S.b)return;const d=Math.abs(G.X(v)-x);if(d<best){best=d;w=n}});
  if(w){drag=w;S.focus=null;render()}else{pan={x0:e.clientX,a0:S.a,b0:S.b,moved:false,id:e.pointerId}}});
-svgEl.addEventListener('pointermove',e=>{if(S.view==='water')return;if(ptrs.has(e.pointerId))ptrs.set(e.pointerId,e);const{i,sc}=idxAt(e);
+svgEl.addEventListener('pointermove',e=>{if(ptrs.has(e.pointerId))ptrs.set(e.pointerId,e);const{i,sc}=idxAt(e);
  if(pinch&&ptrs.size>=2){const[p,q]=[...ptrs.values()],d=Math.hypot(p.clientX-q.clientX,p.clientY-q.clientY);if(d>8){const nl=clamp(Math.round(pinch.len*pinch.d/d),6,N),c=pinch.a+pinch.len/2;setWin(c-nl/2,c+nl/2);snapPins();render()}return}
  if(drag){S[drag]=i;render();return}
  if(pan){const dx=(e.clientX-pan.x0);if(Math.abs(dx)>4)pan.moved=true;if(pan.moved){const days=dx*sc*(pan.b0-pan.a0)/(G.W-G.l-G.r);const len=pan.b0-pan.a0,a=clamp(Math.round(pan.a0-days),0,N-len);if(a!==S.a){S.a=a;S.b=a+len;navDone();render()}svgEl.style.cursor='grabbing'}return}
  if(S.hv!==i){S.hv=i;draw()}});
 const endPtr=e=>{ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=null;
- if(pan&&pan.id===e.pointerId){const wasTap=!pan.moved;pan=null;svgEl.style.cursor='';if(wasTap)lastTap={t:performance.now(),x:e.clientX,y:e.clientY};if(wasTap&&S.cmp){const{i}=idxAt(e);const w=Math.abs(i-S.A)<=Math.abs(i-S.B)?'A':'B';S[w]=i;render()}}
+ if(pan&&pan.id===e.pointerId){const wasTap=!pan.moved;pan=null;svgEl.style.cursor='';if(wasTap)lastTap={t:performance.now(),x:e.clientX,y:e.clientY};if(wasTap&&S.view==='candles'&&G.pts.length>1){const{i}=idxAt(e),j=G.pts.indexOf(i);S.A=G.pts[j-1];S.B=i;S.cmp=true;syncCmp();render()}else if(wasTap&&S.cmp){const{i}=idxAt(e);const w=Math.abs(i-S.A)<=Math.abs(i-S.B)?'A':'B';S[w]=i;render()}}
  if(drag){drag=null;render()}};
 svgEl.addEventListener('pointerup',endPtr);svgEl.addEventListener('pointercancel',endPtr);
 svgEl.addEventListener('pointerleave',()=>{if(!drag&&!pan&&S.hv!=null){S.hv=null;draw()}});
-svgEl.addEventListener('wheel',e=>{if(S.view==='water')return;e.preventDefault();const{f}=idxAt(e);if(e.shiftKey||Math.abs(e.deltaX)>Math.abs(e.deltaY)){panBy((e.deltaX||e.deltaY)/(G.W-G.l-G.r)*(S.b-S.a))}else{zoomBy(Math.exp(e.deltaY*.0016),f)}},{passive:false});
+svgEl.addEventListener('wheel',e=>{e.preventDefault();const{f}=idxAt(e);if(e.shiftKey||Math.abs(e.deltaX)>Math.abs(e.deltaY)){panBy((e.deltaX||e.deltaY)/(G.W-G.l-G.r)*(S.b-S.a))}else{zoomBy(Math.exp(e.deltaY*.0016),f)}},{passive:false});
 svgEl.addEventListener('focusin',e=>{const g=e.target.closest&&e.target.closest('[data-pin]');if(g)S.focus=g.dataset.pin});
 svgEl.addEventListener('focusout',e=>{if(!busy&&!svgEl.contains(e.relatedTarget))S.focus=null});
 svgEl.addEventListener('keydown',e=>{const g=e.target.closest&&e.target.closest('[data-pin]');if(!g)return;const n=g.dataset.pin,k={ArrowLeft:-1,ArrowRight:1,ArrowDown:-1,ArrowUp:1}[e.key];if(!k)return;e.preventDefault();const p=G.pts,j=p.indexOf(S[n]);S[n]=p[clamp(j+k*(e.shiftKey?7:1),0,p.length-1)];render()});
@@ -6114,7 +6096,9 @@ function panel(){const A=Math.min(S.A,S.B),B=Math.max(S.A,S.B),cm=S.cmp;const a=
  $('big').textContent=usd(totOn(S.b));$('lab').textContent=S.b===N?'Net worth':'Net worth on '+fmt(S.b);const dd=totOn(S.b)-totOn(S.a),pc=totOn(S.a)?dd/Math.abs(totOn(S.a))*100:0;
  const pl=$('delta');pl.className='dl'+(dd<0?' neg':'');pl.innerHTML=`${dd<0?'↘':'↗'} ${usd(dd,1)} (${pc.toFixed(1)}%) <span>${S.range==='All'?'since the start':'over this range'}</span>`;
  $('hd1').textContent=`${fmt(a)} → ${fmt(b)} · ${days} day${days===1?'':'s'}`;const hv=$('hv');hv.textContent=usd(d,1);hv.className='v '+(d<0?'neg':'pos');
- $('hs').textContent=`${usd(ta)} → ${usd(tb)} · about ${usd(days?d/days:0,1)} a day`;
+ const pp=G.pts||[],ja=pp.indexOf(a),candle=S.view==='candles'&&cm&&ja>=0&&pp.indexOf(b)===ja+1;
+ if(candle){let hi=Math.max(ta,tb),lo=Math.min(ta,tb);for(let i=a+1;i<b;i++){const v=totOn(i);hi=Math.max(hi,v);lo=Math.min(lo,v)}hv.textContent=(d<0?'▼ ':'▲ ')+usd(d,1);$('hs').textContent=`Open ${usd(ta)} · Close ${usd(tb)} · High ${usd(hi)} · Low ${usd(lo)}`}
+ else $('hs').textContent=`${usd(ta)} → ${usd(tb)} · about ${usd(days?d/days:0,1)} a day`;
  let h=`<div class="tr h"><span>Layer</span><span>${cm?'A':'Start'}</span><span>${cm?'B':'End'}</span><span>Change</span></div>`;
  LAY.slice().reverse().forEach(q=>{const x=D[q.k][a],y=D[q.k][b],c=y-x;h+=`<div class="tr ${on[q.k]?'':'off'}"><span><i style="background:${q.c}"></i>${q.n}</span><span>${usd(x)}</span><span>${usd(y)}</span><span class="${c<0?'neg':'pos'}">${usd(c,1)}</span></div>`});
  h+=depRows(a,b);

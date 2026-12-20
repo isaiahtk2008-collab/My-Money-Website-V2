@@ -13,3 +13,7 @@ console.log('net-worth-chart: ok');
 t('chart numbers blur in privacy mode', /\.pv \.big/.test(idx) && /classList\.contains\('privacy'\)/.test(idx) && /\.pv #svg\{filter:blur/.test(idx));
 t('source amounts carry the amt class', /class="nwam amt"/.test(idx));
 console.log('net-worth-chart privacy: ok');
+// Candles replaced the old Bars and Waterfall views.
+t('chart has Area, Lines and Candles only', /\['Area','Lines','Candles'\]/.test(idx) && !/Waterfall/.test(idx) && !/S\.view==='bars'/.test(idx) && !/function drawWF/.test(idx));
+t('candles are green when up and red when down', /up:g\('--good'\)/.test(idx) && /const up=x\.c>=x\.o/.test(idx));
+console.log('net-worth-chart candles: ok');
