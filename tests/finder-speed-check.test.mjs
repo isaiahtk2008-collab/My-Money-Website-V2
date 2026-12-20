@@ -99,4 +99,13 @@ await t('on the admin side a changed list opens at once from the copy on the dev
   const b = await R.api('admin_payouts');
   assert.deepEqual(JSON.parse(JSON.stringify(b.finders)), [1, 2]);
 });
+await t('the same screen asked for twice while the first is on its way makes only one call', async () => {
+  let open; gate = new Promise(r => { open = r; });
+  const a = R.api('profile'), b = R.api('profile'), c = R.api('profile');
+  await tick(); open();
+  const [x, y, z] = await Promise.all([a, b, c]);
+  assert.deepEqual(calls, ['profile']);
+  assert.equal(x.ok && y.ok && z.ok, true);
+  x.mutated = 1; assert.equal(y.mutated, undefined);                                   // each caller gets its own copy
+});
 console.log(n + ' tests passed');
