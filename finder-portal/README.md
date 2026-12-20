@@ -240,7 +240,7 @@ If a school day shows open times that should be blocked, the rule is missing fro
 - Finders tab: filter chips (All, Active, Logged in today, Last 7 days, Never logged in, Invite not used, Deactivated, Has leads, No leads) with counts, and a Sort by menu (oldest or newest added, name, last login, most or fewest leads). Your choice is remembered on that device.
 - Finders tab: a deactivated finder gets a Delete button (tap twice). It removes only their account and picture. Their leads, notes, comments and the whole history stay in the sheet, and a `finder_deleted` line is added to Finder History. Active finders have no Delete button, and the script refuses it too. A finder with a bought lead that is not paid out yet cannot be deleted until it is marked paid. Finder IDs are never reused. Update the finder Apps Script for this.
 - Finders tab: each card shows your name for them, their username, picture and invite code. The code is kept readable (new `Invite Code` column) only until it is used, then erased. Codes made earlier exist only as a hash; press New invite code to get a visible one.
-- Tests: `node tests/finder-portal.test.mjs` and `python3 tests/ui-finder-profile.py`.
+- Tests: `node tests/finder-portal.test.mjs`.
 
 ## Auto-save on the finder side
 
@@ -319,7 +319,7 @@ The bar at the top of your Finder site (or `/`, or Ctrl/Cmd+K) searches leads, f
 - **Payment history:** the same bank-style list grouped by day, now with one **Filters** button (status, timeframe, scout) that shows a count and removable chips. Pay that is earned but not sent yet (a lead that went In negotiation, a device you bought) shows on top in gray as **Pending**. Nothing was removed: every receipt, every old payout flagged "No receipt" and the "Show more" button for long histories are there.
 - **Nothing is saved for the charts.** They are worked out from the data the tab already loads. The one script change is two extra read-only fields on the Payouts reply, `expenses.expSeries` and `expenses.costSeries` (day and dollars), so the Expenses and device-cost charts have history. Paste the script and redeploy to see them. Until you do, those two tiles still show this month's total and say that history needs the update. No new sheet columns, no setupTabs needed.
 - **Owed now chart:** past days count finder fees only (negotiation pay has no date on the sheet); today's value is the real balance, negotiation pay included.
-- Tests: `tests/ui-finder-payouts-redesign.py` (phone and desktop). The tests that press Pay balance, Pay part... and Add bonus now open the scout first (`open_scout` in `tests/helpers/finder_ui.py`).
+- Tests: the tests that press Pay balance, Pay part... and Add bonus now open the scout first (`open_scout` in `tests/helpers/finder_ui.py`).
 - **Earned rows in Payment history:** every negotiation pay and every finder fee shows as its own "+ $" row on the day the lead was sent or bought, marked "Earned · owed" or "Earned · paid out", with a new Earned status filter. Bonuses and extras are not in the balance (they go straight into Expenses), so they are not listed.
 
 ## Request a review, the Disputes tab and email receipts
