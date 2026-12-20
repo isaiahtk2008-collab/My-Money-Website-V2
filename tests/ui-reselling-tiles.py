@@ -75,7 +75,7 @@ with sync_playwright() as p:
     page.click('#overlay .drawer [data-act="close"]'); page.wait_for_timeout(150)
     check('Close button closes', drawer(page).count() == 0)
     tile(page, 'revenue').click(); page.wait_for_timeout(250)
-    page.mouse.click(40, 450); page.wait_for_timeout(200)
+    page.mouse.click(6, 450); page.wait_for_timeout(200)
     check('clicking outside closes', drawer(page).count() == 0)
 
     # ---- keyboard: Enter on a focused tile opens it ----
@@ -130,12 +130,42 @@ with sync_playwright() as p:
     # ---- All view: the three shared tiles open, the stock tiles stay plain ----
     page.evaluate("S.rview='all';render()"); page.wait_for_timeout(250)
     check('All: Profit, Sell-through and Days to sell open details', all(tile(page, k).count() == 1 for k in ['profit', 'sell', 'days']))
-    check('All: stock tiles are untouched (not buttons)', page.locator('#view .grid.g6 > div.kpi').count() == 3, str(page.locator('#view .grid.g6 > div.kpi').count()))
+    check('All: all six tiles are buttons that open details', page.locator('#view .grid.g6 > button.kpi[data-act="kdet"]').count() == 6, str(page.locator('#view .grid.g6 > button.kpi[data-act="kdet"]').count()))
+    check('All: all six tiles show the arrow', page.locator('#view .grid.g6 > button.kpi .xp').count() == 6)
+    check('All: tile labels unchanged', page.eval_on_selector_all('#view .grid.g6 .kpi .lab', 'e=>e.map(x=>x.innerText.trim())') == ['Profit', 'Cash tied up', 'Sell-through', 'Days to sell', 'Items in stock', 'Average age'])
     tile(page, 'sell').click(); page.wait_for_timeout(250)
     check('All: Sell-through panel opens', is_open(page) and 'Sell-through' in drawer(page).inner_text())
     page.keyboard.press('Escape'); page.wait_for_timeout(150)
     page.evaluate("S.rview='stock';render()"); page.wait_for_timeout(250)
-    check('In stock: no tile opens a panel', page.locator('#view button.kpi[data-act="kdet"]').count() == 0)
+    check('In stock: the three stock tiles open details', page.locator('#view button.kpi[data-act="kdet"]').count() == 3)
+    page.evaluate("S.rview='all';render()"); page.wait_for_timeout(250)
+
+    # ---- popup: every card opens the SAME centered popup, same size, scrolls inside ----
+    sizes = []; cards = [('profit', 'Profit'), ('cash', 'Cash tied up'), ('sell', 'Sell-through'), ('days', 'Days to sell'), ('stock', 'Items in stock'), ('age', 'Average age')]
+    for k, name in cards:
+        tv = tile(page, k).locator('.val').inner_text().strip()
+        tile(page, k).click(); page.wait_for_timeout(450)
+        t = drawer(page).inner_text() if drawer(page).count() else ''
+        box = drawer(page).bounding_box() if drawer(page).count() else None
+        check(f'popup {k}: opens, titled and matches the card', is_open(page) and name in t and bigtxt(page).strip().startswith(tv), f'{tv!r} vs {bigtxt(page) if is_open(page) else None!r}')
+        check(f'popup {k}: no NaN or undefined', clean(t), t[:200])
+        if box:
+            sizes.append((round(box['width']), round(box['height'])))
+            vw, vh = page.viewport_size['width'], page.viewport_size['height']
+            check(f'popup {k}: centered, not a side panel', abs((box['x'] + box['width'] / 2) - vw / 2) < 2 and abs((box['y'] + box['height'] / 2) - vh / 2) < 2, str(box))
+            check(f'popup {k}: has rounded corners all round', page.evaluate("getComputedStyle(document.querySelector('#overlay .drawer')).borderTopLeftRadius")=='22px' and page.evaluate("getComputedStyle(document.querySelector('#overlay .drawer')).borderBottomLeftRadius")=='22px')
+        page.keyboard.press('Escape'); page.wait_for_timeout(150)
+        check(f'popup {k}: Escape closes and focus returns to the card', drawer(page).count() == 0 and page.evaluate("document.activeElement&&document.activeElement.dataset&&document.activeElement.dataset.v")==k)
+    check('popup: all six are exactly the same size', len(set(sizes)) == 1 and len(sizes) == 6, str(sizes))
+    page.screenshot(path=str(SHOTS / 'popup-all-closed.png'))
+    for k in ('profit', 'cash', 'stock', 'age'):
+        tile(page, k).click(); page.wait_for_timeout(450)
+        page.screenshot(path=str(SHOTS / f'popup-{k}-desktop.png'))
+        check(f'popup {k}: content that is too tall scrolls inside, not out', page.evaluate("(()=>{const d=document.querySelector('#overlay .drawer');return d.scrollWidth<=d.clientWidth+1&&getComputedStyle(d).overflowY!='visible'})()"))
+        page.keyboard.press('Escape'); page.wait_for_timeout(150)
+    tile(page, 'cash').click(); page.wait_for_timeout(300)
+    check('popup cash: money is in .amt so Hide amounts can blur it', page.locator('#overlay .drawer .amt').count() >= 1)
+    page.keyboard.press('Escape'); page.wait_for_timeout(150)
 
     # ---- the old things around the tiles still work ----
     page.evaluate("S.rview='sold';render()"); page.wait_for_timeout(250)
@@ -160,6 +190,17 @@ with sync_playwright() as p:
         if k == 'days': page.screenshot(path=str(SHOTS / 'tiles-phone-days-panel.png'))
         cb = page.locator('#overlay .drawer [data-act="close"]').bounding_box()
         check(f'phone {k}: Close button is a big enough target', cb['width'] >= 40 and cb['height'] >= 40, str(cb))
+        page.locator('#overlay .drawer [data-act="close"]').tap(); page.wait_for_timeout(200)
+        check(f'phone {k}: Close works', drawer(page).count() == 0)
+    # stock cards (All view) on a phone: same popup, fits the screen, scrolls inside, closes
+    page.evaluate("S.rview='all';render()"); page.wait_for_timeout(300)
+    for k in ('cash', 'stock', 'age'):
+        tile(page, k).scroll_into_view_if_needed(); tile(page, k).tap(); page.wait_for_timeout(450)
+        bx = drawer(page).bounding_box() if drawer(page).count() else None
+        vw, vh = page.viewport_size['width'], page.viewport_size['height']
+        check(f'phone {k}: popup fits inside the screen and is centered', bx is not None and bx['x'] >= 0 and bx['x'] + bx['width'] <= vw + 1 and bx['y'] >= 0 and bx['y'] + bx['height'] <= vh + 1 and abs((bx['y'] + bx['height'] / 2) - vh / 2) < 2, str(bx))
+        check(f'phone {k}: does not scroll sideways', page.evaluate("(()=>{const d=document.querySelector('#overlay .drawer');return d.scrollWidth<=d.clientWidth+1})()"))
+        if k == 'cash': page.screenshot(path=str(SHOTS / 'popup-cash-phone.png'))
         page.locator('#overlay .drawer [data-act="close"]').tap(); page.wait_for_timeout(200)
         check(f'phone {k}: Close works', drawer(page).count() == 0)
     check('no page errors on phone', not errors, str(errors)[:300])
