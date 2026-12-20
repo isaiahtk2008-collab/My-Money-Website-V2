@@ -1,0 +1,11 @@
+import fs from 'node:fs';
+const idx = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+const t = (n, c) => { if (!c) { console.error('FAIL', n); process.exit(1); } };
+t('daily model option', /function nwModel\(D,raw,cash,cats,daily\)/.test(idx) && /dates=out/.test(idx));
+t('chart lives in a shadow root', /function nwxMount\(host,X\)/.test(idx) && /host\.attachShadow\(\{mode:'open'\}\)/.test(idx));
+t('listeners are cleaned up on re-render', /NWX_OFF/.test(idx) && /ac\.abort\(\)/.test(idx));
+t('keeps the cash and category forms', /data-nw="cash"/.test(idx) && /data-nw="add"/.test(idx) && /k==='delfix'\)\{mmHoldConfirm\(/.test(idx));
+t('keeps the history footnote', /Worked out from your whole sheet history\. Open loans count at the full amount lent in the past\./.test(idx));
+t('old redundant tiles are gone', !/\['Total assets',cur\.assets/.test(idx));
+t('no hard-coded 1px borders in the new block', !/border(?:-top)?:1px solid/.test(idx.slice(idx.indexOf('const NWX_CSS'), idx.indexOf('function vInvesting(){'))));
+console.log('net-worth-chart: ok');
