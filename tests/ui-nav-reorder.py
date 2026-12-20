@@ -7,7 +7,7 @@ from playwright.sync_api import sync_playwright
 
 PAGE = pathlib.Path(__file__).resolve().parent.parent / 'index.html'
 SHOTS = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else pathlib.Path('/tmp')
-DEF = ['home', 'spending', 'reselling', 'inventory', 'investing', 'trading', 'data', 'owed', 'finders', 'planner']
+DEF = ['home', 'spending', 'reselling', 'investing', 'networth', 'trading', 'data', 'owed', 'finders', 'planner', 'journal']
 fails, passed = [], 0
 
 def check(name, cond, extra=''):
