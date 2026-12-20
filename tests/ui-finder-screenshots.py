@@ -54,7 +54,7 @@ try:
         check('the paste box shows the text from the name down', not (val(pg, 'paste') or '').lstrip().startswith(('11:31', 'WHEE')), (val(pg, 'paste') or '')[:80])
         t = text(pg)
         check('warnings are listed under "Check before you send"', 'Check before you send' in t and 'refurbished' in t.lower() and 'brand new' in t.lower(), t[-500:])
-        check('the pickup area is shown as a note, not put in the meetup box', 'pickup is Vaughn' in t and not (val(pg, 'ml') or '').strip(), val(pg, 'ml'))
+        check('the pickup area is shown as a note, not put in the meetup box (the meetup box keeps its safe-place default)', 'pickup is Vaughn' in t and 'vaughn' not in (val(pg, 'ml') or '').lower(), val(pg, 'ml'))
         pg.set_input_files('#shot', [a] * 7)
         check('more than 6 screenshots is refused politely', poll(lambda: 'up to 6' in text(pg), 20))
         check('no page errors', not errs, errs)

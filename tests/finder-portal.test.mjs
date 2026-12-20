@@ -580,7 +580,8 @@ t('open times: school blocks weekdays except a lunch hour that actually fits; we
   assert.ok(w.includes('11:15') && w.includes('11:30'), 'lunch fits: ' + w.slice(0, 6));
   for (const bad of ['08:00', '10:00', '11:45', '12:00', '13:00', '15:30']) assert.equal(w.includes(bad), false, bad);
   assert.ok(w.some(x => x >= '16:00'));
-  assert.ok(r.slots[sat].includes('07:00') && r.slots[sat].includes('21:45') && r.slots[sat].includes('12:00'));
+  assert.ok(r.slots[sat].includes('07:00') && r.slots[sat].includes('21:15') && r.slots[sat].includes('12:00'));
+  assert.equal(r.slots[sat].includes('21:30') || r.slots[sat].includes('21:45') || r.slots[sat].includes('06:45'), false, 'nights are closed by default');
   const s = neg(env, f, 1, wed + ' 17:00', 'Square One, Mississauga');
   assert.equal(s.ok, true, JSON.stringify(s));
   assert.equal(rows(env, 'Finds')[0]['Travel Minutes'], '45');          // 17:00 is evening rush hour
@@ -1735,6 +1736,68 @@ t('a lead needs an asking price, or "no price listed" ticked', () => {
   assert.equal(send(2, { askingPrice: '  ' }).error, 'invalid');
   assert.equal(send(3, { noPrice: true }).ok, true);
   assert.equal(send(4, { askingPrice: '$1,200' }).ok, true);
+});
+
+t('nights (9:30 PM to 7 AM) are closed unless the admin turns night meetups on', () => {
+  const { env, adm, mk } = setup();
+  const f = mk('Sam'), sat = nextDow(6);
+  let r = env.post({ action: 'meet_slots', token: f.token, location: 'Square One, Mississauga' }), s = r.slots[sat];
+  assert.ok(s.includes('07:00') && s.includes('21:15'));
+  for (const bad of ['06:45', '21:30', '21:45', '22:00']) assert.equal(s.includes(bad), false, bad);
+  // even if the day settings are wider, the default still holds
+  assert.equal(env.post({ action: 'admin_set_avail', token: adm.token, settings: { day_start: '05:00', day_end: '23:30' } }).ok, true);
+  s = env.post({ action: 'meet_slots', token: f.token, location: 'Square One, Mississauga' }).slots[sat];
+  assert.equal(s.includes('05:00') || s.includes('22:30'), false);
+  assert.equal(neg(env, f, 1, sat + ' 22:30', 'Square One, Mississauga').ok, false);
+  assert.equal(env.post({ action: 'admin_set_avail', token: adm.token, settings: { night_meetups: 'maybe' } }).ok, false);
+  assert.equal(env.post({ action: 'admin_set_avail', token: adm.token, settings: { night_meetups: 'yes' } }).ok, true);
+  assert.equal(env.post({ action: 'admin_avail', token: adm.token }).settings.night_meetups, 'yes');
+  s = env.post({ action: 'meet_slots', token: f.token, location: 'Square One, Mississauga' }).slots[sat];
+  assert.ok(s.includes('05:00') && s.includes('22:45'), 'turned on: the wider hours apply');
+  assert.equal(env.post({ action: 'admin_set_avail', token: adm.token, settings: { night_meetups: 'no' } }).ok, true);
+  s = env.post({ action: 'meet_slots', token: f.token, location: 'Square One, Mississauga' }).slots[sat];
+  assert.equal(s.includes('22:45') || s.includes('05:00'), false);
+});
+
+t('a time typed into a sheet cell (a 1899 Date) still counts: the school rule blocks school hours and shows as HH:MM', () => {
+  const { env, adm, mk } = setup();
+  // Sheets hands back a time-only cell as a Date on 1899-12-30 in the sheet's own time zone (this machine's time-zone data uses plain UTC-5 for 1899).
+  const D = (h, m) => vm.runInContext('new Date(' + (Date.UTC(1899, 11, 30, h, m, 0) + 5 * 3600 * 1000) + ')', env.ctx);
+  env.grids['Finder Availability'].push(['r1', 'weekly', '1,2,3,4,5', '', D(8, 0), D(15, 30), '11:00-12:00', 'School', 'yes', '', 'r1']);
+  const f = mk('Sam'), wed = nextDow(3);
+  const r = env.post({ action: 'meet_slots', token: f.token, location: 'Square One, Mississauga' });
+  assert.equal(r.ok, true, JSON.stringify(r).slice(0, 300));
+  for (const bad of ['08:00', '10:00', '13:00', '15:00']) assert.equal(r.slots[wed].includes(bad), false, bad);
+  const rule = env.post({ action: 'admin_avail', token: adm.token }).rules[0];
+  assert.equal(rule.start, '08:00'); assert.equal(rule.end, '15:30');
+});
+
+t('add many busy times: all checked first, all added together or none, finders cannot use it', () => {
+  const { env, adm, mk } = setup();
+  const f = mk('Sam'), d1 = M(8).slice(0, 10), d2 = M(9).slice(0, 10);
+  const before = env.grids['Finder Availability'].length;
+  assert.notEqual(env.post({ action: 'admin_add_rules', token: f.token, rules: [{ kind: 'block', date: d1 }] }).ok, true);
+  assert.equal(env.post({ action: 'admin_add_rules', token: adm.token, rules: [] }).ok, false);
+  const bad = env.post({ action: 'admin_add_rules', token: adm.token, rules: [{ kind: 'block', date: d1 }, { kind: 'block', date: 'nope' }] });
+  assert.equal(bad.ok, false); assert.match(bad.message, /^Line 2/);
+  assert.equal(env.grids['Finder Availability'].length, before, 'nothing added when one line is wrong');
+  assert.equal(env.post({ action: 'admin_add_rules', token: adm.token, rules: Array.from({ length: 41 }, () => ({ kind: 'block', date: d1 })) }).ok, false);
+  const ok = env.post({ action: 'admin_add_rules', token: adm.token, rules: [{ kind: 'block', date: d1, label: 'Trip' }, { kind: 'block', date: d2, start: '17:00', end: '21:00' }, { kind: 'weekly', days: [2], start: '18:00', end: '21:00', label: 'Gym' }] });
+  assert.equal(ok.ok, true); assert.equal(ok.ids.length, 3);
+  assert.equal(env.grids['Finder Availability'].length, before + 3);
+  const a = env.post({ action: 'admin_avail', token: adm.token });
+  assert.equal(a.rules.length, 3);
+  assert.equal(env.post({ action: 'meet_slots', token: f.token, location: 'Square One, Mississauga' }).slots[d1], undefined, 'the blocked day has no open times');
+  assert.equal(env.post({ action: 'admin_remove_rule', token: adm.token, ruleId: ok.ids[0] }).ok, true);
+});
+
+t('meetup places: signed-in finders get the list, police station first; signed-out callers do not', () => {
+  const { env, mk } = setup();
+  const f = mk('Sam');
+  const r = env.post({ action: 'meet_places', token: f.token });
+  assert.equal(r.ok, true); assert.equal(r.places[0].kind, 'police');
+  assert.ok(r.places.every(p => p.name && p.address && (p.kind === 'police' || p.kind === 'public')));
+  assert.notEqual(env.post({ action: 'meet_places' }).ok, true);
 });
 
 console.log('\n' + passed + ' tests passed');

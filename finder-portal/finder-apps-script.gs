@@ -6,6 +6,15 @@
 const SHEET_ID = 'PASTE-SHEET-ID';                                  // the long text in your sheet's link, between /d/ and /edit
 const ADMIN_PASSWORD_TO_SET = 'TYPE-YOUR-ADMIN-PASSWORD-HERE';       // 10+ characters. Used ONLY when you run setupAdminPassword. Erase it afterwards.
 /* ================= END OF THE PART YOU EDIT ================= */
+/* ================= OPTIONAL: THE MEETUP PLACES YOUR SCOUTS ARE POINTED TO (edit the list if you like) =================
+   Scouts see these first, in this order. kind 'police' is shown as Safest, 'public' as a busy public place.
+   CHECK EVERY ADDRESS before you use it: these are examples. Scouts can still choose Somewhere else, but they are warned it is not recommended. */
+const SAFE_PLACES = [
+  { name: '12 Division police station', address: '3050 Constitution Blvd, Mississauga, ON', kind: 'police' },
+  { name: 'Square One', address: '100 City Centre Dr, Mississauga, ON', kind: 'public' },
+  { name: 'Erin Mills Town Centre', address: '5100 Erin Mills Pkwy, Mississauga, ON', kind: 'public' }
+];
+/* ================= END OF THE OPTIONAL PART ================= */
 
 // HOW TO INSTALL (do this on the TESTING copy of the sheet first):
 //   1. Paste this whole file into a new project at script.google.com. Fill in the two lines above and press Save (Ctrl+S).
@@ -82,6 +91,13 @@ function newId_(prefix) { return prefix + Date.now().toString(36).toUpperCase() 
 function nowIso_() { return new Date().toISOString(); }
 function json(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 function str_(v) { if (v === null || v === undefined) return ''; if (v instanceof Date) return v.toISOString(); return String(v); }
+// A time typed into a sheet cell (like 07:00 or 3:00 PM) comes back as a Date in 1899. str_ turned that into text like 1899-12-30T13:00:00.000Z, which the schedule could not read, so a school or work rule typed that way blocked nothing. cell_ turns such a cell back into HH:MM (in the schedule's time zone). Real dates still come back exactly as before.
+// The time zone Sheets used to make the time-cell Date: the spreadsheet's own, else the schedule's.
+function timeCellTz_() { try { if (MEMO_.ss) { const z = MEMO_.ss.getSpreadsheetTimeZone && MEMO_.ss.getSpreadsheetTimeZone(); if (z) return z; } } catch (e) { } return SCHEDULE_DEFAULTS.timezone; }
+function cell_(v) {
+  if (v instanceof Date && v.getFullYear() < 1950) { try { return Utilities.formatDate(new Date(v.getTime() + 30000), timeCellTz_(), 'HH:mm'); } catch (e) { } }
+  return str_(v);
+}
 // Text that starts with = + - or @ could become a formula. Put a ' in front so it stays plain text (same rule as the dashboard script).
 function tx_(v) {
   v = str_(v);
@@ -140,7 +156,7 @@ function readTab_(name) {
   for (let i = 1; i < v.length; i++) {
     if (v[i].every(c => c === '' || c === null)) continue;
     const o = { _row: i + 1 };
-    head.forEach((h, j) => { o[h] = str_(v[i][j]); });
+    head.forEach((h, j) => { o[h] = cell_(v[i][j]); });
     rows.push(o);
   }
   return (MEMO_.tabs[name] = { sheet: s, head: head, rows: rows });
@@ -159,7 +175,7 @@ function readCols_(name, cols) {
   for (let r = 0; r < last - 1; r++) {
     if (blocks.every(b => b[r][0] === '' || b[r][0] === null)) continue;
     const o = { _row: r + 2 };
-    cols.forEach((c, k) => { o[c] = str_(blocks[k][r][0]); });
+    cols.forEach((c, k) => { o[c] = cell_(blocks[k][r][0]); });
     rows.push(o);
   }
   return rows;
@@ -171,7 +187,7 @@ function readRowsAt_(name, rowNums) {
   const s = tab_(name), head = headOf_(name);
   return rowNums.map(n => {
     const v = s.getRange(n, 1, 1, head.length).getValues()[0], o = { _row: n };
-    head.forEach((h, j) => { o[h] = str_(v[j]); });
+    head.forEach((h, j) => { o[h] = cell_(v[j]); });
     return o;
   });
 }
@@ -3138,10 +3154,18 @@ function setupTabs() {
 
 /* ---------- phase 3: schedule, travel time (Google Maps), clashes ---------- */
 const SCHEDULE_DEFAULTS = { home_address: '3060 Artesian Dr, Mississauga, ON', flag_origin: '3060 Artesian Dr, Mississauga, ON', buffer_minutes: '30', pickup_minutes: '15', flag_minutes: '45',
-  day_start: '07:00', day_end: '22:00', lookahead_days: '14', min_notice_hours: '3', timezone: 'America/Toronto' };
+  day_start: '07:00', day_end: '21:30', lookahead_days: '14', min_notice_hours: '3', night_meetups: 'no', timezone: 'America/Toronto' };
 function cfg_(k) { return getSetting_(k, SCHEDULE_DEFAULTS[k]); }
 function cfgNum_(k) { const n = parseFloat(cfg_(k)); return isNaN(n) ? parseFloat(SCHEDULE_DEFAULTS[k]) : n; }
 function hm_(s) { const m = /^(\d{1,2}):(\d{2})$/.exec(String(s == null ? '' : s).trim()); if (!m) return null; const h = +m[1], mi = +m[2]; return h > 23 || mi > 59 ? null : h * 60 + mi; }
+// The hours scouts can book. Unless you turn on night meetups, nothing before 7:00 or after 21:30 is ever offered, whatever the day start and end settings say.
+const NIGHT_START_ = 7 * 60, NIGHT_END_ = 21 * 60 + 30;
+function dayBounds_() {
+  let s = hm_(cfg_('day_start')), e = hm_(cfg_('day_end'));
+  if (s === null) s = hm_(SCHEDULE_DEFAULTS.day_start); if (e === null) e = hm_(SCHEDULE_DEFAULTS.day_end);
+  if (cfg_('night_meetups') !== 'yes') { s = Math.max(s, NIGHT_START_); e = Math.min(e, NIGHT_END_); }
+  return [s, e];
+}
 function hmStr_(n) { return String(Math.floor(n / 60)).padStart(2, '0') + ':' + String(n % 60).padStart(2, '0'); }
 function dowOf_(d) { return new Date(d + 'T12:00:00Z').getUTCDay(); }
 function addDays_(d, n) { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }
@@ -3373,7 +3397,7 @@ function travelBands_(origin, dest) {
 }
 function slotCheck_(date, start, bands, rules, others, now) {
   const pk = cfgNum_('pickup_minutes'), buf = cfgNum_('buffer_minutes');
-  const dayS = hm_(cfg_('day_start')), dayE = hm_(cfg_('day_end'));
+  const dayB = dayBounds_(), dayS = dayB[0], dayE = dayB[1];
   if (start < dayS || start + pk > dayE) return { ok: false, reason: 'hours' };
   if (date < now.date || (date === now.date && start < now.min + cfgNum_('min_notice_hours') * 60)) return { ok: false, reason: 'past' };
   const tOut = bands[bandOf_(date, start)], tBack = bands[bandOf_(date, start + pk)];
@@ -3399,7 +3423,7 @@ function meetSlots_(c, body) {
   const bands = travelBands_(cfg_('home_address'), loc);
   if (!bands) return { ok: false, error: 'maps', message: 'Could not find that place. Pick one of the suggestions under the box, or add the street and city.' };
   const rules = activeRules_(), others = bookedBlocks_(''), now = nowLocal_(), pk = cfgNum_('pickup_minutes');
-  const dayS = hm_(cfg_('day_start')), dayE = hm_(cfg_('day_end')), slots = {}, grid = {};
+  const dayB = dayBounds_(), dayS = dayB[0], dayE = dayB[1], slots = {}, grid = {};
   for (let i = 0; i < cfgNum_('lookahead_days'); i++) {
     const date = addDays_(now.date, i), list = [], every = [];
     for (let m = dayS; m + pk <= dayE; m += 15) { every.push(hmStr_(m)); if (slotCheck_(date, m, bands, rules, others, now).ok) list.push(hmStr_(m)); }
@@ -3509,6 +3533,8 @@ function setSetting_(c, key, val) {
   else appendObj_(TAB.settings, { 'Key': key, 'Value': val, 'Updated At': nowIso_() });
   log_(c, '', '', 'setting_changed', r ? r['Value'] : '', val, key);
 }
+// The places scouts are pointed to (see SAFE_PLACES at the top). Read-only.
+function meetPlaces_() { return { ok: true, places: SAFE_PLACES.map(p => ({ name: p.name, address: p.address, kind: p.kind === 'police' ? 'police' : 'public' })) }; }
 function adminAvail_() {
   const settings = {}; Object.keys(SCHEDULE_DEFAULTS).forEach(k => { settings[k] = cfg_(k); });
   const now = nowLocal_();
@@ -3523,6 +3549,7 @@ function adminSetAvail_(c, body) {
   const num = (k, lo, hi) => { if (s[k] === undefined) return true; const n = parseFloat(s[k]); if (isNaN(n) || n < lo || n > hi) return false; out[k] = String(n); return true; };
   const addr = k => { if (s[k] === undefined) return true; const v = clean_(s[k], 200); if (!v) return false; out[k] = v; return true; };
   const tm = k => { if (s[k] === undefined) return true; if (hm_(s[k]) === null) return false; out[k] = hmStr_(hm_(s[k])); return true; };
+  if (s.night_meetups !== undefined) { if (s.night_meetups !== 'yes' && s.night_meetups !== 'no') return { ok: false, error: 'invalid', message: 'Night meetups must be yes or no.' }; out.night_meetups = s.night_meetups; }
   if (!(num('buffer_minutes', 0, 240) && num('pickup_minutes', 0, 120) && num('flag_minutes', 5, 240) && num('lookahead_days', 1, 60) && num('min_notice_hours', 0, 72) && addr('home_address') && addr('flag_origin') && tm('day_start') && tm('day_end')))
     return { ok: false, error: 'invalid', message: 'One of the settings is not valid. Check the numbers, times and addresses.' };
   const ds = hm_(out.day_start || cfg_('day_start')), de = hm_(out.day_end || cfg_('day_end'));
@@ -3530,7 +3557,8 @@ function adminSetAvail_(c, body) {
   Object.keys(out).forEach(k => setSetting_(c, k, out[k]));
   return { ok: true };
 }
-function adminAddRule_(c, body) {
+// Checks one rule and returns {ok:true, row:{...}} or {ok:false, message}. Used by the single add and the bulk add, so both follow the same rules.
+function ruleFrom_(body) {
   const kind = body.kind === 'block' ? 'block' : 'weekly';
   let days = '', date = '', open = '';
   const st = clean_(body.start, 5), en = clean_(body.end, 5);
@@ -3546,11 +3574,31 @@ function adminAddRule_(c, body) {
     if (!validDate_(date)) return { ok: false, error: 'invalid', message: 'Pick a date.' };
     if ((st || en) && (hm_(st) === null || hm_(en) === null || hm_(en) <= hm_(st))) return { ok: false, error: 'invalid', message: 'Give both a start and end time, or leave both empty to block the whole day.' };
   }
+  return { ok: true, kind: kind, days: days, date: date, open: open, st: st, en: en, label: clean_(body.label, 40) };
+}
+function ruleRow_(r, id) {
+  return { 'Rule ID': id, 'Kind': r.kind, 'Days': r.days, 'Date': r.date, 'Start': r.st ? hmStr_(hm_(r.st)) : '', 'End': r.en ? hmStr_(hm_(r.en)) : '', 'Open Windows': r.open, 'Label': r.label, 'Active': 'yes', 'Created At': nowIso_(), 'Row ID': id };
+}
+function adminAddRule_(c, body) {
+  const r = ruleFrom_(body);
+  if (!r.ok) return r;
   if (activeRules_().length >= 100) return { ok: false, error: 'invalid', message: 'Too many rules. Remove some first.' };
   const id = newId_('V');
-  appendObj_(TAB.avail, { 'Rule ID': id, 'Kind': kind, 'Days': days, 'Date': date, 'Start': st ? hmStr_(hm_(st)) : '', 'End': en ? hmStr_(hm_(en)) : '', 'Open Windows': open, 'Label': clean_(body.label, 40), 'Active': 'yes', 'Created At': nowIso_(), 'Row ID': id });
-  log_(c, '', '', 'rule_added', '', kind + ' ' + (days || date) + ' ' + st + '-' + en + ' ' + clean_(body.label, 40), '');
+  appendObj_(TAB.avail, ruleRow_(r, id));
+  log_(c, '', '', 'rule_added', '', r.kind + ' ' + (r.days || r.date) + ' ' + r.st + '-' + r.en + ' ' + r.label, '');
   return { ok: true, id: id };
+}
+// Add many busy times in one go (the "Add many" panel). Every line is checked first; if any line is not valid NOTHING is added, so you never get half a paste.
+function adminAddRules_(c, body) {
+  const list = Array.isArray(body.rules) ? body.rules : [];
+  if (!list.length) return { ok: false, error: 'invalid', message: 'Nothing to add.' };
+  if (list.length > 40) return { ok: false, error: 'invalid', message: 'Add up to 40 busy times at a time.' };
+  const checked = [];
+  for (let i = 0; i < list.length; i++) { const r = ruleFrom_(list[i] || {}); if (!r.ok) return { ok: false, error: 'invalid', message: 'Line ' + (i + 1) + ': ' + r.message }; checked.push(r); }
+  if (activeRules_().length + checked.length > 100) return { ok: false, error: 'invalid', message: 'Too many rules. Remove some first.' };
+  const ids = checked.map(r => { const id = newId_('V'); appendObj_(TAB.avail, ruleRow_(r, id)); return id; });
+  log_(c, '', '', 'rules_added', '', ids.length + ' busy times added in one go', '');
+  return { ok: true, ids: ids };
 }
 function adminRemoveRule_(c, body) {
   const r = readTab_(TAB.avail).rows.find(x => x['Rule ID'] === clean_(body.ruleId, 40) && x['Active'] !== 'no');
@@ -3992,7 +4040,7 @@ function weeklyStatements_() {
 const cad_ = n => '$' + (Math.round((+n || 0) * 100) / 100).toFixed(2);
 
 // Speed: only requests that CHANGE the sheet wait in the single-file line (the script lock). Plain reads (tab screens, duplicate check, meetup times) run straight away, so one lead being saved never stalls everyone else's screens.
-const READ_ONLY_ACTIONS = ['review_get', 'review_image', 'admin_reviews', 'admin_review_get', 'admin_receipts', 'announcements', 'admin_seller', 'admin_blocked', 'admin_insights', 'version', 'finder_boot', 'admin_boot', 'suggest_places', 'link_preview', 'check_dup', 'meet_slots', 'my_finds', 'my_payouts', 'pay_get', 'profile', 'get_find', 'price_guide', 'admin_finds', 'admin_get_find', 'admin_lookup', 'admin_finders', 'admin_payouts', 'admin_scoreboard', 'admin_rates', 'admin_alerts', 'admin_avail', 'admin_price_guide', 'admin_avatars', 'admin_settings', 'admin_rewards'];
+const READ_ONLY_ACTIONS = ['review_get', 'review_image', 'admin_reviews', 'admin_review_get', 'admin_receipts', 'announcements', 'admin_seller', 'admin_blocked', 'admin_insights', 'version', 'finder_boot', 'admin_boot', 'suggest_places', 'link_preview', 'check_dup', 'meet_slots', 'meet_places', 'my_finds', 'my_payouts', 'pay_get', 'profile', 'get_find', 'price_guide', 'admin_finds', 'admin_get_find', 'admin_lookup', 'admin_finders', 'admin_payouts', 'admin_scoreboard', 'admin_rates', 'admin_alerts', 'admin_avail', 'admin_price_guide', 'admin_avatars', 'admin_settings', 'admin_rewards'];
 function needsLock_(a, body) {
   if (READ_ONLY_ACTIONS.indexOf(a) >= 0) return false;
   if (a === 'admin_push' && body && body.enable === undefined) return false;   // just reading the phone-alert status
@@ -4275,6 +4323,7 @@ function doPost(e) {
         case 'admin_avail': return json(adminAvail_());
         case 'admin_set_avail': return json(adminSetAvail_(c, body));
         case 'admin_add_rule': return json(adminAddRule_(c, body));
+        case 'admin_add_rules': return json(adminAddRules_(c, body));
         case 'admin_remove_rule': return json(adminRemoveRule_(c, body));
         case 'admin_set_rate': return json(adminSetRate_(c, body));
         case 'admin_set_price_guide': return json(adminSetPriceGuide_(c, body));
@@ -4321,6 +4370,7 @@ function doPost(e) {
       case 'reward_claim': return json(rewardClaim_(c, body));
       case 'reward_collect': return json(rewardCollect_(c, body));
       case 'meet_slots': return json(meetSlots_(c, body));
+      case 'meet_places': return json(meetPlaces_());
       case 'get_find': return json(getFind_(c, body));
       case 'review_request': return json(reviewRequest_(c, body));
       case 'review_get': return json(reviewGet_(c, body));

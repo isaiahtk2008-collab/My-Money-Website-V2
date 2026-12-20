@@ -95,6 +95,29 @@ a{color:var(--p-acc)}
 .slots{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
 .band{margin:10px 0 4px}.band .bl{font-size:13px;color:var(--p-mute);margin-bottom:2px}.band .slots{margin:4px 0}
 .gb{padding:10px 14px;border-radius:10px;background:color-mix(in srgb,var(--p-line) 45%,transparent);color:var(--p-mute);font-size:14px}
+/* schedule screen (admin) and the scout time picker */
+.sc-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap}.sc-actions{margin:0;flex-wrap:nowrap}.sc-actions .btn{white-space:nowrap}
+.sc-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin:12px 0}
+.sc-tile{border:1px solid var(--p-line);background:var(--p-card);border-radius:14px;padding:12px 14px}.sc-tile small{display:block;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--p-mute)}.sc-tile b{display:block;font-size:20px;margin-top:2px}
+.sc-wk{display:grid;grid-template-columns:86px 1fr;gap:6px 10px;align-items:center;margin-top:10px}
+.sc-day{text-align:left;background:none;border:0;color:var(--p-text);font:inherit;font-size:14px;padding:6px 0;cursor:pointer;min-height:36px;white-space:nowrap}.sc-day[aria-pressed=true]{color:var(--p-acc)}
+.sc-bar{position:relative;height:30px;border-radius:8px;border:1px solid var(--p-line);background:rgba(62,207,142,.2);overflow:hidden}
+.sc-bar[data-sel=true]{box-shadow:0 0 0 2px var(--p-acc)}
+.sc-bar i{position:absolute;top:0;bottom:0;font-style:normal;font-size:11px;display:flex;align-items:center;justify-content:center;color:var(--p-mute);white-space:nowrap;overflow:hidden}
+.sc-hatch{background:repeating-linear-gradient(135deg,#2b3646,#2b3646 6px,#243040 6px,#243040 12px)}.sc-off{background:#141a22}.sc-book{background:#4da3ff;border-radius:4px}.sc-pad{background:rgba(77,163,255,.38)}.sc-far{background:rgba(255,107,107,.45)}
+.sc-selbox{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;padding:10px 12px;border:1px solid var(--p-line);border-radius:12px;background:color-mix(in srgb,var(--p-line) 25%,transparent)}
+.sc-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--p-line)}.sc-row.click{cursor:pointer}.sc-right{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.sc-step{display:flex;align-items:center;gap:6px}.sc-step b{min-width:76px;text-align:center}.sc-step .btn{width:40px;padding:0}
+.sc-pills{display:flex;gap:6px;overflow-x:auto;padding:6px 0}.sc-pill{flex:0 0 auto;width:50px;display:flex;flex-direction:column;align-items:center;padding:6px 0;border-radius:12px;line-height:1.2}.sc-pill small{font-size:11px}
+.sc-rev{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--p-line)}.sc-badge{font-size:11px;font-weight:700;padding:2px 8px;border-radius:99px;flex:none;align-self:flex-start;border:1px solid}
+.sc-ready{color:var(--p-ok)}.sc-check{color:var(--p-warn)}.sc-skip{color:var(--p-mute)}
+.btn.faded{opacity:.55}.seg2{display:flex;gap:6px;margin-top:10px}
+.sc-place{display:flex;align-items:center;gap:8px}.sc-tag{font-size:11px;font-weight:700;color:var(--p-ok)}
+.sc-soon{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin:8px 0}.sc-soon .slot{border-radius:12px;text-align:left;padding:10px 12px;line-height:1.3}.sc-soon small{display:block;color:var(--p-mute);font-size:12px}.sc-soon .slot[aria-pressed=true] small{color:inherit;opacity:.85}
+.sc-strip{display:flex;gap:8px;overflow-x:auto;padding:6px 2px 10px}.sc-d{flex:0 0 auto;width:58px;border:1px solid var(--p-line);background:var(--p-card);color:var(--p-text);border-radius:12px;padding:6px 0;font:inherit;text-align:center;cursor:pointer;line-height:1.25}.sc-d small{display:block;font-size:11px;color:var(--p-mute)}.sc-d[aria-pressed=true]{border-color:var(--p-acc);background:color-mix(in srgb,var(--p-acc) 18%,transparent)}.sc-d:disabled{border-style:dashed;cursor:default;opacity:.7}
+.sc-bottom{display:none}
+@media (max-width:640px){.sc-wk{grid-template-columns:70px 1fr}.sc-actions{display:none}.sc-bottom{display:flex;gap:8px;position:sticky;bottom:calc(8px + env(safe-area-inset-bottom));z-index:5;padding:10px;margin-top:12px;border:1px solid var(--p-line);border-radius:14px;background:var(--p-card)}.sc-bottom .btn{flex:1;white-space:nowrap}.sc-bottom .btn.pri{flex:2}}
+@media (prefers-reduced-motion:no-preference){.sc-bar i,.sc-d{transition:background-color .28s,border-color .28s}}
 .slot{border:1px solid var(--p-line);background:var(--p-card);color:var(--p-text);border-radius:999px;padding:9px 16px;font:inherit;cursor:pointer}
 .slot[aria-pressed=true]{background:var(--p-acc);border-color:var(--p-acc);color:var(--p-ink,#fff)}
 .pttiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 8px}.pttile{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:18px 14px;min-height:96px;background:var(--p-card);border:1px solid var(--p-line);border-radius:var(--p-r);color:var(--p-text);font:inherit;text-align:left;cursor:pointer}.pttile b{font-size:17px}.pttile:active,.pttile:hover{border-color:var(--p-acc)}.ptttl{font-size:16px}.ptg{margin:0 0 8px;padding:0!important;border:1px solid var(--p-line)!important;background:var(--p-card);border-radius:var(--p-r);overflow:hidden}.ptg>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;min-height:var(--p-tap,44px);padding:8px 14px}.ptg>summary::-webkit-details-marker{display:none}.ptkind>summary{font-weight:600}.ptchev{width:8px;height:8px;border-right:2px solid var(--p-mute);border-bottom:2px solid var(--p-mute);transform:rotate(-45deg);transition:transform .15s;flex:none;margin:0 4px}.ptg[open]>summary>.ptchev{transform:rotate(45deg)}.ptcnt{font-size:12px;color:var(--p-mute);border:1px solid var(--p-line);border-radius:999px;padding:1px 9px}.ptupd{font-size:12px;color:var(--p-warn);border:1px solid var(--p-warn);border-radius:999px;padding:1px 9px}.ptbody{padding:0 10px 4px}.ptbrand{background:transparent}.ptmodels{padding:0 8px 8px}.ptmodels .card{margin:8px 0 0}.pttools{display:flex;align-items:center;gap:8px;margin:8px 0}.pttools .btn{min-height:34px;padding:4px 12px;font-size:14px}
@@ -333,7 +356,7 @@ function fmt(iso) { const d = new Date(iso); return isNaN(d) ? (iso || '') : d.t
 function money(v) { return v === '' || v == null ? '' : '$' + v; }
 
 // Speed: screens that only read data are remembered for 2 minutes and quietly refreshed in the background every minute, so tabs open instantly and stay current. A change clears only the screens it affects (a new lead clears the lead lists, not Profile).
-const READS = ['announcements', 'link_preview', 'admin_seller', 'admin_blocked', 'admin_insights', 'suggest_places', 'price_guide', 'my_finds', 'my_payouts', 'profile', 'get_find', 'admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_alerts', 'admin_push', 'admin_rates', 'admin_matches', 'meet_slots', 'admin_avatars', 'admin_settings', 'admin_reviews', 'admin_receipts', 'admin_rewards'];
+const READS = ['announcements', 'link_preview', 'admin_seller', 'admin_blocked', 'admin_insights', 'suggest_places', 'meet_places', 'price_guide', 'my_finds', 'my_payouts', 'profile', 'get_find', 'admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_alerts', 'admin_push', 'admin_rates', 'admin_matches', 'meet_slots', 'admin_avatars', 'admin_settings', 'admin_reviews', 'admin_receipts', 'admin_rewards'];
 const FRESH_MS = 120000;
 const AFFECTS = { tour_seen: ['profile'], welcome_seen: ['profile', 'announcements'], news_seen: ['announcements'], send_failed: [], payout_request: ['my_payouts', 'admin_payouts'], pay_confirm: ['my_payouts', 'admin_payouts'], pay_dispute: ['my_payouts', 'admin_payouts'], pay_msg: ['my_payouts', 'admin_payouts'], pay_viewed: ['my_payouts', 'admin_payouts'], set_goal: ['my_payouts'], reward_claim: ['my_payouts', 'admin_rewards'], reward_collect: ['my_payouts'], admin_set_rewards: ['admin_rewards', 'my_payouts', 'admin_scoreboard'], admin_reward_decide: ['admin_rewards', 'my_payouts'], admin_reward_paid: ['admin_rewards', 'my_payouts'], admin_reward_bonus: ['admin_rewards', 'my_payouts'], game_seen: ['my_payouts'], report_read: [], change_password: [], set_username: [], set_avatar: [], set_prefs: [], email_send_code: [], email_verify: [], review_request: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_reviews'], review_msg: ['get_find', 'admin_get_find', 'admin_reviews'], admin_review_decide: ['admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_finders', 'my_finds', 'get_find', 'my_payouts', 'admin_alerts', 'admin_reviews'],
   // Settings changes touch only the settings screens. Before, any change not listed here marked every screen old and reloaded all twelve admin screens (about 8 seconds each time).
@@ -2541,50 +2564,378 @@ function extraPopUp(f) {
     h('label', { for: 'xamt' }, 'Amount ($)'), amt, h('label', { for: 'xwhy' }, 'What it was for'), why, h('label', { for: 'xdate' }, 'Date sent (optional)'), when, out, go,
     h('button', { type: 'button', class: 'btn', onclick: () => pop.close() }, 'Cancel'));
 }
+/* ---------- schedule screen: helpers that never touch the page (the tests load these straight from this file) ---------- */
+const SC_DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'], SC_MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const SC_DOWI = { sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6 }, SC_MONI = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
+const SC_NIGHT_START = 420, SC_NIGHT_END = 1290;          // 7:00 AM and 9:30 PM: nothing outside these is offered unless night meetups are on
+const scMin = s => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(s == null ? '' : s).trim()); return m ? +m[1] * 60 + +m[2] : null; };
+const scHm = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+const scT12 = m => { const hh = Math.floor(m / 60) % 24, mm = m % 60; return (hh % 12 || 12) + ':' + String(mm).padStart(2, '0') + ' ' + (hh >= 12 ? 'PM' : 'AM'); };
+const scYmd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const scDate = ymd => new Date(ymd + 'T12:00:00');
+const scAdd = (ymd, n) => { const d = scDate(ymd); d.setDate(d.getDate() + n); return scYmd(d); };
+const scDayLab = ymd => { const d = scDate(ymd); return SC_DOW[d.getDay()] + ', ' + SC_MON[d.getMonth()] + ' ' + d.getDate(); };
+function scHours(set) {
+  let s = scMin(set.day_start), e = scMin(set.day_end);
+  if (s === null) s = SC_NIGHT_START; if (e === null) e = SC_NIGHT_END;
+  if (set.night_meetups !== 'yes') { s = Math.max(s, SC_NIGHT_START); e = Math.min(e, SC_NIGHT_END); }
+  return [s, e];
+}
+// Busy stretches on one date from the rules (weekly rules minus their free windows, plus blocked dates).
+function scBusy(date, rules) {
+  const dw = scDate(date).getDay(), out = [];
+  rules.forEach(r => {
+    if (r.kind === 'weekly') {
+      if (String(r.days).split(',').map(Number).indexOf(dw) < 0) return;
+      const s = scMin(r.start), e = scMin(r.end); if (s === null || e === null) return;
+      let cur = s;
+      String(r.open || '').split(';').map(w => w.trim().split('-').map(scMin)).filter(w => w.length === 2 && w[0] !== null && w[1] !== null).sort((a, b) => a[0] - b[0])
+        .forEach(w => { if (w[0] > cur) out.push({ a: cur, b: w[0], label: r.label || '' }); cur = Math.max(cur, w[1]); });
+      if (cur < e) out.push({ a: cur, b: e, label: r.label || '' });
+    } else if (r.date === date) {
+      const s = scMin(r.start), e = scMin(r.end);
+      out.push(s === null || e === null ? { a: 0, b: 1440, label: r.label || 'Blocked' } : { a: s, b: e, label: r.label || 'Blocked' });
+    }
+  });
+  return out;
+}
+// Booked meetups on one date, with the drive there and back around each.
+function scBooked(date, meetups, pk) {
+  return (meetups || []).filter(m => m.at && m.at.slice(0, 10) === date && m.status !== 'Rejected').map(m => {
+    const st = scMin(m.at.slice(11)), tr = parseInt(m.travel, 10) || 30;
+    return { st: st, tr: tr, a: st - tr, b: st + pk + tr, far: !!m.far, title: m.title || '' };
+  });
+}
+// The open start times for one date. This is the screen's own estimate with one typical drive time; the server works out the real ones per place.
+function scSlots(date, ctx) {
+  const set = ctx.set, pk = parseFloat(set.pickup_minutes) || 15, buf = parseFloat(set.buffer_minutes) || 0, notice = parseFloat(set.min_notice_hours) || 0, drive = ctx.drive == null ? 15 : ctx.drive;
+  const hrs = scHours(set), busy = scBusy(date, ctx.rules), booked = scBooked(date, ctx.meetups, pk), out = [];
+  if (date < ctx.now.date) return out;
+  for (let m = hrs[0]; m + pk <= hrs[1]; m += 15) {
+    if (date === ctx.now.date && m < ctx.now.min + notice * 60) continue;
+    const bs = m - drive, be = m + pk + drive;
+    if (bs < 0 || be > 1440) continue;
+    if (busy.some(b => bs < b.b && be > b.a)) continue;
+    if (booked.some(o => bs < o.b + buf && be + buf > o.a)) continue;
+    out.push(m);
+  }
+  return out;
+}
+const scHalfCount = list => list.filter(m => m % 30 === 0).length;
+function scDayNames(days) {
+  const d = String(days).split(',').map(Number).sort(), s = d.join(',');
+  return s === '1,2,3,4,5' ? 'Mon to Fri' : s === '0,6' ? 'Weekends' : s === '0,1,2,3,4,5,6' ? 'Every day' : d.map(x => SC_DOW[x]).join(', ');
+}
+// A rule as one plain sentence (also used for the rows of the Add many review).
+function scDescRule(r) {
+  const s = scMin(r.start), e = scMin(r.end), lab = r.label ? ' · ' + r.label : '';
+  if (r.kind === 'weekly') {
+    const free = String(r.open || '').split(';').map(w => w.trim().split('-').map(scMin)).filter(w => w.length === 2 && w[0] !== null && w[1] !== null);
+    return scDayNames(r.days) + lab + ' · busy ' + (s === null ? '' : scT12(s)) + ' to ' + (e === null ? '' : scT12(e)) + (free.length ? ', free ' + free.map(w => scT12(w[0]) + ' to ' + scT12(w[1])).join(', ') : '');
+  }
+  return scDayLab(r.date) + ' · ' + (s === null || e === null ? 'all day' : scT12(s) + ' to ' + scT12(e)) + lab;
+}
+const scKey = r => r.kind === 'weekly' ? ['w', String(r.days).split(',').map(Number).sort().join(','), scMin(r.start), scMin(r.end), r.open || ''].join('|') : ['b', r.date, scMin(r.start), scMin(r.end)].join('|');
+function scTimeOf(h, m, ap) { h = +h; m = +(m || 0); if (ap === 'pm' && h < 12) h += 12; if (ap === 'am' && h === 12) h = 0; return h * 60 + m; }
+// One time range or keyword out of free text. Returns { all, start, end, guess, rest } or null.
+function scParseTime(text) {
+  const s = String(text).toLowerCase();
+  const kw = [['all day', null], ['morning', [420, 720]], ['lunch', [660, 720]], ['afternoon', [720, 1020]], ['evening', [1020, 1290]], ['tonight', [1020, 1290]]];
+  for (const k of kw) if (s.indexOf(k[0]) >= 0) return { all: k[1] === null, start: k[1] ? k[1][0] : null, end: k[1] ? k[1][1] : null, rest: s.replace(k[0], '') };
+  const m = /(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*(?:-|to)\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/.exec(s);
+  if (!m) return /\d/.test(s) ? null : { all: true, rest: s };
+  let a1 = m[3], a2 = m[6], guess = false;
+  if (!a1 && !a2) { if (+m[1] > 12 || +m[4] > 12) { a1 = a2 = '24'; } else { guess = true; const f = x => (x >= 7 && x <= 11) ? 'am' : 'pm'; a1 = f(+m[1]); a2 = f(+m[4]); } }   // 17:00-21:00 is clear; 10-2 is a guess
+  else if (!a1) { a1 = a2; if (+m[1] > +m[4] && a2 === 'pm') a1 = 'am'; }
+  else if (!a2) a2 = a1;
+  const st = scTimeOf(m[1], m[2], a1), en = scTimeOf(m[4], m[5], a2);
+  if (en <= st || st > 1439 || en > 1440) return null;
+  return { all: false, start: st, end: en, guess: guess, rest: s.replace(m[0], '') };
+}
+const scCap = s => { s = String(s).replace(/\s+/g, ' ').replace(/^[\s,.:;-]+|[\s,.:;-]+$/g, ''); return s ? s[0].toUpperCase() + s.slice(1) : ''; };
+const SC_MAX_LINES = 40, SC_MAX_SPAN = 14;
+// Pasted lines -> rows to review. Each row: { text, status: ready | check | skip, why, desc, rules: [bodies for admin_add_rules] }.
+// Nothing is saved here. "check" means it was read but a guess was made (no AM/PM), so look at it first.
+function scParseLines(text, existing, today) {
+  const rows = [], have = (existing || []).map(scKey);
+  String(text || '').split('\n').map(x => x.trim()).filter(Boolean).forEach((L, i) => {
+    const row = { text: L, status: 'skip', why: '', desc: '', rules: [] };
+    rows.push(row);
+    if (i >= SC_MAX_LINES) { row.why = 'Only ' + SC_MAX_LINES + ' lines at a time. Add the rest after.'; return; }
+    let rules = [], guess = false;
+    const ev = /^every\s+(.*)$/i.exec(L);
+    if (ev) {
+      const toks = ev[1].split(/[\s,]+/).filter(Boolean), days = []; let k = 0;
+      for (; k < toks.length; k++) {
+        const w = toks[k].toLowerCase();
+        if (w === 'and' || w === '&') continue;
+        if (w === 'weekdays') { [1, 2, 3, 4, 5].forEach(x => days.push(x)); continue; }
+        if (w === 'weekends') { days.push(0, 6); continue; }
+        if (w === 'day') { [0, 1, 2, 3, 4, 5, 6].forEach(x => days.push(x)); continue; }
+        const rg = /^([a-z]{3})[a-z]*-([a-z]{3})[a-z]*$/.exec(w);
+        if (rg && SC_DOWI[rg[1]] !== undefined && SC_DOWI[rg[2]] !== undefined) { for (let d = SC_DOWI[rg[1]], n = 0; n < 8; d = (d + 1) % 7, n++) { days.push(d); if (d === SC_DOWI[rg[2]]) break; } continue; }
+        if (/^[a-z]+$/.test(w) && SC_DOWI[w.slice(0, 3)] !== undefined) days.push(SC_DOWI[w.slice(0, 3)]); else break;
+      }
+      let rest = toks.slice(k).join(' '), free = '';
+      const fm = /\bfree\b\s*(.*)$/i.exec(rest);
+      if (fm) { free = fm[1]; rest = rest.slice(0, fm.index); }
+      if (!days.length) { row.why = 'Which days? Try "every Tue 6-9pm".'; return; }
+      const tm = scParseTime(rest);
+      if (!tm || tm.all) { row.why = 'Add the times, like 6-9pm.'; return; }
+      const open = [];
+      if (free) for (const part of free.split(/[,;]| and /i)) { if (!part.trim()) continue; const f = scParseTime(part); if (!f || f.all) { row.why = 'Could not read the free time. Try "free 11-12".'; return; } open.push(scHm(f.start) + '-' + scHm(f.end)); }
+      guess = !!tm.guess;
+      rules = [{ kind: 'weekly', days: Array.from(new Set(days)).sort(), start: scHm(tm.start), end: scHm(tm.end), open: open.join(';'), label: scCap(tm.rest).slice(0, 40) }];
+    } else {
+      const dm = /^(?:(?:sun|mon|tue|wed|thu|fri|sat)[a-z]*\.?,?\s+)?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:\s*(?:-|to)\s*(?:(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+)?(\d{1,2})(?!\d|:|\s*[ap]m))?/i.exec(L);
+      if (!dm) { row.why = 'Start with a date like "Dec 28" or "every Tue".'; return; }
+      const t0 = scDate(today), at = (mo, d) => { let c = new Date(t0.getFullYear(), mo, +d, 12); if (c.getMonth() !== mo) return null; if (c < t0 && (t0 - c) / 86400000 > 60) c = new Date(t0.getFullYear() + 1, mo, +d, 12); return c; };
+      const m1 = SC_MONI[dm[1].toLowerCase()], from = at(m1, dm[2]); let to = from;
+      if (!from) { row.why = 'That date does not exist.'; return; }
+      if (dm[4]) { to = at(dm[3] ? SC_MONI[dm[3].toLowerCase()] : m1, dm[4]); if (!to) { row.why = 'That date does not exist.'; return; } if (to < from && !dm[3]) { row.why = 'The end date is before the start.'; return; } if (to < from) to = new Date(to.getFullYear() + 1, to.getMonth(), to.getDate(), 12); }
+      if (to < t0 && scYmd(to) < scYmd(t0)) { row.why = 'That date has passed.'; return; }
+      if ((to - from) / 86400000 + 1 > SC_MAX_SPAN) { row.why = 'Up to ' + SC_MAX_SPAN + ' days in one line. Split it into two.'; return; }
+      const tm = scParseTime(L.slice(dm[0].length));
+      if (!tm) { row.why = 'Could not read the time. Try 5pm-9pm or "all day".'; return; }
+      guess = !!tm.guess;
+      for (let d = new Date(from); d <= to; d.setDate(d.getDate() + 1)) {
+        const ymd = scYmd(d); if (ymd < scYmd(t0)) continue;
+        rules.push({ kind: 'block', date: ymd, start: tm.all ? '' : scHm(tm.start), end: tm.all ? '' : scHm(tm.end), label: scCap(tm.rest).slice(0, 40) });
+      }
+      if (!rules.length) { row.why = 'That date has passed.'; return; }
+    }
+    const fresh = rules.filter(r => { const k = scKey(r); if (have.indexOf(k) >= 0) return false; have.push(k); return true; });
+    if (!fresh.length) { row.why = 'Already on your schedule.'; return; }
+    row.rules = fresh; row.status = guess ? 'check' : 'ready';
+    row.why = guess ? 'No AM or PM, so it was read as shown. Check it.' : '';
+    row.desc = fresh.length > 1 ? scDayLab(fresh[0].date) + ' to ' + scDayLab(fresh[fresh.length - 1].date) + ' · ' + (fresh[0].start ? scT12(scMin(fresh[0].start)) + ' to ' + scT12(scMin(fresh[0].end)) : 'all day') + (fresh[0].label ? ' · ' + fresh[0].label : '') : scDescRule(fresh[0]);
+  });
+  return rows;
+}
+
+/* ---------- schedule screen (admin) ---------- */
 async function schedule(box) {
   loading(box);
-  const j = await api('admin_avail');
+  const first = await api('admin_avail', undefined, true);
   box.textContent = '';
-  if (!j.ok) { box.append(msg('err', 'Could not load.')); return; }
-  box.append(h('h3', null, 'Upcoming meetups'));
-  if (!j.meetups.length) box.append(h('p', { class: 'mute' }, 'No meetups booked yet.'));
-  j.meetups.forEach(m => box.append(h('div', { class: 'card click', tabindex: '0', role: 'button', onclick: () => { S.openFind = m.findId; render(); } },
-    h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, fmtMeet(m.at)), pill(m.status)),
-    h('div', null, m.title + ' - ' + m.who), h('div', { class: 'mute' }, m.place + (m.travel ? ' - ' + m.travel + ' min drive' : '') + (m.far ? ' - FAR AWAY' : '')))));
-  // rules
-  const err = h('div');
-  const rulesCard = h('div', { class: 'card' }, h('h3', null, 'When you are busy'), h('div', { class: 'mute' }, 'Finders can only pick times outside these. Weekends are free unless you block them.'));
-  const dn = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  j.rules.forEach(r => {
-    const what = r.kind === 'weekly' ? r.days.split(',').map(d => dn[+d]).join(', ') + ' ' + r.start + '-' + r.end + (r.open ? ' (free: ' + r.open + ')' : '') : fmtD(r.date) + (r.start ? ' ' + r.start + '-' + r.end : ' all day');
-    rulesCard.append(h('div', { class: 'row', style: 'justify-content:space-between;align-items:center;margin-top:8px' }, h('span', null, (r.label ? r.label + ': ' : '') + what),
-      h('button', { class: 'btn bad', onclick: async () => { const x = await api('admin_remove_rule', { ruleId: r.id }); if (x.ok) render(); else { err.textContent = ''; err.append(msg('err', x.message || 'Failed.')); } } }, 'Remove')));
-  });
-  const kind = h('select', { id: 'rk', 'aria-label': 'Kind' }, h('option', { value: 'weekly' }, 'Every week'), h('option', { value: 'block' }, 'One date'));
-  const days = h('div', { class: 'row', id: 'rdays' }, ...dn.map((d, i) => h('label', { class: 'opt', style: 'flex:0 0 auto;margin:2px' }, h('input', { type: 'checkbox', value: String(i), checked: i >= 1 && i <= 5 }), h('span', null, d))));
-  const date = h('input', { id: 'rdate', type: 'date', 'aria-label': 'Date' }), st = h('input', { id: 'rs', type: 'time', 'aria-label': 'From' }), en = h('input', { id: 're', type: 'time', 'aria-label': 'To' });
-  const open = h('input', { id: 'ro', maxlength: '100', placeholder: 'Free windows, e.g. 11:00-12:00 (optional)' }), lab = h('input', { id: 'rl', maxlength: '40', placeholder: 'Label (optional)' });
-  const weeklyOnly = h('div', null, days, open), dateOnly = h('div', null, date);
-  const sync = () => { weeklyOnly.style.display = kind.value === 'weekly' ? '' : 'none'; dateOnly.style.display = kind.value === 'block' ? '' : 'none'; };
-  kind.addEventListener('change', sync); sync();
-  rulesCard.append(h('h3', null, 'Add a busy time'), kind, weeklyOnly, dateOnly, h('div', { class: 'row' }, h('div', null, h('label', { for: 'rs' }, 'From'), st), h('div', null, h('label', { for: 're' }, 'To (leave both empty to block the whole date)'), en)), lab,
-    h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn pri', onclick: async () => {
-      const x = await api('admin_add_rule', { kind: kind.value, days: $$('input[type=checkbox]:checked', days).map(c => c.value), date: date.value, start: st.value, end: en.value, open: open.value, label: lab.value });
-      if (x.ok) render(); else { err.textContent = ''; err.append(msg('err', x.message || 'Could not add.')); }
-    } }, 'Add')), err);
-  box.append(rulesCard);
-  // settings
-  const S0 = j.settings, ser = h('div');
-  const fields = [['home_address', 'Home address (where you drive from)'], ['flag_origin', 'Flag distance is measured from'], ['flag_minutes', 'Flag meetups farther than (minutes)'], ['pickup_minutes', 'Time at each meetup (minutes)'],
-    ['buffer_minutes', 'Buffer between meetups (minutes)'], ['day_start', 'Earliest meetup (HH:MM)'], ['day_end', 'Latest finish (HH:MM)'], ['lookahead_days', 'How many days ahead finders can book'], ['min_notice_hours', 'Minimum notice (hours)']];
-  const inputs = {};
-  const card = h('div', { class: 'card' }, h('h3', null, 'Settings'));
-  fields.forEach(([k, l]) => { inputs[k] = h('input', { id: 'set_' + k, value: S0[k], maxlength: '200' }); card.append(h('label', { for: 'set_' + k }, l), inputs[k]); });
-  card.append(h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn pri', onclick: async () => {
-    const o = {}; fields.forEach(([k]) => { o[k] = inputs[k].value; });
-    const x = await api('admin_set_avail', { settings: o }); ser.textContent = ''; ser.append(x.ok ? msg('good', 'Saved.') : msg('err', x.message || 'Could not save.'));
-  } }, 'Save settings')), ser);
-  box.append(card);
+  if (!first.ok) { box.append(msg('err', 'Could not load your schedule. Check your connection and open the Schedule tab again.')); return; }
+  let J = first, sel = -1, panel = '', ptab = 'one', saveTimer = 0, saveSeq = 0;
+  const today = () => { const d = new Date(); return { date: scYmd(d), min: d.getHours() * 60 + d.getMinutes() }; };
+  const ctx = () => ({ rules: J.rules, meetups: J.meetups, set: J.settings, now: today(), drive: 15 });
+  const saveNote = h('span', { class: 'mute', role: 'status', 'aria-live': 'polite' }, '');
+  const errBox = h('div', { 'aria-live': 'polite' });
+  const say = (kind, text) => { errBox.textContent = ''; if (text) errBox.append(msg(kind, text)); };
+  async function reload() { const x = await api('admin_avail', undefined, true); if (x.ok) { J = x; drawAll(); } return x; }
+  async function addRules(bodies, doneText) {
+    const x = bodies.length === 1 ? await api('admin_add_rule', bodies[0]) : await api('admin_add_rules', { rules: bodies });
+    if (!x.ok) { say('err', (x.message || 'Could not add it.') + ' Nothing was added. Fix it and try again.'); return null; }
+    const ids = x.ids || [x.id]; say('', '');
+    await reload();
+    toast(doneText, 'Undo', async () => { for (const id of ids) await api('admin_remove_rule', { ruleId: id }); await reload(); });
+    return ids;
+  }
+  // ----- top: title, actions, one-tap blocks
+  const top = h('div'), tiles = h('div'), week = h('div', { class: 'card' }), upcoming = h('div'), hours = h('div', { class: 'card' }), rulesCard = h('div', { class: 'card' }), panelBox = h('div');
+  const openPanel = p => { panel = panel === p ? '' : p; ptab = p === 'many' ? 'many' : 'one'; drawPanel(); if (panel) { const f = panelBox.querySelector('textarea, button'); if (f) f.focus({ preventScroll: false }); } };
+  function drawTop() {
+    top.textContent = '';
+    top.append(h('div', { class: 'sc-head' }, h('div', null, h('h3', { style: 'margin:0' }, 'Schedule'), h('div', { class: 'mute' }, 'When scouts can book a meetup with you. Changes save as you go. ', saveNote)),
+      h('div', { class: 'sc-actions row' }, h('button', { type: 'button', class: 'btn', id: 'sc-many', onclick: () => openPanel('many') }, 'Add many'), h('button', { type: 'button', class: 'btn pri', id: 'sc-block', onclick: () => openPanel('one') }, 'Block time'))),
+      h('div', { class: 'row', style: 'margin-top:8px;align-items:center' }, h('span', { class: 'mute' }, 'One-tap blocks'),
+        [['Block today', 'today'], ['Block tonight', 'tonight'], ['Block this weekend', 'weekend']].map(([l, k]) => h('button', { type: 'button', class: 'chip', onclick: () => quick(k) }, l))));
+  }
+  async function quick(k) {
+    const t = today(), d = scDate(t.date), mk = (date, s, e, label) => ({ kind: 'block', date: date, start: s, end: e, label: label });
+    let bodies = [], text = '';
+    if (k === 'today') { bodies = [mk(t.date, '', '', 'Blocked')]; text = 'Blocked all of today.'; }
+    else if (k === 'tonight') { bodies = [mk(t.date, scHm(Math.max(1020, Math.min(1245, Math.ceil(t.min / 15) * 15))), '21:30', 'Tonight')]; text = 'Blocked tonight until 9:30 PM.'; }
+    else { const toSat = (6 - d.getDay() + 7) % 7, sat = d.getDay() === 0 ? scAdd(t.date, -1) : scAdd(t.date, toSat), sun = scAdd(sat, 1); bodies = [sat, sun].filter(x => x >= t.date).map(x => mk(x, '', '', 'Weekend')); text = 'Blocked this weekend.'; }
+    await addRules(bodies, text);
+  }
+  // ----- stat tiles
+  function drawTiles() {
+    tiles.textContent = '';
+    const c = ctx(), nxt = J.meetups.find(m => m.status !== 'Rejected'), wkEnd = scAdd(c.now.date, 6);
+    const booked = J.meetups.filter(m => m.at.slice(0, 10) <= wkEnd), acc = booked.filter(m => m.status === 'Accepted').length;
+    const ahead = parseInt(J.settings.lookahead_days, 10) || 14; let open = 0;
+    for (let i = 0; i < ahead; i++) open += scHalfCount(scSlots(scAdd(c.now.date, i), c));
+    tiles.append(h('div', { class: 'sc-tiles' },
+      h('div', { class: 'sc-tile' }, h('small', null, 'Next meetup'), nxt ? h('b', null, (nxt.at.slice(0, 10) === c.now.date ? 'Today' : SC_DOW[scDate(nxt.at.slice(0, 10)).getDay()]) + ' ' + scT12(scMin(nxt.at.slice(11)))) : h('b', null, 'None yet'), h('div', { class: 'mute' }, nxt ? (nxt.place || '') + ' · ' + nxt.title + ' · ' + nxt.who : 'Nothing booked')),
+      h('div', { class: 'sc-tile' }, h('small', null, 'Booked this week'), h('b', null, String(booked.length)), h('div', { class: 'mute' }, acc + ' accepted, ' + (booked.length - acc) + ' waiting for you')),
+      h('div', { class: 'sc-tile' }, h('small', null, 'Open times for scouts'), h('b', { id: 'sc-open' }, 'About ' + open), h('div', { class: 'mute' }, 'in the next ' + ahead + ' days'))));
+  }
+  // ----- the week as a timeline
+  const T0 = 420, T1 = 1320;
+  function drawWeek() {
+    const c = ctx(), set = J.settings, pk = parseFloat(set.pickup_minutes) || 15, hrs = scHours(set);
+    week.textContent = '';
+    week.append(h('h3', null, 'This week'), h('div', { class: 'mute' }, 'Tap a day to see what is open and block it.'));
+    const grid = h('div', { class: 'sc-wk', role: 'list' });
+    const pct = (a, b) => { a = Math.max(a, T0); b = Math.min(b, T1); return b <= a ? null : 'left:' + ((a - T0) / (T1 - T0) * 100).toFixed(2) + '%;width:' + ((b - a) / (T1 - T0) * 100).toFixed(2) + '%'; };
+    for (let i = 0; i < 7; i++) {
+      const date = scAdd(c.now.date, i), d = scDate(date), bar = h('div', { class: 'sc-bar', 'data-sel': String(sel === i) });
+      const seg = (a, b, cls, label) => { const p = pct(a, b); if (p) bar.append(h('i', { class: cls, style: p }, label || '')); };
+      seg(0, hrs[0], 'sc-off'); seg(hrs[1], 1440, 'sc-off');
+      if (i === 0) seg(0, c.now.min + (parseFloat(set.min_notice_hours) || 0) * 60, 'sc-off', 'Too soon');
+      scBusy(date, J.rules).forEach(b => seg(b.a, b.b, 'sc-hatch', (b.b - b.a) >= 150 ? b.label : ''));
+      scBooked(date, J.meetups, pk).forEach(o => { const pad = o.far ? 'sc-far' : 'sc-pad'; seg(o.a, o.st, pad); seg(o.st + pk, o.b, pad); seg(o.st, o.st + pk, 'sc-book'); });
+      const n = scHalfCount(scSlots(date, c));
+      grid.append(h('button', { type: 'button', class: 'sc-day', 'aria-pressed': String(sel === i), 'aria-label': SC_DOW[d.getDay()] + ' ' + SC_MON[d.getMonth()] + ' ' + d.getDate() + ', about ' + n + ' open times', onclick: () => { sel = sel === i ? -1 : i; drawWeek(); } }, h('b', null, SC_DOW[d.getDay()]), ' ', SC_MON[d.getMonth()] + ' ' + d.getDate()), bar);
+    }
+    week.append(grid, h('div', { class: 'mute', style: 'margin-top:8px' }, 'Green is open for scouts. Hatched is busy or blocked. Blue is a booked meetup. Red is a far-away drive.'));
+    if (sel >= 0) {
+      const date = scAdd(c.now.date, sel), n = scHalfCount(scSlots(date, c));
+      week.append(h('div', { class: 'sc-selbox' }, h('div', null, h('b', null, scDayLab(date)), h('div', { class: 'mute' }, n ? 'About ' + n + ' open times on this day.' : 'Nothing is open on this day.')),
+        h('button', { type: 'button', class: 'btn', onclick: () => { panel = 'one'; ptab = 'one'; oneDay = date; oneAll = true; drawPanel(); panelBox.scrollIntoView({ block: 'nearest' }); } }, 'Block this day')));
+    }
+  }
+  // ----- upcoming meetups
+  function drawUpcoming() {
+    upcoming.textContent = '';
+    const card = h('div', { class: 'card' }, h('h3', null, 'Upcoming meetups'));
+    if (!J.meetups.length) card.append(h('p', { class: 'mute' }, 'No meetups booked yet. When a scout books one it shows here, with the drive time and a Far away flag if it is over ' + J.settings.flag_minutes + ' minutes.'));
+    J.meetups.forEach(m => card.append(h('div', { class: 'sc-row click', tabindex: '0', role: 'button', onclick: () => { S.openFind = m.findId; render(); }, onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); S.openFind = m.findId; render(); } } },
+      h('div', null, h('b', null, fmtMeet(m.at)), h('div', null, m.title + ' - ' + m.who), h('div', { class: 'mute' }, (m.place || '') + (m.travel ? ' · ' + m.travel + ' min drive' : ''))),
+      h('div', { class: 'sc-right' }, pill(m.status), m.far ? h('span', { class: 'st Rejected' }, 'Far away') : null))));
+    upcoming.append(card);
+  }
+  // ----- weekly hours and blocked times, as sentences
+  function drawHours() {
+    hours.textContent = '';
+    hours.append(h('h3', null, 'Weekly hours and blocked times'), h('div', { class: 'mute' }, 'Weekends are free unless you block them. Add several at once with Add many.'));
+    if (!J.rules.length) hours.append(h('p', { class: 'mute' }, 'Nothing blocked yet. Scouts can book any open time between ' + scT12(scHours(J.settings)[0]) + ' and ' + scT12(scHours(J.settings)[1]) + '. Use Block time for a one-off, or Add many for several.'));
+    J.rules.forEach(r => hours.append(h('div', { class: 'sc-row' }, h('div', null, scDescRule(r)),
+      holdBtn('Remove', 'bad', async () => { const x = await api('admin_remove_rule', { ruleId: r.id }); if (x.ok) { say('', ''); await reload(); } else say('err', (x.message || 'Could not remove it.') + ' Your schedule is unchanged. Try again.'); }))));
+  }
+  // ----- the rules (steppers) with autosave, plus the late-night switch
+  function save(patch, undo) {
+    clearTimeout(saveTimer); saveNote.textContent = 'Saving...'; const my = ++saveSeq;
+    saveTimer = setTimeout(async () => {
+      const x = await api('admin_set_avail', { settings: patch });
+      if (my !== saveSeq) return;
+      if (x.ok) { saveNote.textContent = 'Saved'; setTimeout(() => { if (my === saveSeq) saveNote.textContent = ''; }, 2500); say('', ''); }
+      else { saveNote.textContent = ''; if (undo) undo(); say('err', (x.message || 'Could not save that.') + ' It was put back to what it was. Try again.'); drawAll(); }
+    }, 500);
+  }
+  function stepper(label, note, key, step, min, max, fmtv) {
+    const val = h('b', { 'aria-live': 'polite' }, fmtv(parseFloat(J.settings[key])));
+    const go = dir => () => {
+      const old = J.settings[key], n = Math.min(max, Math.max(min, parseFloat(old) + dir * step));
+      if (n === parseFloat(old)) return;
+      J.settings[key] = String(n); val.textContent = fmtv(n); drawTiles(); drawWeek(); drawHoursNote();
+      save({ [key]: key === 'day_start' || key === 'day_end' ? scHm(n) : String(n) }, () => { J.settings[key] = old; });
+    };
+    return h('div', { class: 'sc-row' }, h('div', null, h('div', null, label), note ? h('div', { class: 'mute' }, note) : null),
+      h('div', { class: 'sc-step' }, h('button', { type: 'button', class: 'btn', 'aria-label': 'Less ' + label, onclick: go(-1) }, '−'), val, h('button', { type: 'button', class: 'btn', 'aria-label': 'More ' + label, onclick: go(1) }, '+')));
+  }
+  const rulesNote = h('div', { class: 'mute' });
+  function drawHoursNote() {
+    const n = $('#sc-open', tiles); const t = n ? n.textContent.replace('About ', '') : '';
+    rulesNote.textContent = 'With these rules scouts see about ' + t + ' open times in the next ' + (J.settings.lookahead_days || 14) + ' days.';
+  }
+  function drawRules() {
+    rulesCard.textContent = '';
+    const set = J.settings, night = set.night_meetups === 'yes', fm = x => String(Math.round(x));
+    rulesCard.append(h('h3', null, 'Meetup rules'), rulesNote);
+    const cb = h('input', { type: 'checkbox', class: 'tg', role: 'switch', id: 'sc-night', checked: night, 'aria-label': 'Allow late-night meetups' });
+    const nightNote = h('div', { class: 'mute', id: 'sc-night-note' });
+    const nt = () => { nightNote.textContent = cb.checked ? 'Scouts can book from ' + scT12(scHours({ day_start: set.day_start, day_end: set.day_end, night_meetups: 'yes' })[0]) + ' to ' + scT12(scHours({ day_start: set.day_start, day_end: set.day_end, night_meetups: 'yes' })[1]) + '. Late nights are riskier.' : 'Scouts never see times from 9:30 PM to 7:00 AM.'; };
+    nt();
+    cb.addEventListener('change', () => {
+      const old = { n: set.night_meetups, s: set.day_start, e: set.day_end };
+      if (cb.checked) { set.night_meetups = 'yes'; set.day_start = '06:00'; set.day_end = '22:30'; } else { set.night_meetups = 'no'; set.day_start = '07:00'; set.day_end = '21:30'; }
+      drawAll();
+      save({ night_meetups: set.night_meetups, day_start: set.day_start, day_end: set.day_end }, () => { set.night_meetups = old.n; set.day_start = old.s; set.day_end = old.e; });
+    });
+    rulesCard.append(h('label', { class: 'sc-row', style: 'cursor:pointer' }, h('div', null, h('div', null, 'Allow late-night meetups'), nightNote), cb));
+    rulesCard.append(stepper('Meetup length', '', 'pickup_minutes', 5, 5, 60, x => fm(x) + ' min'),
+      stepper('Buffer between meetups', 'Time you keep free before and after each one', 'buffer_minutes', 5, 0, 120, x => fm(x) + ' min'),
+      stepper('Minimum notice', '', 'min_notice_hours', 1, 0, 24, x => fm(x) + (x === 1 ? ' hour' : ' hours')),
+      stepper('Book ahead', '', 'lookahead_days', 1, 1, 30, x => fm(x) + ' days'));
+    if (night) rulesCard.append(stepper('Earliest meetup', '', 'day_start', 30, 240, 720, x => scT12(x)), stepper('Latest finish', '', 'day_end', 30, 1080, 1410, x => scT12(x)));
+    // addresses and the far-away flag stay as text fields, behind Edit
+    const addr = h('div', { hidden: true });
+    const f = (k, l, max) => { const i = h('input', { id: 'set_' + k, value: J.settings[k], maxlength: String(max || 200) }); return [h('label', { for: 'set_' + k }, l), i, i]; };
+    const a1 = f('home_address', 'Home address (where you drive from)'), a2 = f('flag_origin', 'Flag distance is measured from'), a3 = f('flag_minutes', 'Flag meetups farther than (minutes)', 4);
+    const asave = h('button', { type: 'button', class: 'btn pri', style: 'margin-top:10px', onclick: async () => {
+      const x = await api('admin_set_avail', { settings: { home_address: a1[2].value, flag_origin: a2[2].value, flag_minutes: a3[2].value } });
+      if (x.ok) { say('', ''); await reload(); } else say('err', (x.message || 'Could not save.') + ' Check the addresses and the minutes.');
+    } }, 'Save addresses');
+    addr.append(a1[0], a1[1], a2[0], a2[1], a3[0], a3[1], asave);
+    rulesCard.append(h('div', { class: 'sc-row' }, h('div', null, h('div', null, 'Home and far-away flag'), h('div', { class: 'mute' }, J.settings.home_address + ' · flag over ' + J.settings.flag_minutes + ' min')),
+      h('button', { type: 'button', class: 'btn', 'aria-expanded': 'false', onclick: e => { addr.hidden = !addr.hidden; e.currentTarget.setAttribute('aria-expanded', String(!addr.hidden)); } }, 'Edit')), addr);
+    drawHoursNote();
+  }
+  // ----- Block time / Add many panel
+  let oneDay = '', oneAll = true, oneFrom = 540, oneTo = 1020, oneLabel = '', manyText = '';
+  function oneWarn(rule) {
+    const c = ctx(), after = Object.assign({}, c, { rules: J.rules.concat([rule]) }), d = rule.date;
+    const before = scHalfCount(scSlots(d, c)), now = scHalfCount(scSlots(d, after));
+    const hit = scBooked(d, J.meetups, parseFloat(J.settings.pickup_minutes) || 15).filter(o => { const s = scMin(rule.start), e = scMin(rule.end); return s === null || e === null ? true : o.st + (parseFloat(J.settings.pickup_minutes) || 15) > s && o.st < e; });
+    return { hidden: Math.max(0, before - now), hit: hit };
+  }
+  function drawPanel() {
+    panelBox.textContent = '';
+    if (!panel) return;
+    const t = today(), days = Array.from({ length: Math.min(14, parseInt(J.settings.lookahead_days, 10) || 14) }, (_, i) => scAdd(t.date, i));
+    if (!oneDay) oneDay = days[0];
+    const tabs = h('div', { class: 'seg2', role: 'tablist' }, [['one', 'One time'], ['many', 'Add many']].map(([k, l]) => h('button', { type: 'button', role: 'tab', class: 'chip', 'aria-selected': String(ptab === k), 'aria-pressed': String(ptab === k), onclick: () => { ptab = k; drawPanel(); } }, l)));
+    const card = h('div', { class: 'card', id: 'sc-panel' }, h('div', { class: 'sc-head' }, h('h3', { style: 'margin:0' }, 'Block time'), h('button', { type: 'button', class: 'btn', onclick: () => { panel = ''; drawPanel(); } }, 'Close')), tabs);
+    if (ptab === 'one') {
+      const warn = h('div', { class: 'mute', 'aria-live': 'polite', id: 'sc-warn' }), go = h('button', { type: 'button', class: 'btn pri', id: 'sc-go' });
+      const body = () => ({ kind: 'block', date: oneDay, start: oneAll ? '' : scHm(oneFrom), end: oneAll ? '' : scHm(oneTo), label: oneLabel.trim() });
+      const upd = () => {
+        const w = oneWarn(body()); warn.textContent = '';
+        if (w.hit.length) warn.append(h('div', { class: 'msg warn' }, 'This overlaps ' + w.hit.length + ' booked meetup' + (w.hit.length === 1 ? '' : 's') + '. It stays booked; you would need to reschedule it.'));
+        warn.append(h('div', null, w.hidden ? 'This hides about ' + w.hidden + ' open times from scouts.' : 'No open times are hidden: that time is already busy.'));
+        go.textContent = oneAll ? 'Block ' + scDayLab(oneDay) : 'Block ' + scT12(oneFrom) + ' to ' + scT12(oneTo);
+      };
+      const pills = h('div', { class: 'sc-pills', role: 'group', 'aria-label': 'Day' }, days.map(d => { const dd = scDate(d); return h('button', { type: 'button', class: 'chip sc-pill', 'aria-pressed': String(oneDay === d), onclick: () => { oneDay = d; drawPanel(); } }, h('small', null, SC_DOW[dd.getDay()]), h('b', null, String(dd.getDate()))); }));
+      const all = h('input', { type: 'checkbox', class: 'tg', role: 'switch', checked: oneAll, 'aria-label': 'All day' });
+      all.addEventListener('change', () => { oneAll = all.checked; drawPanel(); });
+      const ft = (l, get, set) => h('div', { class: 'sc-step', role: 'group', 'aria-label': l }, h('span', { class: 'mute' }, l), h('button', { type: 'button', class: 'btn', 'aria-label': 'Earlier ' + l, onclick: () => { set(get() - 30); drawPanel(); } }, '−'), h('b', null, scT12(get())), h('button', { type: 'button', class: 'btn', 'aria-label': 'Later ' + l, onclick: () => { set(get() + 30); drawPanel(); } }, '+'));
+      const lab = h('input', { id: 'sc-label', maxlength: '40', placeholder: 'e.g. Dentist', value: oneLabel, oninput: e => { oneLabel = e.target.value; } });
+      card.append(h('div', { class: 'mute', style: 'margin-top:12px' }, 'Day'), pills, h('label', { class: 'sc-row' }, h('div', null, h('div', null, 'All day'), h('div', { class: 'mute' }, oneAll ? 'Turn off to block only part of the day.' : '')), all),
+        oneAll ? '' : h('div', { class: 'row' }, ft('From', () => oneFrom, v => { oneFrom = Math.max(300, Math.min(v, oneTo - 30)); }), ft('To', () => oneTo, v => { oneTo = Math.min(1410, Math.max(v, oneFrom + 30)); })),
+        h('label', { for: 'sc-label', style: 'margin-top:8px' }, 'Label (optional)'), lab, warn, h('div', { style: 'margin-top:10px' }, go));
+      go.addEventListener('click', async () => { go.disabled = true; const ids = await addRules([body()], 'Blocked ' + (oneAll ? scDayLab(oneDay) : scDayLab(oneDay) + ', ' + scT12(oneFrom) + ' to ' + scT12(oneTo)) + '.'); go.disabled = false; if (ids) { panel = ''; oneLabel = ''; drawPanel(); } });
+      upd();
+    } else {
+      const ta = h('textarea', { id: 'sc-many-text', rows: '6', spellcheck: 'false', 'aria-label': 'Busy times to add', placeholder: 'Dec 28 all day family trip\nDec 29 5pm-9pm\nevery Tue 6-9pm gym\nevery Mon-Fri 7am-3pm work free 11-12\nJan 2 morning' }), prev = h('div'), act = h('div', { class: 'row', style: 'margin-top:10px;align-items:center' });
+      ta.value = manyText;
+      let rows = [];
+      const addable = () => rows.filter(r => r.status === 'ready' || r.status === 'check');
+      const paintAct = () => {
+        act.textContent = '';
+        const bodies = [].concat(...addable().map(r => r.rules)), n = bodies.length;
+        const b = h('button', { type: 'button', class: 'btn pri', id: 'sc-many-go', 'aria-disabled': String(!n), onclick: async () => {
+          if (!n) return;
+          if (n > 40) { say('err', 'That is ' + n + ' busy times. Add up to 40 at a time, then paste the rest.'); return; }
+          b.disabled = true; const ids = await addRules(bodies, 'Added ' + n + ' busy time' + (n === 1 ? '' : 's') + '.'); b.disabled = false; if (ids) { manyText = ''; panel = ''; drawPanel(); }
+        } }, n ? 'Add ' + n + ' busy time' + (n === 1 ? '' : 's') : 'Add busy times');
+        if (!n) b.classList.add('faded');
+        act.append(b, h('span', { class: 'mute', id: 'sc-many-why' }, n ? '' : 'Write a date and a time on each line to enable this.'));
+      };
+      const paint = () => {
+        manyText = ta.value; rows = scParseLines(ta.value, J.rules, today().date); prev.textContent = '';
+        const c = k => rows.filter(r => r.status === k).length;
+        if (rows.length) prev.append(h('div', { class: 'mute', style: 'margin-top:8px', 'aria-live': 'polite' }, c('ready') + ' ready, ' + c('check') + ' to check, ' + c('skip') + ' skipped'));
+        rows.forEach(r => prev.append(h('div', { class: 'sc-rev' }, h('span', { class: 'sc-badge sc-' + r.status }, r.status === 'ready' ? 'Ready' : r.status === 'check' ? 'Check' : 'Skipped'),
+          h('div', null, h('div', null, r.status === 'skip' ? r.text : r.desc), r.why ? h('div', { class: 'mute' }, r.why) : null))));
+        paintAct();
+      };
+      ta.addEventListener('input', paint);
+      card.append(h('p', { class: 'mute' }, 'One busy time per line. Paste as many as you like (up to 40 at a time). Check each line below, then press Add. Nothing is saved until you do.'),
+        h('label', { for: 'sc-many-text' }, 'Busy times'), ta, prev, act, h('div', { class: 'mute', style: 'margin-top:6px' }, 'Examples: "Dec 29 5pm-9pm", "Dec 28-30 all day", "Jan 3 lunch dentist", "every Tue 6-9pm gym", "every Mon-Fri 7am-3pm work free 11-12".'));
+      paint();
+    }
+    panelBox.append(card);
+  }
+  function drawAll() { drawTop(); drawTiles(); drawWeek(); drawUpcoming(); drawHours(); drawRules(); if (panel) drawPanel(); }
+  const bottom = h('div', { class: 'sc-bottom' }, h('button', { type: 'button', class: 'btn', id: 'sc-many-b', onclick: () => openPanel('many') }, 'Add many'), h('button', { type: 'button', class: 'btn pri', id: 'sc-block-b', onclick: () => openPanel('one') }, 'Block time'));
+  box.append(top, errBox, tiles, panelBox, week, upcoming, hours, rulesCard, bottom);
+  drawAll();
+  // ----- the alerts / expiry / calendar and phone-alert cards (unchanged)
   const al = await api('admin_alerts');
   if (al.ok) {
     const A = al.settings, ae = h('div');
@@ -3722,12 +4073,40 @@ function sendForm(closeFn) {
   }
   let slotData = null, pick = { d: '', t: '' };
   let seq = 0;
+  // Safe places first: police station, then busy public places. Tapping one fills #ml and checks the times; "Somewhere else" reveals the address box with a warning.
+  const chipBox = h('div');
+  let places = [], other = false, selPlace = '';
+  const mlVal = () => ((($('#ml', extra)) || {}).value || '').trim();
+  const placeFor = v => places.find(p => p.name === selPlace && selPlace) || places.find(p => v && v.toLowerCase().startsWith(p.address.toLowerCase().slice(0, 12)));
+  function drawChips() {
+    chipBox.textContent = '';
+    const v = mlVal(), m = !other && placeFor(v), isOther = other || (!m && (!!v || !places.length)), ml = $('#ml', extra);
+    if (ml && ml.parentNode) ml.parentNode.style.display = isOther ? '' : 'none';
+    const chk = $('#chk', extra); if (chk) chk.parentNode.style.display = isOther || !places.length ? '' : 'none';
+    if (places.length) {
+      chipBox.append(h('h4', { style: 'margin:4px 0' }, 'Pick a meetup time'), h('div', { class: 'mute' }, 'Police stations and busy public places only.'));
+      const row = h('div', { class: 'row', role: 'group', 'aria-label': 'Meetup place', style: 'flex-wrap:wrap;gap:8px;margin:8px 0' });
+      places.forEach(p => row.append(h('button', { type: 'button', class: 'btn' + (m && m.name === p.name ? ' pri' : ''), 'aria-pressed': String(!!(m && m.name === p.name)), onclick: () => {
+        other = false; selPlace = p.name; const e = $('#ml', extra); e.value = p.address; placeBox.textContent = ''; autosave(); drawChips(); checkTimes(); } },
+        p.name, p.kind === 'police' ? h('span', { class: 'sc-tag', style: 'margin-left:6px' }, 'Safest') : null)));
+      row.append(h('button', { type: 'button', class: 'btn' + (isOther ? ' pri' : ''), 'aria-pressed': String(isOther), onclick: () => {
+        other = true; selPlace = ''; const e = $('#ml', extra); if (placeFor(e.value.trim())) e.value = ''; slotBox.textContent = ''; slotData = null; pick = { d: '', t: '' }; drawChips(); paint(); e.focus(); } }, 'Somewhere else'));
+      chipBox.append(row);
+      chipBox.append(isOther ? msg('warn', 'Not recommended. Meeting somewhere private is riskier and more likely to be rejected. Pick a police station or busy public place if you can.') : msg('good', 'Good choice. Police stations and busy public places are the safest for both of you.'));
+    }
+  }
+  function initPlace() {
+    const e = $('#ml', extra);
+    if (e && places.length && !e.value.trim() && !other) { selPlace = places[0].name; e.value = places[0].address; autosave(); drawChips(); checkTimes(); return; }
+    drawChips();
+  }
+  api('meet_places').then(j => { places = (j && j.ok && j.places) || []; initPlace(); }).catch(() => drawChips());
   async function checkTimes() {
     const my = ++seq;
     slotBox.textContent = ''; slotData = null; pick = { d: '', t: '' };
     const loc = ($('#ml', extra) || {}).value || '';
     if (!loc.trim()) { slotBox.append(msg('err', 'Enter the meetup location or address first.')); return; }
-    slotBox.append(h('p', { class: 'mute' }, 'Checking the drive and the open times... (up to about 10 seconds)'));
+    slotBox.append(h('p', { class: 'mute', role: 'status' }, 'Checking the drive and the open times... (up to about 10 seconds)'), h('div', { class: 'skel', style: 'height:44px;border-radius:12px;margin:6px 0' }), h('div', { class: 'skel', style: 'height:64px;border-radius:12px' }));
     const j = await api('meet_slots', { location: loc.trim() });
     if (my !== seq) return;
     slotBox.textContent = '';
@@ -3735,58 +4114,51 @@ function sendForm(closeFn) {
     slotData = j;
     const mlEl = $('#ml', extra); if (j.place && mlEl && mlEl.value.trim() === loc.trim()) { mlEl.value = j.place; autosave(); }
     if (j.place && j.place !== loc.trim()) slotBox.append(h('p', { class: 'mute' }, 'Using this address: ' + j.place));
-    slotBox.append(h('p', { class: 'mute' }, 'About ' + j.travel.minutes + ' min drive' + (j.travel.estimated ? ' (estimated, including rush hour)' : '') + '. Pick one of the open times:'));
+    slotBox.append(h('p', { class: 'mute' }, 'About ' + j.travel.minutes + ' min drive' + (j.travel.estimated ? ' (estimated, including rush hour)' : '') + '.'));
     if (j.far && j.far.known && j.far.over) slotBox.append(msg('warn', 'This is about ' + j.far.minutes + ' minutes from the usual spot. Meetups more than ' + j.far.limit + ' minutes away have a higher chance of being rejected.'));
-    const dates = Object.keys(j.slots).sort();
-    if (!dates.length) { slotBox.append(msg('err', 'No open times in the next two weeks for that place.')); return; }
+    const dates = Object.keys(j.slots).sort().filter(d => j.slots[d] && j.slots[d].length);
+    if (!dates.length) { slotBox.append(msg('err', 'No open times in the next two weeks for that place. Try another place, or check back tomorrow.')); return; }
     pick = { d: '', t: '' };
-    const months = [...new Set(dates.map(d => d.slice(0, 7)))];
-    let mi = 0, showAll = false;
-    const cal = h('div', { class: 'cal' }), times = h('div'), chosen = h('p', { class: 'mute', id: 'chosen' }, 'Tap a highlighted day.');
-    function drawCal() {
-      cal.textContent = '';
-      const [y, m] = months[mi].split('-').map(Number);
-      const first = new Date(y, m - 1, 1), n = new Date(y, m, 0).getDate();
-      const g = h('div', { class: 'cal-g' }, ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(x => h('div', { class: 'cal-w' }, x)));
-      for (let i = 0; i < first.getDay(); i++) g.append(h('div'));
-      for (let day = 1; day <= n; day++) {
-        const key = months[mi] + '-' + String(day).padStart(2, '0'), ok = !!j.slots[key];
-        g.append(h('button', { type: 'button', class: 'cal-d' + (ok ? ' on' : '') + (pick.d === key ? ' sel' : ''), disabled: !ok, 'aria-label': ok ? fmtD(key) : null, 'aria-pressed': ok ? String(pick.d === key) : null,
-          onclick: () => { pick = { d: key, t: '' }; drawCal(); drawTimes(); } }, String(day)));
+    let showAll = false;
+    const soon = h('div', { class: 'sc-soon' }), strip = h('div', { class: 'sc-strip', role: 'group', 'aria-label': 'Day' }), times = h('div'), chosen = h('p', { class: 'mute', id: 'chosen' }, 'Tap a time.');
+    const dObj = k => new Date(k + 'T12:00:00'), ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const dShort = k => dObj(k).toLocaleDateString([], { weekday: 'short' });
+    const choose = (d, t) => { pick = { d, t }; drawStrip(); drawTimes(); drawSoon(); if (t) { const sel = $('.slot[aria-pressed=true]', slotBox); if (sel) sel.scrollIntoView({ block: 'nearest' }); } paint(); autosave(); };
+    const first3 = [];
+    dates.forEach(d => j.slots[d].forEach(t => { if (first3.length < 3 && /:(00|30)$/.test(t)) first3.push([d, t]); }));
+    function drawSoon() {
+      soon.textContent = '';
+      first3.forEach(([d, t]) => soon.append(h('button', { type: 'button', class: 'slot', 'aria-pressed': String(pick.d === d && pick.t === t), onclick: () => choose(d, t) }, h('b', null, fmtT(t)), h('small', null, d === ymd(new Date()) ? 'Today' : dShort(d) + ' ' + dObj(d).toLocaleDateString([], { month: 'short', day: 'numeric' })))));
+    }
+    function drawStrip() {
+      strip.textContent = '';
+      const start = new Date(); start.setHours(12, 0, 0, 0);
+      for (let i = 0; i < 14; i++) {
+        const dd = new Date(start.getTime() + i * 864e5), k = ymd(dd), n = (j.slots[k] || []).length;
+        strip.append(h('button', { type: 'button', class: 'sc-d', disabled: !n, 'aria-pressed': String(pick.d === k), 'aria-label': n ? fmtD(k) + ', ' + n + ' open times' : fmtD(k) + ', closed', onclick: () => choose(k, '') },
+          h('small', null, i === 0 ? 'Today' : dShort(k)), h('b', null, String(dd.getDate())), h('small', null, n ? String(n) : 'Closed')));
       }
-      cal.append(h('div', { class: 'cal-h' },
-        h('button', { type: 'button', 'aria-label': 'Previous month', disabled: mi === 0, onclick: () => { mi--; drawCal(); } }, '<'),
-        h('b', null, first.toLocaleDateString([], { month: 'long', year: 'numeric' })),
-        h('button', { type: 'button', 'aria-label': 'Next month', disabled: mi === months.length - 1, onclick: () => { mi++; drawCal(); } }, '>')), g);
     }
     function drawTimes() {
       times.textContent = '';
-      if (!pick.d) { chosen.textContent = 'Tap a highlighted day.'; return; }
+      if (!pick.d) { chosen.textContent = 'Tap a time above, or pick a day.'; return; }
       chosen.textContent = pick.t ? 'Meetup: ' + fmtD(pick.d) + ' at ' + fmtT(pick.t) : 'Now tap a time on ' + fmtD(pick.d) + '.';
-      // Open times as chips; each stretch of unavailable time is one gray line (no reason shown).
-      const open = j.slots[pick.d], cand = (j.grid && j.grid[pick.d]) || open, isHalf = t => /:(00|30)$/.test(t);
-      const openHalf = open.filter(isHalf), fine = showAll || !openHalf.length || (pick.t && !isHalf(pick.t)), base = fine ? cand : cand.filter(isHalf), step = fine ? 15 : 30, ok = new Set(open);
-      const plus = (t, mins) => { const m = parseInt(t.slice(0, 2), 10) * 60 + parseInt(t.slice(3), 10) + mins; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+      const open = j.slots[pick.d] || [], isHalf = t => /:(00|30)$/.test(t), openHalf = open.filter(isHalf);
+      const fine = showAll || !openHalf.length || (pick.t && !isHalf(pick.t)), list = fine ? open : openHalf, wk = [0, 6].includes(dObj(pick.d).getDay());
+      const band = t => { const hr = parseInt(t.slice(0, 2), 10); return wk ? (hr < 12 ? 'Morning' : hr < 17 ? 'Afternoon' : 'Evening') : (hr < 11 ? 'Before work' : hr < 15 ? 'Lunch' : 'After work'); };
+      const groups = []; list.forEach(t => { const b = band(t); let g = groups.find(x => x[0] === b); if (!g) groups.push(g = [b, []]); g[1].push(t); });
       const wrap = h('div', { role: 'group', 'aria-label': 'Times' });
-      for (let a = 0; a < base.length;) {
-        let b = a; while (b < base.length && ok.has(base[b]) === ok.has(base[a])) b++;
-        const end = b < base.length ? base[b] : plus(base[b - 1], step), isOpen = ok.has(base[a]);
-        wrap.append(h('div', { class: 'band' }, h('div', { class: 'bl' }, fmtT(base[a]) + ' to ' + fmtT(end)),
-          isOpen ? h('div', { class: 'slots' }, base.slice(a, b).map(t => h('button', { type: 'button', class: 'slot', 'aria-pressed': String(pick.t === t), onclick: () => { pick.t = t; drawTimes(); } }, fmtT(t))))
-            : h('div', { class: 'gb' }, 'Not available')));
-        a = b;
-      }
+      groups.forEach(([b, ts]) => wrap.append(h('div', { class: 'band' }, h('div', { class: 'bl' }, b), h('div', { class: 'slots' }, ts.map(t => h('button', { type: 'button', class: 'slot', 'aria-pressed': String(pick.t === t), onclick: () => choose(pick.d, t) }, fmtT(t)))))));
       times.append(wrap);
-      if (openHalf.length && cand.filter(isHalf).length < cand.length) times.append(h('button', { type: 'button', class: 'btn', onclick: () => { showAll = !showAll; drawTimes(); } }, showAll ? 'Show fewer times' : 'Show every 15 minutes'));
+      if (openHalf.length && open.length > openHalf.length) times.append(h('button', { type: 'button', class: 'btn', onclick: () => { showAll = !showAll; drawTimes(); } }, showAll ? 'Show fewer times' : 'Show every 15 min'));
     }
-    drawCal();
+    drawSoon(); drawStrip(); drawTimes();
     if (wantPick && wantPick.d && j.slots[wantPick.d]) {
-      mi = months.indexOf(wantPick.d.slice(0, 7));
       pick = { d: wantPick.d, t: j.slots[wantPick.d].indexOf(wantPick.t) >= 0 ? wantPick.t : '' };
-      drawCal(); drawTimes();
+      drawSoon(); drawStrip(); drawTimes();
     }
     wantPick = null;
-    slotBox.append(cal, chosen, times);
+    slotBox.append(h('div', { class: 'mute', style: 'margin-top:8px' }, 'Soonest times'), soon, h('div', { class: 'mute' }, 'Or pick a day'), strip, chosen, times);
     paint();
   }
   /* price guide panel: target range for the model typed, plus add-ons that raise the offer room */
@@ -3875,7 +4247,7 @@ function sendForm(closeFn) {
       sel('dev', 'What kind of item is it?', ['', 'Phone', 'PC / Laptop', 'Accessory']),
       f('model', 'Model', { placeholder: 'Exact model', list: 'models' }), f('price', 'Price reduced to ($)', { inputmode: 'decimal' }),
       f('bf', 'Seller name'), f('ph', 'Seller phone or email (any format)', { inputmode: 'tel' }),
-      f('ml', 'Meetup location / address (or the seller address if at their place)', { autocomplete: 'off', placeholder: 'Start typing: a place, street or address' }), h('div', { class: 'wide' }, placeBox,
+      f('ml', 'Meetup location / address (or the seller address if at their place)', { autocomplete: 'off', placeholder: 'Start typing: a place, street or address' }), h('div', { class: 'wide' }, chipBox, placeBox,
       h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn', type: 'button', id: 'chk', onclick: checkTimes }, 'Check meetup times')), slotBox),
       f('color', 'Color (optional)'), sel('cond', 'Condition (optional)', CONDS), h('div', { class: 'wide' }, devBox)));
     guideBox.className = 'wide';
@@ -3886,6 +4258,7 @@ function sendForm(closeFn) {
     $('#ml', extra).addEventListener('change', () => { if ($('#ml', extra).value.trim()) checkTimes(); });
     $('#ml', extra).addEventListener('input', () => { slotBox.textContent = ''; slotData = null; pick = { d: '', t: '' }; clearTimeout(placeT); placeT = setTimeout(suggestNow, 300); });
     $('#ml', extra).addEventListener('focus', () => { if (!$('#ml', extra).value.trim()) suggestNow(); });
+    initPlace();
     drawGuide(); applyAuto();
   }
   LISTING.forEach(([k, t, d]) => typeBox.append(h('label', { class: 'seg-b', title: t }, h('input', { type: 'radio', name: 'lt', value: k, 'aria-label': t, onchange: () => { st.type = k; const was = { d: pick.d, t: pick.t }; drawExtra(); if (k !== 'sent' && kept.ml && kept.ml.trim()) { wantPick = was.d ? was : wantPick; checkTimes(); } paint(); } }), h('span', null, SHORT[k] || t))));
