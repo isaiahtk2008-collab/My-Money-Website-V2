@@ -173,7 +173,7 @@ html.mm-guest .rail { top: calc(34px + env(safe-area-inset-top, 0px)); height: c
 .lgp-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}.lgp-row [hidden]{display:none!important}
 .lgp-tbl{display:grid;grid-template-columns:minmax(0,1.6fr) 1fr 1fr .6fr;gap:4px 8px;font-size:12px;margin-top:4px}.lgp-tbl .h{color:var(--muted)}
 </style>
-<script src="https://accounts.google.com/gsi/client" async defer></script><script src="https://cdn.tailwindcss.com"></script><script>tailwind.config = { corePlugins: { preflight: false } };</script><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}/* ===== Log entry module (additive, prefix .lg-) ===== */
+<script src="https://accounts.google.com/gsi/client" async defer></script><script src="https://cdn.tailwindcss.com"></script><script>tailwind.config = { corePlugins: { preflight: false } };</script><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px);overflow-x:clip;max-width:100%}body{overflow-x:clip;max-width:100%;margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}/* ===== Log entry module (additive, prefix .lg-) ===== */
 .lg-fab{position:fixed;right:max(20px,env(safe-area-inset-right,0px));bottom:calc(24px + env(safe-area-inset-bottom,0px));z-index:65;width:52px;height:52px;border-radius:16px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;box-shadow:0 8px 24px rgba(0,0,0,.22);transition:transform .15s ease}
 .lg-fab:hover{transform:translateY(-2px)}
 .lg-fab .lg-bd{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;padding:0 5px;border-radius:999px;background:var(--warn);color:#fff;font-size:11px;font-weight:800;display:grid;place-items:center;border:2px solid var(--bg)}
@@ -5900,6 +5900,11 @@ button:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:2px so
 .hero .d{min-height:0}
 .hero .s{margin-top:4px}
 }
+
+:host{max-width:100%;min-width:0}.chartcard,.main,.chartcol,.top,.foot,.side{min-width:0;max-width:100%}
+:host(.nwx-xpd){overflow-x:hidden;overflow-y:auto}
+.foot{flex-wrap:wrap!important}.foot .lt{min-width:0}.foot .navb{flex:0 0 auto;max-width:100%}
+#chart{max-width:100%;overflow:hidden}
 `;
 const NWX_HTML=String.raw`<section class="chartcard" aria-label="Net worth over time">
  <div class="top">
@@ -5933,7 +5938,7 @@ function nwxMount(host,X){
   const {D,T0,N,LIABS}=X,cs=getComputedStyle(host),g=n=>cs.getPropertyValue(n).trim();
   const K={ac:g('--accent')||'#1f6feb',gr:g('--line')||'#ccd',mu:g('--muted')||'#667',ink:g('--ink')||'#111',sf:g('--surface')||'#fff'};
   const sig=N+'|'+X.LAY.map(l=>l.k).join();
-  if(!NWXS||NWXS.sig!==sig){NWXS={sig,S:{a:0,b:N,A:0,B:N,view:'layers',iv:'day',cmp:true,range:'All',hv:null,focus:null},on:{},vis:{}};X.LAY.forEach(l=>{NWXS.on[l.k]=1;NWXS.vis[l.k]=1})}
+  if(!NWXS||NWXS.sig!==sig){NWXS={sig,S:{a:0,b:N,A:0,B:N,view:'area',iv:'day',cmp:true,range:'All',hv:null,focus:null},on:{},vis:{}};X.LAY.forEach(l=>{NWXS.on[l.k]=1;NWXS.vis[l.k]=1})}
   const NS=NWXS;
 const dt=i=>new Date(T0+i*864e5);
 const fmt=i=>dt(i).toLocaleDateString('en-US',{month:'short',day:'numeric',timeZone:'UTC'});
@@ -5965,7 +5970,8 @@ function seg(el,opts,cur,cb){el.className='seg fold';el.innerHTML='<span class="
  bs.forEach(b=>b.onclick=()=>{cb(b.textContent);if(matchMedia('(hover:hover)').matches)b.blur()});['mouseenter','mouseleave','focusin','focusout'].forEach(ev=>el.addEventListener(ev,()=>requestAnimationFrame(()=>pos(true))));requestAnimationFrame(pos);if(document.fonts)document.fonts.ready.then(pos);GL(window,'resize',pos);
  return {set(v){bs.forEach(x=>x.setAttribute('aria-pressed',x.textContent===v));pos()}}}
 const rseg=seg($('rseg'),MAIN,'All',n=>setRange(n));
-const vseg=seg($('segV'),['Total','Layers','Mix %'],'Layers',v=>{vseg.set(v);S.view=v==='Total'?'total':v==='Layers'?'layers':'mix';render()});
+const VIEWS={Area:'area',Lines:'lines',Bars:'bars',Waterfall:'water'},VLAB={area:'Net worth by day, stacked by layer, with two comparison pins',lines:'Net worth and each layer as separate lines, with two comparison pins',bars:'Net worth as stacked columns by layer, with two comparison pins',water:'Waterfall of how each layer changed between the two pinned dates'};
+const vseg=seg($('segV'),['Area','Lines','Bars','Waterfall'],'Area',v=>{vseg.set(v);S.view=VIEWS[v]||'area';S.hv=null;S.focus=null;render()});
 const iseg=seg($('segI'),['Day','Week','Month'],'Day',v=>{iseg.set(v);S.iv=v.toLowerCase();snapPins();render()});
 function syncRange(){rseg.set(MAIN.includes(S.range)?S.range:null);const m=MORE.includes(S.range)||S.range==='Custom';const pb=$('more');pb.setAttribute('aria-pressed',m);$('morel').textContent=S.range==='Custom'?'Custom':MORE.includes(S.range)?S.range:'More';[...$('mmi').children].forEach(b=>b.setAttribute('aria-checked',b.dataset.r===S.range))}
 function setRange(n){S.range=n;if(n!=='Custom'){const[a,b]=RANGES[n]();S.a=a;S.b=b}S.A=S.a;S.B=S.b;syncCust();syncRange();render()}
@@ -6006,11 +6012,13 @@ function draw(){
  const W=Math.max(300,$('chart').clientWidth),{l,r,t,ph,gap,bh}=M,H=t+ph+34,a=S.a,b=S.b,pts=sample();
  const svg=$('svg');svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.setAttribute('height',H);
  const X=i=>l+(i-a)/(b-a)*(W-l-r);G={W,X,pts,l,r};
- const mix=S.view==='mix';let ymax;
- if(mix)ymax=100;else{let m=0;pts.forEach(i=>{m=Math.max(m,S.view==='total'?tot(i):LAY.reduce((s,q)=>s+D[q.k][i]*vis[q.k],0))});m=Math.max(m,500);ymax=Math.ceil(m*1.04/nice(m))*nice(m)}
- const step=mix?25:nice(ymax);const Y=v=>t+ph-v/ymax*ph;let g='';
+ svg.setAttribute('aria-label',VLAB[S.view]||VLAB.area);
+ if(S.view==='water'){drawWF(svg,W,H);return}
+ svgEl.style.cursor='';let ymax;
+ {let m=0;pts.forEach(i=>{m=Math.max(m,S.view==='lines'?Math.max(tot(i),...LAY.map(q=>D[q.k][i]*vis[q.k])):LAY.reduce((s,q)=>s+D[q.k][i]*vis[q.k],0))});m=Math.max(m,500);ymax=Math.ceil(m*1.04/nice(m))*nice(m)}
+ const step=nice(ymax);const Y=v=>t+ph-v/ymax*ph;let g='';
  g+=`<defs><clipPath id="cp"><rect x="${l}" y="${t-2}" width="${W-l-r}" height="${ph+4}"/></clipPath><linearGradient id="tg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="${K.ac}" stop-opacity=".45"/><stop offset="1" stop-color="${K.ac}" stop-opacity="0"/></linearGradient></defs>`;
- for(let v=0;v<=ymax+1e-6;v+=step)g+=`<line x1="${l}" x2="${W-r}" y1="${Y(v)}" y2="${Y(v)}" stroke="${K.gr}"/><text x="${l-8}" y="${Y(v)+4}" text-anchor="end" fill="${K.mu}" font-size="12">${mix?v+'%':kfmt(v)}</text>`;
+ for(let v=0;v<=ymax+1e-6;v+=step)g+=`<line x1="${l}" x2="${W-r}" y1="${Y(v)}" y2="${Y(v)}" stroke="${K.gr}"/><text x="${l-8}" y="${Y(v)+4}" text-anchor="end" fill="${K.mu}" font-size="12">${kfmt(v)}</text>`;
  const sp=(W-l-r)/(b-a);
  if(S.iv==='day'&&b-a<=120)for(let i=a;i<=b;i++){const d=dt(i).getUTCDay();if(d===0||d===6)g+=`<rect x="${X(i)-sp/2}" y="${t}" width="${sp}" height="${ph}" fill="${K.ink}" fill-opacity=".05"/>`}
  // x labels
@@ -6019,24 +6027,51 @@ function draw(){
  if(S.iv==='day'&&b-a<=120&&sp>=3.5)for(let i=a;i<=b;i++)g+=`<line x1="${X(i)}" x2="${X(i)}" y1="${t+ph}" y2="${t+ph+4}" stroke="${K.gr}"/>`;
  g+='<g clip-path="url(#cp)">';
  const sum=i=>LAY.reduce((s,q)=>s+D[q.k][i]*vis[q.k],0);
- if(S.view==='total'){const P=pts.map(i=>`${X(i).toFixed(1)} ${Y(tot(i)).toFixed(1)}`);g+=`<path d="M${P.join('L')}L${X(pts[pts.length-1])} ${Y(0)}L${X(pts[0])} ${Y(0)}Z" fill="url(#tg)"/>`}
- else{let cum=pts.map(()=>0);LAY.forEach(q=>{const top=pts.map((i,j)=>cum[j]+(mix?(sum(i)?D[q.k][i]*vis[q.k]/sum(i)*100:0):D[q.k][i]*vis[q.k]));
-  if(vis[q.k]>0.002){g+=`<path d="M${pts.map((i,j)=>X(i).toFixed(1)+' '+Y(top[j]).toFixed(1)).join('L')}L${pts.slice().reverse().map((i,j2)=>{const j=pts.length-1-j2;return X(i).toFixed(1)+' '+Y(cum[j]).toFixed(1)}).join('L')}Z" fill="${q.c}" fill-opacity=".86"/>`}cum=top})}
- if(!mix){g+=`<path d="M${pts.map(i=>X(i).toFixed(1)+' '+Y(tot(i)).toFixed(1)).join('L')}" fill="none" stroke="${K.ink}" stroke-width="2" stroke-linejoin="round"/>`;
-  if(pts.length<=100)pts.forEach(i=>g+=`<circle cx="${X(i).toFixed(1)}" cy="${Y(tot(i)).toFixed(1)}" r="1.7" fill="${K.ink}"/>`)}
+ const NETLINE=()=>{g+=`<path d="M${pts.map(i=>X(i).toFixed(1)+' '+Y(tot(i)).toFixed(1)).join('L')}" fill="none" stroke="${K.ink}" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>`;
+  if(pts.length<=100)pts.forEach(i=>g+=`<circle cx="${X(i).toFixed(1)}" cy="${Y(tot(i)).toFixed(1)}" r="1.9" fill="${K.ink}"/>`)};
+ if(S.view==='lines'){const DASH=['','9 4','1 5','10 3 2 3'];
+  LAY.forEach((q,n)=>{if(vis[q.k]>0.002){g+=`<path d="M${pts.map(i=>X(i).toFixed(1)+' '+Y(D[q.k][i]*vis[q.k]).toFixed(1)).join('L')}" fill="none" stroke="${q.c}" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round" ${DASH[n%4]?`stroke-dasharray="${DASH[n%4]}"`:''}/>`;
+   if(pts.length<=100){const e=pts[pts.length-1];g+=`<circle cx="${X(e).toFixed(1)}" cy="${Y(D[q.k][e]*vis[q.k]).toFixed(1)}" r="4" fill="${q.c}" stroke="${K.sf}" stroke-width="2"/>`}}});NETLINE()}
+ else if(S.view==='bars'){let dm=Infinity;for(let j=1;j<pts.length;j++)dm=Math.min(dm,pts[j]-pts[j-1]);if(!isFinite(dm))dm=b-a;const dw=dm*sp,bw=dw<6?dw+.5:Math.max(1.5,Math.min(28,dw*.72));let cum=pts.map(()=>0);
+  LAY.forEach(q=>{if(vis[q.k]>0.002){pts.forEach((i,j)=>{const v=D[q.k][i]*vis[q.k],y1=Y(cum[j]+v),y0=Y(cum[j]),h=Math.max(0,y0-y1-(bw>4?1.5:0));if(h>0)g+=`<rect x="${(X(i)-bw/2).toFixed(1)}" y="${y1.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" fill="${q.c}" fill-opacity=".9"/>`;cum[j]+=v})}});
+  if(pts.length<=60)NETLINE()}
+ else{let cum=pts.map(()=>0);LAY.forEach(q=>{const top=pts.map((i,j)=>cum[j]+D[q.k][i]*vis[q.k]);
+  if(vis[q.k]>0.002){g+=`<path d="M${pts.map((i,j)=>X(i).toFixed(1)+' '+Y(top[j]).toFixed(1)).join('L')}L${pts.slice().reverse().map((i,j2)=>{const j=pts.length-1-j2;return X(i).toFixed(1)+' '+Y(cum[j]).toFixed(1)}).join('L')}Z" fill="${q.c}" fill-opacity=".86"/>`}cum=top});NETLINE()}
  g+='</g>';
  const yb=t+ph+4;
  // compare pins
  if(S.cmp){const A=Math.min(S.A,S.B),B=Math.max(S.A,S.B);const xa=clamp(X(A),l,W-r),xb=clamp(X(B),l,W-r);g+=`<rect x="${xa}" y="${t}" width="${xb-xa}" height="${ph}" fill="${K.ac}" fill-opacity=".07"/>`;
   [['A',S.A,'#ffd166'],['B',S.B,'#4aa3ff']].filter(q=>q[1]<a||q[1]>b).forEach(([n,i,c],k)=>{const left=i<a,txt=(left?'◀ ':'')+n+' · '+fmt(i)+(left?'':' ▶'),w=txt.length*6.9+20,x=left?l+4:W-r-4-w;g+=`<g pointer-events="none"><rect x="${x}" y="${34+k*26}" width="${w}" height="22" rx="11" fill="${c}" fill-opacity=".92"/><text x="${x+w/2}" y="${49+k*26}" text-anchor="middle" fill="#05101f" font-size="12" font-weight="800">${txt}</text></g>`});
-  [['A',S.A,'#ffd166'],['B',S.B,'#4aa3ff']].filter(q=>q[1]>=a&&q[1]<=b).forEach(([n,i,c])=>{const x=X(i),txt=n+' · '+fmtW(i),w=txt.length*6.9+22,xl=clamp(x,l+w/2,W-r-w/2),y=mix?Y(100):Y(tot(i));
-   g+=`<g data-pin="${n}" tabindex="0" role="slider" aria-label="Pin ${n}" aria-valuemin="0" aria-valuemax="${N}" aria-valuenow="${i}" aria-valuetext="${fmtW(i)}" style="cursor:ew-resize"><line x1="${x}" x2="${x}" y1="${t}" y2="${yb}" stroke="${c}" stroke-width="1.7"/><circle cx="${x}" cy="${mix?t+8:y}" r="6.5" fill="${c}" stroke="${K.sf}" stroke-width="2.5"/><rect x="${xl-w/2}" y="6" width="${w}" height="22" rx="11" fill="${c}"/><text x="${xl}" y="21" text-anchor="middle" fill="#05101f" font-size="12" font-weight="800">${txt}</text><rect x="${x-12}" y="${t}" width="24" height="${yb-t}" fill="transparent"/></g>`})}
+  [['A',S.A,'#ffd166'],['B',S.B,'#4aa3ff']].filter(q=>q[1]>=a&&q[1]<=b).forEach(([n,i,c])=>{const x=X(i),txt=n+' · '+fmtW(i),w=txt.length*6.9+22,xl=clamp(x,l+w/2,W-r-w/2),y=Y(tot(i));
+   g+=`<g data-pin="${n}" tabindex="0" role="slider" aria-label="Pin ${n}" aria-valuemin="0" aria-valuemax="${N}" aria-valuenow="${i}" aria-valuetext="${fmtW(i)}" style="cursor:ew-resize"><line x1="${x}" x2="${x}" y1="${t}" y2="${yb}" stroke="${c}" stroke-width="1.7"/><circle cx="${x}" cy="${y}" r="6.5" fill="${c}" stroke="${K.sf}" stroke-width="2.5"/><rect x="${xl-w/2}" y="6" width="${w}" height="22" rx="11" fill="${c}"/><text x="${xl}" y="21" text-anchor="middle" fill="#05101f" font-size="12" font-weight="800">${txt}</text><rect x="${x-12}" y="${t}" width="24" height="${yb-t}" fill="transparent"/></g>`})}
  // hover
  if(S.hv!=null&&!drag){const x=X(S.hv);g+=`<line x1="${x}" x2="${x}" y1="${t}" y2="${t+ph}" stroke="${K.ink}" stroke-opacity=".35" stroke-dasharray="3 3" pointer-events="none"/>`}
  busy=true;svg.innerHTML=g;busy=false;
  if(S.focus){const e=svg.querySelector(`[data-pin="${S.focus}"]`);if(e)e.focus({preventScroll:true})}
  tip();
 }
+
+function drawWF(svg,W,H){
+ const {l,r,t,ph}=M,A=Math.min(S.A,S.B),B=Math.max(S.A,S.B),a=S.cmp?A:S.a,b=S.cmp?B:S.b;
+ G={W,X:()=>l,pts:[],l,r};$('tip').style.opacity=0;svgEl.style.cursor='default';
+ const items=[{n:'Start',v:totOn(a),kind:'end'}];
+ LAY.forEach(q=>{if(on[q.k])items.push({n:q.n,v:D[q.k][b]-D[q.k][a],kind:'d',c:q.c})});
+ if(allOn()&&LIABS.length){const d=-(dl(b)-dl(a));items.push({n:'Debts',v:d,kind:'d',c:'#878787'})}
+ items.push({n:'End',v:totOn(b),kind:'end'});
+ let run=items[0].v,lo=Math.min(0,run),hi=Math.max(0,run);
+ items.forEach((it,j)=>{if(it.kind==='end'){it.y0=0;it.y1=it.v;if(j>0){run=it.v}}else{it.y0=run;run+=it.v;it.y1=run}lo=Math.min(lo,it.y0,it.y1);hi=Math.max(hi,it.y0,it.y1)});
+ const span=Math.max(hi-lo,500),st=nice(span),ymax=Math.ceil(hi/st)*st||st,ymin=lo<0?Math.floor(lo/st)*st:0,rg=ymax-ymin||1;
+ const Y=v=>t+ph-(v-ymin)/rg*ph;let g='';
+ g+=`<defs><clipPath id="cp"><rect x="${l}" y="${t-2}" width="${W-l-r}" height="${ph+4}"/></clipPath></defs>`;
+ for(let v=ymin;v<=ymax+1e-6;v+=st)g+=`<line x1="${l}" x2="${W-r}" y1="${Y(v)}" y2="${Y(v)}" stroke="${v===0?K.mu:K.gr}"/><text x="${l-8}" y="${Y(v)+4}" text-anchor="end" fill="${K.mu}" font-size="12">${v<0?'−':''}${kfmt(Math.abs(v))}</text>`;
+ g+=`<text x="${l}" y="18" fill="${K.mu}" font-size="12.5" font-weight="700">Change from ${fmt(a)} to ${fmt(b)}</text>`;
+ const n=items.length,slot=(W-l-r)/n,bw=Math.max(12,Math.min(64,slot*.62));
+ items.forEach((it,j)=>{const cx=l+slot*(j+.5),yA=Y(Math.max(it.y0,it.y1)),yB=Y(Math.min(it.y0,it.y1)),h=Math.max(2,yB-yA);
+  const tight=slot<70,ck=v=>Math.abs(v)>=1000?(v<0?'−':'+')+'$'+(+(Math.abs(v)/1000).toFixed(1))+'k':usd(v,1),col=it.kind==='end'?K.mu:(it.v<0?'#dc3c3d':'#0aac23'),lab=it.kind==='end'?(tight&&Math.abs(it.v)>=1000?'$'+(+(it.v/1000).toFixed(1))+'k':usd(it.v)):(tight?ck(it.v):usd(it.v,1)),nm=tight?(it.n.split(' ')[0].length>6?it.n.split(' ')[0].slice(0,5)+'.':it.n.split(' ')[0]):it.n;
+  g+=`<g><title>${it.n}: ${lab}</title><rect x="${(cx-bw/2).toFixed(1)}" y="${yA.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="3" fill="${col}" fill-opacity="${it.kind==='end'?.55:.9}"/>`;
+  g+=`<text x="${cx.toFixed(1)}" y="${(yA-6).toFixed(1)}" text-anchor="middle" fill="${K.ink}" font-size="${tight?11:12}" font-weight="700">${lab}</text><text x="${cx.toFixed(1)}" y="${t+ph+19}" text-anchor="middle" fill="${K.mu}" font-size="${tight?11:12}">${nm}</text></g>`;
+  if(j<n-1){const nx=l+slot*(j+1.5),yl=Y(it.y1);g+=`<line x1="${(cx+bw/2).toFixed(1)}" x2="${(nx-bw/2).toFixed(1)}" y1="${yl.toFixed(1)}" y2="${yl.toFixed(1)}" stroke="${K.mu}" stroke-dasharray="2 3"/>`}});
+ busy=true;svg.innerHTML=g;busy=false}
 function tip(){const el=$('tip');if(S.hv==null||drag){el.style.opacity=0;return}const i=S.hv,x=G.X(i);
  el.innerHTML=`<b>${fmtW(i)}</b>`+LAY.filter(q=>on[q.k]).map(q=>`<div><span><i style="background:${q.c}"></i>${q.n}</span><span>${usd(D[q.k][i])}</span></div>`).join('')+(allOn()?depTip(i):'')+`<div style="border-top:var(--ap3-w,1px) solid var(--line);margin-top:4px;padding-top:4px;color:var(--ink);font-weight:800"><span>${allOn()?'Net worth':'Selected'}</span><span>${usd(totOn(i))}</span></div>`;
  const w=el.offsetWidth;el.style.left=clamp(x+14,0,G.W-w)+'px';el.style.top='44px';el.style.opacity=1}
@@ -6048,12 +6083,12 @@ function panBy(d){setWin(S.a+d,S.b+d);render()}
 let busy=false,drag=null;const svgEl=$('svg');
 const idxAt=e=>{const r=svgEl.getBoundingClientRect(),x=(e.clientX-r.left)*(G.W/r.width);return {x,f:clamp((x-G.l)/(G.W-G.l-G.r),0,1),i:snap(clamp(S.a+(x-G.l)/(G.W-G.l-G.r)*(S.b-S.a),S.a,S.b),G.pts),sc:G.W/r.width}};
 let lastTap=null;const ptrs=new Map();let pan=null,pinch=null;
-svgEl.addEventListener('pointerdown',e=>{ptrs.set(e.pointerId,e);svgEl.setPointerCapture(e.pointerId);S.hv=null;
+svgEl.addEventListener('pointerdown',e=>{if(S.view==='water')return;ptrs.set(e.pointerId,e);svgEl.setPointerCapture(e.pointerId);S.hv=null;
  if(lastTap&&performance.now()-lastTap.t<380&&Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<24){lastTap=null;pan=null;drag=null;setRange('All');return}
  if(ptrs.size===2){const[p,q]=[...ptrs.values()];pinch={d:Math.hypot(p.clientX-q.clientX,p.clientY-q.clientY),len:S.b-S.a,a:S.a};drag=null;pan=null;return}
  const{x,i}=idxAt(e);let w=null,best=18;if(S.cmp)[['A',S.A],['B',S.B]].forEach(([n,v])=>{if(v<S.a||v>S.b)return;const d=Math.abs(G.X(v)-x);if(d<best){best=d;w=n}});
  if(w){drag=w;S.focus=null;render()}else{pan={x0:e.clientX,a0:S.a,b0:S.b,moved:false,id:e.pointerId}}});
-svgEl.addEventListener('pointermove',e=>{if(ptrs.has(e.pointerId))ptrs.set(e.pointerId,e);const{i,sc}=idxAt(e);
+svgEl.addEventListener('pointermove',e=>{if(S.view==='water')return;if(ptrs.has(e.pointerId))ptrs.set(e.pointerId,e);const{i,sc}=idxAt(e);
  if(pinch&&ptrs.size>=2){const[p,q]=[...ptrs.values()],d=Math.hypot(p.clientX-q.clientX,p.clientY-q.clientY);if(d>8){const nl=clamp(Math.round(pinch.len*pinch.d/d),6,N),c=pinch.a+pinch.len/2;setWin(c-nl/2,c+nl/2);snapPins();render()}return}
  if(drag){S[drag]=i;render();return}
  if(pan){const dx=(e.clientX-pan.x0);if(Math.abs(dx)>4)pan.moved=true;if(pan.moved){const days=dx*sc*(pan.b0-pan.a0)/(G.W-G.l-G.r);const len=pan.b0-pan.a0,a=clamp(Math.round(pan.a0-days),0,N-len);if(a!==S.a){S.a=a;S.b=a+len;navDone();render()}svgEl.style.cursor='grabbing'}return}
@@ -6063,7 +6098,7 @@ const endPtr=e=>{ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=null;
  if(drag){drag=null;render()}};
 svgEl.addEventListener('pointerup',endPtr);svgEl.addEventListener('pointercancel',endPtr);
 svgEl.addEventListener('pointerleave',()=>{if(!drag&&!pan&&S.hv!=null){S.hv=null;draw()}});
-svgEl.addEventListener('wheel',e=>{e.preventDefault();const{f}=idxAt(e);if(e.shiftKey||Math.abs(e.deltaX)>Math.abs(e.deltaY)){panBy((e.deltaX||e.deltaY)/(G.W-G.l-G.r)*(S.b-S.a))}else{zoomBy(Math.exp(e.deltaY*.0016),f)}},{passive:false});
+svgEl.addEventListener('wheel',e=>{if(S.view==='water')return;e.preventDefault();const{f}=idxAt(e);if(e.shiftKey||Math.abs(e.deltaX)>Math.abs(e.deltaY)){panBy((e.deltaX||e.deltaY)/(G.W-G.l-G.r)*(S.b-S.a))}else{zoomBy(Math.exp(e.deltaY*.0016),f)}},{passive:false});
 svgEl.addEventListener('focusin',e=>{const g=e.target.closest&&e.target.closest('[data-pin]');if(g)S.focus=g.dataset.pin});
 svgEl.addEventListener('focusout',e=>{if(!busy&&!svgEl.contains(e.relatedTarget))S.focus=null});
 svgEl.addEventListener('keydown',e=>{const g=e.target.closest&&e.target.closest('[data-pin]');if(!g)return;const n=g.dataset.pin,k={ArrowLeft:-1,ArrowRight:1,ArrowDown:-1,ArrowUp:1}[e.key];if(!k)return;e.preventDefault();const p=G.pts,j=p.indexOf(S[n]);S[n]=p[clamp(j+k*(e.shiftKey?7:1),0,p.length-1)];render()});
