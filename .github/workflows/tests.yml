@@ -15,18 +15,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Run every node test
-        run: |
-          set -e
-          for f in tests/*.test.mjs; do echo "== $f"; node "$f"; done
+      - name: Run every node test (side by side)
+        run: tests/run-parallel.sh node 4
   finder-screen-tests:
-    name: finder-screen-tests (shard ${{ matrix.shard }}/4)
+    name: finder-screen-tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -36,15 +30,5 @@ jobs:
         with:
           python-version: '3.12'
       - run: pip install playwright pillow && playwright install --with-deps chromium
-      - name: Run this shard of the finder screen tests
-        run: |
-          fail=0
-          i=0
-          for f in $(ls tests/ui-finder*.py | sort); do
-            if [ $((i % 4)) -eq ${{ matrix.shard }} ]; then
-              echo "== $f"; out=$(timeout 240 python3 "$f" 2>&1) || fail=1; echo "$out"
-              if echo "$out" | grep -q '^FAIL'; then fail=1; fi
-            fi
-            i=$((i+1))
-          done
-          exit $fail
+      - name: Run every finder screen test (4 at a time; each has its own server port)
+        run: tests/run-parallel.sh ui 4
