@@ -47,7 +47,7 @@ try:
         pg2.evaluate("""() => { const r = document.querySelector('#mount > div').shadowRoot; r.querySelector('#fid').value = '@' + '%s'.toUpperCase(); r.querySelector('#pw').value = 'my-own-password-1'; }""" % info['fid'])
         pg2.evaluate("document.querySelector('#mount > div').shadowRoot.querySelector('form').requestSubmit()")
         check('sign in with @ and capitals works', poll(lambda: 'Send a lead' in text(pg2) or pg2.evaluate("document.querySelector('#mount > div').shadowRoot.innerHTML.includes('Send a lead')")))
-        pg2.evaluate("document.querySelector('#mount > div').shadowRoot.querySelector('.btn').click()")   # Sign out
+        pg2.once('dialog', lambda d: d.accept()); pg2.evaluate("document.querySelector('#mount > div').shadowRoot.querySelector('.btn').click()")   # Sign out
         poll(lambda: 'Last signed in on this device' in pg2.evaluate("document.querySelector('#mount > div').shadowRoot.innerHTML"))
         html = pg2.evaluate("document.querySelector('#mount > div').shadowRoot.innerHTML")
         check('sign-in box reminds who signed in last', 'Last signed in on this device' in html)

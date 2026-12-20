@@ -3,7 +3,7 @@
 import json, subprocess, pathlib, time, struct, zlib, urllib.request
 from playwright.sync_api import sync_playwright
 import sys; sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent / 'helpers'))
-from finder_ui import sign_up, open_tab
+from finder_ui import sign_up, open_tab, sign_out
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 def png(w, h):
     chunk = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d))
@@ -49,7 +49,7 @@ try:
         check('email saved by itself', val('email') == 'n@example.com', val('email'))
         pg.set_input_files('#picfile', files=[{'name': 'x.txt', 'mimeType': 'text/plain', 'buffer': b'no'}]); time.sleep(0.5)
         check('a non-picture is refused', 'could not be read' in main())
-        pg.get_by_role('button', name='Sign out').click(); time.sleep(0.8)
+        sign_out(pg); time.sleep(0.8)
         ad = b.new_page(viewport={'width': 1280, 'height': 800}); ad.on('pageerror', lambda e: errs.append(str(e)))
         ad.goto(url); ad.get_by_role('tab', name='Admin').click(); ad.fill('#pw', 'preview-admin-pass'); ad.get_by_role('button', name='Sign in').click(); time.sleep(1.5)
         ad.get_by_role('tab', name='Finders').click(); time.sleep(1.5)
