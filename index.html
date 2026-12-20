@@ -6097,7 +6097,7 @@ $('copy').onclick=async()=>{const A=Math.min(S.A,S.B),B=Math.max(S.A,S.B),a=S.cm
     if(xp){const p=clamp(innerHeight-300,200,900);if(M.ph!==p){M.ph=p;draw()}return}
     if(innerWidth<=920){const q=innerWidth<=560?clamp(Math.round(innerHeight*.4),260,340):250;if(M.ph!==q){M.ph=q;draw()}return}
     M.ph=130;draw();const box=host.parentElement||host,col=root.querySelector('.chartcol'),side=root.querySelector('.side');
-    const bottom=box.getBoundingClientRect().bottom+scrollY,e=Math.max(0,innerHeight-8-bottom),sl=side.offsetParent?Math.max(0,side.offsetHeight-col.offsetHeight):0;
+    const bottom=box.getBoundingClientRect().bottom+scrollY,e=Math.max(0,innerHeight-8-bottom),ft=root.querySelector('.foot')||col.lastElementChild,nat=ft.getBoundingClientRect().bottom-col.getBoundingClientRect().top,sl=side.offsetParent?Math.max(0,side.offsetHeight-nat):0;
     const p=clamp(130+e+sl,130,700);if(p!==M.ph){M.ph=p;draw()}}
   const XI={on:'<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10h-6V4M4 14h6v6M14 10l7-7M3 21l7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',off:'<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'};
   const xpT=o=>{if(o===host.classList.contains('nwx-xpd'))return;if(o){ph=document.createComment('nwx');host.before(ph);document.body.appendChild(host)}else if(ph){ph.replaceWith(host);ph=null}
