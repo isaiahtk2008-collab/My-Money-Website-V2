@@ -1638,15 +1638,15 @@ async function rewards(box) {
 /* ---------- Rewards: goals, badges and things to spend points on (the new parts of the Rewards tab) ---------- */
 const RW_PERIOD_LABEL = { day: 'Daily', week: 'Weekly', month: 'Monthly' };
 const RW_KIND_LABEL = { perk: 'Perks', cash: 'Cash bonuses', boost: 'Boosts' };
-async function rwAct(box, action, body, okText) {
+async function rwAct(box, action, body, okText, burstFrom) {
   let r; try { r = await api(action, body); } catch (e) { r = null; }
   if (!r || !r.ok) { toast((r && r.message) || (r && r.error === 'setup' ? 'Rewards turn on after the finder script is updated.' : 'Could not do that. Try again.')); return false; }
-  const y = window.scrollY; if (okText) toast(okText);
+  const y = window.scrollY; if (burstFrom) confettiFrom(burstFrom); if (okText) toast(okText);
   await rewards(box); try { window.scrollTo(0, y); } catch (e) { }
   return true;
 }
 function rwCollectBtn(box, key, pts, label) {
-  return h('button', { type: 'button', class: 'btn pri rw-collect', 'aria-label': (label || 'Collect') + ' ' + pts + ' points', onclick: ev => { ev.currentTarget.disabled = true; rwAct(box, 'reward_collect', { key: key }, '+' + pts + ' points'); } }, 'Collect +' + pts);
+  return h('button', { type: 'button', class: 'btn pri rw-collect', 'aria-label': (label || 'Collect') + ' ' + pts + ' points', onclick: ev => { const b = ev.currentTarget, was = b.textContent; b.disabled = true; b.textContent = 'Collecting...'; rwAct(box, 'reward_collect', { key: key }, '+' + pts + ' points', b).then(ok => { if (!ok) { b.disabled = false; b.textContent = was; } }); } }, 'Collect +' + pts);
 }
 function rwChallengeCard(box, c) {
   const state = c.got ? h('span', { class: 'rw-tag ok' }, 'Collected') : c.ready ? rwCollectBtn(box, 'c:' + c.id, c.pts, c.name) : h('span', { class: 'rw-tag' }, '+' + c.pts + ' pts');
@@ -1693,7 +1693,7 @@ function rwSpend(box, rw) {
       const ask = r.needsOk || k === 'cash';
       return h('div', { class: 'rw-item' }, h('div', { class: 'row between' }, h('b', { class: 'grow' }, r.name), h('span', { class: 'rw-tag' }, r.cost + ' pts')),
         r.desc ? h('div', { class: 'mute' }, r.desc) : null, r.needsOk ? h('div', { class: 'mute rw-small' }, 'Needs approval.') : null,
-        why ? h('div', { class: 'mute rw-small' }, why) : holdBtn(ask ? 'Hold to ask' : 'Hold to claim', 'pri', () => rwAct(box, 'reward_claim', { rewardId: r.id }, r.name + (ask ? ': sent' : ': claimed'))));
+        why ? h('div', { class: 'mute rw-small' }, why) : holdBtn(ask ? 'Hold to ask' : 'Hold to claim', 'pri', hb => rwAct(box, 'reward_claim', { rewardId: r.id }, r.name + (ask ? ': sent' : ': claimed'), ask ? null : hb)));
     })));
   });
   const hist = rw.claims.filter(c => c.status !== 'pending').slice(0, 8);
@@ -1744,12 +1744,12 @@ function celebrate(j) {
   if (S.asFinder || !j.game || (PARTY && PARTY.back.isConnected)) return;
   const g = j.game, goal = g.goal;
   const hit = goal ? goal.stones.filter(v => goal.progress >= v && v > goal.seen).pop() : null;
-  const show = (title, big, lines, seen) => {
+  const show = (title, big, lines, seen, burst) => {
     api('game_seen', seen).catch(() => { });
-    PARTY = popUp(title, h('div', { class: 'party' }, big), ...lines.map(t => h('p', null, t)), h('button', { type: 'button', class: 'btn pri', onclick: () => PARTY.close() }, 'Nice'));
+    PARTY = popUp(title, h('div', { class: 'party' }, big), ...lines.map(t => h('p', null, t)), h('button', { type: 'button', class: 'btn pri', onclick: ev => { if (burst) confettiFrom(ev.currentTarget); PARTY.close(); } }, 'Nice'));
   };
-  if (g.payday) { const d = g.payday; g.payday = null; show('Money just landed', '+' + cad(d.amount), [d.count > 1 ? d.count + ' payments, sent by e-Transfer.' : d.title + '. Sent by e-Transfer.'], { payday: d.at }); }
-  else if (hit) { goal.seen = hit; show(hit >= goal.amount ? 'Goal reached!' : 'Milestone hit!', cad(hit), [hit >= goal.amount ? 'You did it: ' + goal.name + '.' : 'On the way to ' + goal.name + '.'], { stone: hit }); }
+  if (g.payday) { const d = g.payday; g.payday = null; show('Money just landed', '+' + cad(d.amount), [d.count > 1 ? d.count + ' payments, sent by e-Transfer.' : d.title + '. Sent by e-Transfer.'], { payday: d.at }, true); }
+  else if (hit) { goal.seen = hit; show(hit >= goal.amount ? 'Goal reached!' : 'Milestone hit!', cad(hit), [hit >= goal.amount ? 'You did it: ' + goal.name + '.' : 'On the way to ' + goal.name + '.'], { stone: hit }, hit >= goal.amount); }
 }
 // Your side: this week's challenge (rotates by itself unless you pick one) and the level names.
 function pointsEditor(box, game) {
@@ -1859,6 +1859,7 @@ function payoutAsk(j) {
       let r; try { r = await api('payout_request', { email: email.value.trim() }); } catch (x) { r = null; }
       go.disabled = no.disabled = false; p.back.busy = false; go.textContent = 'Yes, send it here';
       if (!r || !r.ok) { err.append(msg('err', (r && r.message) || 'Could not send. Check your connection and try again.')); return; }
+      if (!r.already) confettiFrom(go);
       p.close(); asked(r.request);
       const done = popUp('Request sent', h('p', null, 'Expect your money in 1 to 7 days. We are emailing you a confirmation.'), h('div', { class: 'mute' }, cad(r.request.amount) + ' to ' + r.request.email), h('button', { type: 'button', class: 'btn pri', onclick: () => done.close() }, 'Got it'));
     } }, h('label', { for: 'payem' }, 'Email'), email, err, go, no);
@@ -2217,6 +2218,7 @@ function scoutConfirmPop(p) {
     let x; try { x = await api('pay_confirm', Object.assign({ payId: p.id, final: { amount: amount.value, date: date.value, name: from.value } }, proofBody(pk.state))); } catch (e) { x = null; }
     ok.textContent = 'Confirm I received it'; no.disabled = false; ok.disabled = !pk.state.proof;
     if (!x || !x.ok) { out.append(msg('err', x ? payErr(x) : 'Could not confirm that it went through. Try again.')); return; }
+    confettiFrom(ok);
     pop.back.busy = false; pop.close();
     toastNote('Thanks. Your confirmation is saved.'); render();
   };
@@ -4618,6 +4620,32 @@ function reviewReply(findId, admin, again, withAsk) {
   return h('div', null, ta, h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn', onclick: () => send(false) }, admin ? 'Send reply only' : 'Send message'), withAsk ? h('button', { class: 'btn', onclick: () => send(true) }, 'Ask for more info') : null), out);
 }
 function shake(el) { try { if (matchMedia('(prefers-reduced-motion: reduce)').matches) return; el.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-6px)' }, { transform: 'translateX(6px)' }, { transform: 'translateX(0)' }], { duration: 260, easing: 'cubic-bezier(.34,1.56,.64,1)' }); } catch (e) { } }
+// Confetti burst: pieces fly out of the button that was just pressed, arc up and fall while fading. Only for earned moments (a payout asked for or received, a reward collected).
+// transform and opacity only, on its own fixed layer, so nothing in the page moves. Reduced motion: no pieces (the toast and screen still say it worked).
+function confettiFrom(el) {
+  try {
+    if (!el || !ROOT || (S && S.asFinder) || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const r = el.getBoundingClientRect(); if (!r.width && !r.height) return;
+    if (ROOT.querySelectorAll('.fp-confetti').length > 3) return;
+    const cs = getComputedStyle(ROOT.host || document.documentElement);
+    const cols = ['--p-ok', '--p-acc', '--p-warn'].map(v => cs.getPropertyValue(v).trim()).filter(Boolean).concat(['#ff7ab6', '#b388ff', '#f5b942']);
+    const layer = h('div', { class: 'fp-confetti', 'aria-hidden': 'true', style: 'position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:90' });
+    ROOT.append(layer);
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2, N = 28; let left = N;
+    const gone = () => { if (--left <= 0) layer.remove(); };
+    for (let i = 0; i < N; i++) {
+      const w = 5 + Math.random() * 5, ht = i % 3 ? w * (1.4 + Math.random()) : w;
+      const piece = h('i', { style: 'position:absolute;left:' + cx + 'px;top:' + cy + 'px;width:' + w + 'px;height:' + ht + 'px;border-radius:' + (i % 3 ? '2px' : '50%') + ';background:' + cols[i % cols.length] + ';will-change:transform,opacity' });
+      layer.append(piece);
+      const a = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.25, sp = 70 + Math.random() * 150;
+      const dx = Math.cos(a) * sp, up = Math.sin(a) * sp, spin = (Math.random() - 0.5) * 900;
+      const at = (x, y, rot, o) => ({ transform: 'translate(' + x + 'px,' + y + 'px) rotate(' + rot + 'deg)', opacity: o });
+      const an = piece.animate([Object.assign(at(0, 0, 0, 1), { offset: 0, easing: 'cubic-bezier(.2,.7,.4,1)' }), Object.assign(at(dx * 0.75, up, spin * 0.5, 1), { offset: 0.4, easing: 'cubic-bezier(.5,0,.9,.6)' }), Object.assign(at(dx, up + 150 + Math.random() * 90, spin, 0), { offset: 1 })], { duration: 900 + Math.random() * 500, fill: 'forwards' });
+      an.onfinish = gone; an.oncancel = gone;
+    }
+    setTimeout(() => { try { layer.remove(); } catch (e) { } }, 2600);
+  } catch (e) { }
+}
 // What a scout sees on a lead after a rejection (and later, how the review is going).
 function reviewCard(j, reload) {
   const rv = j.review; if (!rv || !rv.ready) return null;
