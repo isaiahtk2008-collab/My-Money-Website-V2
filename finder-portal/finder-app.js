@@ -348,7 +348,9 @@ function cacheKey(action, data) { return [action, JSON.stringify(data || {}), S.
 let CGEN = 0;
 // Writes that only record "seen" (a visit, a read announcement, a viewed payout) change nothing the scout is looking at, so their screens keep the copy on show and refresh quietly behind it.
 // Before, a scout's copy was stamped "too old to show" and a full reload followed, so the next tap waited on the sheet (2 to 5 seconds, a skeleton the whole time).
-const SOFT_WRITES = ['game_seen', 'tour_seen', 'welcome_seen', 'news_seen', 'pay_viewed', 'set_prefs'];
+// Only markers that change nothing on screen qualify. tour_seen, welcome_seen and set_prefs do (the Home tour card, the welcome message, the look), and game_seen only when it is the visit marker (the others mark celebrations as seen).
+const SOFT_WRITES = ['news_seen', 'pay_viewed', 'game_seen'];
+const isSoft = (action, data) => SOFT_WRITES.indexOf(action) >= 0 && (action !== 'game_seen' || !!(data && data.visit && Object.keys(data).length === 1));
 function clearCache(actions, soft) {
   CGEN++;
   const admin = !!S.role;   // both sides keep their copies and reload in one request
@@ -414,7 +416,7 @@ async function api(action, data, force) {
   if (loud) { WRITING++; setTimeout(() => { if (WRITING) drawSaving(); }, 120); }
   try { j = await apiRaw(action, data); } finally { if (loud) { WRITING--; drawSaving(); } }
   if (reading && j && j.ok) { if (gen === CGEN || force) CACHE.set(ck, { t: Date.now(), j: JSON.stringify(j) }); }
-  else if (!reading && action !== 'check_dup') { clearCache(AFFECTS[action], SOFT_WRITES.indexOf(action) >= 0); if (AFFECTS[action] === LEAD_SCREENS && j && j.ok) setTimeout(warmAllLeads, 400); if (j && j.ok) expenseToast(j); }
+  else if (!reading && action !== 'check_dup') { clearCache(AFFECTS[action], isSoft(action, data)); if (AFFECTS[action] === LEAD_SCREENS && j && j.ok) setTimeout(warmAllLeads, 400); if (j && j.ok) expenseToast(j); }
   return j;
 }
 // What is already on this device for a screen, however old (never asks the server). Used for tab counts so switching tabs sends no extra requests.

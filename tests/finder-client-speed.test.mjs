@@ -123,6 +123,13 @@ await t('a "seen" write keeps the scout\'s screens on show instead of deleting t
   assert.notEqual(news, 'WAITED');
   open(); await tick();
 });
+await t('markers that DO change the screen (tour card, celebrations) still reload before showing', async () => {
+  answers.profile = { ok: true, v: 1 }; answers.my_payouts = { ok: true, v: 1 };
+  await T.api('profile'); await T.api('my_payouts');
+  await T.api('tour_seen', { lesson: 'x' }); await T.api('game_seen', { celebrate: 'lvl2' });
+  answers.profile = { ok: true, v: 2 }; answers.my_payouts = { ok: true, v: 2 };
+  assert.equal((await T.api('profile')).v, 2); assert.equal((await T.api('my_payouts')).v, 2);
+});
 await t('a change the scout must see at once (a new goal) still drops the old copy', async () => {
   answers.my_payouts = { ok: true, v: 1 };
   await T.api('my_payouts'); answers.set_goal = { ok: true }; await T.api('set_goal', { name: 'x' });
