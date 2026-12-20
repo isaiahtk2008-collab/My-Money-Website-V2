@@ -3461,7 +3461,7 @@ const ICON={
 const KIND_ICON={Phone:ICON.tag,PC:ICON.box,Accessory:ICON.tag};
 
 /* ----- app state ----- */
-const S={view:'home',range:'90d',cs:'',ce:'',kind:'All',gran:null,F:{},rstat:'All',rtrade:'All',theme:'auto',privacy:false,off:{},bucket:null,palIdx:0,dhf:'all'};
+const S={view:'home',range:'90d',cs:'',ce:'',kind:'All',gran:null,F:{},rstat:'All',rtrade:'All',rview:'all',theme:'auto',privacy:false,off:{},bucket:null,palIdx:0,dhf:'all'};
 const VIEW_NAMES=['home','spending','reselling','inventory','investing','trading','data','owed'];
 const VIEW_LABEL={home:'Home',spending:'Spending',reselling:'Reselling',inventory:'Stock',investing:'Investing',trading:'Trading',data:'Data',owed:'Owed',networth:'Net worth'};
 const VIEW_ICON={home:'home',spending:'spend',reselling:'resell',inventory:'box',investing:'invest',trading:'trade',data:'data',owed:'tag',networth:'nw'};
@@ -5541,7 +5541,7 @@ function vSpending(){
 
 /* ---------- Turnaround velocity (read-only analytics) ---------- */
 const VBK=[['≤1 wk',0,7],['1–2 wk',8,14],['2–4 wk',15,30],['1–2 mo',31,60],['2 mo+',61,1e9]];
-function velocityHtml(rs,kind){
+function velocityHeatCard(rs){
   const sold=rs.sold.filter(i=>i.days!=null&&isFinite(i.days)&&i.days>=0);
   const kinds=[...new Set(sold.map(i=>i.kind))];
   const names={Phone:'Phones',PC:'PCs',Accessory:'Accessories'};
@@ -5549,30 +5549,77 @@ function velocityHtml(rs,kind){
     kinds.map(k=>{const rows=sold.filter(i=>i.kind===k),n=rows.length;
       return `<span class="rl">${esc(names[k]||k)}<small style="color:var(--muted);font-weight:500"> ${n}</small></span>`+VBK.map(b=>{const c=rows.filter(i=>i.days>=b[1]&&i.days<=b[2]).length;return `<span class="c" style="--a:${(c/n).toFixed(2)}" title="${c} of ${n}">${c||''}</span>`}).join('')+`<span class="av">${Math.round(avg(rows,i=>i.days))}</span>`}).join('')+`</div></div>`
     :'<div class="empty">No completed sales in this range yet. Try a longer range.</div>';
+  return card('How fast things sell',heat,'<span class="hint">Darker = more of that type</span>');
+}
+function sittingLongestCard(kind){
   const stock=store.D.items.filter(i=>!i.sold&&i.age!=null&&(kind==='All'||i.kind===kind)).sort((a,b)=>b.age-a.age);
   const tied=sum(stock,i=>i.cashSpent!=null?i.cashSpent:i.buyPrice);
   const list=stock.length?`<div class="list">${stock.slice(0,6).map(i=>`<button class="li" data-act="open" data-id="${esc(i.id)}"><span class="tx"><b>${esc(i.name)}</b><span>${plural(i.age,'day')} in stock${i.buyPrice!=null?' · paid '+mny(i.buyPrice):''}</span></span></button>`).join('')}</div><p class="hint" style="color:var(--muted);margin-top:8px">${M(tied)} tied up across ${plural(stock.length,'item')} in stock</p>`:'<div class="empty">Nothing in stock.</div>';
-  return `<div class="grid g2">${card('How fast things sell',heat,'<span class="hint">Darker = more of that type</span>')}${card('Sitting the longest',list)}</div>`;
+  return card('Sitting the longest',list);
 }
-
+function velocityHtml(rs,kind){
+  return `<div class="grid g2">${velocityHeatCard(rs)}${sittingLongestCard(kind)}</div>`;
+}
+function rvHead(v,k){
+  const hint=v==='stock'?'Items you still hold. Not limited by the date range or type':v==='all'?'Profit follows the date range and type. Stock numbers are as of today, all types':'Sales are counted by sale date';
+  return `<div class="sect">${seg('rview',[['sold','Sold'],['stock','In stock'],['all','All']],v)}${v==='stock'?'':seg('kind',[['All','All'],['Phone','Phones'],['PC','PCs'],['Accessory','Accessories']],k)}<span class="hint" style="color:var(--muted)">${hint}</span></div>`;
+}
+function rvItemsCard(mode){
+  const sold=mode==='sold';
+  const chips=(sold?'':seg('rstat',[['All','All'],['Sold','Sold'],['Stock','In stock'],['Pending','Pending']],S.rstat))+seg('rtrade',[['All','All deals'],['Trade','Trades only']],S.rtrade);
+  return card(sold?'Sold items':'Every item',tableShell('items',{placeholder:'Search name, buyer, seller, CPU, GPU, RAM, screen, storage, notes, Trade ID',sort:{k:'date',dir:-1},hidden:['cond','seller'],rows:()=>itemRows(sold),
+    text:r=>[r.name,r.kind,r.buyer,r.seller,r.notes,r.condition,r.tradeId].join(' ')+' '+itemSearchText(r),metaRight:()=>'',
+    cols:[{k:'name',h:'Item',cell:r=>esc(r.name)+tradeBadge(r)},{k:'kind',h:'Type'},{k:'status',h:'Status',val:r=>itemStatus(r).label,cell:r=>itemStatusPill(r)},{k:'cond',h:'Condition',val:r=>r.condition,cell:r=>esc(r.condition||'—')},
+      {k:'date',h:'Date',val:r=>+(r.sold?r.sellDate:r.buyDate)||0,cell:r=>fd(r.sold?r.sellDate:r.buyDate),csv:r=>dkey(r.sold?r.sellDate:r.buyDate)},{k:'buyPrice',h:'Cost',num:true,cell:r=>costCell(r)},{k:'sellPrice',h:'Sold for',num:true,cell:r=>r.sold?M(r.sellPrice):'—'},
+      {k:'profit',h:'Profit',num:true,cell:r=>r.profit==null?'—':`<b class="${r.profit>=0?'pos':'neg'}">${SM(r.profit)}</b>`},{k:'roi',h:'ROI',num:true,cell:r=>pct(r.roi)},{k:'days',h:'Days',num:true,val:r=>r.sold?r.days:r.age,cell:r=>(r.sold?r.days:r.age)??'—'},{k:'buyer',h:'Buyer',cell:r=>esc(r.buyer||'—')},{k:'seller',h:'Bought from',cell:r=>esc(r.seller||'—')}],
+    sumKey:r=>r.profit,sumLabel:'profit'}).replace('<div data-tbl="items">',`<div class="activef" style="margin-bottom:8px;display:flex;gap:8px;flex-wrap:wrap">${chips}</div><div data-tbl="items">`));
+}
 function vReselling(){
-  const D=store.D,R=RG(),k=S.kind;const rs=resellingStats(D,R,k);
-  const stl=S.rstat;
-  /* Other income only joins the "All" view (loans and deposits are not phones, PCs or accessories). */
+  const v=S.rview==='sold'||S.rview==='stock'?S.rview:'all';
+  const D=store.D,R=RG(),k=S.kind;
+  /* In stock: everything the old Stock tab had, plus Sitting the longest. Nothing here depends on the date range. */
+  if(v==='stock')return {html:rvHead(v,k)+inventoryBody(true)};
+  const rs=resellingStats(D,R,k);
+  /* Other income only joins the "All" type view (loans and deposits are not phones, PCs or accessories). */
   let oi={loan:0,dep:0,total:0,pTotal:0};
   try{if(k==='All')oi=otherIncomeRange(otherIncomeEvents(owedModel(store.base||store.raw)),R)}catch(e){}
   const oiC=incomeColors(),oiShow=oi.loan!==0||oi.dep!==0||oi.pTotal!==0;
   const oiSub=plural(rs.sold.length,'sale')+(oi.loan!==0?` · <span style="color:${oiC.loan}">${oi.loan>0?'+':'−'}${mny(Math.abs(oi.loan))} loans</span>`:'')+(oi.dep!==0?` · <span style="color:${oiC.dep}">+${mny(oi.dep)} deposits</span>`:'');
-  const html=`<div class="sect">${seg('kind',[['All','All'],['Phone','Phones'],['PC','PCs'],['Accessory','Accessories']],k)}<span class="hint" style="color:var(--muted)">Sales are counted by sale date</span></div>
-  ${rs.sold.length<3?`<div class="note">${rs.sold.length===0?'No sales in this range yet.':'Only '+plural(rs.sold.length,'sale')+' in this range, so take the averages with a grain of salt.'} Try a longer range.</div>`:''}
-  <div class="grid g6">
-    ${oiShow
+  const note=rs.sold.length<3?`<div class="note">${rs.sold.length===0?'No sales in this range yet.':'Only '+plural(rs.sold.length,'sale')+' in this range, so take the averages with a grain of salt.'} Try a longer range.</div>`:'';
+  const kProfit=oiShow
       ?kpi({label:'Total profit',val:SM(rs.profit+oi.total),delta:dlt(rs.profit+oi.total,rs.prevProfit+oi.pTotal),spark:rs.spark,sub:oiSub,tip:'Reselling profit (sale price − purchase price) plus loan profit/loss and forfeited deposits in the range. The coloured parts underneath are not from reselling.'})
-      :kpi({label:'Profit',val:SM(rs.profit),delta:dlt(rs.profit,rs.prevProfit),spark:rs.spark,sub:plural(rs.sold.length,'sale'),tip:'Sale price − purchase price, summed over items sold in the range.'})}
+      :kpi({label:'Profit',val:SM(rs.profit),delta:dlt(rs.profit,rs.prevProfit),spark:rs.spark,sub:plural(rs.sold.length,'sale'),tip:'Sale price − purchase price, summed over items sold in the range.'});
+  const kDays=kpi({label:'Days to sell',val:rs.days==null?(rs.sold.length?'—':'0 days'):Math.round(rs.days)+' days',delta:dlt(rs.days,rs.prevDays),inverse:true,sub:'average',tip:'Days from purchase date to sale date. Shorter is better, so a drop shows in green.'});
+  const kSell=kpi({label:'Sell-through',val:rs.sellThrough==null?'0%':pct(rs.sellThrough),sub:'all-time, sold ÷ bought',tip:'Share of everything you ever bought that has sold. Not limited to the date range.'});
+  let html;
+  if(v==='all'){
+    const st=inventoryStats(D),old=st.buckets[3].items;
+    const oldCash=Math.round(sum(old,i=>i.cashSpent!=null?i.cashSpent:i.buyPrice)*100)/100;
+    const attn=old.length?`<div class="note" style="max-width:none;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px"><span><b>Needs attention:</b> ${plural(old.length,'item')} ${old.length===1?'is':'are'} 61+ days old and ${old.length===1?'holds':'hold'} ${M(oldCash)} of your cash.</span><button class="chip-b" data-act="bucket" data-v="3">Review in In stock</button></div>`:'';
+    html=`${rvHead(v,k)}${note}
+  <div class="grid g6">
+    ${kProfit}
+    ${kpi({label:'Cash tied up',val:M(st.cash),sub:'in unsold items',tip:st.tradeValue>0?'Real cash paid for everything still in stock. Trade-in value is not counted as cash.':'Sum of purchase prices for everything still in stock.'})}
+    ${kSell}
+    ${kDays}
+    ${kpi({label:'Items in stock',val:String(st.stock.length),sub:['Phone','PC','Accessory'].map(x=>st.stock.filter(i=>i.kind===x).length+' '+kindWord(x).toLowerCase()).join(' · ')+(st.pending.length?' · '+st.pending.length+' pending':''),tip:st.pending.length?'Everything you own that is unsold. Pending items have an open deposit, so '+st.available.length+' are available to sell.':undefined})}
+    ${kpi({label:'Average age',val:st.avgAge==null?(st.stock.length?'—':'0 days'):Math.round(st.avgAge)+' days',sub:'of unsold items',tip:'Days from purchase date to today.'})}
+  </div>
+  ${tradeLines(st.cash,st.tradeValue)}
+  ${attn}
+  <div class="grid g2">
+    ${card('Profit per month',chartBox('perm'))}
+    ${bucketsCard(st,'<span class="hint">Click a row to open it in In stock</span>')}
+  </div>
+  ${rvItemsCard('all')}`;
+  }else{
+    html=`${rvHead(v,k)}${note}
+  <div class="grid g6">
+    ${kProfit}
     ${kpi({label:'Revenue',val:M(rs.revenue),delta:dlt(rs.revenue,rs.prevRevenue),sub:'sales total',tip:'Total sale prices in the range.'})}
     ${kpi({label:'Average ROI',val:rs.sold.length?pct(rs.roi):'0%',delta:dlt(rs.roi,rs.prevRoi),sub:'per flip',tip:'Profit ÷ purchase price, averaged per item.'})}
-    ${kpi({label:'Days to sell',val:rs.days==null?(rs.sold.length?'—':'0 days'):Math.round(rs.days)+' days',delta:dlt(rs.days,rs.prevDays),inverse:true,sub:'average',tip:'Days from purchase date to sale date. Shorter is better, so a drop shows in green.'})}
-    ${kpi({label:'Sell-through',val:rs.sellThrough==null?'0%':pct(rs.sellThrough),sub:'all-time, sold ÷ bought',tip:'Share of everything you ever bought that has sold. Not limited to the date range.'})}
+    ${kDays}
+    ${kSell}
     ${kpi({label:'Win rate',val:rs.sold.length?pct(rs.win):'0%',sub:'sales with profit',tip:'Share of sales in the range that made money.'})}
   </div>
   <div class="grid g2">
@@ -5588,16 +5635,14 @@ function vReselling(){
     ${card('Where the deals come from',rs.src.length?`<div class="list">${rs.src.slice(0,7).map(s=>`<div class="li"><span class="tx"><b>${esc(s.k)}</b><span>${plural(s.n,'deal')} · ${pct(s.roi)} avg ROI</span></span><span class="rt ${s.tot>=0?'pos':'neg'}">${SM(s.tot)}</span></div>`).join('')}</div>`:'<div class="empty">No sources recorded.</div>','<span class="hint">By total profit</span>')}
     ${card('Profit by condition',bars(rs.cond.map(c=>({k:c.k,v:c.tot,n:c.n,a:c.avg})),{fmt:x=>`${SM(x.v)}<small>${x.n} · avg ${mny(x.a)}</small>`,share:false}))}
   </div>
-  ${velocityHtml(rs,k)}
-  ${card('Days held vs profit',chartBox('scat',true),'<span class="hint">Each dot is one sale. Hover for the name.</span>')}
+  <div class="grid g2">
+    ${velocityHeatCard(rs)}
+    ${card('Days held vs profit',chartBox('scat',true),'<span class="hint">Each dot is one sale. Hover for the name.</span>')}
+  </div>
   ${card('Model leaderboard',tableShell('lead',{placeholder:'Search models',sort:{k:'tot',dir:-1},noOpen:true,rows:()=>resellingStats(store.D,RG(),S.kind).lead,text:r=>r.k+' '+r.kind,
     cols:[{k:'k',h:'Model'},{k:'kind',h:'Type'},{k:'n',h:'Sold',num:true},{k:'avg',h:'Avg profit',num:true,cell:r=>SM(r.avg)},{k:'days',h:'Avg days',num:true,cell:r=>r.days==null?'—':Math.round(r.days)},{k:'tot',h:'Total profit',num:true,cell:r=>`<b>${SM(r.tot)}</b>`}]}))}
-  ${card('Every item',tableShell('items',{placeholder:'Search name, buyer, seller, CPU, GPU, RAM, screen, storage, notes, Trade ID',sort:{k:'date',dir:-1},hidden:['cond','seller'],rows:()=>itemRows(),
-    text:r=>[r.name,r.kind,r.buyer,r.seller,r.notes,r.condition,r.tradeId].join(' ')+' '+itemSearchText(r),metaRight:()=>'',
-    cols:[{k:'name',h:'Item',cell:r=>esc(r.name)+tradeBadge(r)},{k:'kind',h:'Type'},{k:'status',h:'Status',val:r=>itemStatus(r).label,cell:r=>itemStatusPill(r)},{k:'cond',h:'Condition',val:r=>r.condition,cell:r=>esc(r.condition||'—')},
-      {k:'date',h:'Date',val:r=>+(r.sold?r.sellDate:r.buyDate)||0,cell:r=>fd(r.sold?r.sellDate:r.buyDate),csv:r=>dkey(r.sold?r.sellDate:r.buyDate)},{k:'buyPrice',h:'Cost',num:true,cell:r=>costCell(r)},{k:'sellPrice',h:'Sold for',num:true,cell:r=>r.sold?M(r.sellPrice):'—'},
-      {k:'profit',h:'Profit',num:true,cell:r=>r.profit==null?'—':`<b class="${r.profit>=0?'pos':'neg'}">${SM(r.profit)}</b>`},{k:'roi',h:'ROI',num:true,cell:r=>pct(r.roi)},{k:'days',h:'Days',num:true,val:r=>r.sold?r.days:r.age,cell:r=>(r.sold?r.days:r.age)??'—'},{k:'buyer',h:'Buyer',cell:r=>esc(r.buyer||'—')},{k:'seller',h:'Bought from',cell:r=>esc(r.seller||'—')}],
-    sumKey:r=>r.profit,sumLabel:'profit'}).replace('<div data-tbl="items">',`<div class="activef" style="margin-bottom:8px;display:flex;gap:8px;flex-wrap:wrap">${seg('rstat',[['All','All'],['Sold','Sold'],['Stock','In stock'],['Pending','Pending']],stl)}${seg('rtrade',[['All','All deals'],['Trade','Trades only']],S.rtrade)}</div><div data-tbl="items">`))}`;
+  ${rvItemsCard('sold')}`;
+  }
   return {html,mount(){
     const noSales=!rs.cum.length;   /* no sales: draw a flat $0 line across the range instead of an empty box */
     const lab=noSales?[fd(R.start),fd(R.end)]:rs.cum.map(p=>fd(p.x));
@@ -5611,31 +5656,35 @@ function vReselling(){
   }};
 }
 function flipList(a){return `<div class="list">${a.map(i=>`<button class="li" data-act="open" data-id="${i.id}"><span class="tx"><b>${esc(i.name)}</b><span>${fdy(i.sellDate)}${i.days!=null?' · '+plural(i.days,'day'):''}</span></span><span class="rt ${i.profit>=0?'pos':'neg'}">${SM(i.profit)}</span></button>`).join('')}</div>`}
-function itemRows(){
+function itemRows(onlySold){
   const D=store.D,R=RG();let a=D.items.filter(i=>S.kind==='All'||i.kind===S.kind);
-  if(S.rstat==='Sold')a=a.filter(i=>i.sold&&inR(i.sellDate,R.start,R.end));
+  if(onlySold||S.rstat==='Sold')a=a.filter(i=>i.sold&&inR(i.sellDate,R.start,R.end));
   else if(S.rstat==='Stock'||S.rstat==='Pending')a=a.filter(i=>statusFilterMatch(i,S.rstat));
   else a=a.filter(i=>!i.sold||inR(i.sellDate,R.start,R.end));
   if(S.rtrade==='Trade')a=a.filter(i=>i.isTrade);
   return a;
 }
 
-function vInventory(){
+function inventoryBody(withLongest){
   const D=store.D,st=inventoryStats(D);
-  const sel=S.bucket!=null?st.buckets[S.bucket]:null;
   const html=`<div class="grid g4">
     ${kpi({label:'Cash tied up',val:M(st.cash),sub:st.tradeValue>0?'cash you paid for unsold items':'what you paid for unsold items',tip:st.tradeValue>0?'Real cash paid for everything still in stock. Trade-in value is not counted as cash.':'Sum of purchase prices for everything still in stock.'})}
     ${kpi({label:'Items in stock',val:String(st.stock.length),sub:['Phone','PC','Accessory'].map(k=>st.stock.filter(i=>i.kind===k).length+' '+kindWord(k).toLowerCase()).join(' · ')+(st.pending.length?' · '+st.pending.length+' pending':''),tip:st.pending.length?'Everything you own that is unsold. Pending items have an open deposit, so '+st.available.length+' are available to sell.':undefined})}
     ${kpi({label:'Average age',val:st.avgAge==null?(st.stock.length?'—':'0 days'):Math.round(st.avgAge)+' days',sub:'since you bought them',tip:'Days from purchase date to today.'})}
   </div>
   ${tradeLines(st.cash,st.tradeValue)}
-  ${card('How long things have been sitting',`<div class="bars">${st.buckets.map((b,i)=>`<button class="bar" data-act="bucket" data-v="${i}" aria-pressed="${S.bucket===i}"><span class="nm">${b.l}</span><span class="tr"><i style="width:${st.stock.length?Math.max(b.items.length?4:0,b.items.length/st.stock.length*100):0}%;background:${i>=3?'var(--bad)':i===2?'var(--warn)':'var(--good)'}"></i></span><span class="nv">${plural(b.items.length,'item')}<small>${M(sum(b.items,x=>x.cashSpent!=null?x.cashSpent:x.buyPrice))}</small></span></button>`).join('')}</div>`,sel?`<button class="chip-b" data-act="bucket" data-v="${S.bucket}" aria-pressed="true">${sel.l}${ICON.x.replace('<svg','<svg class="x"')}</button>`:'<span class="hint">Click a row to filter the list</span>')}
+  ${withLongest?`<div class="grid g2">${bucketsCard(st)}${sittingLongestCard('All')}</div>`:bucketsCard(st)}
   ${card('In stock',tableShell('stock',{placeholder:'Search stock, CPU, GPU, RAM, screen, storage or Trade ID',sort:{k:'age',dir:-1},rows:()=>{const s=inventoryStats(store.D);return S.bucket!=null?s.buckets[S.bucket].items:s.stock},text:r=>[r.name,r.kind,r.seller,r.condition,r.notes,r.tradeId].join(' ')+' '+itemSearchText(r),sumKey:r=>r.cashSpent!=null?r.cashSpent:r.buyPrice,sumLabel:'invested',
     cols:[{k:'name',h:'Item',cell:r=>esc(r.name)+tradeBadge(r)+(r.pending?' <span class="pill pend">Pending</span>':'')},{k:'kind',h:'Type'},{k:'condition',h:'Condition',cell:r=>esc(r.condition||'—')},{k:'buyDate',h:'Bought',val:r=>+r.buyDate||0,cell:r=>fd(r.buyDate),csv:r=>r.buyDate?dkey(r.buyDate):''},
       {k:'age',h:'Age',val:r=>r.age,cell:r=>r.age==null?'—':`<span class="pill ${r.age<=30?'good':r.age<=60?'warn':'bad'}">${r.age} days</span>`},{k:'buyPrice',h:'Paid',num:true,cell:r=>costCell(r)},
       {k:'min',h:'Break-even + typical profit',num:true,val:r=>r.buyPrice==null?null:r.buyPrice+(st.med[r.kind]||0),cell:r=>r.buyPrice==null?'—':`<span title="Paid ${mny(r.buyPrice)} plus your median ${r.kind.toLowerCase()} profit of ${mny(st.med[r.kind]||0)}">${M(r.buyPrice+(st.med[r.kind]||0))}</span>`},
       {k:'seller',h:'Bought from',cell:r=>esc(r.seller||'—')},{k:'lst',h:'Listing',val:()=>null,csv:()=>'',cell:r=>lgBtn(r)}]}))}`;
-  return {html};
+  return html;
+}
+function vInventory(){return {html:inventoryBody(false)}}
+function bucketsCard(st,hint){
+  const sel=S.bucket!=null?st.buckets[S.bucket]:null;
+  return card('How long things have been sitting',`<div class="bars">${st.buckets.map((b,i)=>`<button class="bar" data-act="bucket" data-v="${i}" aria-pressed="${S.bucket===i}"><span class="nm">${b.l}</span><span class="tr"><i style="width:${st.stock.length?Math.max(b.items.length?4:0,b.items.length/st.stock.length*100):0}%;background:${i>=3?'var(--bad)':i===2?'var(--warn)':'var(--good)'}"></i></span><span class="nv">${plural(b.items.length,'item')}<small>${M(sum(b.items,x=>x.cashSpent!=null?x.cashSpent:x.buyPrice))}</small></span></button>`).join('')}</div>`,sel?`<button class="chip-b" data-act="bucket" data-v="${S.bucket}" aria-pressed="true">${sel.l}${ICON.x.replace('<svg','<svg class="x"')}</button>`:(hint||'<span class="hint">Click a row to filter the list</span>'));
 }
 
 /* ================= NET WORTH =================
@@ -8277,7 +8326,7 @@ if (!window.__ssSetBound) {
 }
 /* ===== STATUS SIGNALS SETTINGS END ===== */
 const VIEWS={planner:()=>vPlanner('tasks'),journal:()=>vPlanner('journal'),finders:vFinders,home:vHome,spending:vSpending,reselling:vReselling,inventory:vInventory,investing:vInvesting,trading:vTrading,data:vData,owed:vOwed,networth:vNetWorth};
-const SUBS={spending:'Where your money goes',reselling:'What your flips earn',inventory:'Devices waiting to sell',investing:'Your portfolios',trading:'Journal, positions and stats',data:'Sources, sync and quality',owed:'Loans and deposits',networth:'Everything you own and owe',planner:'Your to-do lists',journal:'Notes and milestones'};
+const SUBS={spending:'Where your money goes',reselling:'What your flips earn and what is waiting to sell',inventory:'Devices waiting to sell',investing:'Your portfolios',trading:'Journal, positions and stats',data:'Sources, sync and quality',owed:'Loans and deposits',networth:'Everything you own and owe',planner:'Your to-do lists',journal:'Notes and milestones'};
 
 /* ===== NAV REORDER (drag a menu button to move it; order saved on this device only) ===== */
 function orderNav(saved,defaults){
@@ -8290,6 +8339,8 @@ function orderNav(saved,defaults){
 }
 /* every movable menu button: the 8 screens plus Finders */
 const NAV_BASE=()=>[...VIEW_NAMES,'finders','planner','journal'];
+/* Stock is now a view inside Reselling, so it has no menu button. It stays in the saved order lists so older saved orders still match. */
+const NAV_HIDDEN=['inventory'];
 const NAV_IDS=()=>{const a=[...VIEW_NAMES];a.splice(a.indexOf('investing')+1,0,'networth');return[...a,'finders','planner','journal']};
 /* Tasks and Journal (planner.js), loaded the first time either screen is opened */
 function vPlanner(tab){
@@ -8322,9 +8373,9 @@ function navOrder(){
     /* a menu order saved before Journal had its own button keeps its order, with Journal right after Tasks */
     if(Array.isArray(a)&&a.length===NAV_BASE().length-1&&!a.includes('journal')){const i=a.indexOf('planner');a=a.slice();a.splice(i<0?a.length:i+1,0,'journal')}
     if(Array.isArray(a)&&a.length===NAV_BASE().length&&!a.includes('networth')){a=a.slice();const i=a.indexOf('investing');a.splice(nwAt>=0?Math.min(nwAt,a.length):(i<0?a.length:i+1),0,'networth')}
-    return orderNav(a,NAV_IDS())}catch(_){return NAV_IDS()}
+    return orderNav(a,NAV_IDS()).filter(v=>!NAV_HIDDEN.includes(v))}catch(_){return NAV_IDS().filter(v=>!NAV_HIDDEN.includes(v))}
 }
-function navIsCustom(){const o=navOrder();const d=NAV_IDS();return o.some((v,i)=>v!==d[i])}
+function navIsCustom(){const o=navOrder();const d=NAV_IDS().filter(v=>!NAV_HIDDEN.includes(v));return o.some((v,i)=>v!==d[i])}
 function navSave(arr){try{LS.set('nav.order',JSON.stringify(arr))}catch(_){}}
 function navReset(){try{LS.set('nav.order','')}catch(_){}render()}
 (()=>{
@@ -8339,7 +8390,7 @@ function navReset(){try{LS.set('nav.order','')}catch(_){}render()}
     active.classList.remove('dragging');
     if(dragging){
       dragging=false;justDragged=true;setTimeout(()=>{justDragged=false},120);
-      navSave(orderNav($$('#rail .nav').map(b=>b.dataset.v),NAV_IDS()));
+      navSave(orderNav([...$$('#rail .nav').map(b=>b.dataset.v),...NAV_HIDDEN.filter(h=>!$$('#rail .nav').some(b=>b.dataset.v===h))],NAV_IDS()));
       setTimeout(render,0); /* redraw so the Reset button shows right away */
     }
     active=null;pid=null;
@@ -8525,7 +8576,7 @@ function setupTop(){
     <button class="ibtn" data-act="refresh" aria-label="Refresh data" title="Refresh data">${ICON.refresh}</button>
     <button class="ibtn" data-act="help" aria-label="Keyboard shortcuts" title="Keyboard shortcuts">${ICON.kbd}</button>`;
   const rb=$('#rangebar');
-  if(['home','spending','reselling'].includes(S.view)){const R=RG();
+  if(['home','spending','reselling'].includes(S.view)&&!(S.view==='reselling'&&S.rview==='stock')){const R=RG();
     rb.hidden=false;rb.innerHTML=`<div class="chips" role="group" aria-label="Date range">${RANGES.map(([v,l])=>`<button class="chip-b" data-act="range" data-v="${v}" aria-pressed="${S.range===v}">${l}</button>`).join('')}</div>
       ${S.range==='custom'?`<span class="custom"><input type="date" id="cs" value="${S.cs||dkey(R.start)}" aria-label="From"><span>to</span><input type="date" id="ce" value="${S.ce||dkey(R.end)}" aria-label="To"></span>`:''}
       <span class="rangetxt"><b>${fdy(R.start)} – ${fdy(R.end)}</b> · compared with ${fd(R.pStart)} – ${fd(R.pEnd)}</span>`;
@@ -8540,7 +8591,9 @@ function render(){
   try{v.mount&&v.mount()}catch(e){console.error(e)}
   window.scrollTo(0,y);
 }
-function go(v,reset=true){if(!VIEW_NAMES.includes(v)&&v!=='finders'&&v!=='planner'&&v!=='journal'&&v!=='networth')return;S.view=v;S.bucket=null;render();if(reset)window.scrollTo(0,0);try{if(location.hash.slice(1)!==v)location.hash=v}catch(e){}}
+/* The Stock tab now lives inside Reselling (In stock). Old links, shortcuts and bookmarks to it open that view. */
+function mmRoute(v){if(v==='inventory'){S.rview='stock';return 'reselling'}return v}
+function go(v,reset=true){v=mmRoute(v);if(!VIEW_NAMES.includes(v)&&v!=='finders'&&v!=='planner'&&v!=='journal'&&v!=='networth')return;S.view=v;S.bucket=null;render();if(reset)window.scrollTo(0,0);try{if(location.hash.slice(1)!==v)location.hash=v}catch(e){}}
 function applyTheme(){const r=document.documentElement;if(S.theme==='auto')r.removeAttribute('data-theme');else r.setAttribute('data-theme',S.theme)}
 function cycleTheme(){S.theme=({auto:'light',light:'dark',dark:'auto'})[S.theme];LS.set('theme',S.theme);applyTheme();render();toast('Theme: '+S.theme)}
 function togglePrivacy(){S.privacy=!S.privacy;LS.set('privacy',S.privacy?'1':'0');document.body.classList.toggle('privacy',S.privacy);render();toast(S.privacy?'Amounts hidden':'Amounts shown')}
@@ -8576,6 +8629,7 @@ document.addEventListener('click',e=>{
     case 'range':S.range=d.v;LS.set('range',d.v);S.gran=null;render();break;
     case 'kind':S.kind=S.kind===d.v&&d.v!=='All'?'All':d.v;render();break;
     case 'gran':S.gran=d.v;render();break;
+    case 'rview':if(['sold','stock','all'].includes(d.v)){S.rview=d.v;S.bucket=null;render()}break;
     case 'rstat':S.rstat=d.v;render();break;
     case 'rtrade':S.rtrade=d.v;render();break;
     case 'filt':S.F[d.k]=S.F[d.k]===d.v?null:d.v;render();break;
@@ -8583,7 +8637,7 @@ document.addEventListener('click',e=>{
     case 'txsort':{const st=TS.tx;if(st){st.sort={k:d.k,dir:+d.dir};if(d.k!=='date')st.group=false}render();break}
     case 'clearf':S.F={};render();break;
     case 'clearall':{S.F={};S.rstat='All';S.rtrade='All';const st=TS[d.t];if(st){st.q='';const i=$('#'+d.t+'-q');if(i)i.value=''}render();break}
-    case 'bucket':S.bucket=S.bucket===+d.v?null:+d.v;render();break;
+    case 'bucket':if(S.view==='reselling'&&S.rview!=='stock'){S.rview='stock';S.bucket=+d.v}else S.bucket=S.bucket===+d.v?null:+d.v;render();break;
     case 'port':S.off[d.v]=!S.off[d.v];render();break;
     case 'tsort':{const st=TS[d.t];st.sort=st.sort&&st.sort.k===d.k?{k:d.k,dir:-st.sort.dir}:{k:d.k,dir:1};fillTable(d.t);break}
     case 'tmore':TS[d.t].shown+=50;fillTable(d.t);break;
@@ -8653,7 +8707,7 @@ document.addEventListener('keydown',e=>{
 });
 document.addEventListener('input',e=>{const q=e.target.dataset&&e.target.dataset.q;if(q){TS[q].q=e.target.value;TS[q].shown=50;fillTable(q)}});
 document.addEventListener('change',e=>{if(e.target.id==='cs'||e.target.id==='ce'){S.cs=$('#cs').value;S.ce=$('#ce').value;render()}});
-window.addEventListener('hashchange',()=>{const v=location.hash.slice(1);if((VIEW_NAMES.includes(v)||v==='finders'||v==='planner'||v==='journal'||v==='networth')&&v!==S.view){S.view=v;render();window.scrollTo(0,0)}});
+window.addEventListener('hashchange',()=>{const raw=location.hash.slice(1),v=mmRoute(raw);if((VIEW_NAMES.includes(v)||v==='finders'||v==='planner'||v==='journal'||v==='networth')&&(v!==S.view||raw==='inventory')){S.view=v;render();window.scrollTo(0,0)}});
 matchMedia('(prefers-color-scheme:dark)').addEventListener&&matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>{if(S.theme==='auto')render()});
 
 /* The on-device passcode lock was removed. Forget any old passcode so nobody is left locked out. */
@@ -8664,7 +8718,7 @@ matchMedia('(prefers-color-scheme:dark)').addEventListener&&matchMedia('(prefers
   try{
     S.theme=LS.get('theme')||'auto';S.privacy=LS.get('privacy')==='1';S.range=LS.get('range')||'90d';if(!RANGES.some(r=>r[0]===S.range))S.range='90d';
     applyTheme();document.body.classList.toggle('privacy',S.privacy);
-    const h=location.hash.slice(1);if(VIEW_NAMES.includes(h)||h==='finders'||h==='planner'||h==='journal'||h==='networth')S.view=h;
+    const h=mmRoute(location.hash.slice(1));if(VIEW_NAMES.includes(h)||h==='finders'||h==='planner'||h==='journal'||h==='networth')S.view=h;
     store.set(embeddedRaw(),EmbeddedSource);
     const sid=LS.get('sheetId');
     const rc=mmRcRead(LS.get('lgUrl'));   /* fast start: the last good read, labelled with its real age, until the live read below replaces it */

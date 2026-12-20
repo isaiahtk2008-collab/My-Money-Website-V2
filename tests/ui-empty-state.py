@@ -65,7 +65,18 @@ with sync_playwright() as p:
             check(f'{v}/{c["id"]}: axis has a real $0 to top scale (not 0 to 1)', (c['ymax'] or c['ysug'] or 0) >= 100, str(c))
         if v == 'reselling':
             ids = {c['id'] for c in charts}
-            check('reselling: cumulative profit, profit per month and days-held charts all drawn', {'cum', 'perm', 'scat'} <= ids, str(ids))
+            check('reselling (All view): profit per month chart drawn', 'perm' in ids, str(ids))
+            for rv, want in (('sold', {'cum', 'perm', 'scat'}), ('stock', set())):
+                page.evaluate("rv=>{window.__charts=[];S.rview=rv;render()}", rv)
+                page.wait_for_timeout(300)
+                t2 = page.evaluate("document.querySelector('#view').innerText")
+                check(f'reselling ({rv} view): no NaN or undefined on screen', 'NaN' not in t2 and 'undefined' not in t2)
+                v2 = page.evaluate("[...document.querySelectorAll('#view .kpi')].map(k=>({l:(k.querySelector('.lab')||{}).innerText||'',v:(k.querySelector('.val')||{}).innerText||''}))")
+                d2 = [x['l'] for x in v2 if x['v'].strip() in ('—', '–', '-', '')]
+                check(f'reselling ({rv} view): every number tile shows a zero, not a dash', not d2, str(d2))
+                ids2 = set(page.evaluate("window.__charts.map(c=>c.canvas.id)"))
+                check(f'reselling ({rv} view): charts drawn {sorted(want)}', want <= ids2, str(ids2))
+            page.evaluate("()=>{S.rview='all';render()}")
         if v == 'investing':
             check('investing: value over time chart drawn', any(c['id'] == 'invChart' for c in charts))
     check('no page errors on the empty state', not errors, str(errors[:3]))
