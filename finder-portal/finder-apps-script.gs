@@ -4051,7 +4051,8 @@ let DEFER_ = null;
 // "Has anything changed?" counters. Every request that changes the sheet bumps them, so the site can ask one tiny question every 30 seconds instead of re-reading whole screens.
 // fp.v.all moves on every change (for you); fp.v.g moves on changes everyone depends on (rates, price guide, schedule, new leads); fp.v.f.<id> moves when one finder's own data changes.
 const GLOBAL_WRITES = ['add_feedback', 'admin_feedback_done', 'add_comment', 'admin_remove_comment', 'admin_post_announcement', 'admin_remove_announcement', 'admin_set_settings', 'admin_set_reasons', 'admin_set_game', 'admin_set_game_finder', 'admin_set_rewards', 'admin_reward_decide', 'admin_reward_paid', 'admin_reward_bonus', 'reward_claim', 'reward_collect', 'submit', 'admin_bulk_status', 'admin_block_seller', 'admin_unblock_seller', 'admin_set_rate', 'admin_set_price_guide', 'admin_price_decide', 'admin_set_avail', 'admin_add_rule', 'admin_remove_rule', 'admin_set_status', 'admin_neg_pay', 'admin_neg_paid', 'admin_mark_paid', 'admin_pay_part', 'admin_record_payment', 'admin_pay_attach', 'admin_pay_log', 'admin_scout_extra', 'admin_unpaid', 'admin_mark_purchased', 'admin_unpurchase', 'admin_delete_finder'];
-const NO_BUMP = ['login', 'admin_login', 'logout', 'ping', 'version'];
+// news_seen, tour_seen and welcome_seen only change what that one scout sees of their own screens (their own page already refreshes itself), so they must not make every open page reload everything.
+const NO_BUMP = ['login', 'admin_login', 'logout', 'ping', 'version', 'news_seen', 'tour_seen', 'welcome_seen'];
 let VER_ = null;
 function verStamp_() { return Date.now().toString(36) + randCode_(2); }
 function bumpVer_(keys) { const P = props_(), v = verStamp_(); keys.forEach(k => P.setProperty('fp.v.' + k, v)); }

@@ -365,6 +365,7 @@ const AFFECTS = { tour_seen: ['profile'], welcome_seen: ['profile', 'announcemen
 const LEAD_SCREENS = ['admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'admin_insights', 'admin_payouts', 'admin_matches', 'admin_alerts', 'my_finds', 'get_find', 'my_payouts', 'meet_slots'];
 ['admin_set_status', 'admin_mark_purchased', 'admin_unpurchase', 'admin_match_confirm', 'admin_match_dismiss', 'admin_pay_accepted', 'admin_pay_remove', 'admin_neg_paid', 'admin_mark_paid', 'admin_pay_part', 'admin_record_payment', 'admin_pay_attach', 'admin_pay_log', 'admin_pay_resolve', 'admin_pay_reopen', 'admin_pay_remind', 'admin_unpaid', 'admin_purchase_match', 'admin_scout_extra'].forEach(a => { AFFECTS[a] = LEAD_SCREENS; });
 const CACHE = new Map();
+const INFLIGHT = new Map();
 // Speed: "old" now means old enough to refresh behind the scenes, but still shown at once. Before, a screen was marked 0 (too old to show), so the next tap waited on the sheet (5 to 7 seconds for Payouts and Matches) until the reload finished.
 const staleT = () => S.role === 'admin' && !S.asFinder ? Date.now() - FRESH_MS - 1000 : 0;   // admin side only: scouts must see their own change at once, so theirs stay "too old to show"
 function cacheKey(action, data) { return [action, JSON.stringify(data || {}), S.token, S.asFinder].join('|'); }
@@ -432,12 +433,15 @@ async function api(action, data, force) {
       if (age < staleMax() && STALE_OK.indexOf(action) >= 0) { SPEED_HITS.n++; refreshQuietly(action, data, ck); return JSON.parse(hit.j); }
     }
   }
+  // Speed: the same read asked twice while the first is still on its way (the home screen draws, then draws again) shares one trip to the sheet.
+  if (reading && !force && INFLIGHT.has(ck)) { const first = await INFLIGHT.get(ck); if (first && typeof first === 'object') return JSON.parse(JSON.stringify(first)); }
   const gen = CGEN;
   // A change that is not instant (payments, notes, settings, goals...) shows "Saving..." after a tenth of a second, so a slow answer from the sheet never looks like nothing happened.
   const loud = !reading && QUIET_WRITES.indexOf(action) < 0;
   let j;
   if (loud) { WRITING++; setTimeout(() => { if (WRITING) drawSaving(); }, 120); }
-  try { j = await apiRaw(action, data); } finally { if (loud) { WRITING--; drawSaving(); } }
+  let done; if (reading && !force) INFLIGHT.set(ck, new Promise(r => { done = r; }));
+  try { j = await apiRaw(action, data); } finally { if (loud) { WRITING--; drawSaving(); } if (done) { INFLIGHT.delete(ck); done(j); } }
   if (reading && j && j.ok) { if (gen === CGEN || force) CACHE.set(ck, { t: Date.now(), j: JSON.stringify(j) }); }
   else if (!reading && action !== 'check_dup') { clearCache(AFFECTS[action], isSoft(action, data)); if (AFFECTS[action] === LEAD_SCREENS && j && j.ok) setTimeout(warmAllLeads, 400); if (j && j.ok) expenseToast(j); }
   return j;
@@ -1127,11 +1131,13 @@ const ackKey = () => 'fp.ack.' + (S.finderId || 'me');
 const acked = () => lsGet(ackKey(), null) || lsGet(seenKey(), []);
 const isPast = n => n.welcome || acked().indexOf(n.id) >= 0;
 // The sheet keeps what this scout closed; this device keeps a copy so it closes at once. Anything closed here that the sheet does not know yet is sent up.
+const SENT_SEEN = []; let VISIT_SENT = false;
 function mergeSeen(j) {
   if (!j || !j.ok || !Array.isArray(j.seen) || !Array.isArray(j.items) || S.role !== 'finder' || S.asFinder) return;
   const here = acked(), missing = j.items.filter(n => !n.welcome && here.indexOf(n.id) >= 0 && j.seen.indexOf(n.id) < 0).map(n => n.id);
   lsSet(ackKey(), here.concat(j.seen.filter(x => here.indexOf(x) < 0)));
-  if (missing.length) setTimeout(() => api('news_seen', { ids: missing }).catch(() => { }), 0);
+  const fresh = missing.filter(id => SENT_SEEN.indexOf(id) < 0);   // each id is reported once per visit (the screen redraws several times while the first report is still on its way)
+  if (fresh.length) { SENT_SEEN.push(...fresh); setTimeout(() => api('news_seen', { ids: fresh }).catch(() => { }), 0); }
 }
 function newAnnouncement(n) {
   return newsCard(n, h('div', { style: 'margin-top:10px' }, h('button', { type: 'button', class: 'btn pri', onclick: () => { lsSet(ackKey(), acked().filter(x => x !== n.id).concat(n.id)); if (!S.asFinder) api('news_seen', { ids: [n.id] }).catch(() => { }); goTab('news'); } }, 'Got it')));
@@ -1566,7 +1572,7 @@ function moneyHome(j) {
 // Pop-ups and the once-a-day visit point, from Home or Rewards.
 function gameTick(j) {
   celebrate(j);
-  if (j.game.visitDue && !S.asFinder) { j.game.visitDue = false; api('game_seen', { visit: true }).catch(() => { }); }
+  if (j.game.visitDue && !S.asFinder && !VISIT_SENT) { VISIT_SENT = true; j.game.visitDue = false; api('game_seen', { visit: true }).catch(() => { VISIT_SENT = false; }); }
 }
 function meter(now, max, label) { return h('div', { class: 'gbar', role: 'progressbar', 'aria-label': label, 'aria-valuemin': '0', 'aria-valuemax': String(max), 'aria-valuenow': String(now) }, h('i', { style: 'width:' + Math.min(100, Math.round(100 * now / max)) + '%' })); }
 function rewardsSummary(j) {
