@@ -1,5 +1,5 @@
 # Run with: python3 tests/ui-finder-times.py   (needs playwright + chromium). Local mock sheet only.
-# Checks the meetup times layout: open times as chips, each unavailable stretch as one gray line.
+# Checks the scout meetup picker: safe-place chips, soonest times, 14-day strip, time bands, nights closed.
 import json, subprocess, pathlib, time, os
 from playwright.sync_api import sync_playwright
 import sys as _s, pathlib as _p
@@ -32,21 +32,35 @@ try:
         pg.add_init_script("sessionStorage.setItem('fp.role','finder');sessionStorage.setItem('fp.token','%s');sessionStorage.setItem('fp.name','Sam');sessionStorage.setItem('fp.fid','%s')" % (info['token'], info['fid']))
         pg.goto(url); to_send(pg)
         pg.evaluate("[...%s.querySelectorAll('input[name=lt]')].find(r => r.value === 'negotiated').click()" % SH); time.sleep(0.4)
-        pg.fill('#ml', 'Square One, Mississauga'); pg.click('#chk')
-        check('calendar appears', poll(lambda: pg.evaluate("%s.querySelectorAll('.cal-d.on').length" % SH) > 0, 20))
-        found = False
-        for i in range(10):
-            pg.evaluate("(i) => %s.querySelectorAll('.cal-d.on')[i].click()" % SH, i); time.sleep(0.25)
-            if pg.evaluate("%s.querySelectorAll('.gb').length" % SH): found = True; break
-        check('a school day shows unavailable time as a gray line', found)
-        bands = pg.evaluate("[...%s.querySelectorAll('.band')].map(b => [b.querySelector('.bl').textContent, !!b.querySelector('.gb')])" % SH)
+        Q = lambda js: pg.evaluate(js.replace('SH', SH))
+        check('police station is pre-selected and marked Safest', poll(lambda: Q("(()=>{const b=[...SH.querySelectorAll('button[aria-pressed=true]')].find(x=>/police/i.test(x.textContent));return !!b && /Safest/.test(b.textContent)})()"), 20))
+        check('address box is hidden while a safe place is chosen', not pg.locator('#ml').is_visible())
+        check('three soonest times appear', poll(lambda: Q("SH.querySelectorAll('.sc-soon .slot').length") == 3, 20))
+        check('14-day strip with closed days disabled', Q("SH.querySelectorAll('.sc-strip .sc-d').length") == 14)
+        check('no old calendar or gray Not available lines', Q("SH.querySelectorAll('.cal, .gb').length") == 0)
+        check('headline is Pick a meetup time, not When can you meet', 'Pick a meetup time' in Q("SH.querySelector('#ml').parentNode.parentNode.innerText") and 'When can you meet' not in Q("SH.querySelector('#ml').parentNode.parentNode.innerText"))
+        Q("SH.querySelector('.sc-strip .sc-d:not(:disabled)').click()"); time.sleep(0.3)
+        labels = Q("[...SH.querySelectorAll('.band .bl')].map(b => b.textContent)")
+        check('times grouped by band', labels and all(l in ('Before work', 'Lunch', 'After work', 'Morning', 'Afternoon', 'Evening') for l in labels), labels)
+        times = Q("[...SH.querySelectorAll('.band .slot')].map(b => b.textContent)")
         mins = lambda t: (int(t.split(':')[0]) % 12 + (12 if 'PM' in t else 0)) * 60 + int(t.split(':')[1][:2])
-        check('gray line covers the school hours', any(g and mins(a.split(' to ')[0]) <= 8 * 60 and mins(a.split(' to ')[1]) >= 15 * 60 + 30 for a, g in bands), bands)
-        check('open stretches still have time buttons', pg.evaluate("%s.querySelectorAll('.band .slot').length" % SH) > 3)
-        check('no reason is shown for unavailable time', 'school' not in pg.evaluate("%s.querySelector('.cal').parentNode.innerText" % SH).lower())
-        pg.evaluate("%s.querySelector('.band .slot').click()" % SH); time.sleep(0.2)
-        check('tapping an open time picks it', 'Meetup:' in pg.evaluate("%s.querySelector('.cal').parentNode.innerText" % SH))
+        check('no time is offered from 9:30 PM to 7:00 AM', times and all(7 * 60 <= mins(t) <= 21 * 60 + 30 for t in times), times)
+        Q("[...SH.querySelectorAll('.sc-strip .sc-d:not(:disabled)')].find(b => !/Sat|Sun/.test(b.getAttribute('aria-label')) && !/Sat|Sun/.test(b.textContent)).click()"); time.sleep(0.3)
+        wk = Q("[...SH.querySelectorAll('.band .slot')].map(b => b.textContent)")
+        check('school hours (9 AM to 3 PM) are not offered on a school day', wk and not any(9 * 60 <= mins(t) < 15 * 60 for t in wk), wk)
+        Q("SH.querySelector('.band .slot').click()"); time.sleep(0.2)
+        check('tapping an open time picks it', 'Meetup:' in Q("SH.querySelector('#chosen').textContent"))
+        Q("[...SH.querySelectorAll('.sc-soon .slot')][1].click()"); time.sleep(0.2)
+        check('tapping a soonest time picks it too', 'Meetup:' in Q("SH.querySelector('#chosen').textContent"))
         pg.screenshot(path='/tmp/times-phone.png', full_page=True)
+        # other place
+        Q("[...SH.querySelectorAll('button')].find(b => b.textContent === 'Somewhere else').click()"); time.sleep(0.3)
+        check('Somewhere else shows the address box and a not-recommended warning', pg.locator('#ml').is_visible() and 'Not recommended' in Q("SH.querySelector('#ml').parentNode.parentNode.innerText"))
+        check('times clear until a place is checked', Q("SH.querySelectorAll('.sc-soon .slot').length") == 0)
+        pg.fill('#ml', 'Square One, Mississauga'); pg.click('#chk')
+        check('typed address still gets times', poll(lambda: Q("SH.querySelectorAll('.sc-soon .slot').length") == 3, 20))
+        Q("[...SH.querySelectorAll('button')].find(b => /police/i.test(b.textContent)).click()"); time.sleep(0.3)
+        check('tapping the police station again goes back to safe mode', not pg.locator('#ml').is_visible() and poll(lambda: Q("SH.querySelectorAll('.sc-soon .slot').length") == 3, 20))
         check('no page errors', not errs, errs)
         b.close()
 finally:
