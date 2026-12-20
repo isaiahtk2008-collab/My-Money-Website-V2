@@ -5852,7 +5852,16 @@ button:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:2px so
 @keyframes drain{to{transform:scaleX(0)}}
 .shk{animation:shk .4s}
 @media(min-width:921px){.chartcard{gap:10px}.top{gap:12px}.big{font-size:38px}.main{gap:22px}.chartcol{gap:8px}.side{width:300px}.panel{gap:8px}.hero .v{font-size:28px;margin-top:0}.hero .d,.hero .s{font-size:12.5px}.tr{min-height:30px;font-size:13px;grid-template-columns:1fr 60px 60px 64px}.tr.h{min-height:24px}.btn{min-height:38px}.lc{min-height:38px}.nb{height:38px}.foot{flex-wrap:nowrap;gap:12px}.lt{flex:1 1 auto;min-width:0}.lc{padding:0 8px}.fn{font-size:12px}.hero .vr{display:flex;align-items:center;justify-content:space-between;gap:8px}.hero .hbtns{margin:0}.btns2{display:flex;gap:6px}.btns2 .btn{min-height:34px;padding:0 12px;font-size:13px;white-space:nowrap}.big{font-size:32px}.chartcard{gap:12px}.tr span:first-child{white-space:nowrap}.side{width:318px}}
-@media(min-width:921px){.main{align-items:stretch}.side{width:300px;display:flex;flex-direction:column}.side .tbl{flex:1}.side .tr.tot{margin-top:auto}.panel{gap:14px}.hero .v{font-size:30px}.hero .s{color:var(--muted);font-weight:500;margin-top:2px}.tr{min-height:36px;border-top:0;grid-template-columns:1fr 58px 58px 62px;font-weight:500;font-size:13px}.tr.h{min-height:26px;font-weight:600}.tr>span:nth-child(2),.tr>span:nth-child(3){color:var(--muted)}.tr.h>span:nth-child(n+2){color:var(--muted)}.tr>span:last-child{font-weight:700}.tr.tot{border-top:var(--ap3-w,1px) solid var(--line);margin-top:6px;padding-top:4px;font-weight:700}.tr.tot>span:nth-child(2),.tr.tot>span:nth-child(3){color:var(--ink)}}@media(max-width:560px){
+@media(min-width:921px){.main{align-items:stretch}.side{width:300px;display:flex;flex-direction:column}.side .tbl{flex:1}.side .tr.tot{margin-top:auto}.panel{gap:14px}.hero .v{font-size:30px}.hero .s{color:var(--muted);font-weight:500;margin-top:2px}.tr{min-height:36px;border-top:0;grid-template-columns:1fr 58px 58px 62px;font-weight:500;font-size:13px}.tr.h{min-height:26px;font-weight:600}.tr>span:nth-child(2),.tr>span:nth-child(3){color:var(--muted)}.tr.h>span:nth-child(n+2){color:var(--muted)}.tr>span:last-child{font-weight:700}.tr.tot{border-top:var(--ap3-w,1px) solid var(--line);margin-top:6px;padding-top:4px;font-weight:700}.tr.tot>span:nth-child(2),.tr.tot>span:nth-child(3){color:var(--ink)}}.gtog{display:none}
+@media(max-width:560px){
+.gtog{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;border-radius:14px;border:var(--ap3-w,1px) solid var(--line);background:var(--surface2);font-size:15px;font-weight:700;cursor:pointer;transition:transform .3s var(--spring),background .28s}
+.gtog:active{transform:scale(.97)}
+.gtog[aria-expanded=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+.chartcard:not(.gopen) .main .chartcol{display:none}
+.chartcard:not(.gopen) .side{margin-top:0}
+.chartcard:not(.gopen) #rseg{display:none}
+}
+@media(max-width:560px){
 .chartcard{gap:12px}
 .big{font-size:44px}
 .dl{margin-top:6px}
@@ -5899,6 +5908,7 @@ const NWX_HTML=String.raw`<section class="chartcard" aria-label="Net worth over 
    <div class="navb" role="group" aria-label="Chart view"><button class="nb" id="rs" aria-label="Reset to all history" title="Reset to all history"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button class="nb" id="xp" aria-pressed="false" aria-label="Expand this section" title="Expand this section"><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div><div class="pop"><button class="pb" id="more" aria-haspopup="menu" aria-expanded="false" aria-controls="mm"><span id="morel">More</span><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     <div class="menu" id="mm" role="menu" aria-label="More date ranges"><div id="mmi"></div><div class="mx" id="cust"><span>From</span><input type="date" id="cf" aria-label="Custom range start"><span>to</span><input type="date" id="ct" aria-label="Custom range end"></div></div></div></div>
  </div>
+ <button class="gtog" id="gtog" type="button" aria-expanded="false" aria-controls="chart">Show graph</button>
  <div class="bar"><div class="g"><span id="segV"></span><span id="segI" title="Data interval"></span></div>
   <div class="g"><div class="pop" id="qpw"><button class="pb" id="qpb" aria-haspopup="menu" aria-expanded="false" aria-controls="qm"><span>Quick pin</span><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div class="menu" id="qm" role="menu" aria-label="Move pin A to"></div></div>
    <span class="cl" id="cmpl">Compare dates</span><button class="sw" id="cmp" role="switch" aria-checked="true" aria-labelledby="cmpl"><i></i></button></div></div>
@@ -5919,6 +5929,7 @@ function nwxMount(host,X){
   NWX_OFF=()=>{ac.abort();ros.forEach(r=>r.disconnect());if(host.classList.contains('nwx-xpd')){host.classList.remove('nwx-xpd');document.body.style.overflow='';host.remove()}NWX_OFF=null};
   const root=host.attachShadow({mode:'open'});
   root.innerHTML='<style>'+NWX_CSS+'</style>'+NWX_HTML;
+  {const cc=root.querySelector('.chartcard'),gt=root.getElementById('gtog');if(cc&&gt){const set=o=>{cc.classList.toggle('gopen',o);gt.setAttribute('aria-expanded',o);gt.textContent=o?'Hide graph':'Show graph';try{sessionStorage.setItem('nwx.go',o?'1':'')}catch(e){}};let o0=false;try{o0=!!sessionStorage.getItem('nwx.go')}catch(e){}set(o0);gt.addEventListener('click',()=>{set(!cc.classList.contains('gopen'));requestAnimationFrame(()=>{window.dispatchEvent(new Event('resize'))})})}}
   const {D,T0,N,LIABS}=X,cs=getComputedStyle(host),g=n=>cs.getPropertyValue(n).trim();
   const K={ac:g('--accent')||'#1f6feb',gr:g('--line')||'#ccd',mu:g('--muted')||'#667',ink:g('--ink')||'#111',sf:g('--surface')||'#fff'};
   const sig=N+'|'+X.LAY.map(l=>l.k).join();
