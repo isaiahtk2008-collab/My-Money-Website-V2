@@ -342,13 +342,15 @@ const AFFECTS = { tour_seen: ['profile'], welcome_seen: ['profile', 'announcemen
 const LEAD_SCREENS = ['admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'admin_insights', 'admin_payouts', 'admin_matches', 'admin_alerts', 'my_finds', 'get_find', 'my_payouts', 'meet_slots'];
 ['admin_set_status', 'admin_mark_purchased', 'admin_unpurchase', 'admin_match_confirm', 'admin_match_dismiss', 'admin_pay_accepted', 'admin_pay_remove', 'admin_neg_paid', 'admin_mark_paid', 'admin_pay_part', 'admin_record_payment', 'admin_pay_attach', 'admin_pay_log', 'admin_pay_resolve', 'admin_pay_reopen', 'admin_pay_remind', 'admin_unpaid', 'admin_purchase_match', 'admin_scout_extra'].forEach(a => { AFFECTS[a] = LEAD_SCREENS; });
 const CACHE = new Map();
+// Speed: "old" now means old enough to refresh behind the scenes, but still shown at once. Before, a screen was marked 0 (too old to show), so the next tap waited on the sheet (5 to 7 seconds for Payouts and Matches) until the reload finished.
+const staleT = () => S.role === 'admin' && !S.asFinder ? Date.now() - FRESH_MS - 1000 : 0;   // admin side only: scouts must see their own change at once, so theirs stay "too old to show"
 function cacheKey(action, data) { return [action, JSON.stringify(data || {}), S.token, S.asFinder].join('|'); }
 let CGEN = 0;
 function clearCache(actions) {
   CGEN++;
   const admin = !!S.role;   // both sides keep their copies and reload in one request
-  if (!actions) { if (admin) { CACHE.forEach(v => { v.t = 0; }); refreshAll(false); } else CACHE.clear(); return; }
-  CACHE.forEach((v, k) => { if (actions.indexOf(k.split('|')[0]) >= 0) { if (admin) v.t = 0; else CACHE.delete(k); } });
+  if (!actions) { if (admin) { CACHE.forEach(v => { v.t = staleT(); }); refreshAll(false); } else CACHE.clear(); return; }
+  CACHE.forEach((v, k) => { if (actions.indexOf(k.split('|')[0]) >= 0) { if (admin) v.t = staleT(); else CACHE.delete(k); } });
   if (admin && actions.length) refreshAll(false);
 }
 // One request reloads every admin screen; the open screen redraws once if anything changed. Several changes in a row share one reload.
@@ -450,14 +452,24 @@ async function prefetch(force, partial) {
   if (BOOTING) return; BOOTING = true;
   const tok = S.token, adminSide = S.role === 'admin' && !S.asFinder;
   try {
-    // The sign-in answer already carried the first screens, so this time only the change marker is read (one trip saved).
-    const boot = BOOT_IN_LOGIN && !force ? null : await apiRaw(adminSide ? 'admin_boot' : 'finder_boot', adminSide ? { full: !partial } : undefined);
+    // Speed: the main five screens and the rest are asked for at the same time (two requests side by side), so a full load takes as long as the slower one. The change marker is asked for in the same breath.
+    // The sign-in answer can already carry the main five; then only the rest (and the marker) is read.
+    const haveMain = BOOT_IN_LOGIN && !force;
     BOOT_IN_LOGIN = false;
+    const wantRest = adminSide && !partial;
+    const [boot, rest, v] = await Promise.all([
+      haveMain ? Promise.resolve(null) : apiRaw(adminSide ? 'admin_boot' : 'finder_boot', adminSide ? { full: false } : undefined),
+      wantRest ? apiRaw('admin_boot', { rest: true }) : Promise.resolve(null),
+      apiRaw('version').catch(() => null)
+    ]);
     if (S.token !== tok) return;
-    if (boot && boot.ok) { seedCache(boot, adminSide && partial); setTimeout(warmAllLeads, 300); }
-    const v = await apiRaw('version'); if (v && v.ok && S.token === tok) S.ver = v.v;
+    if (boot && boot.ok) LAST_MAIN = boot;
+    const merged = adminSide ? Object.assign({}, boot && boot.ok ? boot : haveMain ? LAST_MAIN : null, rest && rest.ok ? rest : null) : boot;
+    if (merged && merged.ok) { seedCache(merged, adminSide && partial); setTimeout(warmAllLeads, 300); }
+    if (v && v.ok) S.ver = v.v;
   } catch (e) { } finally { BOOTING = false; }
 }
+let LAST_MAIN = null;
 // Keeping screens fresh: instead of re-reading everything every minute, ask one tiny question ("did anything change?") and only reload when the answer is yes.
 // Checks pause while the page is hidden, come back the moment it is shown again, slow down when nothing is happening and back off after a network problem.
 let WARM = null, WARM_MS = 30000, QUIET = 0;
@@ -472,7 +484,7 @@ async function checkChanged() {
     const r = await apiRaw('version');
     if (S.token !== tok) return;
     if (r && r.ok) {
-      if (S.ver && r.v !== S.ver) { S.ver = r.v; const before = seen(); if (S.role) CACHE.forEach(v => { v.t = 0; }); else CACHE.clear(); QUIET = 0; WARM_MS = 30000; await prefetch(true); noteDock(); const same = before !== '' && before === seen(); const typing = ROOT.activeElement && /^(TEXTAREA|INPUT)$/.test(ROOT.activeElement.tagName) && ROOT.activeElement.type !== 'checkbox'; if (!same && !typing && !S.openFind && ((S.role === 'admin' && !S.asFinder && S.tab === 'queue') || (S.role === 'finder' && (S.tab === 'mine' || S.tab === 'home')))) { if (S.role === 'admin' && SAVE.view && SAVE.view.alive()) await quietRefresh(); else render(); } }
+      if (S.ver && r.v !== S.ver) { S.ver = r.v; const before = seen(); if (S.role) CACHE.forEach(v => { v.t = 0; }); else CACHE.clear(); QUIET = 0; WARM_MS = 30000; await prefetch(true, true); noteDock(); const same = before !== '' && before === seen(); const typing = ROOT.activeElement && /^(TEXTAREA|INPUT)$/.test(ROOT.activeElement.tagName) && ROOT.activeElement.type !== 'checkbox'; if (!same && !typing && !S.openFind && ((S.role === 'admin' && !S.asFinder && S.tab === 'queue') || (S.role === 'finder' && (S.tab === 'mine' || S.tab === 'home')))) { if (S.role === 'admin' && SAVE.view && SAVE.view.alive()) await quietRefresh(); else render(); } }
       else { S.ver = r.v; QUIET++; WARM_MS = QUIET > 6 ? 90000 : QUIET > 2 ? 60000 : 30000; }
     } else if (r && r.error !== 'auth') WARM_MS = Math.min(WARM_MS * 2, 300000);
   } catch (e) { WARM_MS = Math.min(WARM_MS * 2, 300000); }
@@ -506,8 +518,8 @@ let SPEED_BOOT = null;   // how long each part of the last big load took inside 
 function noteSpeed(action, ms, ok) { SPEED.push({ a: action, ms: ms, ok: !!ok, t: Date.now() }); if (SPEED.length > 50) SPEED.shift(); }
 async function apiRaw(action, data) {
   const t0 = Date.now(), j = await apiRaw0(action, data);
-  noteSpeed(action === 'admin_boot' ? (data && data.full ? 'admin_boot (all)' : 'admin_boot (main)') : action, Date.now() - t0, j && j.ok);
-  if (j && j.timing && typeof j.timing === 'object') SPEED_BOOT = j.timing;
+  noteSpeed(action === 'admin_boot' ? (data && data.rest ? 'admin_boot (rest)' : 'admin_boot (main)') : action, Date.now() - t0, j && j.ok);
+  if (j && j.timing && typeof j.timing === 'object') SPEED_BOOT = Object.assign(action === 'admin_boot' && data && data.rest ? SPEED_BOOT || {} : {}, j.timing);
   return j;
 }
 // Google's script goes to sleep when nobody uses it and the first call after that is slow. A tiny "ping" as the sign-in screen opens (and when the page comes back to the front) wakes it before the first real tap.
@@ -574,7 +586,7 @@ function signedIn(role, j) {
   if (role === 'finder' && !j.adminActing && j.finderId) lsSet(HINT_KEY, { id: j.finderId, un: j.username || '' });
   if (role === 'finder') lsSet(KEEP_FINDER, j.keep && !j.adminActing ? { token: j.token, name: S.name, fid: S.finderId, expires: j.expires } : null);
   // The sign-in answer can carry the first screens, so the home screen draws from real data at once.
-  if (j.boot && j.boot.ok) { try { seedCache(j.boot); BOOT_IN_LOGIN = true; setTimeout(warmAllLeads, 300); } catch (e) { BOOT_IN_LOGIN = false; } }
+  if (j.boot && j.boot.ok) { try { const mainOnly = !!(j.boot.admin_finds && !j.boot.price_guide); if (mainOnly) LAST_MAIN = j.boot; seedCache(j.boot, mainOnly); BOOT_IN_LOGIN = true; setTimeout(warmAllLeads, 300); } catch (e) { BOOT_IN_LOGIN = false; } }
   render();
   seedFromSaved(); setTimeout(() => { prefetch(); pump(); startWarm(); reportFailures(); idleOcr(); }, BOOT_IN_LOGIN ? 100 : 400);
 }
@@ -4233,7 +4245,7 @@ function adminReviewNote(j) {
 // Settings > Email receipts: pick the sender from the Gmail "Send mail as" list, so a new business email needs no script update.
 // Speed check (admin Settings): the last 50 calls to the sheet from this page, worst first, with anything over 0.4 seconds flagged. Only the action name and the time are kept, in memory, never what was sent.
 function speedCard(box) {
-  const NAMES = { ping: 'ping (wake-up)', 'admin_boot (all)': 'reload all 12 admin screens', 'admin_boot (main)': 'reload the 5 main admin screens', finder_boot: 'load scout screens', version: 'change check' };
+  const NAMES = { ping: 'ping (wake-up)', 'admin_boot (all)': 'reload all 12 admin screens', 'admin_boot (rest)': 'reload the other 7 admin screens (runs beside the main 5)', 'admin_boot (main)': 'reload the 5 main admin screens', finder_boot: 'load scout screens', version: 'change check' };
   const card = h('div', { class: 'card' }, h('h3', null, 'Speed check'), h('div', { class: 'mute' }, 'How long each call to the sheet took since this page opened. Anything over 0.4 seconds is flagged. Screens opened from this device have no wait and are only counted.'));
   const out = h('div', { 'aria-live': 'polite' });
   const rows = () => {
@@ -4673,7 +4685,7 @@ function undoDecisions(before) {
 }
 function kick(ms) { if (SAVE.run) return; clearTimeout(SAVE.timer); SAVE.timer = setTimeout(drain, ms === undefined ? 400 : ms); }
 // After a save only the screens a lead change can affect are marked old. Before, every saved screen was thrown away (price guide, settings, announcements...), so the next tab tap waited on the sheet for no reason.
-function softStale() { CACHE.forEach((v, k) => { if (LEAD_SCREENS.indexOf(k.split('|')[0]) >= 0) v.t = 0; }); }
+function softStale() { CACHE.forEach((v, k) => { if (LEAD_SCREENS.indexOf(k.split('|')[0]) >= 0) v.t = staleT(); }); }
 async function drain() {
   if (SAVE.run || !SAVE.ops.length || !S.token || S.role !== 'admin') return;
   SAVE.run = true;
@@ -4800,9 +4812,7 @@ async function matchCheck() {
   const unseen = x => x && x.ok && Array.isArray(x.matches) ? x.matches.filter(m => matchSeen().indexOf(matchKey(m)) < 0) : [];
   let r = null, fresh = [];
   try {
-    r = await api('admin_matches');
-    // The copy on this device can be old: ask the sheet again before showing money that may already be confirmed elsewhere.
-    if (unseen(r).length) r = await api('admin_matches', undefined, true);
+    r = await api('admin_matches', undefined, true);   // a purchase was just matched: always ask the sheet, never the copy on the device
     fresh = unseen(r);
   } catch (e) { fresh = []; }
   if (!fresh.length || S.token !== tok || !matchAllowed()) return false;

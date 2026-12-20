@@ -652,7 +652,7 @@ function login_(body) {
 function withBoot_(r, body, role) {
   if (!r || r.ok !== true || !body || body.wantBoot !== true) return r;
   try {
-    if (role === 'admin') r.boot = adminBoot_({ role: 'admin', id: 'admin', actor: 'admin', actorId: 'admin', actingAs: '' }, { full: true });
+    if (role === 'admin') r.boot = adminBoot_({ role: 'admin', id: 'admin', actor: 'admin', actorId: 'admin', actingAs: '' }, { full: false });   // main five only; the page asks for the rest at the same time as other work
     else {
       const acting = r.adminActing === true, id = r.finderId;
       r.boot = finderBoot_({ role: 'finder', id: id, actor: acting ? 'admin' : 'finder', actorId: acting ? 'admin' : id, actingAs: acting ? id : '' });
@@ -2064,6 +2064,22 @@ function expRows_() {
   const at = k => t.keys.indexOf(k);
   return v.map((r, i) => ({ row: i + 2, id: String(r[at('rowid')] || ''), cents: cents_(String(r[at('amount')]).replace(/[$,\s]/g, '')), day: r[at('dateofpurchase')], values: r }));
 }
+// Speed: the Payouts screen only needs the scout rows (id starting "sp"), their amount and their day. This reads just those three columns once instead of every cell of the whole Expenses table (it used to read the whole table twice per Payouts load).
+function expLite_() {
+  const t = expTab_();
+  if (!t) return [];
+  const last = t.sheet.getLastRow();
+  if (last < 2) return [];
+  const ci = ['rowid', 'amount', 'dateofpurchase'].map(k => t.keys.indexOf(k));
+  const col = i => t.sheet.getRange(2, i + 1, last - 1, 1).getValues();
+  const ids = col(ci[0]), out = [];
+  const want = [];
+  for (let i = 0; i < ids.length; i++) { const id = String(ids[i][0] || ''); if (id.indexOf('sp') === 0) want.push(i); }
+  if (!want.length) return out;
+  const amt = col(ci[1]), day = col(ci[2]);
+  want.forEach(i => out.push({ row: i + 2, id: String(ids[i][0]), cents: cents_(String(amt[i][0]).replace(/[$,\s]/g, '')), day: day[i][0] }));
+  return out;
+}
 // Writes one new row at the next free line, the same way the dashboard adds an expense.
 function expAppend_(o) {
   const t = expTab_();
@@ -2181,13 +2197,14 @@ function adminScoutExtra_(c, body) {
 function scoutMonth_(finds) {
   const month = nowLocal_().date.slice(0, 7);
   const monthOf = v => { if (v instanceof Date) { try { return Utilities.formatDate(v, cfg_('timezone'), 'yyyy-MM'); } catch (e) { return v.toISOString().slice(0, 7); } } const m = /^(\d{1,2})\/\d{1,2}\/(\d{4})/.exec(String(v)); return m ? m[2] + '-' + ('0' + m[1]).slice(-2) : String(v).slice(0, 7); };
-  let inExp = 0;
-  try { expRows_().forEach(r => { if (r.id.indexOf('sp') === 0 && monthOf(r.day) === month) inExp += r.cents; }); } catch (e) { }
+  let inExp = 0, er = [];
+  try { er = expLite_(); } catch (e) { }
+  try { er.forEach(r => { if (monthOf(r.day) === month) inExp += r.cents; }); } catch (e) { }
   const inCost = finds.reduce((a, r) => a + (r['Purchased'] === 'yes' && !r['Pay Expense ID'] && r['Paid At'] && localDay_(r['Paid At']).slice(0, 7) === month ? cents_(r['Pay Amount']) : 0), 0);
   // Day-by-day history for the Payouts charts (added only; the month totals above are unchanged). [yyyy-MM-dd, dollars] pairs.
   const dayOf = v => { if (v instanceof Date) { try { return Utilities.formatDate(v, cfg_('timezone'), 'yyyy-MM-dd'); } catch (e) { return v.toISOString().slice(0, 10); } } const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(String(v)); return m ? m[3] + '-' + ('0' + m[1]).slice(-2) + '-' + ('0' + m[2]).slice(-2) : String(v).slice(0, 10); };
   const expSeries = [], costSeries = [];
-  try { expRows_().forEach(r => { if (r.id.indexOf('sp') === 0 && r.cents) expSeries.push([dayOf(r.day), r.cents / 100]); }); } catch (e) { }
+  try { er.forEach(r => { if (r.cents) expSeries.push([dayOf(r.day), r.cents / 100]); }); } catch (e) { }
   try { finds.forEach(r => { if (r['Purchased'] === 'yes' && !r['Pay Expense ID'] && r['Paid At'] && cents_(r['Pay Amount'])) costSeries.push([localDay_(r['Paid At']), cents_(r['Pay Amount']) / 100]); }); } catch (e) { }
   return { month: month, expenses: inExp / 100, deviceCost: inCost / 100, expSeries: expSeries, costSeries: costSeries };
 }
@@ -3849,6 +3866,15 @@ function finderBoot_(c) { return { ok: true, announcements: announcements_(c), m
 function adminBoot_(c, body) {
   // Each part is timed (milliseconds, sent back as "timing") so the Speed check card can show which part of a big load is slow.
   const tm = {}, T = (k, fn) => { const t0 = Date.now(); const v = fn(); tm[k] = Date.now() - t0; return v; };
+  // rest:true = only the other screens (price guide, news, pictures, rates, alerts, matches, settings, blocked, full lead list). The page asks for this and the main five at the same time, so a full load takes as long as the slower of the two instead of both added together.
+  if (body && body.rest === true) {
+    const o = { ok: true, timing: tm }, add2 = (k, fn) => { try { const v = T(k, fn); if (v && v.ok) o[k] = v; } catch (e) { } };
+    add2('admin_finds_all', () => adminFinds_({ status: '' }));
+    add2('price_guide', () => priceGuideFor_(c)); add2('announcements', () => announcements_(c)); add2('admin_avatars', () => adminAvatars_());
+    add2('admin_rates', () => adminRates_()); add2('admin_alerts', () => adminAlerts_()); add2('admin_matches', () => adminMatches_());
+    add2('admin_settings', () => adminSettings_()); add2('admin_blocked', () => adminBlocked_());
+    return o;
+  }
   const pay = T('payouts', () => adminPayouts_()), out = { ok: true, admin_finds: T('finds', () => adminFinds_({ status: 'Pending' })), admin_avail: T('avail', () => adminAvail_()), admin_payouts: pay, admin_scoreboard: T('scoreboard', () => adminScoreboard_(pay)), admin_finders: T('finders', () => adminFinders_()), timing: tm };
   if (!(body && body.full === true)) return out;
   // Everything your screens need, in one request (the site then works from this copy, like the My Money site). Each part is optional: one that fails is just left out and loads on its own.

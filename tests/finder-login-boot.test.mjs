@@ -32,11 +32,16 @@ t('a sign-in that does not ask gets no extra data (old pages are unchanged)', ()
   assert.equal(w.ok, true); assert.equal(w.boot, undefined);
 });
 
-t('an admin sign-in that asks gets the full set of admin screens', () => {
+t('an admin sign-in that asks gets the main five admin screens, and the other screens come from a second request', () => {
   const s = setup();
   const r = s.env.post({ action: 'admin_login', password: 'correct-horse-battery', wantBoot: true });
   assert.equal(r.ok, true); assert.equal(r.boot && r.boot.ok, true);
-  for (const k of ['admin_finds', 'admin_payouts', 'admin_finders', 'admin_finds_all', 'price_guide']) assert.ok(r.boot[k], 'missing ' + k);
+  for (const k of ['admin_finds', 'admin_payouts', 'admin_finders', 'admin_avail', 'admin_scoreboard']) assert.ok(r.boot[k], 'missing ' + k);
+  assert.equal(r.boot.price_guide, undefined);
+  const rest = s.env.post({ action: 'admin_boot', token: r.token, rest: true });
+  assert.equal(rest.ok, true);
+  for (const k of ['admin_finds_all', 'price_guide']) assert.ok(rest[k], 'missing ' + k);
+  assert.equal(rest.admin_payouts, undefined);
 });
 
 t('a wrong password never gets data, even when it asks', () => {

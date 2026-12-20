@@ -87,4 +87,16 @@ await t('the timing the script sends back for a big load is kept for the Speed c
   await R.api('admin_boot', {}).catch(() => { });
   assert.ok(R.SPEED.some(x => x.a === 'admin_boot (main)'));
 });
+await t('on the admin side a changed list opens at once from the copy on the device and is refreshed behind it', async () => {
+  R.S.role = 'admin'; R.S.asFinder = false;
+  answers.admin_payouts = { ok: true, finders: [1] }; await R.api('admin_payouts', undefined, true); calls.length = 0;
+  R.softStale();
+  answers.admin_payouts = { ok: true, finders: [1, 2] };
+  const a = await R.api('admin_payouts');
+  assert.deepEqual(JSON.parse(JSON.stringify(a.finders)), [1]);                   // no wait on the sheet
+  await new Promise(r => setTimeout(r, 30));
+  assert.deepEqual(calls, ['admin_payouts']);                                       // refreshed quietly
+  const b = await R.api('admin_payouts');
+  assert.deepEqual(JSON.parse(JSON.stringify(b.finders)), [1, 2]);
+});
 console.log(n + ' tests passed');
