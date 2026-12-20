@@ -1338,6 +1338,11 @@ input[type=search]{width:100%}
 .card .hint{color:var(--muted);font-size:12.5px}
 .kpi{display:flex;flex-direction:column;gap:6px;text-align:left;width:100%;position:relative}
 button.kpi{cursor:pointer}
+.kpi .xp{position:absolute;top:14px;right:14px;width:16px;height:16px;color:var(--muted);opacity:.55;transition:opacity .2s ease,transform .28s cubic-bezier(.34,1.56,.64,1);pointer-events:none}
+.kpi .xp svg{width:100%;height:100%;display:block}
+.kpi:has(.xp) .lab{padding-right:20px}
+button.kpi:hover .xp,button.kpi:focus-visible .xp{opacity:1;transform:translate(2px,-2px)}
+@media (prefers-reduced-motion:reduce){.kpi .xp{transition:none}button.kpi:hover .xp,button.kpi:focus-visible .xp{transform:none}}
 button.kpi:hover{border-color:var(--accent)}
 .kpi .lab{color:var(--muted);font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:6px}
 .kpi .val{font-size:28px;font-weight:800;letter-spacing:-.03em;line-height:1.1}
@@ -3762,8 +3767,8 @@ function deltaChip(d,inverse){
 }
 function kpi(o){
   const tag=o.act?'button':'div';
-  return `<${tag} class="card kpi" ${o.act?`data-act="${o.act}" data-v="${o.v||''}" data-k="${o.k||''}"`:''} ${o.tip?`data-tip="${esc(o.tip)}"`:''}>
-    <span class="lab">${esc(o.label)}</span><span class="val">${o.val}</span>
+  return `<${tag} class="card kpi" ${o.act?`data-act="${o.act}" data-v="${o.v||''}" data-k="${o.k||''}"`:''} ${o.act==='kdet'?'aria-haspopup="dialog"':''} ${o.tip?`data-tip="${esc(o.tip)}"`:''}>
+    ${o.act==='kdet'?`<i class="xp" aria-hidden="true">${P('<path d="M7 17L17 7M9 7h8v8"/>')}</i>`:''}<span class="lab">${esc(o.label)}</span><span class="val">${o.val}</span>
     <span class="foot"><span>${o.delta!==undefined?deltaChip(o.delta,o.inverse):''}${o.sub?`<span class="sub"> ${o.sub}</span>`:''}</span>${spark(o.spark)}</span></${tag}>`;
 }
 function card(title,body,right='',cls=''){return `<section class="card ${cls}"><header><h3>${title}</h3>${right}</header>${body}</section>`}
@@ -5587,10 +5592,10 @@ function vReselling(){
   const oiSub=plural(rs.sold.length,'sale')+(oi.loan!==0?` · <span style="color:${oiC.loan}">${oi.loan>0?'+':'−'}${mny(Math.abs(oi.loan))} loans</span>`:'')+(oi.dep!==0?` · <span style="color:${oiC.dep}">+${mny(oi.dep)} deposits</span>`:'');
   const note=rs.sold.length<3?`<div class="note">${rs.sold.length===0?'No sales in this range yet.':'Only '+plural(rs.sold.length,'sale')+' in this range, so take the averages with a grain of salt.'} Try a longer range.</div>`:'';
   const kProfit=oiShow
-      ?kpi({label:'Total profit',val:SM(rs.profit+oi.total),delta:dlt(rs.profit+oi.total,rs.prevProfit+oi.pTotal),spark:rs.spark,sub:oiSub,tip:'Reselling profit (sale price − purchase price) plus loan profit/loss and forfeited deposits in the range. The coloured parts underneath are not from reselling.'})
-      :kpi({label:'Profit',val:SM(rs.profit),delta:dlt(rs.profit,rs.prevProfit),spark:rs.spark,sub:plural(rs.sold.length,'sale'),tip:'Sale price − purchase price, summed over items sold in the range.'});
-  const kDays=kpi({label:'Days to sell',val:rs.days==null?(rs.sold.length?'—':'0 days'):Math.round(rs.days)+' days',delta:dlt(rs.days,rs.prevDays),inverse:true,sub:'average',tip:'Days from purchase date to sale date. Shorter is better, so a drop shows in green.'});
-  const kSell=kpi({label:'Sell-through',val:rs.sellThrough==null?'0%':pct(rs.sellThrough),sub:'all-time, sold ÷ bought',tip:'Share of everything you ever bought that has sold. Not limited to the date range.'});
+      ?kpi({act:'kdet',v:'profit',label:'Total profit',val:SM(rs.profit+oi.total),delta:dlt(rs.profit+oi.total,rs.prevProfit+oi.pTotal),spark:rs.spark,sub:oiSub,tip:'Reselling profit (sale price − purchase price) plus loan profit/loss and forfeited deposits in the range. The coloured parts underneath are not from reselling.'})
+      :kpi({act:'kdet',v:'profit',label:'Profit',val:SM(rs.profit),delta:dlt(rs.profit,rs.prevProfit),spark:rs.spark,sub:plural(rs.sold.length,'sale'),tip:'Sale price − purchase price, summed over items sold in the range.'});
+  const kDays=kpi({act:'kdet',v:'days',label:'Days to sell',val:rs.days==null?(rs.sold.length?'—':'0 days'):Math.round(rs.days)+' days',delta:dlt(rs.days,rs.prevDays),inverse:true,sub:'average',tip:'Days from purchase date to sale date. Shorter is better, so a drop shows in green.'});
+  const kSell=kpi({act:'kdet',v:'sell',label:'Sell-through',val:rs.sellThrough==null?'0%':pct(rs.sellThrough),sub:'all-time, sold ÷ bought',tip:'Share of everything you ever bought that has sold. Not limited to the date range.'});
   let html;
   if(v==='all'){
     const st=inventoryStats(D),old=st.buckets[3].items;
@@ -5616,11 +5621,11 @@ function vReselling(){
     html=`${rvHead(v,k)}${note}
   <div class="grid g6">
     ${kProfit}
-    ${kpi({label:'Revenue',val:M(rs.revenue),delta:dlt(rs.revenue,rs.prevRevenue),sub:'sales total',tip:'Total sale prices in the range.'})}
-    ${kpi({label:'Average ROI',val:rs.sold.length?pct(rs.roi):'0%',delta:dlt(rs.roi,rs.prevRoi),sub:'per flip',tip:'Profit ÷ purchase price, averaged per item.'})}
+    ${kpi({act:'kdet',v:'revenue',label:'Revenue',val:M(rs.revenue),delta:dlt(rs.revenue,rs.prevRevenue),sub:'sales total',tip:'Total sale prices in the range.'})}
+    ${kpi({act:'kdet',v:'roi',label:'Average ROI',val:rs.sold.length?pct(rs.roi):'0%',delta:dlt(rs.roi,rs.prevRoi),sub:'per flip',tip:'Profit ÷ purchase price, averaged per item.'})}
     ${kDays}
     ${kSell}
-    ${kpi({label:'Win rate',val:rs.sold.length?pct(rs.win):'0%',sub:'sales with profit',tip:'Share of sales in the range that made money.'})}
+    ${kpi({act:'kdet',v:'win',label:'Win rate',val:rs.sold.length?pct(rs.win):'0%',sub:'sales with profit',tip:'Share of sales in the range that made money.'})}
   </div>
   <div class="grid g2">
     ${card('Cumulative profit',chartBox('cum'),'<span class="hint">Each point is one sale</span>')}
@@ -5656,6 +5661,79 @@ function vReselling(){
   }};
 }
 function flipList(a){return `<div class="list">${a.map(i=>`<button class="li" data-act="open" data-id="${i.id}"><span class="tx"><b>${esc(i.name)}</b><span>${fdy(i.sellDate)}${i.days!=null?' · '+plural(i.days,'day'):''}</span></span><span class="rt ${i.profit>=0?'pos':'neg'}">${SM(i.profit)}</span></button>`).join('')}</div>`}
+/* ----- Reselling tiles: tap a tile to see what is behind the number. Read-only, uses the same range and type filter as the page. ----- */
+const KDET={profit:'Profit',revenue:'Revenue',roi:'Average ROI',days:'Days to sell',sell:'Sell-through',win:'Win rate'};
+function tileDetail(key){
+  const D=store.D,R=RG(),rs=resellingStats(D,R,S.kind),sold=rs.sold,n=sold.length;
+  const sec=(t,b)=>`<h3 style="margin:18px 0 6px">${t}</h3>${b}`;
+  const none='<div class="empty">No sales in this range yet.</div>';
+  const rangeTxt=fdy(R.start)+' to '+fdy(R.end)+(S.kind!=='All'?' · '+esc(kindWord(S.kind)):'');
+  const itemList=(a,rt,sub)=>a.length?`<div class="list">${a.map(i=>`<button class="li" data-act="open" data-id="${esc(i.id)}"><span class="tx"><b>${esc(i.name)}</b><span>${sub(i)}</span></span><span class="rt">${rt(i)}</span></button>`).join('')}</div>`:'<div class="empty">Nothing here.</div>';
+  const byKind=f=>['Phone','PC','Accessory'].map(k=>({k,g:sold.filter(i=>i.kind===k)})).filter(x=>x.g.length).map(x=>f(x.k,x.g));
+  const dsub=i=>fdy(i.sellDate)+(i.days!=null?' · '+plural(i.days,'day'):'');
+  const med=(a,f)=>median(a.map(f));
+  let val='',chip='',prev='',how='',rows=[],body='';
+  if(key==='profit'){
+    let oi={loan:0,dep:0,total:0,pTotal:0};
+    try{if(S.kind==='All')oi=otherIncomeRange(otherIncomeEvents(owedModel(store.base||store.raw)),R)}catch(e){}
+    const withOi=oi.loan!==0||oi.dep!==0||oi.pTotal!==0;
+    const cur=rs.profit+(withOi?oi.total:0),pv=rs.prevProfit+(withOi?oi.pTotal:0);
+    val=SM(cur);chip=deltaChip(dlt(cur,pv));prev=SM(pv);
+    how='Sale price minus purchase price, added up for every item sold in this range.';
+    rows=[['Sales',String(n)],['Average per sale',n?SM(rs.profit/n):null],['Median per sale',n?SM(med(sold,i=>i.profit)):null]];
+    if(withOi)rows.push(['Reselling only',SM(rs.profit)],['Loans',oi.loan!==0?SM(oi.loan):null],['Forfeited deposits',oi.dep!==0?SM(oi.dep):null]);
+    body=n?sec('By type',bars(byKind((k,g)=>({k,v:sum(g,i=>i.profit),n:g.length})),{fmt:x=>`${SM(x.v)}<small>${x.n} sold</small>`,share:false}))
+      +(rs.months.length>1?sec('By month',bars(rs.months.map((b,i)=>({k:b.label,v:rs.perM[i]})),{fmt:x=>SM(x.v),share:false})):'')
+      +sec('Best flips',flipList(rs.best))+sec('Worst flips',flipList(rs.worst)):none;
+  }else if(key==='revenue'){
+    const rev=rs.revenue,cost=sum(sold,i=>i.buyPrice);
+    val=M(rev);chip=deltaChip(dlt(rev,rs.prevRevenue));prev=M(rs.prevRevenue);
+    how='Total sale prices for items sold in this range. This is money in, before subtracting what you paid.';
+    rows=[['Sales',String(n)],['Average sale price',n?M(rev/n):null],['Paid for these items',n?M(cost):null],['Kept as profit',n&&rev?pct(rs.profit/rev):null]];
+    body=n?sec('By type',bars(byKind((k,g)=>({k,v:sum(g,i=>i.sellPrice),n:g.length})),{fmt:x=>`${M(x.v)}<small>${x.n} sold</small>`,share:true}))
+      +sec('Biggest sales',itemList([...sold].sort((a,b)=>b.sellPrice-a.sellPrice).slice(0,5),i=>M(i.sellPrice),dsub)):none;
+  }else if(key==='roi'){
+    val=n?pct(rs.roi):'0%';chip=deltaChip(dlt(rs.roi,rs.prevRoi));prev=rs.prevRoi==null?null:pct(rs.prevRoi);
+    how='Profit divided by purchase price for each item, then averaged. A $100 item that earns $38 is 38%.';
+    const cost=sum(sold,i=>i.buyPrice),withRoi=sold.filter(i=>i.roi!=null);
+    rows=[['Sales',String(n)],['Median ROI',n?pct(med(sold,i=>i.roi)):null],['Overall (profit ÷ total paid)',n&&cost?pct(rs.profit/cost):null]];
+    const sr=[...withRoi].sort((a,b)=>b.roi-a.roi);
+    body=n?sec('By type',bars(byKind((k,g)=>({k,v:avg(g,i=>i.roi)||0,n:g.length})),{fmt:x=>`${pct(x.v)}<small>${x.n} sold</small>`,share:false}))
+      +sec('Highest ROI',itemList(sr.slice(0,5),i=>pct(i.roi),dsub))
+      +sec('Lowest ROI',itemList(sr.slice(-5).reverse(),i=>pct(i.roi),dsub)):none;
+  }else if(key==='days'){
+    const dd=sold.filter(i=>i.days!=null),sd=[...dd].sort((a,b)=>a.days-b.days);
+    val=rs.days==null?(n?'—':'0 days'):Math.round(rs.days)+' days';chip=deltaChip(dlt(rs.days,rs.prevDays),true);prev=rs.prevDays==null?null:Math.round(rs.prevDays)+' days';
+    how='Days from purchase date to sale date. Shorter is better, so a drop shows in green.';
+    rows=[['Sales with both dates',String(dd.length)],['Median',dd.length?Math.round(med(dd,i=>i.days))+' days':null],['Fastest',sd.length?plural(sd[0].days,'day'):null],['Slowest',sd.length?plural(sd[sd.length-1].days,'day'):null]];
+    const bk=[['Within a week',0,7],['8–14 days',8,14],['15–30 days',15,30],['31–60 days',31,60],['61+ days',61,1e9]].map(([k,a,b])=>({k,v:dd.filter(i=>i.days>=a&&i.days<=b).length}));
+    body=dd.length?sec('How long they took',bars(bk,{fmt:x=>plural(x.v,'sale'),share:false}))
+      +sec('By type',bars(byKind((k,g)=>({k,v:avg(g,i=>i.days)||0,n:g.length})),{fmt:x=>`${Math.round(x.v)} days<small>${x.n} sold</small>`,share:false}))
+      +sec('Fastest sales',itemList(sd.slice(0,5),i=>plural(i.days,'day'),i=>fdy(i.sellDate)+' · '+SM(i.profit)))
+      +sec('Slowest sales',itemList(sd.slice(-5).reverse(),i=>plural(i.days,'day'),i=>fdy(i.sellDate)+' · '+SM(i.profit))):none;
+  }else if(key==='sell'){
+    const all=rs.all,soldAll=all.filter(i=>i.sold),left=all.filter(i=>!i.sold);
+    val=rs.sellThrough==null?'0%':pct(rs.sellThrough);prev=null;
+    how='Share of everything you ever bought that has sold. It is not limited to the date range.';
+    rows=[['Bought, all time',String(all.length)],['Sold',String(soldAll.length)],['Still in stock',String(left.length)]];
+    const bk=['Phone','PC','Accessory'].map(k=>({k,a:all.filter(i=>i.kind===k)})).filter(x=>x.a.length).map(x=>({k:x.k,v:x.a.filter(i=>i.sold).length/x.a.length,n:x.a.length,s:x.a.filter(i=>i.sold).length}));
+    body=(bk.length?sec('By type',bars(bk,{fmt:x=>`${pct(x.v)}<small>${x.s} of ${x.n}</small>`,share:false})):'')
+      +sec('Oldest unsold',left.length?itemList([...left].sort((a,b)=>(b.age??0)-(a.age??0)).slice(0,5),i=>i.age==null?'—':plural(i.age,'day'),i=>esc(i.kind)+' · '+M(i.cashSpent!=null?i.cashSpent:i.buyPrice)):'<div class="empty">Everything you bought has sold.</div>');
+  }else{
+    const w=sold.filter(i=>i.profit>0),l=sold.filter(i=>i.profit<0),e=n-w.length-l.length;
+    val=n?pct(rs.win):'0%';prev=null;
+    how='Share of sales in this range that made money.';
+    rows=[['Made money',String(w.length)],['Lost money',String(l.length)],['Broke even',e?String(e):null],['Average win',w.length?SM(avg(w,i=>i.profit)):null],['Average loss',l.length?SM(avg(l,i=>i.profit)):null]];
+    body=n?sec('By type',bars(byKind((k,g)=>({k,v:g.filter(i=>i.profit>0).length/g.length,n:g.length,w:g.filter(i=>i.profit>0).length})),{fmt:x=>`${pct(x.v)}<small>${x.w} of ${x.n}</small>`,share:false}))
+      +sec('Biggest losses',l.length?flipList([...l].sort((a,b)=>a.profit-b.profit).slice(0,5)):'<div class="empty">No losing flips in this range.</div>'):none;
+  }
+  const all=[['This range',val,true],...(prev!=null?[['Previous '+plural(R.len,'day'),prev]]:[]),...rows];
+  return `<aside class="drawer" role="dialog" aria-modal="true" aria-label="${KDET[key]} details">
+    <div class="dh"><div><span class="pill acc">${KDET[key]}</span><h2 style="margin-top:8px">${rangeTxt}</h2></div><button class="ibtn" data-act="close" aria-label="Close" data-focus>${ICON.x}</button></div>
+    <div class="big">${val}${chip?` <span style="font-size:14px;font-weight:600">${chip}</span>`:''}</div>
+    <p class="hint" style="color:var(--muted);margin:-6px 0 12px">${how}</p>
+    ${kv(all.map(r=>[r[0],r[1],true]))}${body}</aside>`;
+}
 function itemRows(onlySold){
   const D=store.D,R=RG();let a=D.items.filter(i=>S.kind==='All'||i.kind===S.kind);
   if(onlySold||S.rstat==='Sold')a=a.filter(i=>i.sold&&inR(i.sellDate,R.start,R.end));
@@ -8651,6 +8729,7 @@ document.addEventListener('click',e=>{
     case 'palette':openPalette();break;
     case 'help':openHelp();break;
     case 'close':closeOverlay();break;
+    case 'kdet':{if(KDET[d.v])openOverlay(tileDetail(d.v));break}
     case 'copysum':copyText(d.v,'Summary copied');break;
     case 'listing':{const rec=store.D&&store.D.byId.get(d.id);if(rec&&rec.type==='item'){if($('#overlay .palbox'))closeOverlay();openListing(lgSrcFromItem(rec.o))}break}
     case 'listingnow':if(LG_LAST)openListing(lgSrcFromValues(LG_LAST.form,LG_LAST.values));break;
