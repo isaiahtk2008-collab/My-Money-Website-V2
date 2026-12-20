@@ -1525,6 +1525,13 @@ label:has(>input.sw){display:inline-flex;align-items:center;gap:10px;cursor:poin
   .drawer{height:auto;max-height:88vh;border-left:0;border-top:var(--ap3-w,1px) solid var(--ap3-lc,var(--line));border-radius:22px 22px 0 0;animation:rise .22s ease}
 }
 @keyframes rise{from{transform:translateY(24px);opacity:0}}
+/* KPI card details: one centered popup at one fixed size on every card. Long content scrolls inside it. */
+.overlay.kpop{justify-content:center;align-items:center;padding:16px}
+.overlay.kpop .drawer{width:min(1272px,100%);height:min(722px,100%);max-height:none;flex:none;border:var(--ap3-w,1px) solid var(--ap3-lc,var(--line));border-radius:22px;box-shadow:0 24px 70px rgba(0,0,0,.5);animation:kpop .24s cubic-bezier(.34,1.56,.64,1)}
+@keyframes kpop{from{opacity:0;transform:translateY(10px) scale(.97)}}
+@media (prefers-reduced-motion:reduce){.overlay.kpop .drawer{animation:none}}
+.kp-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:0 32px}
+@media (min-width:900px){.kp-grid{grid-template-columns:minmax(0,1fr) minmax(0,1.35fr)}.kp-grid .kp-r>h3:first-child{margin-top:0!important}}
 .dh{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;margin-bottom:14px}
 .dh h2{font-size:19px;font-weight:800;letter-spacing:-.02em;text-wrap:balance}
 .big{font-size:32px;font-weight:800;letter-spacing:-.03em;margin:4px 0 14px}
@@ -5604,11 +5611,11 @@ function vReselling(){
     html=`${rvHead(v,k)}${note}
   <div class="grid g6">
     ${kProfit}
-    ${kpi({label:'Cash tied up',val:M(st.cash),sub:'in unsold items',tip:st.tradeValue>0?'Real cash paid for everything still in stock. Trade-in value is not counted as cash.':'Sum of purchase prices for everything still in stock.'})}
+    ${kpi({act:'kdet',v:'cash',label:'Cash tied up',val:M(st.cash),sub:'in unsold items',tip:st.tradeValue>0?'Real cash paid for everything still in stock. Trade-in value is not counted as cash.':'Sum of purchase prices for everything still in stock.'})}
     ${kSell}
     ${kDays}
-    ${kpi({label:'Items in stock',val:String(st.stock.length),sub:['Phone','PC','Accessory'].map(x=>st.stock.filter(i=>i.kind===x).length+' '+kindWord(x).toLowerCase()).join(' · ')+(st.pending.length?' · '+st.pending.length+' pending':''),tip:st.pending.length?'Everything you own that is unsold. Pending items have an open deposit, so '+st.available.length+' are available to sell.':undefined})}
-    ${kpi({label:'Average age',val:st.avgAge==null?(st.stock.length?'—':'0 days'):Math.round(st.avgAge)+' days',sub:'of unsold items',tip:'Days from purchase date to today.'})}
+    ${kpi({act:'kdet',v:'stock',label:'Items in stock',val:String(st.stock.length),sub:['Phone','PC','Accessory'].map(x=>st.stock.filter(i=>i.kind===x).length+' '+kindWord(x).toLowerCase()).join(' · ')+(st.pending.length?' · '+st.pending.length+' pending':''),tip:st.pending.length?'Everything you own that is unsold. Pending items have an open deposit, so '+st.available.length+' are available to sell.':undefined})}
+    ${kpi({act:'kdet',v:'age',label:'Average age',val:st.avgAge==null?(st.stock.length?'—':'0 days'):Math.round(st.avgAge)+' days',sub:'of unsold items',tip:'Days from purchase date to today.'})}
   </div>
   ${tradeLines(st.cash,st.tradeValue)}
   ${attn}
@@ -5662,7 +5669,7 @@ function vReselling(){
 }
 function flipList(a){return `<div class="list">${a.map(i=>`<button class="li" data-act="open" data-id="${i.id}"><span class="tx"><b>${esc(i.name)}</b><span>${fdy(i.sellDate)}${i.days!=null?' · '+plural(i.days,'day'):''}</span></span><span class="rt ${i.profit>=0?'pos':'neg'}">${SM(i.profit)}</span></button>`).join('')}</div>`}
 /* ----- Reselling tiles: tap a tile to see what is behind the number. Read-only, uses the same range and type filter as the page. ----- */
-const KDET={profit:'Profit',revenue:'Revenue',roi:'Average ROI',days:'Days to sell',sell:'Sell-through',win:'Win rate'};
+const KDET={profit:'Profit',revenue:'Revenue',roi:'Average ROI',days:'Days to sell',sell:'Sell-through',win:'Win rate',cash:'Cash tied up',stock:'Items in stock',age:'Average age'};
 function tileDetail(key){
   const D=store.D,R=RG(),rs=resellingStats(D,R,S.kind),sold=rs.sold,n=sold.length;
   const sec=(t,b)=>`<h3 style="margin:18px 0 6px">${t}</h3>${b}`;
@@ -5672,8 +5679,39 @@ function tileDetail(key){
   const byKind=f=>['Phone','PC','Accessory'].map(k=>({k,g:sold.filter(i=>i.kind===k)})).filter(x=>x.g.length).map(x=>f(x.k,x.g));
   const dsub=i=>fdy(i.sellDate)+(i.days!=null?' · '+plural(i.days,'day'):'');
   const med=(a,f)=>median(a.map(f));
-  let val='',chip='',prev='',how='',rows=[],body='';
-  if(key==='profit'){
+  let val='',chip='',prev='',how='',rows=[],body='',lead='This range',head=rangeTxt;
+  if(key==='cash'||key==='stock'||key==='age'){
+    /* Stock numbers are as of today and ignore the date range and the type filter, same as the cards themselves. */
+    const st=inventoryStats(D),stk=st.stock,old=st.buckets[3].items,cashOf=i=>i.cashSpent!=null?i.cashSpent:i.buyPrice;
+    const oldCash=Math.round(sum(old,cashOf)*100)/100;
+    const kinds=['Phone','PC','Accessory'].map(k=>({k,g:stk.filter(i=>i.kind===k)})).filter(x=>x.g.length);
+    const ageBars=sec('How long things have been sitting',bars(st.buckets.map(b=>({k:b.l,v:b.items.length})),{fmt:x=>plural(x.v,'item'),share:false}));
+    const ageSub=i=>esc(i.kind)+' · '+(i.age==null?'no date':plural(i.age,'day')+' in stock');
+    const oldest=[...stk].filter(i=>i.age!=null).sort((a,b)=>b.age-a.age).slice(0,5);
+    const attn=old.length?`<div class="note" style="max-width:none;margin-top:18px"><b>Needs attention:</b> ${plural(old.length,'item')} ${old.length===1?'is':'are'} 61+ days old and ${old.length===1?'holds':'hold'} ${M(oldCash)} of your cash.</div>`:'';
+    const nostock='<div class="empty">Nothing in stock right now.</div>';
+    lead='Right now';head='Unsold items · as of today';
+    if(key==='cash'){
+      val=M(st.cash);
+      how=st.tradeValue>0?'Real cash paid for everything still in stock. Trade-in value is not counted as cash.':'What you paid for everything still in stock.';
+      rows=[['Items unsold',String(stk.length)],['Average per item',stk.length?M(st.cash/stk.length):null],['Held 61+ days',old.length?M(oldCash)+' · '+plural(old.length,'item'):null],['Pending (open deposit)',st.pending.length?plural(st.pending.length,'item'):null],['Trade-in value (not cash)',st.tradeValue>0?M(st.tradeValue):null]];
+      body=stk.length?sec('By type',bars(kinds.map(x=>({k:x.k,v:sum(x.g,cashOf),n:x.g.length})),{fmt:x=>`${M(x.v)}<small>${plural(x.n,'item')}</small>`,share:true}))
+        +sec('Most cash tied up',itemList([...stk].sort((a,b)=>(cashOf(b)||0)-(cashOf(a)||0)).slice(0,5),i=>M(cashOf(i)),ageSub))+attn:nostock;
+    }else if(key==='stock'){
+      val=String(stk.length);
+      how=st.pending.length?'Everything you own that is unsold. Pending items have an open deposit, so '+st.available.length+' are available to sell.':'Everything you own that is unsold.';
+      rows=[...kinds.map(x=>[kindWord(x.k),String(x.g.length)]),['Pending',st.pending.length?String(st.pending.length):null],['Available to sell',String(st.available.length)]];
+      body=stk.length?sec('By type',bars(kinds.map(x=>({k:x.k,v:x.g.length})),{fmt:x=>plural(x.v,'item'),share:false}))+ageBars
+        +sec('Oldest in stock',itemList(oldest,i=>plural(i.age,'day'),i=>esc(i.kind)+' · paid '+M(cashOf(i))))+attn:nostock;
+    }else{
+      val=st.avgAge==null?(stk.length?'—':'0 days'):Math.round(st.avgAge)+' days';
+      how='Days from purchase date to today, averaged over unsold items.';
+      const ages=stk.filter(i=>i.age!=null).map(i=>i.age);
+      rows=[['Unsold items',String(stk.length)],['Median age',ages.length?Math.round(median(ages))+' days':null],['Oldest',ages.length?plural(Math.max(...ages),'day'):null],['Newest',ages.length?plural(Math.min(...ages),'day'):null],['61+ days old',old.length?plural(old.length,'item'):null]];
+      body=stk.length?ageBars+sec('By type',bars(kinds.map(x=>({k:x.k,v:avg(x.g,i=>i.age)||0,n:x.g.length})),{fmt:x=>`${Math.round(x.v)} days<small>${plural(x.n,'item')}</small>`,share:false}))
+        +sec('Oldest in stock',itemList(oldest,i=>plural(i.age,'day'),i=>esc(i.kind)+' · paid '+M(cashOf(i))))+attn:nostock;
+    }
+  }else if(key==='profit'){
     let oi={loan:0,dep:0,total:0,pTotal:0};
     try{if(S.kind==='All')oi=otherIncomeRange(otherIncomeEvents(owedModel(store.base||store.raw)),R)}catch(e){}
     const withOi=oi.loan!==0||oi.dep!==0||oi.pTotal!==0;
@@ -5727,12 +5765,13 @@ function tileDetail(key){
     body=n?sec('By type',bars(byKind((k,g)=>({k,v:g.filter(i=>i.profit>0).length/g.length,n:g.length,w:g.filter(i=>i.profit>0).length})),{fmt:x=>`${pct(x.v)}<small>${x.w} of ${x.n}</small>`,share:false}))
       +sec('Biggest losses',l.length?flipList([...l].sort((a,b)=>a.profit-b.profit).slice(0,5)):'<div class="empty">No losing flips in this range.</div>'):none;
   }
-  const all=[['This range',val,true],...(prev!=null?[['Previous '+plural(R.len,'day'),prev]]:[]),...rows];
+  const all=[...(lead==='Right now'?[]:[[lead,val,true]]),...(prev!=null?[['Previous '+plural(R.len,'day'),prev]]:[]),...rows];
   return `<aside class="drawer" role="dialog" aria-modal="true" aria-label="${KDET[key]} details">
-    <div class="dh"><div><span class="pill acc">${KDET[key]}</span><h2 style="margin-top:8px">${rangeTxt}</h2></div><button class="ibtn" data-act="close" aria-label="Close" data-focus>${ICON.x}</button></div>
+    <div class="dh"><div><span class="pill acc">${KDET[key]}</span><h2 style="margin-top:8px">${head}</h2></div><button class="ibtn" data-act="close" aria-label="Close" data-focus>${ICON.x}</button></div>
+    <div class="kp-grid"><div class="kp-l">
     <div class="big">${val}${chip?` <span style="font-size:14px;font-weight:600">${chip}</span>`:''}</div>
     <p class="hint" style="color:var(--muted);margin:-6px 0 12px">${how}</p>
-    ${kv(all.map(r=>[r[0],r[1],true]))}${body}</aside>`;
+    ${kv(all.map(r=>[r[0],r[1],true]))}</div><div class="kp-r">${body}</div></div></aside>`;
 }
 function itemRows(onlySold){
   const D=store.D,R=RG();let a=D.items.filter(i=>S.kind==='All'||i.kind===S.kind);
@@ -5746,9 +5785,9 @@ function itemRows(onlySold){
 function inventoryBody(withLongest){
   const D=store.D,st=inventoryStats(D);
   const html=`<div class="grid g4">
-    ${kpi({label:'Cash tied up',val:M(st.cash),sub:st.tradeValue>0?'cash you paid for unsold items':'what you paid for unsold items',tip:st.tradeValue>0?'Real cash paid for everything still in stock. Trade-in value is not counted as cash.':'Sum of purchase prices for everything still in stock.'})}
-    ${kpi({label:'Items in stock',val:String(st.stock.length),sub:['Phone','PC','Accessory'].map(k=>st.stock.filter(i=>i.kind===k).length+' '+kindWord(k).toLowerCase()).join(' · ')+(st.pending.length?' · '+st.pending.length+' pending':''),tip:st.pending.length?'Everything you own that is unsold. Pending items have an open deposit, so '+st.available.length+' are available to sell.':undefined})}
-    ${kpi({label:'Average age',val:st.avgAge==null?(st.stock.length?'—':'0 days'):Math.round(st.avgAge)+' days',sub:'since you bought them',tip:'Days from purchase date to today.'})}
+    ${kpi({act:'kdet',v:'cash',label:'Cash tied up',val:M(st.cash),sub:st.tradeValue>0?'cash you paid for unsold items':'what you paid for unsold items',tip:st.tradeValue>0?'Real cash paid for everything still in stock. Trade-in value is not counted as cash.':'Sum of purchase prices for everything still in stock.'})}
+    ${kpi({act:'kdet',v:'stock',label:'Items in stock',val:String(st.stock.length),sub:['Phone','PC','Accessory'].map(k=>st.stock.filter(i=>i.kind===k).length+' '+kindWord(k).toLowerCase()).join(' · ')+(st.pending.length?' · '+st.pending.length+' pending':''),tip:st.pending.length?'Everything you own that is unsold. Pending items have an open deposit, so '+st.available.length+' are available to sell.':undefined})}
+    ${kpi({act:'kdet',v:'age',label:'Average age',val:st.avgAge==null?(st.stock.length?'—':'0 days'):Math.round(st.avgAge)+' days',sub:'since you bought them',tip:'Days from purchase date to today.'})}
   </div>
   ${tradeLines(st.cash,st.tradeValue)}
   ${withLongest?`<div class="grid g2">${bucketsCard(st)}${sittingLongestCard('All')}</div>`:bucketsCard(st)}
@@ -8729,7 +8768,7 @@ document.addEventListener('click',e=>{
     case 'palette':openPalette();break;
     case 'help':openHelp();break;
     case 'close':closeOverlay();break;
-    case 'kdet':{if(KDET[d.v])openOverlay(tileDetail(d.v));break}
+    case 'kdet':{if(KDET[d.v])openOverlay(tileDetail(d.v),'kpop');break}
     case 'copysum':copyText(d.v,'Summary copied');break;
     case 'listing':{const rec=store.D&&store.D.byId.get(d.id);if(rec&&rec.type==='item'){if($('#overlay .palbox'))closeOverlay();openListing(lgSrcFromItem(rec.o))}break}
     case 'listingnow':if(LG_LAST)openListing(lgSrcFromValues(LG_LAST.form,LG_LAST.values));break;
