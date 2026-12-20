@@ -284,7 +284,7 @@ h2{font-size:22px;font-weight:600}h3{font-size:17px;font-weight:600}
 .home h2{overflow-wrap:anywhere}
 .h-grid{display:flex;flex-direction:column}.h-col{display:contents}
 .h-send{order:1}.h-tally{order:2}.h-money{order:3}.h-leads{order:4}.h-game{order:4}.h-prices{order:5}
-.ring{width:200px;height:200px;margin:4px auto 10px;border-radius:50%;background:conic-gradient(var(--p-ok) calc(var(--pct)*1%),var(--p-line) 0);display:flex;align-items:center;justify-content:center}.ring>div{width:172px;height:172px;border-radius:50%;background:var(--p-card);display:flex;flex-direction:column;align-items:center;justify-content:center}.ring b{font-size:32px}.goal-line{text-align:center}.stones{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:10px 0}.stones:empty{margin:0}.stone{border:1px solid var(--p-line);border-radius:999px;padding:4px 11px;background:transparent;color:var(--p-mute);font:inherit}.stone.hit{border-color:var(--p-ok);color:var(--p-ok)}.goal-btns{justify-content:center;margin-bottom:14px}.goal-set{width:100%;margin-top:10px}.party{font-size:56px;font-weight:800;color:var(--p-ok);text-align:center;animation:party .5s ease-out}@keyframes party{from{transform:scale(.7);opacity:0}}@media (prefers-reduced-motion:reduce){.party{animation:none}}.points{display:flex;align-items:baseline;gap:8px}.points b{font-size:34px;color:var(--p-ok)}.rw-nav{margin-bottom:12px}.rw-nav .slot{flex:1;min-height:44px}.gbar{height:10px;border-radius:5px;background:var(--p-line);margin:8px 0;overflow:hidden}.gbar i{display:block;height:100%;background:var(--p-ok)}.g-gap{margin-top:12px}.badges{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.badge{border:1px solid var(--p-line);border-radius:12px;padding:10px 4px;text-align:center;color:var(--p-mute);display:flex;flex-direction:column}.badge b{font-size:18px}.badge.got{border-color:var(--p-ok);color:var(--p-ok)}
+.ring{width:200px;height:200px;margin:4px auto 10px;border-radius:50%;background:conic-gradient(var(--p-ok) calc(var(--pct)*1%),var(--p-line) 0);display:flex;align-items:center;justify-content:center}.ring>div{width:172px;height:172px;border-radius:50%;background:var(--p-card);display:flex;flex-direction:column;align-items:center;justify-content:center}.ring b{font-size:32px}.goal-line{text-align:center}.stones{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin:10px 0}.stones:empty{margin:0}.stone{border:1px solid var(--p-line);border-radius:999px;padding:4px 11px;background:transparent;color:var(--p-mute);font:inherit}.stone.hit{border-color:var(--p-ok);color:var(--p-ok)}.goal-btns{justify-content:center;margin-bottom:14px}.goal-set{width:100%;margin-top:10px}.party{font-size:56px;font-weight:800;color:var(--p-ok);text-align:center;animation:party .5s ease-out}@keyframes party{from{transform:scale(.7);opacity:0}}@media (prefers-reduced-motion:reduce){.party{animation:none}}.points{display:flex;align-items:baseline;gap:8px}.points b{font-size:34px;color:var(--p-ok)}.rw-nav{margin-bottom:12px;flex-wrap:wrap}.rw-nav .slot{flex:1 1 30%}.rw-nav .slot{flex:1;min-height:44px}.gbar{height:10px;border-radius:5px;background:var(--p-line);margin:8px 0;overflow:hidden}.gbar i{display:block;height:100%;background:var(--p-ok)}.g-gap{margin-top:12px}.badges{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.badge{border:1px solid var(--p-line);border-radius:12px;padding:10px 4px;text-align:center;color:var(--p-mute);display:flex;flex-direction:column}.badge b{font-size:18px}.badge.got{border-color:var(--p-ok);color:var(--p-ok)}.rw-card{padding-bottom:12px}.rw-small{font-size:13px}.rw-tag{border:1px solid var(--p-line);border-radius:999px;padding:2px 10px;font-size:13px;color:var(--p-mute);white-space:nowrap}.rw-tag.ok{color:var(--p-ok);border-color:var(--p-ok)}.rw-collect{min-height:44px;white-space:nowrap;transition:transform .2s cubic-bezier(.34,1.56,.64,1)}.rw-collect:active{transform:scale(.96)}.rw-event{border-color:var(--p-ok)}.rw-line{padding:8px 0}.rw-item{border-top:1px solid var(--p-line);padding:10px 0;display:flex;flex-direction:column;gap:6px}.rw-item:first-of-type{border-top:0}.rw-item .hold{align-self:flex-start;min-height:44px}.rw-badges{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.rw-badge{border:1px solid var(--p-line);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:4px}.rw-badge.got{border-color:var(--p-ok)}.rw-badge>b{overflow-wrap:anywhere}.rw-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}.rw-f label{display:block}.rw-f input:not([type=checkbox]),.rw-f select{width:100%}.rw-edit{margin-top:10px}@media (prefers-reduced-motion:reduce){.rw-collect{transition:none}}
 .h-go{display:flex;flex-wrap:wrap;gap:10px}.h-go>input{flex:1 1 220px;width:auto;min-width:0}.h-go>.btn{flex:1 0 auto}
 .h-send{border-color:var(--p-acc)}.h-drafts{margin-top:10px}
 .h-tiles{grid-template-columns:repeat(4,minmax(0,1fr))}.h-tiles .tile{padding:12px 10px}.h-tiles .tile span{white-space:nowrap}
@@ -333,9 +333,9 @@ function fmt(iso) { const d = new Date(iso); return isNaN(d) ? (iso || '') : d.t
 function money(v) { return v === '' || v == null ? '' : '$' + v; }
 
 // Speed: screens that only read data are remembered for 2 minutes and quietly refreshed in the background every minute, so tabs open instantly and stay current. A change clears only the screens it affects (a new lead clears the lead lists, not Profile).
-const READS = ['announcements', 'link_preview', 'admin_seller', 'admin_blocked', 'admin_insights', 'suggest_places', 'price_guide', 'my_finds', 'my_payouts', 'profile', 'get_find', 'admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_alerts', 'admin_push', 'admin_rates', 'admin_matches', 'meet_slots', 'admin_avatars', 'admin_settings', 'admin_reviews', 'admin_receipts'];
+const READS = ['announcements', 'link_preview', 'admin_seller', 'admin_blocked', 'admin_insights', 'suggest_places', 'price_guide', 'my_finds', 'my_payouts', 'profile', 'get_find', 'admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_alerts', 'admin_push', 'admin_rates', 'admin_matches', 'meet_slots', 'admin_avatars', 'admin_settings', 'admin_reviews', 'admin_receipts', 'admin_rewards'];
 const FRESH_MS = 120000;
-const AFFECTS = { tour_seen: ['profile'], welcome_seen: ['profile', 'announcements'], news_seen: ['announcements'], send_failed: [], payout_request: ['my_payouts', 'admin_payouts'], pay_confirm: ['my_payouts', 'admin_payouts'], pay_dispute: ['my_payouts', 'admin_payouts'], pay_msg: ['my_payouts', 'admin_payouts'], pay_viewed: ['my_payouts', 'admin_payouts'], set_goal: ['my_payouts'], game_seen: ['my_payouts'], report_read: [], change_password: [], set_username: [], set_avatar: [], set_prefs: [], email_send_code: [], email_verify: [], review_request: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_reviews'], review_msg: ['get_find', 'admin_get_find', 'admin_reviews'], admin_review_decide: ['admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_finders', 'my_finds', 'get_find', 'my_payouts', 'admin_alerts', 'admin_reviews'],
+const AFFECTS = { tour_seen: ['profile'], welcome_seen: ['profile', 'announcements'], news_seen: ['announcements'], send_failed: [], payout_request: ['my_payouts', 'admin_payouts'], pay_confirm: ['my_payouts', 'admin_payouts'], pay_dispute: ['my_payouts', 'admin_payouts'], pay_msg: ['my_payouts', 'admin_payouts'], pay_viewed: ['my_payouts', 'admin_payouts'], set_goal: ['my_payouts'], reward_claim: ['my_payouts', 'admin_rewards'], reward_collect: ['my_payouts'], admin_set_rewards: ['admin_rewards', 'my_payouts', 'admin_scoreboard'], admin_reward_decide: ['admin_rewards', 'my_payouts'], admin_reward_paid: ['admin_rewards', 'my_payouts'], admin_reward_bonus: ['admin_rewards', 'my_payouts'], game_seen: ['my_payouts'], report_read: [], change_password: [], set_username: [], set_avatar: [], set_prefs: [], email_send_code: [], email_verify: [], review_request: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_reviews'], review_msg: ['get_find', 'admin_get_find', 'admin_reviews'], admin_review_decide: ['admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_finders', 'my_finds', 'get_find', 'my_payouts', 'admin_alerts', 'admin_reviews'],
   // Settings changes touch only the settings screens. Before, any change not listed here marked every screen old and reloaded all twelve admin screens (about 8 seconds each time).
   admin_set_settings: ['admin_settings', 'admin_receipts', 'admin_alerts', 'admin_payouts', 'admin_scoreboard', 'admin_finds', 'my_payouts', 'my_finds', 'profile', 'announcements'], admin_set_alerts: ['admin_settings', 'admin_alerts'], admin_set_game: ['admin_settings', 'admin_scoreboard'], admin_set_rate: ['admin_rates', 'admin_payouts'], admin_receipt_test: [], admin_post_announcement: ['announcements'], admin_remove_announcement: ['announcements'], admin_remove_comment: ['announcements'], add_comment: ['announcements'], admin_feedback_done: ['announcements'], admin_opened: [], submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
 // Lead changes on your side clear only the lead screens. Before, an admin change wiped every saved screen (price guide, settings, pictures...), so the next tab or chip tap waited on the sheet.
@@ -1563,6 +1563,7 @@ function goalView(goal) {
     h('div', { class: 'row goal-btns' }, done ? h('button', { type: 'button', class: 'btn pri', onclick: () => goalEditor(null, true) }, 'Start a new goal') : null, h('button', { type: 'button', class: 'btn', onclick: () => goalEditor(goal) }, 'Edit goal')));
 }
 const REWARD_PARTS = [['overview', 'Overview'], ['goal', 'Goal'], ['points', 'Points'], ['badges', 'Badges']];
+const REWARD_PARTS_NEW = [['overview', 'Overview'], ['goals', 'Goals'], ['badges', 'Badges'], ['spend', 'Spend'], ['goal', 'Money'], ['points', 'Points']];
 async function rewards(box) {
   loading(box);
   const j = await api('my_payouts');
@@ -1575,31 +1576,100 @@ async function rewards(box) {
     h('div', { class: 'mute' }, lv.next ? lv.toNext + ' more paid deal' + (lv.toNext === 1 ? '' : 's') + ' to reach ' + lv.next + '.' : 'Top level reached.'));
   const list = rows => rows.map(w => h('div', { class: 'led-row' }, h('span', null, w.label), h('b', null, '+' + w.value)));
   const total = () => h('div', { class: 'points' }, h('b', null, String(g.points)), h('span', { class: 'mute' }, 'points'));
+  const rw = g.rw, parts = rw ? REWARD_PARTS_NEW : REWARD_PARTS;
   const views = {
-    overview: () => [h('div', { class: 'card' }, total(), level()),
+    overview: () => rw ? rwOverview(box, j, rw, level()).concat([h('div', { class: 'card' }, h('div', { class: 'row between' }, h('h3', { class: 'grow' }, g.goal ? g.goal.name : 'Money goal'), h('button', { type: 'button', class: 'btn', onclick: () => g.goal ? pick('goal') : goalEditor(null) }, g.goal ? 'View goal' : 'Set a goal')), g.goal ? [h('div', { class: 'mute' }, cad(g.goal.progress) + ' of ' + cad(g.goal.amount)), meter(Math.min(g.goal.progress, g.goal.amount), g.goal.amount, 'Goal progress')] : null),
+      h('div', { class: 'card' }, h('b', null, s.weeks ? s.weeks + ' week streak' : 'Start a streak'), h('div', { class: 'mute' }, s.sentThisWeek ? 'This week counted' : 'Send 1 lead this week'))]) : [h('div', { class: 'card' }, total(), level()),
       h('div', { class: 'card' }, h('div', { class: 'row between' }, h('h3', { class: 'grow' }, g.goal ? g.goal.name : 'Money goal'), h('button', { type: 'button', class: 'btn', onclick: () => g.goal ? pick('goal') : goalEditor(null) }, g.goal ? 'View goal' : 'Set a goal')),
         g.goal ? [h('div', { class: 'mute' }, cad(g.goal.progress) + ' of ' + cad(g.goal.amount)), meter(Math.min(g.goal.progress, g.goal.amount), g.goal.amount, 'Goal progress')] : null),
       h('div', { class: 'card' }, h('div', { class: 'row between' }, h('b', { class: 'grow' }, "This week's challenge"), h('span', null, c.done + ' of ' + c.target)), h('div', { class: 'mute' }, c.text + (c.done >= c.target ? ' - done!' : '')), meter(c.done, c.target, 'Challenge progress'),
         h('div', { class: 'row between g-gap' }, h('b', { class: 'grow' }, s.weeks ? s.weeks + ' week streak' : 'Start a streak'), h('span', { class: 'mute' }, s.sentThisWeek ? 'This week counted' : 'Send 1 lead this week')))],
+    goals: () => rwGoals(box, rw),
+    spend: () => rwSpend(box, rw),
     goal: () => [goalView(g.goal)],
     points: () => [h('div', { class: 'card' }, total(), h('h3', null, 'Ways to earn'), list(g.ways)),
       g.recent && h('div', { class: 'card' }, h('h3', null, 'Recent points'), g.recent.length ? list(g.recent) : h('div', { class: 'mute' }, 'Nothing yet. Send your first lead.'))],
     badges: () => {
       const bd = j.board;
-      return [h('div', { class: 'card' }, h('div', { class: 'badges' }, g.badges.map(b => h('div', { class: 'badge' + (b.got ? ' got' : '') }, h('b', null, b.mark), h('span', null, b.label), h('span', { class: 'sr' }, b.got ? ', earned' : ', not yet earned'))))),
+      return (rw ? rwBadges(box, j, rw) : [h('div', { class: 'card' }, h('div', { class: 'badges' }, g.badges.map(b => h('div', { class: 'badge' + (b.got ? ' got' : '') }, h('b', null, b.mark), h('span', null, b.label), h('span', { class: 'sr' }, b.got ? ', earned' : ', not yet earned')))))]).concat([
         g.levels && h('div', { class: 'card' }, h('h3', null, 'Levels'), g.levels.map((l, i) => h('div', { class: 'led-row' }, h('span', null, l.name), h('b', null, i === lv.index ? 'You' : i < lv.index ? 'Done' : l.min + ' deals')))),
         bd.total ? h('div', { class: 'card' }, h('h3', null, 'Leaderboard'), h('div', { class: 'mute' }, 'Other finders are anonymous. Ranked by paid deals.'),
           bd.top.map(x => h('div', { class: 'tl', style: x.you ? 'font-weight:700' : '' }, '#' + x.rank + ' ' + (x.you ? 'You' : 'Finder') + ' - ' + x.bought + ' paid')),
-          bd.you && bd.you.rank > 5 ? h('div', { class: 'tl', style: 'font-weight:700' }, '#' + bd.you.rank + ' You - ' + bd.you.bought + ' paid') : null) : null];
+          bd.you && bd.you.rank > 5 ? h('div', { class: 'tl', style: 'font-weight:700' }, '#' + bd.you.rank + ' You - ' + bd.you.bought + ' paid') : null) : null]);
     }
   };
   function pick(id) {
     S.rw = id;
-    nav.replaceChildren(...REWARD_PARTS.map(([k, t]) => h('button', { type: 'button', class: 'slot', 'aria-pressed': String(k === id), onclick: () => { pick(k); nav.children[REWARD_PARTS.findIndex(x => x[0] === k)].focus(); } }, t)));
-    body.replaceChildren(...[].concat(views[id]()).filter(Boolean));
+    nav.replaceChildren(...parts.map(([k, t]) => h('button', { type: 'button', class: 'slot', 'aria-pressed': String(k === id), onclick: () => { pick(k); nav.children[parts.findIndex(x => x[0] === k)].focus(); } }, t)));
+    body.replaceChildren(...[].concat(views[id]()).flat(Infinity).filter(Boolean));
   }
   box.append(h('h2', null, 'Rewards'), nav, body);
   pick(views[S.rw] ? S.rw : 'overview');
+}
+/* ---------- Rewards: goals, badges and things to spend points on (the new parts of the Rewards tab) ---------- */
+const RW_PERIOD_LABEL = { day: 'Daily', week: 'Weekly', month: 'Monthly' };
+const RW_KIND_LABEL = { perk: 'Perks', cash: 'Cash bonuses', boost: 'Boosts' };
+async function rwAct(box, action, body, okText) {
+  let r; try { r = await api(action, body); } catch (e) { r = null; }
+  if (!r || !r.ok) { toast((r && r.message) || (r && r.error === 'setup' ? 'Rewards turn on after the finder script is updated.' : 'Could not do that. Try again.')); return false; }
+  const y = window.scrollY; if (okText) toast(okText);
+  await rewards(box); try { window.scrollTo(0, y); } catch (e) { }
+  return true;
+}
+function rwCollectBtn(box, key, pts, label) {
+  return h('button', { type: 'button', class: 'btn pri rw-collect', 'aria-label': (label || 'Collect') + ' ' + pts + ' points', onclick: ev => { ev.currentTarget.disabled = true; rwAct(box, 'reward_collect', { key: key }, '+' + pts + ' points'); } }, 'Collect +' + pts);
+}
+function rwChallengeCard(box, c) {
+  const state = c.got ? h('span', { class: 'rw-tag ok' }, 'Collected') : c.ready ? rwCollectBtn(box, 'c:' + c.id, c.pts, c.name) : h('span', { class: 'rw-tag' }, '+' + c.pts + ' pts');
+  return h('div', { class: 'card rw-card' }, h('div', { class: 'row between' }, h('b', { class: 'grow' }, c.name), state),
+    h('div', { class: 'mute' }, c.task), meter(c.done, c.target, c.name + ' progress'), h('div', { class: 'mute rw-small' }, c.done + ' of ' + c.target));
+}
+function rwOverview(box, j, rw, level) {
+  const g = j.game, live = rw.events.filter(e => e.live), ready = [].concat(
+    rw.challenges.filter(c => c.ready).map(c => ({ key: 'c:' + c.id, pts: c.pts, name: c.name })),
+    rw.badges.filter(b => b.earned && !b.got).map(b => ({ key: 'b:' + b.id, pts: b.pts, name: b.name + ' badge' })),
+    rw.events.filter(e => e.ready).map(e => ({ key: 'e:' + e.id, pts: e.bonus, name: e.name })),
+    rw.boosts.filter(b => b.ready).map(b => ({ key: 'x:' + b.claimId, pts: b.bonus, name: b.name })));
+  const today = rw.challenges.filter(c => c.period === 'day' && !c.got).slice(0, 3);
+  const top = g.ways.filter(w => w.value > 0).slice().sort((a, b) => b.value - a.value).slice(0, 5);
+  return [h('div', { class: 'card' }, h('div', { class: 'points' }, h('b', null, String(rw.balance)), h('span', { class: 'mute' }, 'points to spend')),
+      h('div', { class: 'mute' }, g.points + ' earned in total'), level),
+    live.map(e => h('div', { class: 'card rw-event' }, h('b', null, e.name + ': ' + e.mult + 'x points' + (e.applies === 'nego' ? ' on negotiated links' : '')), h('div', { class: 'mute' }, 'Until ' + e.to + '. Extra points arrive when it ends.'))),
+    rw.boosts.filter(b => b.live).map(b => h('div', { class: 'card rw-event' }, h('b', null, b.name + ' is on'), h('div', { class: 'mute' }, 'Until ' + String(b.until).slice(0, 16).replace('T', ' ') + ' UTC'))),
+    ready.length ? h('div', { class: 'card' }, h('h3', null, 'Ready to collect'), ready.map(x => h('div', { class: 'row between rw-line' }, h('span', { class: 'grow' }, x.name), rwCollectBtn(box, x.key, x.pts, x.name)))) : null,
+    today.length ? h('div', { class: 'card' }, h('h3', null, "Today's goals"), today.map(c => h('div', { class: 'rw-line' }, h('div', { class: 'row between' }, h('b', { class: 'grow' }, c.name), h('span', null, c.done + ' of ' + c.target)), h('div', { class: 'mute' }, c.task), meter(c.done, c.target, c.name + ' progress')))) : null,
+    top.length ? h('div', { class: 'card' }, h('h3', null, 'Negotiating pays the most'), h('div', { class: 'mute' }, 'Points you earn for each step.'), top.map(w => h('div', { class: 'led-row' }, h('span', null, w.label), h('b', null, '+' + w.value)))) : null];
+}
+function rwGoals(box, rw) {
+  const per = RW_PERIOD_LABEL[S.rwp] ? S.rwp : 'day', bar = h('div', { class: 'ranges', role: 'group', 'aria-label': 'Goal length' }, Object.keys(RW_PERIOD_LABEL).map(k => h('button', { type: 'button', class: 'slot', 'aria-pressed': String(k === per), onclick: () => { S.rwp = k; rewards(box); } }, RW_PERIOD_LABEL[k])));
+  const list = rw.challenges.filter(c => c.period === per);
+  const sweep = list.length > 1 && list.every(c => c.got || c.ready) ? h('div', { class: 'msg ok' }, 'Every ' + per + ' goal is done. Nice work.') : null;
+  return [bar, list.length ? list.map(c => rwChallengeCard(box, c)) : h('div', { class: 'card mute' }, 'No ' + per + ' goals right now.'), sweep];
+}
+function rwBadges(box, j, rw) {
+  const series = []; rw.badges.forEach(b => { if (series.indexOf(b.series) < 0) series.push(b.series); });
+  return series.map(s => h('div', { class: 'card' }, h('h3', null, s), h('div', { class: 'rw-badges' }, rw.badges.filter(b => b.series === s).map(b => h('div', { class: 'rw-badge' + (b.earned ? ' got' : '') },
+    h('b', null, b.name), meter(b.value, b.target, b.name + ' progress'), h('span', { class: 'mute rw-small' }, b.earned ? (b.got ? 'Earned' : 'Earned, +' + b.pts + ' pts') : b.value + ' of ' + b.target + ' (+' + b.pts + ' pts)'),
+    b.earned && !b.got ? rwCollectBtn(box, 'b:' + b.id, b.pts, b.name) : null)))));
+}
+function rwSpend(box, rw) {
+  const out = [h('div', { class: 'card' }, h('div', { class: 'points' }, h('b', null, String(rw.balance)), h('span', { class: 'mute' }, 'points to spend')), rw.owed > 0 ? h('div', { class: 'mute' }, cad(rw.owed) + ' in cash bonuses is coming with your next payout.') : null)];
+  const pend = rw.claims.filter(c => c.status === 'pending');
+  if (pend.length) out.push(h('div', { class: 'card' }, h('h3', null, 'Waiting for approval'), pend.map(c => h('div', { class: 'led-row' }, h('span', null, c.name), h('b', null, c.cost + ' pts held')))));
+  ['perk', 'cash', 'boost'].forEach(k => {
+    const items = rw.rewards.filter(r => r.kind === k); if (!items.length) return;
+    out.push(h('div', { class: 'card' }, h('h3', null, RW_KIND_LABEL[k]), k === 'cash' ? h('div', { class: 'mute' }, rw.rate + ' points = $1') : null, items.map(r => {
+      const short = rw.balance < r.cost, used = r.left === 0, waiting = pend.some(c => c.rid === r.id);
+      const why = used ? 'You used this one this month.' : waiting ? 'Waiting for approval.' : short ? 'You need ' + (r.cost - rw.balance) + ' more points.' : '';
+      const ask = r.needsOk || k === 'cash';
+      return h('div', { class: 'rw-item' }, h('div', { class: 'row between' }, h('b', { class: 'grow' }, r.name), h('span', { class: 'rw-tag' }, r.cost + ' pts')),
+        r.desc ? h('div', { class: 'mute' }, r.desc) : null, r.needsOk ? h('div', { class: 'mute rw-small' }, 'Needs approval.') : null,
+        why ? h('div', { class: 'mute rw-small' }, why) : holdBtn(ask ? 'Hold to ask' : 'Hold to claim', 'pri', () => rwAct(box, 'reward_claim', { rewardId: r.id }, r.name + (ask ? ': sent' : ': claimed'))));
+    })));
+  });
+  const hist = rw.claims.filter(c => c.status !== 'pending').slice(0, 8);
+  if (hist.length) out.push(h('div', { class: 'card' }, h('h3', null, 'Your claims'), hist.map(c => h('div', { class: 'led-row' }, h('span', null, c.name), h('b', null, { done: 'Active', owed: 'Cash on the way', paid: 'Paid', declined: 'Not approved (points back)' }[c.status] || c.status)))));
+  return out;
 }
 // The Rewards tab only shows while gamification is on for this finder; Drafts takes its place otherwise.
 function gameTab(bar) {
@@ -5304,6 +5374,72 @@ function reasonsEditor(box, current) {
   draw(); box.append(card);
 }
 const SETTINGS_SAVED = 'Settings saved. Finders pick them up within a minute or two.';
+/* ---------- Admin: Rewards manager (challenges, badges, rewards, events, bonuses, auto-accept) ---------- */
+const RW_METRIC_LABEL = { sent: 'Links sent', days: 'Different days with a link', nego: 'Negotiated links', deals: 'Deals', streak: 'Week streak', made: 'Dollars made' };
+const RW_FIELDS = {
+  challenges: [['name', 'Challenge name', 'text'], ['task', 'What scouts must do', 'text'], ['period', 'Length', 'select', { day: 'Daily', week: 'Weekly', month: 'Monthly' }], ['metric', 'What it counts', 'select', { sent: 'Links sent', days: 'Different days with a link', nego: 'Negotiated links', deals: 'Deals' }], ['target', 'Target', 'num'], ['pts', 'Points', 'num'], ['on', 'Active', 'bool']],
+  badges: [['name', 'Badge name', 'text'], ['series', 'Series', 'text'], ['metric', 'What it counts', 'select', RW_METRIC_LABEL], ['target', 'Target', 'num'], ['pts', 'Bonus points', 'num'], ['on', 'Active', 'bool']],
+  rewards: [['name', 'Reward name', 'text'], ['kind', 'Kind', 'select', { perk: 'Perk', cash: 'Cash bonus', boost: 'Boost' }], ['cost', 'Cost (points; cash uses the rate)', 'num'], ['needsOk', 'Needs my OK', 'bool'], ['limit', 'Limit per month (0 = none)', 'num'], ['cash', 'Cash amount ($, cash only)', 'num'], ['hours', 'Hours (boost, optional)', 'num'], ['desc', 'Short description (optional)', 'text'], ['on', 'Active', 'bool']],
+  events: [['name', 'Event name', 'text'], ['mult', 'Points multiplier (1.1 to 5)', 'num'], ['from', 'Starts (yyyy-mm-dd)', 'text'], ['to', 'Ends (yyyy-mm-dd)', 'text'], ['applies', 'Counts', 'select', { all: 'All links', nego: 'Negotiated links only' }], ['on', 'Active', 'bool']]
+};
+const RW_NEW = { challenges: { name: '', task: '', period: 'week', metric: 'sent', target: 5, pts: 20, on: true }, badges: { name: '', series: 'Sending', metric: 'sent', target: 10, pts: 20, on: true }, rewards: { name: '', kind: 'perk', cost: 100, needsOk: false, limit: 0, cash: 0, hours: 0, desc: '', on: true }, events: { name: '', mult: 2, from: '', to: '', applies: 'all', on: true } };
+async function adminRewards(box) {
+  loading(box);
+  const j = await api('admin_rewards');
+  box.textContent = '';
+  if (!j.ok) { box.append(msg('err', j.error === 'unknown' ? 'Rewards turn on after the finder script is updated.' : 'Could not load.')); return; }
+  let cfg = JSON.parse(JSON.stringify(j.config)), dirty = false, qd = { queue: j.queue, owed: j.owed };
+  const pane = S.rwpane || 'challenges', body = h('div'), bar = h('div', { class: 'ranges rw-nav', role: 'group', 'aria-label': 'Rewards sections' }), out = h('div', { 'aria-live': 'polite' });
+  const panes = [['challenges', 'Challenges'], ['badges', 'Badges'], ['rewards', 'Rewards'], ['events', 'Events and bonuses']];
+  const save = h('button', { type: 'button', class: 'btn pri', disabled: true }, 'Save changes');
+  const mark = () => { dirty = true; save.disabled = false; save.textContent = 'Save changes'; };
+  save.addEventListener('click', async () => {
+    out.textContent = ''; save.disabled = true;
+    let r; try { r = await api('admin_set_rewards', { config: cfg }); } catch (e) { r = null; }
+    if (r && r.ok) { cfg = JSON.parse(JSON.stringify(r.config)); qd = { queue: r.queue, owed: r.owed }; dirty = false; out.append(msg('good', 'Saved. Scouts see this the next time they open Rewards.')); draw(); }
+    else { save.disabled = false; out.append(msg('err', (r && r.message) || 'Could not save. Nothing was changed.')); }
+  });
+  const field = (it, f) => {
+    const [k, label, type, opts] = f, id = 'rw_' + Math.random().toString(36).slice(2, 8);
+    let el;
+    if (type === 'bool') { el = h('input', { type: 'checkbox', class: 'tg', role: 'switch', id: id, checked: it[k] === true, onchange: e => { it[k] = e.target.checked; mark(); } }); return h('label', { class: 'opt rw-f', for: id }, el, h('span', null, h('b', null, label))); }
+    if (type === 'select') el = h('select', { id: id, onchange: e => { it[k] = e.target.value; mark(); } }, Object.keys(opts).map(v => h('option', { value: v, selected: it[k] === v }, opts[v])));
+    else el = h('input', { id: id, value: String(it[k] === undefined || it[k] === null ? '' : it[k]), inputmode: type === 'num' ? 'decimal' : 'text', maxlength: type === 'num' ? '8' : '90', onchange: e => { it[k] = type === 'num' ? Number(e.target.value) : e.target.value; mark(); } });
+    return h('div', { class: 'rw-f' }, h('label', { for: id }, label), el);
+  };
+  const listPane = kind => {
+    const items = cfg[kind];
+    return [items.map((it, i) => h('div', { class: 'card rw-edit' }, h('div', { class: 'row between' }, h('b', { class: 'grow' }, it.name || 'New item'), h('button', { type: 'button', class: 'btn', 'aria-label': 'Remove ' + (it.name || 'item'), onclick: () => { items.splice(i, 1); mark(); draw(); } }, 'Remove')), h('div', { class: 'rw-grid' }, RW_FIELDS[kind].map(f => field(it, f))))),
+      h('button', { type: 'button', class: 'btn', onclick: () => { items.push(Object.assign({}, RW_NEW[kind])); mark(); draw(); } }, 'Add ' + { challenges: 'a challenge', badges: 'a badge', rewards: 'a reward, perk, boost or bonus', events: 'an event' }[kind])];
+  };
+  const rewardsExtra = () => {
+    const a = cfg.auto, sub = (k, label) => h('label', { class: 'opt', style: 'margin-top:8px' }, h('input', { type: 'checkbox', class: 'tg', role: 'switch', checked: a[k] === true, disabled: !a.on, onchange: e => { a[k] = e.target.checked; mark(); } }), h('span', null, h('b', null, label)));
+    const master = h('input', { type: 'checkbox', class: 'tg', role: 'switch', id: 'rw_auto', checked: a.on === true, onchange: e => { a.on = e.target.checked; mark(); draw(); } });
+    const rate = h('input', { id: 'rw_rate', value: String(cfg.rate), inputmode: 'numeric', maxlength: '4', onchange: e => { cfg.rate = Number(e.target.value); mark(); } });
+    const cap = h('input', { id: 'rw_cap', value: String(a.cashCap), inputmode: 'numeric', maxlength: '5', onchange: e => { a.cashCap = Number(e.target.value); mark(); } });
+    return [h('div', { class: 'card' }, h('label', { class: 'opt', for: 'rw_auto' }, master, h('span', null, h('b', null, 'Auto-accept claims: ' + (a.on ? 'On' : 'Off')), h('div', { class: 'mute' }, a.on ? 'Claims go through at once, except items marked Needs my OK.' : 'Every claim waits for you.'))),
+      sub('perks', 'Perks'), sub('boosts', 'Boosts'), sub('cash', 'Cash bonuses'), h('label', { for: 'rw_cap', style: 'margin-top:8px' }, 'Auto-accepted cash limit per scout a month ($)'), cap),
+      h('div', { class: 'card' }, h('h3', null, 'Cash rate'), h('label', { for: 'rw_rate' }, 'Points that buy $1. Every cash reward costs its dollars times this, worked out when you save.'), rate)];
+  };
+  const act = async (action, b, text) => { let r; try { r = await api(action, b); } catch (e) { r = null; } if (r && r.ok) { qd = { queue: r.queue, owed: r.owed }; if (text) toast(text); draw(); } else toast((r && r.message) || 'Could not do that.'); };
+  const queueCard = () => [h('div', { class: 'card' }, h('h3', null, 'Waiting for you'), qd.queue.length ? qd.queue.map(x => h('div', { class: 'rw-item' }, h('div', { class: 'row between' }, h('b', { class: 'grow' }, x.finder + ': ' + x.name), h('span', { class: 'rw-tag' }, x.cost + ' pts')),
+      h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn pri', onclick: () => act('admin_reward_decide', { finderId: x.finderId, claimId: x.claimId, approve: true }, 'Approved') }, 'Approve'), h('button', { type: 'button', class: 'btn', onclick: () => act('admin_reward_decide', { finderId: x.finderId, claimId: x.claimId, approve: false }, 'Declined, points returned') }, 'Decline')))) : h('div', { class: 'mute' }, 'Nothing is waiting. Claims that need you show up here.')),
+    h('div', { class: 'card' }, h('h3', null, 'Cash bonuses to pay'), qd.owed.length ? qd.owed.map(x => h('div', { class: 'rw-item' }, h('div', { class: 'row between' }, h('b', { class: 'grow' }, x.finder + ': ' + cad(x.cash)), h('span', { class: 'mute' }, x.name)), holdBtn('Hold: mark paid', 'ok', () => act('admin_reward_paid', { finderId: x.finderId, claimId: x.claimId }, 'Marked paid')))) : h('div', { class: 'mute' }, 'None owed. Pay these yourself, then hold to mark them paid.'))];
+  const bonusCard = () => {
+    const who = h('select', { id: 'rw_who' }, h('option', { value: '' }, 'Pick a scout')), pts = h('input', { id: 'rw_bp', inputmode: 'numeric', maxlength: '4', placeholder: 'e.g. 50' }), note = h('input', { id: 'rw_bn', maxlength: '80', placeholder: 'Why (optional)' });
+    api('admin_finders').then(r => { if (r && r.ok) r.finders.filter(f => f.activated).forEach(f => who.append(h('option', { value: f.finderId }, f.name || f.username || f.finderId))); }).catch(() => { });
+    return h('div', { class: 'card' }, h('h3', null, 'Give a bonus'), h('label', { for: 'rw_who' }, 'Scout'), who, h('label', { for: 'rw_bp' }, 'Points'), pts, h('label', { for: 'rw_bn' }, 'Note (optional)'), note,
+      holdBtn('Hold to send bonus', 'pri', async () => { if (!who.value || !(Number(pts.value) >= 1)) { toast('Pick a scout and a number of points.'); return; } await act('admin_reward_bonus', { finderId: who.value, points: Number(pts.value), note: note.value.trim() }, 'Bonus sent'); pts.value = ''; note.value = ''; }));
+  };
+  function draw() {
+    S.rwpane = S.rwpane || pane;
+    bar.replaceChildren(...panes.map(([k, t]) => h('button', { type: 'button', class: 'slot', 'aria-pressed': String(k === S.rwpane), onclick: () => { S.rwpane = k; draw(); } }, t)));
+    const k = S.rwpane;
+    body.replaceChildren(...[].concat(k === 'rewards' ? [rewardsExtra(), queueCard(), listPane('rewards')] : k === 'events' ? [listPane('events'), bonusCard()] : [listPane(k)]).flat(2).filter(Boolean));
+  }
+  box.append(h('h2', null, 'Rewards'), h('div', { class: 'mute' }, j.isDefault ? 'Showing the starter set. Nothing changes for scouts until you save.' : 'Your saved set.'), bar, body, out, h('div', { class: 'row', style: 'margin-top:12px' }, save));
+  draw();
+}
 async function adminSettings(box) {
   loading(box);
   const j = await api('admin_settings');
@@ -5465,7 +5601,7 @@ function draw(notice) {
   if (S.brief && S.role === 'finder') { closeSend(true); briefing(app); return; }
   if ((S.tour || S.help) && S.role === 'finder' && !acting) { if (S.help) loadTour().then(() => { if (S.help && !S.tour && app.isConnected) { app.textContent = ''; helpHub(app); } }); tourScreen(app); return; }
   const content = h('div');
-    const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['disputes', 'Disputes'], ['board', 'Scoreboard'], ['guide', 'Price guide'], ['news', 'Announcements'], ['finders', 'Finders'], ['settings', 'Settings'], ['look', 'Appearance']] : [['home', 'Home'], ['rewards', 'Rewards'], ['mine', 'My leads'], ['prices', 'Price targets'], ['earn', 'Earnings'], ['news', 'Announcements'], ['profile', 'Profile']];
+    const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['disputes', 'Disputes'], ['board', 'Scoreboard'], ['rewards', 'Rewards'], ['guide', 'Price guide'], ['news', 'Announcements'], ['finders', 'Finders'], ['settings', 'Settings'], ['look', 'Appearance']] : [['home', 'Home'], ['rewards', 'Rewards'], ['mine', 'My leads'], ['prices', 'Price targets'], ['earn', 'Earnings'], ['news', 'Announcements'], ['profile', 'Profile']];
   const bar = h('div', { class: 'tabs', role: 'tablist', onkeydown: e => { if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; const t = $$('.tab', bar), i = t.indexOf(e.target); if (i < 0) return; e.preventDefault(); t[(i + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : t.length - 1)) % t.length].focus(); } }, tabsFor.map(([k, t]) => h('button', { class: 'tab', role: 'tab', 'data-tab': k, 'aria-selected': String(S.tab === k && !S.openFind), onclick: () => { S.tab = k; S.openFind = null; render(); } }, t)));
   // Phones show Home, My leads, Send, Earnings and Rewards in the bar. Announcements, Price targets and Profile sit in the header (bell and account menu); wider screens show every tab.
   if (S.role === 'finder' || acting) {
@@ -5501,7 +5637,7 @@ function draw(notice) {
     else if (S.tab === 'board') return scoreboard(content);
     else if (S.tab === 'guide') return guideEditor(content);
     else if (S.tab === 'earn') return earnings(content);
-    else if (S.tab === 'rewards') return rewards(content);
+    else if (S.tab === 'rewards') return adminView ? adminRewards(content) : rewards(content);
     else if (S.tab === 'news') return news(content, adminView);
     else if (S.tab === 'prices') return priceTargets(content);
   });

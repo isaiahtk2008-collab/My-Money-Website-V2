@@ -28,7 +28,7 @@ const TAB_HEADERS = {
   'Finder Announcements': ['Announcement ID', 'Posted At', 'Title', 'Message', 'Important', 'Removed At'],
   'Finder Avatars': ['Finder ID', 'Image', 'Changed At'],
   'Finder Price Guide': ['Model Name', 'Low ($)', 'High ($)', 'Item Type', 'Match Words', 'Note', 'Low Priority'],
-  'Finders': ['Finder ID', 'Name', 'Password Hash', 'Salt', 'Active', 'Created At', 'Consent Given', 'Consent At', 'Consent Note', 'Email', 'Push On', 'Email On', 'Last Login', 'Failed Attempts', 'Locked Until', 'Row ID', 'Push Topic', 'Username', 'Username Changed At', 'Email Verified', 'Email Code', 'Invite Code', 'Password Changed At', 'Welcomed At', 'Phone', 'News Seen', 'Payout Req At', 'Payout Req Email', 'Goal', 'Payday Seen', 'Visit Days', 'Visit Last', 'Game Off', 'Tour Done', 'Tour Card Hidden', 'Payout Req Amount', 'Payout Req Base'],
+  'Finders': ['Finder ID', 'Name', 'Password Hash', 'Salt', 'Active', 'Created At', 'Consent Given', 'Consent At', 'Consent Note', 'Email', 'Push On', 'Email On', 'Last Login', 'Failed Attempts', 'Locked Until', 'Row ID', 'Push Topic', 'Username', 'Username Changed At', 'Email Verified', 'Email Code', 'Invite Code', 'Password Changed At', 'Welcomed At', 'Phone', 'News Seen', 'Payout Req At', 'Payout Req Email', 'Goal', 'Payday Seen', 'Visit Days', 'Visit Last', 'Game Off', 'Tour Done', 'Tour Card Hidden', 'Payout Req Amount', 'Payout Req Base', 'Rewards'],
   'Finds': ['Find ID', 'Submitted At', 'Finder ID', 'Finder Name', 'Listing URL', 'Dup Key', 'Source Site', 'Listing Type', 'Status', 'Device Type', 'Model', 'Asking Price', 'Purchase Price', 'Meetup At', 'Bought From', 'Phone Number / Email', 'Meetup Location / Address', 'Color', 'Condition', 'Storage (GB)', 'Original Box', 'Case', 'Charger', 'Screen Condition', 'RAM', 'CPU (and specs)', 'GPU 1 (and specs)', 'GPU 2 (and specs)', 'Storage (SSD, HDD or NVME)', 'Screen Size, Hertz', 'Specs', 'Connection Type', 'Included Accessories', 'Quick Note', 'Dealbreakers Confirmed', 'Travel Minutes', 'Over 45 Min Flag', 'Rejection Reason', 'Reopened Count', 'Purchased', 'Purchase Date', 'Final Buy Price', 'Pay Tier', 'Pay Amount', 'Pay Override CAD', 'Paid At', 'Row ID', 'Meetup Checklist', 'Meetup Outcome', 'Calendar Event ID', 'Pay Ref', 'Neg Pay', 'Neg Paid At', 'Match State', 'Match Info', 'Neg Expense ID', 'Pay Expense ID', 'Paid Amount', 'Neg Paid Amount', 'Review Status', 'Review Reason', 'Review At', 'Review Resolved At', 'Review Outcome', 'Admin Opened At'],
   'Finder Notes': ['Note ID', 'Find ID', 'Created At', 'Author Role', 'Author ID', 'Visibility', 'Text', 'Supersedes Note ID', 'Hidden'],
   'Finder History': ['Event ID', 'Timestamp', 'Find ID', 'Finder ID', 'Actor Role', 'Actor ID', 'Acting As', 'Action', 'Old Value', 'New Value', 'Reason'],
@@ -2304,6 +2304,278 @@ function adminSetGameFinder_(c, body) {
   return { ok: true, on: body.on };
 }
 
+/* ---------- Rewards: named challenges, badges, rewards to buy with points, events and bonuses. ----------
+   Everything you edit lives in ONE setting (Finder Settings tab, key rewards_json). Blank means the built-in starter set, so nothing changes until you edit.
+   What a finder has spent or been given lives in their own Finders row (column Rewards, JSON). Lifetime points and levels are never touched:
+   spendable = lifetime points + collected challenge/badge/event/bonus points - points spent on rewards that were not declined.
+   Challenge, badge and event points are worked out from the sheet and can be collected once only (a permanent key per item and period). */
+const RW_KINDS = ['perk', 'cash', 'boost'], RW_PERIODS = ['day', 'week', 'month'], RW_METRICS = ['sent', 'days', 'nego', 'deals'];
+const RW_BADGE_METRICS = ['sent', 'nego', 'deals', 'streak', 'made'];
+const RW_DEFAULT = {
+  rate: 40,
+  auto: { on: false, perks: true, boosts: true, cash: true, cashCap: 10 },
+  challenges: [
+    { id: 'c_d1', name: 'Daily Link Starter', task: 'Send 1 link today', period: 'day', metric: 'sent', target: 1, pts: 5, on: true },
+    { id: 'c_d2', name: 'Haggle Time', task: 'Send 1 link you negotiated today', period: 'day', metric: 'nego', target: 1, pts: 10, on: true },
+    { id: 'c_w1', name: 'Lead Machine', task: 'Send 5 links this week', period: 'week', metric: 'sent', target: 5, pts: 25, on: true },
+    { id: 'c_w2', name: 'Deal Maker', task: 'Get 1 deal this week', period: 'week', metric: 'deals', target: 1, pts: 50, on: true },
+    { id: 'c_w3', name: 'Regular', task: 'Send links on 3 different days this week', period: 'week', metric: 'days', target: 3, pts: 20, on: true },
+    { id: 'c_m1', name: 'Link Legend', task: 'Send 20 links this month', period: 'month', metric: 'sent', target: 20, pts: 80, on: true },
+    { id: 'c_m2', name: 'Haggle Master', task: 'Send 8 negotiated links this month', period: 'month', metric: 'nego', target: 8, pts: 120, on: true },
+    { id: 'c_m3', name: 'Closer', task: 'Get 3 deals this month', period: 'month', metric: 'deals', target: 3, pts: 200, on: true }
+  ],
+  badges: [
+    { id: 'b_s1', name: 'First link', series: 'Sending', metric: 'sent', target: 1, pts: 5, on: true },
+    { id: 'b_s2', name: '25 links', series: 'Sending', metric: 'sent', target: 25, pts: 25, on: true },
+    { id: 'b_s3', name: '100 links', series: 'Sending', metric: 'sent', target: 100, pts: 100, on: true },
+    { id: 'b_n1', name: 'First haggle', series: 'Negotiating', metric: 'nego', target: 1, pts: 10, on: true },
+    { id: 'b_n2', name: '10 haggles', series: 'Negotiating', metric: 'nego', target: 10, pts: 50, on: true },
+    { id: 'b_n3', name: '30 haggles', series: 'Negotiating', metric: 'nego', target: 30, pts: 150, on: true },
+    { id: 'b_d1', name: 'First deal', series: 'Deals', metric: 'deals', target: 1, pts: 25, on: true },
+    { id: 'b_d2', name: 'Ten deals', series: 'Deals', metric: 'deals', target: 10, pts: 100, on: true },
+    { id: 'b_d3', name: '25 deals', series: 'Deals', metric: 'deals', target: 25, pts: 250, on: true },
+    { id: 'b_k1', name: '4 week streak', series: 'Streaks', metric: 'streak', target: 4, pts: 40, on: true },
+    { id: 'b_k2', name: '12 week streak', series: 'Streaks', metric: 'streak', target: 12, pts: 150, on: true },
+    { id: 'b_m1', name: 'Made $100', series: 'Deals', metric: 'made', target: 100, pts: 50, on: true },
+    { id: 'b_m2', name: 'Made $500', series: 'Deals', metric: 'made', target: 500, pts: 200, on: true }
+  ],
+  rewards: [
+    { id: 'r_p1', name: 'Priority review', kind: 'perk', cost: 75, needsOk: false, limit: 0, cash: 0, hours: 0, desc: 'Your next link is looked at first.', on: true },
+    { id: 'r_p2', name: 'Pick the weekly challenge', kind: 'perk', cost: 90, needsOk: true, limit: 1, cash: 0, hours: 0, desc: 'Suggest next week\'s challenge. Needs approval.', on: true },
+    { id: 'r_p3', name: 'Profile title', kind: 'perk', cost: 60, needsOk: false, limit: 0, cash: 0, hours: 0, desc: 'A title under your name.', on: true },
+    { id: 'r_p4', name: 'Early look at price targets', kind: 'perk', cost: 100, needsOk: false, limit: 0, cash: 0, hours: 0, desc: 'See new price targets first.', on: true },
+    { id: 'r_c1', name: '$5 cash bonus', kind: 'cash', cost: 200, needsOk: false, limit: 0, cash: 5, hours: 0, desc: 'Paid with your next payout.', on: true },
+    { id: 'r_c2', name: '$10 cash bonus', kind: 'cash', cost: 400, needsOk: false, limit: 0, cash: 10, hours: 0, desc: 'Paid with your next payout.', on: true },
+    { id: 'r_b1', name: '2x points for 24 hours', kind: 'boost', cost: 120, needsOk: false, limit: 0, cash: 0, hours: 24, desc: 'Points from links sent in the next 24 hours count double.', on: true },
+    { id: 'r_b2', name: 'Double-pay lead', kind: 'boost', cost: 150, needsOk: true, limit: 1, cash: 0, hours: 0, desc: 'One lead pays double. Needs approval.', on: true }
+  ],
+  events: []
+};
+function rwNum_(v, lo, hi) { const n = Number(v); return n % 1 === 0 && n >= lo && n <= hi ? n : null; }
+function rwId_(v, pre) { const s = clean_(v, 30).replace(/[^A-Za-z0-9_-]/g, ''); return s || newId_(pre); }
+// Checks and cleans what you save. Returns { cfg } or { error }.
+function rwClean_(raw) {
+  const bad = m => ({ error: m });
+  if (!raw || typeof raw !== 'object') return bad('Nothing to save.');
+  const cfg = { rate: null, auto: {}, challenges: [], badges: [], rewards: [], events: [] }, seen = {};
+  const uniq = (id, what) => { if (seen[id]) return false; seen[id] = 1; return true; };
+  cfg.rate = rwNum_(raw.rate, 1, 1000);
+  if (cfg.rate === null) return bad('Points per $1 must be a whole number from 1 to 1000.');
+  const a = raw.auto || {};
+  const cap = Number(a.cashCap);
+  if (!(cap >= 0 && cap <= 1000 && cap % 1 === 0)) return bad('The auto-accept cash limit must be whole dollars from 0 to 1000.');
+  cfg.auto = { on: a.on === true, perks: a.perks !== false, boosts: a.boosts !== false, cash: a.cash !== false, cashCap: cap };
+  const list = (k, max) => (Array.isArray(raw[k]) ? raw[k] : []).slice(0, max);
+  for (const x of list('challenges', 60)) {
+    const o = { id: rwId_(x.id, 'C'), name: clean_(x.name, 40), task: clean_(x.task, 90), period: x.period, metric: x.metric, target: rwNum_(x.target, 1, 1000), pts: rwNum_(x.pts, 0, 5000), on: x.on !== false };
+    if (!o.name || !o.task) return bad('Every challenge needs a name and a line saying what to do.');
+    if (RW_PERIODS.indexOf(o.period) < 0 || RW_METRICS.indexOf(o.metric) < 0 || o.target === null || o.pts === null) return bad('Check the period, what it counts, the target and the points on "' + o.name + '".');
+    if (!uniq(o.id)) return bad('Two challenges share an ID.');
+    cfg.challenges.push(o);
+  }
+  for (const x of list('badges', 80)) {
+    const o = { id: rwId_(x.id, 'B'), name: clean_(x.name, 30), series: clean_(x.series, 24) || 'Other', metric: x.metric, target: rwNum_(x.target, 1, 1000000), pts: rwNum_(x.pts, 0, 5000), on: x.on !== false, from: clean_(x.from, 10), to: clean_(x.to, 10) };
+    if (!o.name) return bad('Every badge needs a name.');
+    if (RW_BADGE_METRICS.indexOf(o.metric) < 0 || o.target === null || o.pts === null) return bad('Check what it counts, the target and the points on "' + o.name + '".');
+    if (!uniq(o.id)) return bad('Two badges share an ID.');
+    cfg.badges.push(o);
+  }
+  for (const x of list('rewards', 60)) {
+    const o = { id: rwId_(x.id, 'R'), name: clean_(x.name, 40), kind: x.kind, cost: rwNum_(x.cost, 0, 100000), needsOk: x.needsOk === true, limit: rwNum_(x.limit || 0, 0, 100), cash: Number(x.cash || 0), hours: rwNum_(x.hours || 0, 0, 720), desc: clean_(x.desc, 120), on: x.on !== false };
+    if (!o.name) return bad('Every reward needs a name.');
+    if (RW_KINDS.indexOf(o.kind) < 0 || o.cost === null || o.limit === null || o.hours === null) return bad('Check the kind, cost, limit and hours on "' + o.name + '".');
+    if (o.kind === 'cash' && !(o.cash > 0 && o.cash <= 1000 && Math.round(o.cash * 100) === o.cash * 100)) return bad('"' + o.name + '" needs a cash amount from $0.01 to $1000.');
+    if (o.kind !== 'cash') o.cash = 0;
+    else { o.cost = Math.round(o.cash * cfg.rate); if (o.cost > 100000) return bad('"' + o.name + '" would cost too many points at this rate.'); }      // cash is priced by the rate: dollars times points per $1
+    if (!uniq(o.id)) return bad('Two rewards share an ID.');
+    cfg.rewards.push(o);
+  }
+  for (const x of list('events', 40)) {
+    const o = { id: rwId_(x.id, 'E'), name: clean_(x.name, 40), mult: Number(x.mult), from: clean_(x.from, 10), to: clean_(x.to, 10), applies: x.applies === 'nego' ? 'nego' : 'all', on: x.on !== false };
+    if (!o.name || !/^\d{4}-\d{2}-\d{2}$/.test(o.from) || !/^\d{4}-\d{2}-\d{2}$/.test(o.to) || o.to < o.from) return bad('Every event needs a name and a start and end date (end not before start).');
+    if (!(o.mult >= 1.1 && o.mult <= 5)) return bad('An event multiplier must be from 1.1 to 5.');
+    if (!uniq(o.id)) return bad('Two events share an ID.');
+    cfg.events.push(o);
+  }
+  return { cfg: cfg };
+}
+function rwCfg_() {
+  const raw = getSetting_('rewards_json', '');
+  if (raw) { try { const r = rwClean_(JSON.parse(raw)); if (r.cfg) return r.cfg; } catch (e) { } }
+  return JSON.parse(JSON.stringify(RW_DEFAULT));
+}
+function rwMine_(f) { try { const v = JSON.parse((f && f['Rewards']) || 'null'); if (v && typeof v === 'object') return { claims: Array.isArray(v.claims) ? v.claims : [], got: v.got && typeof v.got === 'object' ? v.got : {}, bonus: Array.isArray(v.bonus) ? v.bonus : [] }; } catch (e) { } return { claims: [], got: {}, bonus: [] }; }
+function rwReady_() { try { return headOf_(TAB.finders).indexOf('Rewards') >= 0; } catch (e) { return false; } }
+const RW_SETUP = { ok: false, error: 'setup', message: 'Rewards are not switched on yet. Run setupTabs in the finder script.' };
+function rwSave_(f, m) { setCells_(TAB.finders, f._row, { 'Rewards': JSON.stringify(m) }); }
+function rwPeriod_(p, today) {      // the first and last day of the day, week or month that today is in, plus a permanent key
+  if (p === 'day') return { from: today, to: today, key: today };
+  if (p === 'week') { const m = mondayOf_(today), d = new Date(m + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + 6); return { from: m, to: d.toISOString().slice(0, 10), key: m }; }
+  return { from: today.slice(0, 7) + '-01', to: today.slice(0, 7) + '-31', key: today.slice(0, 7) };
+}
+function rwCount_(metric, rows, from, to) {
+  const inWin = rows.filter(r => { const d = localDay_(r['Submitted At']); return d && d >= from && d <= to; });
+  if (metric === 'days') { const s = {}; inWin.forEach(r => { s[localDay_(r['Submitted At'])] = 1; }); return Object.keys(s).length; }
+  if (metric === 'nego') return inWin.filter(r => r['Listing Type'] && r['Listing Type'] !== LISTING_TYPES.sent && r['Listing Type'] !== 'sent').length;
+  if (metric === 'deals') return inWin.filter(isDeal_).length;
+  return inWin.length;
+}
+function rwBadgeValue_(b, mine, week) {
+  if (b.metric === 'streak') return streakFor_(mine, week).weeks;
+  if (b.metric === 'made') return Math.floor(made_(mine));
+  return rwCount_(b.metric, mine, '0000-00-00', '9999-99-99');
+}
+// Extra points an event or boost earns: the extra share of what the finder's own links in that window were worth.
+function rwWindowBonus_(mine, from, to, mult, nego, v) {
+  let base = 0;
+  mine.forEach(r => {
+    const d = localDay_(r['Submitted At']);
+    if (!d || d < from || d > to) return;
+    const t = r['Listing Type'], isN = t && t !== LISTING_TYPES.sent && t !== 'sent';
+    if (nego && !isN) return;
+    base += t === LISTING_TYPES.delivered ? v.delivered : t === LISTING_TYPES.negotiated ? v.negotiated : v.lead;
+  });
+  return Math.round(base * (mult - 1));
+}
+function rwSpent_(m) { return m.claims.reduce((a, c) => a + (c.status === 'declined' ? 0 : Number(c.cost) || 0), 0); }
+function rwEarnedExtra_(m) { return Object.keys(m.got).reduce((a, k) => a + (Number(m.got[k]) || 0), 0) + m.bonus.reduce((a, b) => a + (Number(b.pts) || 0), 0); }
+function rwMonthSpent_(m, kind, month) { return m.claims.filter(c => c.kind === kind && c.status !== 'declined' && String(c.at).slice(0, 7) === month).reduce((a, c) => a + (Number(c.cash) || 0), 0); }
+// What the finder sees. Safe to call on every read: it never writes.
+function rewardsView_(f, mine, lifetime) {
+  const cfg = rwCfg_(), m = rwMine_(f), today = nowLocal_().date, week = mondayOf_(today), v = points_();
+  const challenges = cfg.challenges.filter(c => c.on).map(c => {
+    const p = rwPeriod_(c.period, today), n = Math.min(rwCount_(c.metric, mine, p.from, p.to), c.target), key = 'c:' + c.id + ':' + p.key;
+    return { id: c.id, name: c.name, task: c.task, period: c.period, target: c.target, pts: c.pts, done: n, got: m.got[key] !== undefined, ready: n >= c.target && m.got[key] === undefined, endsOn: p.to };
+  });
+  const badges = cfg.badges.filter(b => b.on).map(b => {
+    const val = Math.min(rwBadgeValue_(b, mine, week), b.target), key = 'b:' + b.id;
+    return { id: b.id, name: b.name, series: b.series, target: b.target, value: val, pts: b.pts, earned: val >= b.target, got: m.got[key] !== undefined, limited: !!(b.from || b.to) };
+  });
+  const events = cfg.events.filter(e => e.on).map(e => {
+    const over = e.to < today, live = e.from <= today && today <= e.to, key = 'e:' + e.id;
+    const bonus = rwWindowBonus_(mine, e.from, e.to, e.mult, e.applies === 'nego', v);
+    return { id: e.id, name: e.name, mult: e.mult, from: e.from, to: e.to, applies: e.applies, live: live, over: over, bonus: bonus, got: m.got[key] !== undefined, ready: over && bonus > 0 && m.got[key] === undefined };
+  }).filter(e => e.live || (e.over && (e.ready || e.got)) || e.from > today);
+  const boosts = m.claims.filter(c => c.kind === 'boost' && c.status === 'done' && c.until).map(c => {
+    const key = 'x:' + c.id, from = String(c.at).slice(0, 10), to = String(c.until).slice(0, 10), over = new Date(c.until).getTime() < Date.now();
+    const bonus = rwWindowBonus_(mine, from, to, 2, false, v);
+    return { claimId: c.id, name: c.name, until: c.until, live: !over, bonus: bonus, got: m.got[key] !== undefined, ready: over && bonus > 0 && m.got[key] === undefined };
+  });
+  const spent = rwSpent_(m), balance = lifetime + rwEarnedExtra_(m) - spent, month = today.slice(0, 7);
+  const rewards = cfg.rewards.filter(r => r.on).map(r => {
+    const used = m.claims.filter(c => c.rid === r.id && c.status !== 'declined' && String(c.at).slice(0, 7) === month).length;
+    return { id: r.id, name: r.name, kind: r.kind, cost: r.cost, needsOk: r.needsOk, limit: r.limit, left: r.limit ? Math.max(0, r.limit - used) : null, cash: r.cash, hours: r.hours, desc: r.desc };
+  });
+  const claims = m.claims.slice(-30).reverse().map(c => ({ id: c.id, rid: c.rid, name: c.name, kind: c.kind, cost: c.cost, cash: c.cash || 0, at: c.at, status: c.status, until: c.until || '' }));
+  return { rate: cfg.rate, balance: balance, spent: spent, extra: rwEarnedExtra_(m), challenges: challenges, badges: badges, events: events, boosts: boosts, rewards: rewards, claims: claims,
+    owed: Math.round(m.claims.filter(c => c.status === 'owed').reduce((a, c) => a + (Number(c.cash) || 0) * 100, 0)) / 100 };
+}
+function rwLifetime_(f, mine) { return pointsFor_(f, mine, points_()); }
+function rwFinderMine_(c) { return readTab_(TAB.finds).rows.filter(r => r['Finder ID'] === c.id); }
+// Collect points that are already earned. Each item and period can be collected once (permanent key), and the amount is worked out here, never taken from the app.
+function rewardCollect_(c, body) {
+  if (!rwReady_()) return RW_SETUP;
+  const f = findFinder_(c.id);
+  if (!f) return { ok: false, error: 'not-found' };
+  if (!gameOn_(f)) return { ok: false, error: 'off', message: 'Rewards are switched off.' };
+  const mine = rwFinderMine_(c), view = rewardsView_(f, mine, rwLifetime_(f, mine)), m = rwMine_(f), want = clean_(body.key, 80), today = nowLocal_().date, cfg = rwCfg_();
+  let key = '', pts = 0, what = '';
+  const t = want.split(':');
+  if (t[0] === 'c') { const x = view.challenges.filter(y => y.id === t[1])[0], p = x && rwPeriod_(x.period, today); if (x && x.ready) { key = 'c:' + x.id + ':' + p.key; pts = x.pts; what = x.name; } }
+  else if (t[0] === 'b') { const x = view.badges.filter(y => y.id === t[1])[0]; if (x && x.earned && !x.got) { key = 'b:' + x.id; pts = x.pts; what = x.name; } }
+  else if (t[0] === 'e') { const x = view.events.filter(y => y.id === t[1])[0]; if (x && x.ready) { key = 'e:' + x.id; pts = x.bonus; what = x.name; } }
+  else if (t[0] === 'x') { const x = view.boosts.filter(y => y.claimId === t[1])[0]; if (x && x.ready) { key = 'x:' + x.claimId; pts = x.bonus; what = x.name; } }
+  if (!key) return { ok: false, error: 'invalid', message: 'That is not ready to collect (or you already collected it).' };
+  if (m.got[key] === undefined) {
+    m.got[key] = pts; rwSave_(f, m);
+    log_(c, '', f['Finder ID'], 'reward-collect', '', key + ' +' + pts, what);
+  }
+  return myPayouts_(c);
+}
+// Spend points. The cost and the rules come from the saved config, never from the app. Points are held at once; declining gives them back.
+function rewardClaim_(c, body) {
+  if (!rwReady_()) return RW_SETUP;
+  const f = findFinder_(c.id);
+  if (!f) return { ok: false, error: 'not-found' };
+  if (!gameOn_(f)) return { ok: false, error: 'off', message: 'Rewards are switched off.' };
+  const bad = m => ({ ok: false, error: 'invalid', message: m });
+  const cfg = rwCfg_(), r = cfg.rewards.filter(x => x.id === clean_(body.rewardId, 40) && x.on)[0];
+  if (!r) return bad('That reward is not available any more.');
+  const mine = rwFinderMine_(c), m = rwMine_(f), today = nowLocal_().date, month = today.slice(0, 7);
+  const balance = rwLifetime_(f, mine) + rwEarnedExtra_(m) - rwSpent_(m);
+  if (balance < r.cost) return bad('You need ' + (r.cost - balance) + ' more points for this one.');
+  if (r.limit && m.claims.filter(x => x.rid === r.id && x.status !== 'declined' && String(x.at).slice(0, 7) === month).length >= r.limit) return bad('You have used this one for the month.');
+  if (m.claims.some(x => x.rid === r.id && x.status === 'pending')) return bad('This one is already waiting for approval.');
+  const auto = cfg.auto, doneAlready = r.kind === 'cash' ? rwMonthSpent_(m, 'cash', month) : 0;
+  let ok = auto.on && !r.needsOk && (r.kind === 'perk' ? auto.perks : r.kind === 'boost' ? auto.boosts : (auto.cash && doneAlready + r.cash <= auto.cashCap));
+  const now = nowIso_(), claim = { id: newId_('K'), rid: r.id, name: r.name, kind: r.kind, cost: r.cost, cash: r.cash || 0, at: now, status: 'pending' };
+  if (ok) { claim.status = r.kind === 'cash' ? 'owed' : 'done'; claim.by = 'auto'; claim.decided = now; if (r.kind === 'boost' && r.hours) claim.until = new Date(Date.now() + r.hours * 3600000).toISOString(); }
+  m.claims.push(claim); if (m.claims.length > 200) m.claims = m.claims.slice(-200);
+  rwSave_(f, m);
+  log_(c, '', f['Finder ID'], 'reward-claim', '', r.name + ' (' + r.cost + ' pts) ' + claim.status, ok ? 'auto-accepted' : 'waiting for you');
+  return myPayouts_(c);
+}
+// Admin side.
+function rwFinderName_(f) { return f['Name'] || f['Username'] || f['Finder ID']; }
+function adminRewards_() {
+  const cfg = rwCfg_(), queue = [], owed = [];
+  readTab_(TAB.finders).rows.forEach(f => {
+    const m = rwMine_(f);
+    m.claims.forEach(c => {
+      const item = { finderId: f['Finder ID'], finder: rwFinderName_(f), claimId: c.id, name: c.name, kind: c.kind, cost: c.cost, cash: c.cash || 0, at: c.at, status: c.status };
+      if (c.status === 'pending') queue.push(item);
+      if (c.status === 'owed') owed.push(item);
+    });
+  });
+  const by = (a, b) => (a.at < b.at ? -1 : 1);
+  return { ok: true, config: cfg, queue: queue.sort(by), owed: owed.sort(by), defaults: RW_DEFAULT, isDefault: !getSetting_('rewards_json', '') };
+}
+function adminSetRewards_(c, body) {
+  const r = rwClean_(body.config);
+  if (r.error) return { ok: false, error: 'invalid', message: r.error };
+  setSetting_(c, 'rewards_json', JSON.stringify(r.cfg));
+  return adminRewards_();
+}
+function adminRewardDecide_(c, body) {
+  if (!rwReady_()) return RW_SETUP;
+  const f = findFinder_(clean_(body.finderId, 40));
+  if (!f) return { ok: false, error: 'not-found' };
+  const m = rwMine_(f), cl = m.claims.filter(x => x.id === clean_(body.claimId, 40))[0];
+  if (!cl || cl.status !== 'pending') return { ok: false, error: 'invalid', message: 'That one is not waiting any more.' };
+  const now = nowIso_();
+  if (body.approve === true) {
+    cl.status = cl.kind === 'cash' ? 'owed' : 'done';
+    if (cl.kind === 'boost') { const r = rwCfg_().rewards.filter(x => x.id === cl.rid)[0]; if (r && r.hours) cl.until = new Date(Date.now() + r.hours * 3600000).toISOString(); }
+  } else cl.status = 'declined';
+  cl.decided = now; cl.by = 'admin';
+  rwSave_(f, m);
+  log_(c, '', f['Finder ID'], 'reward-decide', 'pending', cl.status, cl.name);
+  return adminRewards_();
+}
+function adminRewardPaid_(c, body) {
+  if (!rwReady_()) return RW_SETUP;
+  const f = findFinder_(clean_(body.finderId, 40));
+  if (!f) return { ok: false, error: 'not-found' };
+  const m = rwMine_(f), cl = m.claims.filter(x => x.id === clean_(body.claimId, 40))[0];
+  if (!cl || cl.status !== 'owed') return { ok: false, error: 'invalid', message: 'That bonus is not waiting to be paid.' };
+  cl.status = 'paid'; cl.paidAt = nowIso_();
+  rwSave_(f, m);
+  log_(c, '', f['Finder ID'], 'reward-paid', 'owed', 'paid', cl.name + ' $' + cl.cash);
+  return adminRewards_();
+}
+function adminRewardBonus_(c, body) {
+  if (!rwReady_()) return RW_SETUP;
+  const f = findFinder_(clean_(body.finderId, 40));
+  if (!f) return { ok: false, error: 'not-found' };
+  const pts = Number(body.points), note = clean_(body.note, 80);
+  if (!(pts % 1 === 0 && pts >= 1 && pts <= 5000)) return { ok: false, error: 'invalid', message: 'A bonus is 1 to 5000 whole points.' };
+  const m = rwMine_(f);
+  m.bonus.push({ id: newId_('G'), pts: pts, note: note, at: nowIso_() }); if (m.bonus.length > 100) m.bonus = m.bonus.slice(-100);
+  rwSave_(f, m);
+  log_(c, '', f['Finder ID'], 'reward-bonus', '', '+' + pts, note);
+  return adminRewards_();
+}
+
 /* ---------- money goals, weekly streak, weekly challenge and badges ---------- */
 const CHALLENGES = [
   { id: 'send3', text: 'Send 3 leads this week', target: 3 },
@@ -2381,8 +2653,11 @@ function game_(f, mine) {
   const values = points_();
   return { points: pointsFor_(f, mine, values), ways: POINT_KINDS.map(k => ({ label: k.label, value: values[k.id] })).filter(k => k.value > 0), visitDue: !!f && f['Visit Last'] !== nowLocal_().date, recent: recentPoints_(f, mine, values), levels: levels_(),
     made: made, goal: goalView_(f, made), payday: payday_(f, mine), streak: streak, badges: badges,
-    challenge: { text: ch.text, target: ch.target, done: Math.min(weekProgress_(ch, thisWeek), ch.target) } };
+    challenge: { text: ch.text, target: ch.target, done: Math.min(weekProgress_(ch, thisWeek), ch.target) },
+    rw: rewardsSafe_(f, mine) };
 }
+// A problem in the new rewards must never stop the old points screen from loading.
+function rewardsSafe_(f, mine) { try { return rewardsView_(f, mine, rwLifetime_(f, mine)); } catch (e) { return null; } }
 function setGoal_(c, body) {
   const f = findFinder_(c.id);
   if (!f) return { ok: false, error: 'not-found' };
@@ -3717,7 +3992,7 @@ function weeklyStatements_() {
 const cad_ = n => '$' + (Math.round((+n || 0) * 100) / 100).toFixed(2);
 
 // Speed: only requests that CHANGE the sheet wait in the single-file line (the script lock). Plain reads (tab screens, duplicate check, meetup times) run straight away, so one lead being saved never stalls everyone else's screens.
-const READ_ONLY_ACTIONS = ['review_get', 'review_image', 'admin_reviews', 'admin_review_get', 'admin_receipts', 'announcements', 'admin_seller', 'admin_blocked', 'admin_insights', 'version', 'finder_boot', 'admin_boot', 'suggest_places', 'link_preview', 'check_dup', 'meet_slots', 'my_finds', 'my_payouts', 'pay_get', 'profile', 'get_find', 'price_guide', 'admin_finds', 'admin_get_find', 'admin_lookup', 'admin_finders', 'admin_payouts', 'admin_scoreboard', 'admin_rates', 'admin_alerts', 'admin_avail', 'admin_price_guide', 'admin_avatars', 'admin_settings'];
+const READ_ONLY_ACTIONS = ['review_get', 'review_image', 'admin_reviews', 'admin_review_get', 'admin_receipts', 'announcements', 'admin_seller', 'admin_blocked', 'admin_insights', 'version', 'finder_boot', 'admin_boot', 'suggest_places', 'link_preview', 'check_dup', 'meet_slots', 'my_finds', 'my_payouts', 'pay_get', 'profile', 'get_find', 'price_guide', 'admin_finds', 'admin_get_find', 'admin_lookup', 'admin_finders', 'admin_payouts', 'admin_scoreboard', 'admin_rates', 'admin_alerts', 'admin_avail', 'admin_price_guide', 'admin_avatars', 'admin_settings', 'admin_rewards'];
 function needsLock_(a, body) {
   if (READ_ONLY_ACTIONS.indexOf(a) >= 0) return false;
   if (a === 'admin_push' && body && body.enable === undefined) return false;   // just reading the phone-alert status
@@ -3727,7 +4002,7 @@ function needsLock_(a, body) {
 let DEFER_ = null;
 // "Has anything changed?" counters. Every request that changes the sheet bumps them, so the site can ask one tiny question every 30 seconds instead of re-reading whole screens.
 // fp.v.all moves on every change (for you); fp.v.g moves on changes everyone depends on (rates, price guide, schedule, new leads); fp.v.f.<id> moves when one finder's own data changes.
-const GLOBAL_WRITES = ['add_feedback', 'admin_feedback_done', 'add_comment', 'admin_remove_comment', 'admin_post_announcement', 'admin_remove_announcement', 'admin_set_settings', 'admin_set_reasons', 'admin_set_game', 'admin_set_game_finder', 'submit', 'admin_bulk_status', 'admin_block_seller', 'admin_unblock_seller', 'admin_set_rate', 'admin_set_price_guide', 'admin_price_decide', 'admin_set_avail', 'admin_add_rule', 'admin_remove_rule', 'admin_set_status', 'admin_neg_pay', 'admin_neg_paid', 'admin_mark_paid', 'admin_pay_part', 'admin_record_payment', 'admin_pay_attach', 'admin_pay_log', 'admin_scout_extra', 'admin_unpaid', 'admin_mark_purchased', 'admin_unpurchase', 'admin_delete_finder'];
+const GLOBAL_WRITES = ['add_feedback', 'admin_feedback_done', 'add_comment', 'admin_remove_comment', 'admin_post_announcement', 'admin_remove_announcement', 'admin_set_settings', 'admin_set_reasons', 'admin_set_game', 'admin_set_game_finder', 'admin_set_rewards', 'admin_reward_decide', 'admin_reward_paid', 'admin_reward_bonus', 'reward_claim', 'reward_collect', 'submit', 'admin_bulk_status', 'admin_block_seller', 'admin_unblock_seller', 'admin_set_rate', 'admin_set_price_guide', 'admin_price_decide', 'admin_set_avail', 'admin_add_rule', 'admin_remove_rule', 'admin_set_status', 'admin_neg_pay', 'admin_neg_paid', 'admin_mark_paid', 'admin_pay_part', 'admin_record_payment', 'admin_pay_attach', 'admin_pay_log', 'admin_scout_extra', 'admin_unpaid', 'admin_mark_purchased', 'admin_unpurchase', 'admin_delete_finder'];
 const NO_BUMP = ['login', 'admin_login', 'logout', 'ping', 'version'];
 let VER_ = null;
 function verStamp_() { return Date.now().toString(36) + randCode_(2); }
@@ -3975,6 +4250,11 @@ function doPost(e) {
         case 'admin_set_reasons': return json(adminSetReasons_(c, body));
         case 'admin_set_game': return json(adminSetGame_(c, body));
         case 'admin_set_game_finder': return json(adminSetGameFinder_(c, body));
+        case 'admin_rewards': return json(adminRewards_());
+        case 'admin_set_rewards': return json(adminSetRewards_(c, body));
+        case 'admin_reward_decide': return json(adminRewardDecide_(c, body));
+        case 'admin_reward_paid': return json(adminRewardPaid_(c, body));
+        case 'admin_reward_bonus': return json(adminRewardBonus_(c, body));
         case 'admin_avatars': return json(adminAvatars_());
         case 'admin_clear_avatar': return json(adminClearAvatar_(c, body));
         case 'admin_set_username': return json(adminSetUsername_(c, body));
@@ -4038,6 +4318,8 @@ function doPost(e) {
       case 'pay_msg': return json(payMsg_(c, body));
       case 'set_goal': return json(setGoal_(c, body));
       case 'game_seen': return json(gameSeen_(c, body));
+      case 'reward_claim': return json(rewardClaim_(c, body));
+      case 'reward_collect': return json(rewardCollect_(c, body));
       case 'meet_slots': return json(meetSlots_(c, body));
       case 'get_find': return json(getFind_(c, body));
       case 'review_request': return json(reviewRequest_(c, body));
