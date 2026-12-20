@@ -74,6 +74,8 @@ export function makeEnv(opts = {}) {
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => (props[k] === undefined ? null : props[k]), setProperty: (k, v) => { props[k] = v; }, deleteProperty: k => { delete props[k]; }, getProperties: () => Object.assign({}, props) }) },
     Utilities: {
       getUuid: () => crypto.randomUUID(),
+      // Only HH:mm is mocked (other formats throw, so the script's own fallbacks run as before). It is used to turn a sheet time cell (a 1899 Date) back into text.
+      formatDate: (d, tz, f) => { if (f !== 'HH:mm') throw new Error('formatDate: only HH:mm is mocked'); const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: tz, hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }).formatToParts(d).map(x => [x.type, x.value])); return p.hour + ':' + p.minute; },
       DigestAlgorithm: { SHA_256: 'sha256' }, Charset: { UTF_8: 'utf8' },
       computeDigest: (alg, s) => Array.from(crypto.createHash('sha256').update(String(s), 'utf8').digest()).map(b => (b > 127 ? b - 256 : b))
     }

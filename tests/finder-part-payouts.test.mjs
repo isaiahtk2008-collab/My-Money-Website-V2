@@ -48,7 +48,7 @@ t('the new columns go at the far right and nothing before them moves', () => {
   assert.equal(h.slice(i + 1).join('|'), 'Paid Amount|Neg Paid Amount|Review Status|Review Reason|Review At|Review Resolved At|Review Outcome|Admin Opened At');
   assert.equal(h[0], 'Find ID'); assert.equal(new Set(h).size, h.length);
   const f = s.env.grids['Finders'][0];
-  assert.equal(f.slice(-2).join('|'), 'Payout Req Amount|Payout Req Base');
+  assert.equal(f.slice(-3).join('|'), 'Payout Req Amount|Payout Req Base|Rewards');   // Rewards was added after, at the far right
 });
 
 t('the money goes to the oldest leads first and one lead is left part paid', () => {
