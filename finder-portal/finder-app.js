@@ -4298,7 +4298,7 @@ const SP_CSS = `.sendbtn{position:relative;display:flex;align-items:center;justi
 :host(:not(.fp-embed)) #app>.tabs{overflow:visible}
 :host(:not(.fp-embed)) #app>.tabs>*{order:6}
 :host(:not(.fp-embed)) #app>.tabs .tab[data-tab=home]{order:1}:host(:not(.fp-embed)) #app>.tabs .tab[data-tab=mine]{order:2}:host(:not(.fp-embed)) #app>.tabs .sendbtn{order:3}:host(:not(.fp-embed)) #app>.tabs .tab[data-tab=earn]{order:4}:host(:not(.fp-embed)) #app>.tabs .tab[data-tab=rewards]{order:5}
-:host(:not(.fp-embed)) #app>.tabs .sendbtn{flex:1 1 0;width:auto;min-width:0;min-height:0;flex-direction:column;justify-content:flex-end;gap:2px;padding:0 2px 4px;background:transparent;box-shadow:none;color:var(--p-acc);font-size:12px;border-radius:14px;filter:none}
+:host(:not(.fp-embed)) #app>.tabs .sendbtn{flex:1 1 0;width:auto;min-width:0;min-height:0;flex-direction:column;justify-content:flex-end;gap:2px;padding:0 2px 6px;background:transparent;box-shadow:none;color:var(--p-acc);font-size:12px;border-radius:14px;filter:none}
 :host(:not(.fp-embed)) #app>.tabs .sendbtn .sbc{display:flex;align-items:center;justify-content:center;width:56px;height:56px;margin-top:-30px;border-radius:50%;background:var(--p-acc);color:#fff;font-size:32px;box-shadow:0 4px 12px rgba(0,0,0,.35),0 0 0 5px var(--p-card);translate:0 -16px;transition:transform .16s cubic-bezier(.34,1.56,.64,1)}
 :host(:not(.fp-embed)) #app>.tabs .sendbtn:active{transform:none}:host(:not(.fp-embed)) #app>.tabs .sendbtn:active .sbc{transform:scale(.92)}
 :host(:not(.fp-embed)) #app>.tabs .sendbtn .sb-long{display:none}:host(:not(.fp-embed)) #app>.tabs .sendbtn .sb-short{display:inline;font-weight:600}
