@@ -9,3 +9,7 @@ t('keeps the history footnote', /Worked out from your whole sheet history\. Open
 t('old redundant tiles are gone', !/\['Total assets',cur\.assets/.test(idx));
 t('no hard-coded 1px borders in the new block', !/border(?:-top)?:1px solid/.test(idx.slice(idx.indexOf('const NWX_CSS'), idx.indexOf('function vInvesting(){'))));
 console.log('net-worth-chart: ok');
+// Privacy mode: the chart sits in a shadow root, so it needs its own blur rules and has to watch the page's privacy class.
+t('chart numbers blur in privacy mode', /\.pv \.big/.test(idx) && /classList\.contains\('privacy'\)/.test(idx) && /\.pv #svg\{filter:blur/.test(idx));
+t('source amounts carry the amt class', /class="nwam amt"/.test(idx));
+console.log('net-worth-chart privacy: ok');

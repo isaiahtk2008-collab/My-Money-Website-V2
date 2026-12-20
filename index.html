@@ -5835,6 +5835,10 @@ button:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:2px so
 .hero .d{padding-right:0;min-height:0}
 .main.shut .foot{flex-wrap:wrap}
 @media(max-width:920px){.sidebar-t{left:50%;top:-20px;transform:translateX(-50%) rotate(90deg)}.main.shut #show{right:auto;left:50%;top:auto;bottom:-24px;transform:translateX(-50%) rotate(90deg)}.main.shut{margin-bottom:20px}}
+.big,.dl,.hero .v,.hero .s,.tr span:nth-child(n+2){transition:filter .15s}
+.pv .big,.pv .dl,.pv .hero .v,.pv .hero .s,.pv .tr span:nth-child(n+2){filter:blur(7px);user-select:none;-webkit-user-select:none}
+.pv #svg{filter:blur(8px)}
+.pv #tip{display:none}
 :host(.nwx-xpd){position:fixed;inset:12px;z-index:90;overflow:auto;background:var(--surface);border:var(--ap3-w,1px) solid var(--line);border-radius:20px;padding:18px 22px;box-shadow:0 0 0 100vmax rgba(0,0,0,.62)}
 @media(max-width:560px){.lt{gap:6px}.lc{padding:0 6px;gap:5px;font-size:12.5px}.lc .ck{display:none}}
 @media(max-width:920px){.main{flex-direction:column}.side{width:100%}.big{font-size:40px}.menu{right:auto;left:0}}
@@ -5929,6 +5933,7 @@ function nwxMount(host,X){
   NWX_OFF=()=>{ac.abort();ros.forEach(r=>r.disconnect());if(host.classList.contains('nwx-xpd')){host.classList.remove('nwx-xpd');document.body.style.overflow='';host.remove()}NWX_OFF=null};
   const root=host.attachShadow({mode:'open'});
   root.innerHTML='<style>'+NWX_CSS+'</style>'+NWX_HTML;
+  {const cc=root.querySelector('.chartcard'),sync=()=>cc.classList.toggle('pv',document.body.classList.contains('privacy'));sync();const mo=new MutationObserver(sync);mo.observe(document.body,{attributes:true,attributeFilter:['class']});ros.push(mo)}
   {const cc=root.querySelector('.chartcard'),gt=root.getElementById('gtog');if(cc&&gt){const set=o=>{cc.classList.toggle('gopen',o);gt.setAttribute('aria-expanded',o);gt.textContent=o?'Hide graph':'Show graph';try{sessionStorage.setItem('nwx.go',o?'1':'')}catch(e){}};let o0=false;try{o0=!!sessionStorage.getItem('nwx.go')}catch(e){}set(o0);gt.addEventListener('click',()=>{set(!cc.classList.contains('gopen'));requestAnimationFrame(()=>{window.dispatchEvent(new Event('resize'))})})}}
   const {D,T0,N,LIABS}=X,cs=getComputedStyle(host),g=n=>cs.getPropertyValue(n).trim();
   const K={ac:g('--accent')||'#1f6feb',gr:g('--line')||'#ccd',mu:g('--muted')||'#667',ink:g('--ink')||'#111',sf:g('--surface')||'#fff'};
@@ -6132,7 +6137,7 @@ function vNetWorth(){
   ];
   const NW_IC={'Investments':'invest','Inventory in stock':'box','Cash':'spend','Owed to you':'tag','Deposits you hold':'tag'};
   const ico=(ic,col)=>`<span class="nwic" style="background:color-mix(in srgb,${col} 14%,transparent);color:${col}"><span>${ICON[ic]||ICON.data}</span></span>`;
-  const row=(x,liab)=>{const sh=cur.assets?x.v/cur.assets:0;return `<div class="nwsr${liab?' liab':''}" tabindex="0" data-k="${liab?'':esc(x.l)}" title="${esc(x.s)}">${ico(NW_IC[x.l]||'data',liab?'var(--bad)':`var(${x.c})`)}<div class="nwtx"><b>${esc(x.l)}</b><small class="muted">${esc(x.s)}</small></div><span class="nwam"${liab?' style="color:var(--bad)"':''}>${liab?'-':''}${M(x.v)}${liab?'':` <small class="muted">${pct(sh)}</small>`}</span>${liab?'':`<i class="nwbr"><u style="width:${Math.max(sh*100,1.5).toFixed(1)}%;background:var(${x.c})"></u></i>`}</div>`};
+  const row=(x,liab)=>{const sh=cur.assets?x.v/cur.assets:0;return `<div class="nwsr${liab?' liab':''}" tabindex="0" data-k="${liab?'':esc(x.l)}" title="${esc(x.s)}">${ico(NW_IC[x.l]||'data',liab?'var(--bad)':`var(${x.c})`)}<div class="nwtx"><b>${esc(x.l)}</b><small class="muted">${esc(x.s)}</small></div><span class="nwam amt"${liab?' style="color:var(--bad)"':''}>${liab?'-':''}${M(x.v)}${liab?'':` <small class="muted">${pct(sh)}</small>`}</span>${liab?'':`<i class="nwbr"><u style="width:${Math.max(sh*100,1.5).toFixed(1)}%;background:var(${x.c})"></u></i>`}</div>`};
   const R=49,C=2*Math.PI*R;let off=0;
   const arcs=slices.map(x=>{const f=cur.assets?x.v/cur.assets:0,len=Math.max(0,f*C-1.6),o=off;off+=f*C;return `<circle data-k="${esc(x.l)}" cx="60" cy="60" r="${R}" style="stroke:var(${x.c})" stroke-dasharray="${len.toFixed(2)} ${(C-len).toFixed(2)}" stroke-dashoffset="${(-o).toFixed(2)}"/>`}).join('');
   const nrows=slices.length+liabs.length,bshare=cur.assets?(cur.stock+cur.owed)/cur.assets:0;
