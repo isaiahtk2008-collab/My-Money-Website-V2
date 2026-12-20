@@ -460,13 +460,16 @@ async function prefetch(force, partial) {
     const [boot, rest, v] = await Promise.all([
       haveMain ? Promise.resolve(null) : apiRaw(adminSide ? 'admin_boot' : 'finder_boot', adminSide ? { full: false } : undefined),
       wantRest ? apiRaw('admin_boot', { rest: true }) : Promise.resolve(null),
-      apiRaw('version').catch(() => null)
+      adminSide ? apiRaw('version').catch(() => null) : null   // scouts keep the old order (the marker after the screens)
     ]);
     if (S.token !== tok) return;
     if (boot && boot.ok) LAST_MAIN = boot;
     const merged = adminSide ? Object.assign({}, boot && boot.ok ? boot : haveMain ? LAST_MAIN : null, rest && rest.ok ? rest : null) : boot;
     if (merged && merged.ok) { seedCache(merged, adminSide && partial); setTimeout(warmAllLeads, 300); }
-    if (v && v.ok) S.ver = v.v;
+    let v2 = v;
+    if (!adminSide) v2 = await apiRaw('version').catch(() => null);
+    if (S.token !== tok) return;
+    if (v2 && v2.ok) S.ver = v2.v;
   } catch (e) { } finally { BOOTING = false; }
 }
 let LAST_MAIN = null;
