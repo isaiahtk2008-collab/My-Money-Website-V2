@@ -554,7 +554,7 @@ const MOVES_PENDING = ['admin_set_status', 'admin_bulk_status', 'admin_mark_purc
 /* ---------- diagnosis collector (scout side only; you read it on your Diagnosis tab) ----------
    Notes failed calls, crashes, slow loads and speed totals, and sends them in small batches when the page is quiet. It never records what was typed, links or contact details,
    and it must never break the page: every entry point is wrapped. */
-const FP_BUILD = 237;                       // bump with every site update, so a report says which version a problem happened on
+const FP_BUILD = 238;                       // bump with every site update, so a report says which version a problem happened on
 const DG_KEY = 'fp.diag.q', DG_SLOW_MS = 3000;
 const DG = { crumbs: [], stats: {}, timer: 0, off: false, busy: false, seen: {}, opened: false, screen: '' };
 const dgScout = () => S.role !== 'admin';   // nothing is recorded while you are signed in, including "acting as a scout"
@@ -610,6 +610,7 @@ function dgCall(action, j, ms, rid, hidden, stack) {
     if (!dgScout() || action === 'diag') return;
     const err = j && !j.ok ? j.error : '', broken = !j || ['network', 'not-json', 'server', 'busy', 'slow-down'].indexOf(err) >= 0;
     if (action !== 'version' && action !== 'ping') { dgCrumb(action + ' ' + (broken ? 'failed' : 'ok') + ' ' + (ms / 1000).toFixed(1) + 's'); dgSpeed(action, ms, !broken); }
+    if (action === 'version' && hidden && err === 'network') return;   // the phone paused the quiet "anything new?" check while the app was away
     const o = { action: action, ms: ms, rid: rid, hidden: hidden, code: dgCode(stack) };
     if (broken) dgNote('error', Object.assign(o, { message: err + ': ' + ((j && j.message) || 'no answer') }));
     else if (ms > DG_SLOW_MS && action !== 'version' && action !== 'ping') dgNote('slow', Object.assign(o, { message: action + ' took over ' + DG_SLOW_MS / 1000 + ' s' }));

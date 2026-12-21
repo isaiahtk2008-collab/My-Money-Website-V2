@@ -79,4 +79,26 @@ t('old rows are trimmed', () => {
   env.post({ action: 'diag', token: sam, events: [ev()] });
   assert.ok(!JSON.stringify(grid(env)).includes('2020-01-01'));
 });
+t('speed limits are a fixed window: steady use is not blocked for ever', () => {
+  const { env } = setup();
+  let now = 1000000; env.ctx.Date = class extends Date { static now() { return now; } };
+  try {
+    for (let i = 0; i < 30; i++) assert.equal(env.ctx.rateOk_('x', 'preview', 30, 600), true, 'use ' + i);
+    assert.equal(env.ctx.rateOk_('x', 'preview', 30, 600), false);
+    now += 600000;
+    assert.equal(env.ctx.rateOk_('x', 'preview', 30, 600), true, 'open again after the window');
+    for (let i = 0; i < 60; i++) { now += 60000; assert.equal(env.ctx.rateOk_('y', 'preview', 30, 600), true, 'one a minute, use ' + i); }
+  } finally { delete env.ctx.Date; }
+});
+t('a failed lock wait is timed, and diagnosis never waits long for the lock', () => {
+  const { env, sam } = setup();
+  const real = env.ctx.LockService;
+  let now = Date.now(); env.ctx.Date = class extends Date { static now() { return now; } };
+  env.ctx.LockService = { getScriptLock: () => ({ waitLock() { now += 20000; throw new Error('Lock timeout: another process was holding the lock for too long.'); }, tryLock: () => false, releaseLock() {} }) };
+  try {
+    assert.equal(env.post({ action: 'diag', token: sam, events: [ev()] }).error, 'busy');
+    assert.equal(env.post({ action: 'submit', token: sam, rid: 'rlockwait01', url: 'https://www.kijiji.ca/v-phone/x/1' }).error, 'busy');
+    assert.equal(env.ctx.diagTiming_('rlockwait01').lockMs, 20000);
+  } finally { env.ctx.LockService = real; delete env.ctx.Date; }
+});
 console.log('\n' + passed + ' tests passed');
