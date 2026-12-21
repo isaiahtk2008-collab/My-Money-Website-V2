@@ -11742,7 +11742,7 @@ function updatePill(){
     tip=su.failed?'Some entries failed to send. Tap to review':'Waiting more than a day. Tap to review';
   }
   p.classList.toggle('glow-urgent',su.urgent);
-  p.innerHTML=`<i class="dot" style="background:${dot}"></i>${esc(txt)}`;p.title=tip;p.setAttribute('aria-label',txt+'. '+tip);
+  p.style.setProperty('--sp-dot',dot);p.innerHTML=`<i class="dot" style="background:${dot}"></i><span class="sp-t">${esc(txt)}</span>`;p.title=tip;p.setAttribute('aria-label',txt+'. '+tip);
 }
 
 /* ---------- Local backup reminder (read-only: never touches the sheet) ---------- */
@@ -14629,6 +14629,78 @@ setInterval(()=>{adoptInflight();if(qn()&&!document.hidden)flush(true)},60000);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
+</script>
+
+<style id="mm-hdr-css">
+/* Header (desktop): one pill of icon buttons that open on hover, search first, sheet status as a blinking dot in the corner. Phones keep their own layout. */
+@media (min-width:701px){
+  html body .top .row1{flex-wrap:nowrap}
+  html body .top .row1 .ttl{min-width:0;flex:1 1 0}
+  html body .top .row1 .ttl h1#ttl,html body .top .row1 .ttl p.sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  html body .top .tools#tools{margin-left:auto;gap:2px;padding:3px;overflow:visible;flex:none;background:var(--surface);border:var(--ap3-w,1px) solid var(--ap3-lc,var(--line));border-radius:14px}
+  html body .top .tools#tools button.ibtn{position:relative;height:40px;min-width:40px;width:auto;padding:0 11px;gap:0;border-radius:11px;border-color:transparent;transform:none;transition:background-color .3s ease}
+  html body .top .tools#tools button.ibtn:not(.mf):not([aria-pressed="true"]){background:transparent;box-shadow:none}
+  html body .top .tools#tools button.ibtn:not(.mf):focus-visible,html body .top .tools#tools button.ibtn:not(.mf):active{background:var(--surface2)}
+  html body .top .tools#tools button.ibtn>:is(.hl,span,kbd):not(.ss-b){display:inline-block;max-width:0;margin:0;padding-inline:0;border-width:0;opacity:0;overflow:hidden;white-space:nowrap;font-size:13px;font-weight:600;transition:max-width .5s cubic-bezier(.22,.8,.3,1),opacity .3s ease,margin .5s cubic-bezier(.22,.8,.3,1)}
+  html body .top .tools#tools button.ibtn:focus-visible>:is(.hl,span,kbd):not(.ss-b){max-width:170px;margin-left:8px;opacity:1}
+  html body .top .tools#tools button.ibtn:focus-visible>kbd{padding-inline:5px;border-width:1px}
+  html body .top #syncpill.chip-b{order:2;margin:0;flex:none;height:40px;min-width:36px;padding:0 12px;gap:0;justify-content:flex-end;background:transparent;border:0;box-shadow:none;animation:none;transform:none;color:var(--ink)}
+  html body .top #syncpill .sp-t{max-width:0;opacity:0;overflow:hidden;white-space:nowrap;transition:max-width .5s cubic-bezier(.22,.8,.3,1),opacity .3s ease,margin .5s cubic-bezier(.22,.8,.3,1)}
+  html body .top #syncpill .dot{order:2;flex:none;width:12px;height:12px;border-radius:50%;animation:mmDot 1.6s ease-in-out infinite}
+  html body .top #syncpill:focus-visible .sp-t{max-width:280px;opacity:1;margin-right:10px}
+}
+@media (min-width:701px) and (hover:hover){
+  html body .top .tools#tools button.ibtn:not(.mf):hover{background:var(--surface2)}
+  html body .top .tools#tools button.ibtn:hover>:is(.hl,span,kbd):not(.ss-b){max-width:170px;margin-left:8px;opacity:1}
+  html body .top .tools#tools button.ibtn:hover>kbd{padding-inline:5px;border-width:1px}
+  html body .top #syncpill:hover .sp-t{max-width:280px;opacity:1;margin-right:10px}
+}
+/* narrower windows: the buttons get their own line so the greeting is never squeezed */
+@media (min-width:701px) and (max-width:999px){
+  html body .top .row1{flex-wrap:wrap}
+  html body .top .row1 .ttl{flex:1 0 100%}
+}
+@keyframes mmDot{0%,100%{opacity:1;box-shadow:0 0 10px 2px var(--sp-dot,var(--good))}50%{opacity:.3;box-shadow:0 0 0 0 var(--sp-dot,var(--good))}}
+@media (max-width:700px){.top .tools#tools button>.hl{display:none}}
+/* search grows leftward out of its own button */
+.overlay.pal.mm-anch{padding:0;background:transparent}
+.overlay.pal.mm-anch .palbox{position:fixed;top:var(--pal-t);right:var(--pal-r);width:var(--pal-w);border-radius:14px;border-color:var(--accent);animation:mmPalGrow .4s cubic-bezier(.22,.8,.3,1);transition:right .2s ease}
+.overlay.pal.mm-anch .palbox input{height:48px}
+.overlay.pal.mm-anch .palres{max-height:min(60vh,calc(100vh - var(--pal-t) - 70px))}
+@keyframes mmPalGrow{from{width:42px;opacity:.4}to{width:var(--pal-w);opacity:1}}
+@media (prefers-reduced-motion:reduce){.overlay.pal.mm-anch .palbox,.top #syncpill .dot{animation:none!important}}
+</style>
+<script id="mm-hdr-js">
+(function(){try{
+  var tools=document.getElementById('tools');if(!tools)return;
+  var names={layoutedit:'Edit layout',theme:'Theme',matchfix:'To check',refresh:'Refresh',help:'Shortcuts'};
+  function dress(){
+    tools.querySelectorAll('button').forEach(function(b){
+      var a=b.dataset.act;
+      if(a==='palette'||b.querySelector(':scope>.hl'))return;
+      var l=document.createElement('span');l.className='hl';
+      l.textContent=a==='privacy'?(b.getAttribute('aria-pressed')==='true'?'Show amounts':'Hide amounts'):(names[a]||b.getAttribute('aria-label')||'');
+      if(l.textContent)b.appendChild(l);
+    });
+    var p=document.getElementById('syncpill');if(p&&tools.nextElementSibling!==p)tools.after(p);
+  }
+  new MutationObserver(dress).observe(tools,{childList:true,subtree:true});dress();
+  function anchor(){
+    var o=document.querySelector('#overlay .overlay.pal'),b=tools.querySelector('[data-act="palette"]');
+    if(!o||!b||!o.querySelector('#palq'))return;
+    var r=b.getBoundingClientRect(),wide=window.matchMedia('(min-width:701px)').matches&&r.width>0&&r.bottom>0&&r.top<innerHeight*.5;
+    o.classList.toggle('mm-anch',wide);if(!wide)return;
+    o.style.setProperty('--pal-t',Math.max(8,r.top-4)+'px');
+    o.style.setProperty('--pal-r',(document.documentElement.clientWidth-r.right)+'px');
+    o.style.setProperty('--pal-w',Math.min(620,r.right-12)+'px');
+  }
+  var ov=document.getElementById('overlay');
+  /* measured again once any open button or status label has finished closing */
+  if(ov)new MutationObserver(function(){anchor();setTimeout(anchor,560)}).observe(ov,{childList:true});
+  window.addEventListener('resize',anchor);
+  /* closed by pressing outside: put the button back to rest instead of leaving it opened by focus */
+  document.addEventListener('click',function(e){if(e.target.classList&&e.target.classList.contains('mm-anch'))setTimeout(function(){var f=document.activeElement;if(f&&f.dataset&&f.dataset.act==='palette')f.blur()},0)},true);
+}catch(e){console.error(e)}})();
 </script>
 
 </body></html>
