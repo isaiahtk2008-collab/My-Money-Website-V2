@@ -26,9 +26,10 @@ const SAFE_PLACES = [
 // Your admin password also works on ANY finder account (every use is recorded in Finder History as "admin acting as").
 // Passwords are stored as salted hashes. Nothing is ever deleted from Finder History or Finder Notes (edits add a new row; old text stays).
 
-const TAB = { finders: 'Finders', finds: 'Finds', notes: 'Finder Notes', history: 'Finder History', rates: 'Finder Rates', settings: 'Finder Settings', avail: 'Finder Availability', sellers: 'Finder Sellers', guide: 'Finder Price Guide', avatars: 'Finder Avatars', news: 'Finder Announcements', comments: 'Finder Comments', reads: 'Finder Reads', payments: 'Finder Payments', payMsgs: 'Finder Pay Messages', reviewMsgs: 'Finder Review Messages' };
+const TAB = { finders: 'Finders', finds: 'Finds', notes: 'Finder Notes', history: 'Finder History', rates: 'Finder Rates', settings: 'Finder Settings', avail: 'Finder Availability', sellers: 'Finder Sellers', guide: 'Finder Price Guide', avatars: 'Finder Avatars', news: 'Finder Announcements', comments: 'Finder Comments', reads: 'Finder Reads', payments: 'Finder Payments', payMsgs: 'Finder Pay Messages', reviewMsgs: 'Finder Review Messages', diag: 'Finder Diagnostics' };
 // Every column the script uses. setupTabs() creates missing tabs and APPENDS missing columns to the end of the header row. It never changes or deletes anything else.
 const TAB_HEADERS = {
+  'Finder Diagnostics': ['Event ID', 'At', 'Finder ID', 'Kind', 'Screen', 'Action', 'Message', 'Ms', 'Code', 'Detail'],
   'Finder Payments': ['Payment ID', 'Finder ID', 'Created At', 'Sent On', 'Amount', 'Ref', 'Email', 'Status', 'Replaces', 'Admin Hash', 'Admin Flags', 'Admin Read', 'Viewed At', 'Confirmed At', 'Scout Hash', 'Scout Flags', 'Scout Final', 'Scout Read', 'Remind At', 'Disputed At', 'Dispute Reason', 'Dispute Note', 'Resolved At', 'Resolution', 'Resolution Note', 'Code', 'Prev Code', 'Confirm Code', 'Key', 'Row ID', 'Covers', 'Admin Proof', 'Scout Proof'],
   'Finder Review Messages': ['Message ID', 'Find ID', 'Posted At', 'Finder ID', 'From Admin', 'Message', 'Image', 'Image Hash'],
   'Finder Pay Messages': ['Message ID', 'Payment ID', 'Posted At', 'Finder ID', 'From Admin', 'Message'],
@@ -4039,8 +4040,170 @@ function weeklyStatements_() {
 }
 const cad_ = n => '$' + (Math.round((+n || 0) * 100) / 100).toFixed(2);
 
+/* ---------- diagnosis: problems and slow spots on the scout side, for your Diagnosis tab ----------
+   Only its own tab ("Finder Diagnostics") is written. Links, emails and long numbers are stripped from every text. Kept 30 days, at most DIAG_MAX_ROWS rows.
+   It never gets in the way: every part is wrapped so a problem here cannot fail a scout's request. */
+const DIAG_VERSION = 1;            // shown in the report so you can tell which script was running
+const DIAG_MAX_ROWS = 3000;
+const DIAG_DAYS = 30;
+const DIAG_SLOW_MS = 3000;
+const DIAG_KINDS = ['error', 'crash', 'slow', 'send', 'load', 'speed', 'server'];
+function diagOn_() { return getSetting_('diag_on', 'yes') !== 'no'; }
+function scrub_(v, max) {
+  return clean_(v, 4000)
+    .replace(/\b(?:https?|blob|data|file):[^\s"')]*?\/((?:finder-app|start|sw)\.js)/g, '$1')
+    .replace(/\b(?:https?|blob|data|file):[^\s"')]+/gi, '[link]')
+    .replace(/\b(?:www\.|m\.)?(?:facebook|kijiji|craigslist|ebay|offerup)\.(?:com|ca)\/[^\s"')]*/gi, '[link]')
+    .replace(/[^\s@"']+@[^\s@"']+\.[a-z]{2,}/gi, '[email]')
+    .replace(/\+?\d[\d\s().-]{6,}\d/g, '[number]')
+    .slice(0, max || 300);
+}
+function diagNum_(v, max) { const n = Math.round(+v); return isFinite(n) && n > 0 ? Math.min(n, max || 3600000) : 0; }
+function diagAppend_(objs) {
+  if (!objs.length) return;
+  const s = tab_(TAB.diag), head = headOf_(TAB.diag);
+  delete MEMO_.tabs[TAB.diag];
+  const r = Math.max(s.getLastRow(), 1) + 1;
+  if (r + objs.length - 1 > s.getMaxRows()) s.insertRowsAfter(s.getMaxRows(), Math.max(200, objs.length));
+  const rg = s.getRange(r, 1, objs.length, head.length);
+  rg.setNumberFormat('@');
+  rg.setValues(objs.map(o => head.map(h => tx_(o[h]))));
+}
+// Drops rows older than 30 days, and the oldest ones past the cap. Rows are in time order, so only the top of the tab is ever removed.
+function diagTrim_() {
+  const s = tab_(TAB.diag), last = s.getLastRow(), n = last - 1;
+  if (n < 1) return;
+  const at = headOf_(TAB.diag).indexOf('At'), cut = new Date(Date.now() - DIAG_DAYS * 86400000).toISOString();
+  if (n <= DIAG_MAX_ROWS && str_(s.getRange(2, at + 1).getValue()) >= cut) return;
+  const times = s.getRange(2, at + 1, n, 1).getValues();
+  let old = 0;
+  while (old < times.length && str_(times[old][0]) < cut) old++;
+  let drop = Math.max(old, n > DIAG_MAX_ROWS ? n - DIAG_MAX_ROWS + 300 : 0);
+  if (!drop) return;
+  drop = Math.min(drop, n);
+  delete MEMO_.tabs[TAB.diag];
+  if (drop >= n) { s.getRange(2, 1, n, headOf_(TAB.diag).length).clearContent(); return; }
+  s.deleteRows(2, drop);
+}
+function diagTiming_(rid) {
+  try { const raw = CacheService.getScriptCache().get('diagrid:' + rid); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
+}
+// What the script itself saw for one request, kept for 6 hours so a scout's error report can say whether the request arrived and whether the lead was saved.
+function diagRemember_(rid, info) {
+  try { if (/^[a-z0-9-]{6,40}$/i.test(rid)) CacheService.getScriptCache().put('diagrid:' + rid, JSON.stringify(info), 21600); } catch (e) { }
+}
+function diagIn_(c, body) {
+  if (c.actor === 'admin') return { ok: true, on: true };
+  if (!diagOn_()) return { ok: true, on: false };
+  try { tab_(TAB.diag); } catch (e) { return { ok: false, error: 'setup' }; }
+  if (!rateOk_(c.id, 'diag', 20, 600)) return TOO_FAST;
+  const now = Date.now(), out = [];
+  (Array.isArray(body.events) ? body.events.slice(0, 25) : []).forEach(e => {
+    if (!e || DIAG_KINDS.indexOf(e.kind) < 0) return;
+    const at = diagNum_(e.at, now) || now;
+    const d = { device: scrub_(e.device, 60), build: diagNum_(e.build, 100000), script: DIAG_VERSION };
+    let message = scrub_(e.message, 300);
+    if (e.kind === 'speed') {
+      const sp = {};
+      Object.keys(e.stats || {}).slice(0, 40).forEach(k => { const x = e.stats[k] || {}; if (/^[\w :.-]{1,40}$/.test(k)) sp[k] = [diagNum_(x.n, 10000), diagNum_(x.sum, 36000000), diagNum_(x.max), diagNum_(x.slow, 10000), diagNum_(x.bad, 10000)]; });
+      if (!Object.keys(sp).length) return;
+      d.stats = sp; message = '';
+    } else {
+      d.net = scrub_(e.net, 30); d.hidden = e.hidden === true; d.tries = diagNum_(e.tries, 99);
+      d.crumbs = (Array.isArray(e.crumbs) ? e.crumbs.slice(-12) : []).map(x => scrub_(x, 60));
+      const server = typeof e.rid === 'string' ? diagTiming_(e.rid) : null;
+      if (server) d.server = server;
+    }
+    out.push({ 'Event ID': newId_('D'), 'At': new Date(Math.min(at, now)).toISOString(), 'Finder ID': c.id, 'Kind': e.kind, 'Screen': scrub_(e.screen, 30), 'Action': scrub_(e.action, 40),
+      'Message': message, 'Ms': diagNum_(e.ms) || '', 'Code': scrub_(e.code, 300), 'Detail': JSON.stringify(d).slice(0, 4000) });
+  });
+  // Stored by arrival order; "At" is when it happened.
+  diagAppend_(out);
+  diagTrim_();
+  return { ok: true, on: true, saved: out.length };
+}
+// A crash inside the script, with the line it happened on.
+function diagServerError_(c, action, err, rid) {
+  try {
+    if (!diagOn_()) return;
+    const stack = String((err && err.stack) || '').split('\n').slice(1, 5).map(x => x.trim()).join(' < ');
+    diagAppend_([{ 'Event ID': newId_('D'), 'At': nowIso_(), 'Finder ID': c && c.role === 'finder' ? c.id : '', 'Kind': 'server', 'Screen': '', 'Action': scrub_(action, 40),
+      'Message': scrub_((err && err.message) || err, 300), 'Ms': '', 'Code': scrub_(stack, 300), 'Detail': JSON.stringify({ script: DIAG_VERSION, rid: scrub_(rid, 40) }) }]);
+  } catch (x) { }
+}
+function diagFixed_() { try { return JSON.parse(getSetting_('diag_fixed', '{}')) || {}; } catch (e) { return {}; } }
+// The same problem is the same line of code (or action) failing with the same words; numbers do not make it a new one.
+function diagKey_(r) {
+  return [r['Kind'], r['Action'], r['Screen'], String(r['Message']).replace(/\d+(\.\d+)?/g, '#'), String(r['Code']).split(' < ')[0].replace(/:\d+(?=:\d|\)|$)/, '')].join('|');
+}
+function diagId_(key) { return 'D-' + sha256_(key).slice(0, 6).toUpperCase(); }
+function adminDiag_(body) {
+  let rows;
+  try { rows = readTab_(TAB.diag).rows; } catch (e) { return { ok: false, error: 'setup', message: 'Run setupTabs in the finder script to switch on the Diagnosis tab.' }; }
+  const days = [1, 7, 30].indexOf(+body.days) >= 0 ? +body.days : 7, cut = new Date(Date.now() - days * 86400000).toISOString();
+  const fixed = diagFixed_(), groups = {}, speed = {}, scouts = {}, totals = { errors: 0, slow: 0, sends: 0, scouts: 0 }, times = [];
+  const parsed = rows.filter(r => r['At'] >= cut).map(r => { let d = {}; try { d = JSON.parse(r['Detail'] || '{}') || {}; } catch (e) { } return { r: r, d: d }; }).sort((a, b) => (a.r['At'] < b.r['At'] ? -1 : 1));
+  parsed.forEach(x => {
+    const r = x.r, d = x.d;
+    if (r['Kind'] === 'speed') {
+      Object.keys(d.stats || {}).forEach(k => { const v = d.stats[k], o = speed[k] || (speed[k] = { name: k, n: 0, sum: 0, max: 0, slow: 0, bad: 0 }); o.n += v[0]; o.sum += v[1]; o.max = Math.max(o.max, v[2]); o.slow += v[3]; o.bad += v[4]; });
+      return;
+    }
+    if (r['Finder ID']) scouts[r['Finder ID']] = 1;
+    if (r['Kind'] === 'slow') totals.slow++; else if (r['Kind'] === 'send') totals.sends++; else totals.errors++;
+    times.push([Date.parse(r['At']), r['Finder ID']]);
+    const key = diagKey_(r), g = groups[key] || (groups[key] = { id: diagId_(key), kind: r['Kind'], action: r['Action'], screen: r['Screen'], message: r['Message'], code: r['Code'], count: 0, who: {}, devices: {}, builds: {}, nets: {}, hidden: 0, maxMs: 0, sumMs: 0, nMs: 0, first: r['At'], last: r['At'], samples: [] });
+    g.count++; g.last = r['At'];
+    if (r['Finder ID']) g.who[r['Finder ID']] = (g.who[r['Finder ID']] || 0) + 1;
+    if (d.device) g.devices[d.device] = (g.devices[d.device] || 0) + 1;
+    if (d.build) g.builds[d.build] = 1;
+    if (d.net) g.nets[d.net] = (g.nets[d.net] || 0) + 1;
+    if (d.hidden) g.hidden++;
+    const ms = +r['Ms'] || 0;
+    if (ms) { g.maxMs = Math.max(g.maxMs, ms); g.sumMs += ms; g.nMs++; }
+    g.code = r['Code'] || g.code; g.message = r['Message'];
+    g.samples.push({ at: r['At'], finderId: r['Finder ID'], device: d.device || '', ms: ms, net: d.net || '', hidden: !!d.hidden, tries: d.tries || 0, crumbs: d.crumbs || [], server: d.server || null, build: d.build || 0, script: d.script || 0 });
+    if (g.samples.length > 5) g.samples.shift();
+  });
+  totals.scouts = Object.keys(scouts).length;
+  const weight = { send: 5, crash: 4, server: 4, error: 3, load: 3, slow: 1 };
+  const problems = Object.keys(groups).map(k => {
+    const g = groups[k], fx = fixed[g.id] || null;
+    g.scouts = Object.keys(g.who).length; delete g.who;
+    g.avgMs = g.nMs ? Math.round(g.sumMs / g.nMs) : 0; delete g.sumMs; delete g.nMs;
+    g.fixed = fx; g.status = !fx ? 'open' : g.last > fx.at ? 'back' : 'fixed';
+    const lastAt = Date.parse(g.last);
+    g.others = Object.keys(times.reduce((m, t) => { if (Math.abs(t[0] - lastAt) <= 60000 && t[1] && t[1] !== g.samples[g.samples.length - 1].finderId) m[t[1]] = 1; return m; }, {})).length;
+    g.rank = (g.status === 'fixed' ? 0 : 1000000) + weight[g.kind] * (g.count + 2 * g.scouts);
+    return g;
+  }).sort((a, b) => b.rank - a.rank).slice(0, 40);
+  return { ok: true, days: days, on: diagOn_(), script: DIAG_VERSION, totals: totals, problems: problems, speed: Object.keys(speed).map(k => speed[k]).sort((a, b) => b.max - a.max) };
+}
+function adminDiagFix_(c, body) {
+  const id = clean_(body.id, 12);
+  if (!/^D-[0-9A-F]{6}$/.test(id)) return { ok: false, error: 'invalid', message: 'Unknown problem.' };
+  const all = diagFixed_();
+  if (body.fixed === false) delete all[id]; else all[id] = { at: nowIso_(), note: scrub_(body.note, 120) };
+  const keep = Object.keys(all).sort((a, b) => (all[a].at < all[b].at ? 1 : -1)).slice(0, 100).reduce((m, k) => { m[k] = all[k]; return m; }, {});
+  setSettingRow_('diag_fixed', JSON.stringify(keep));
+  return { ok: true };
+}
+function adminDiagSet_(c, body) {
+  setSettingRow_('diag_on', body.on === false ? 'no' : 'yes');
+  log_(c, '', '', 'diagnosis_switch', '', body.on === false ? 'off' : 'on', '');
+  return { ok: true, on: body.on !== false };
+}
+function adminDiagClear_(c) {
+  let s;
+  try { s = tab_(TAB.diag); } catch (e) { return { ok: false, error: 'setup', message: 'Run setupTabs in the finder script.' }; }
+  const n = s.getLastRow() - 1;
+  if (n > 0) { delete MEMO_.tabs[TAB.diag]; s.getRange(2, 1, n, headOf_(TAB.diag).length).clearContent(); }
+  log_(c, '', '', 'diagnosis_cleared', '', String(Math.max(n, 0)), '');
+  return { ok: true };
+}
+
 // Speed: only requests that CHANGE the sheet wait in the single-file line (the script lock). Plain reads (tab screens, duplicate check, meetup times) run straight away, so one lead being saved never stalls everyone else's screens.
-const READ_ONLY_ACTIONS = ['review_get', 'review_image', 'admin_reviews', 'admin_review_get', 'admin_receipts', 'announcements', 'admin_seller', 'admin_blocked', 'admin_insights', 'version', 'finder_boot', 'admin_boot', 'suggest_places', 'link_preview', 'check_dup', 'meet_slots', 'meet_places', 'my_finds', 'my_payouts', 'pay_get', 'profile', 'get_find', 'price_guide', 'admin_finds', 'admin_get_find', 'admin_lookup', 'admin_finders', 'admin_payouts', 'admin_scoreboard', 'admin_rates', 'admin_alerts', 'admin_avail', 'admin_price_guide', 'admin_avatars', 'admin_settings', 'admin_rewards'];
+const READ_ONLY_ACTIONS = ['review_get', 'review_image', 'admin_reviews', 'admin_review_get', 'admin_receipts', 'announcements', 'admin_seller', 'admin_blocked', 'admin_insights', 'version', 'finder_boot', 'admin_boot', 'suggest_places', 'link_preview', 'check_dup', 'meet_slots', 'meet_places', 'my_finds', 'my_payouts', 'pay_get', 'profile', 'get_find', 'price_guide', 'admin_finds', 'admin_get_find', 'admin_lookup', 'admin_finders', 'admin_payouts', 'admin_scoreboard', 'admin_rates', 'admin_alerts', 'admin_avail', 'admin_price_guide', 'admin_avatars', 'admin_settings', 'admin_rewards', 'admin_diag'];
 function needsLock_(a, body) {
   if (READ_ONLY_ACTIONS.indexOf(a) >= 0) return false;
   if (a === 'admin_push' && body && body.enable === undefined) return false;   // just reading the phone-alert status
@@ -4052,7 +4215,7 @@ let DEFER_ = null;
 // fp.v.all moves on every change (for you); fp.v.g moves on changes everyone depends on (rates, price guide, schedule, new leads); fp.v.f.<id> moves when one finder's own data changes.
 const GLOBAL_WRITES = ['add_feedback', 'admin_feedback_done', 'add_comment', 'admin_remove_comment', 'admin_post_announcement', 'admin_remove_announcement', 'admin_set_settings', 'admin_set_reasons', 'admin_set_game', 'admin_set_game_finder', 'admin_set_rewards', 'admin_reward_decide', 'admin_reward_paid', 'admin_reward_bonus', 'reward_claim', 'reward_collect', 'submit', 'admin_bulk_status', 'admin_block_seller', 'admin_unblock_seller', 'admin_set_rate', 'admin_set_price_guide', 'admin_price_decide', 'admin_set_avail', 'admin_add_rule', 'admin_remove_rule', 'admin_set_status', 'admin_neg_pay', 'admin_neg_paid', 'admin_mark_paid', 'admin_pay_part', 'admin_record_payment', 'admin_pay_attach', 'admin_pay_log', 'admin_scout_extra', 'admin_unpaid', 'admin_mark_purchased', 'admin_unpurchase', 'admin_delete_finder'];
 // news_seen, tour_seen and welcome_seen only change what that one scout sees of their own screens (their own page already refreshes itself), so they must not make every open page reload everything.
-const NO_BUMP = ['login', 'admin_login', 'logout', 'ping', 'version', 'news_seen', 'tour_seen', 'welcome_seen'];
+const NO_BUMP = ['login', 'admin_login', 'logout', 'ping', 'version', 'news_seen', 'tour_seen', 'welcome_seen', 'diag', 'admin_diag_fix', 'admin_diag_set', 'admin_diag_clear'];
 let VER_ = null;
 function verStamp_() { return Date.now().toString(36) + randCode_(2); }
 function bumpVer_(keys) { const P = props_(), v = verStamp_(); keys.forEach(k => P.setProperty('fp.v.' + k, v)); }
@@ -4224,15 +4387,16 @@ function doPost(e) {
   const lock = LockService.getScriptLock();
   let held = false;
   let actionName = '';
+  const started = Date.now();
+  let body, who_ = null, lockMs = 0, failed = '', saved = null;
   try {
-    let body;
     try { body = JSON.parse((e && e.postData && e.postData.contents) || '{}'); } catch (x) { return json({ ok: false, error: 'bad json' }); }
     if (!body || typeof body !== 'object') return json({ ok: false, error: 'bad json' });
     const a = String(body.action || '');
     actionName = a.slice(0, 40);
     if (a === 'ping') return json({ ok: true });
     if (a === 'version') return json(versionFor_(body));
-    if (needsLock_(a, body)) { lock.waitLock(20000); held = true; }
+    if (needsLock_(a, body)) { const w = Date.now(); lock.waitLock(20000); held = true; lockMs = Date.now() - w; }
     if (a === 'activate') { const r = activate_(body); if (r.ok) bumpVer_(['all']); return json(r); }
     if (a === 'login') return json(withBoot_(login_(body), body, 'finder'));
     if (a === 'check_invite') return json(checkInvite_(body));
@@ -4240,6 +4404,7 @@ function doPost(e) {
     if (a === 'admin_login') return json(withBoot_(adminLogin_(body), body, 'admin'));
     const c = ctxFor_(body);
     if (!c) return json({ ok: false, error: 'auth' });
+    who_ = c;
     if (held) VER_ = { a: a, body: body, c: c };
     if (a === 'logout') { endSession_(body.token); return json({ ok: true }); }
     if (c.role === 'admin') {
@@ -4314,6 +4479,10 @@ function doPost(e) {
         case 'review_msg': return json(reviewMsg_(c, body));
         case 'admin_review_decide': return json(adminReviewDecide_(c, body));
         case 'admin_opened': return json(adminOpened_(c, body));
+        case 'admin_diag': return json(adminDiag_(body));
+        case 'admin_diag_fix': return json(adminDiagFix_(c, body));
+        case 'admin_diag_set': return json(adminDiagSet_(c, body));
+        case 'admin_diag_clear': return json(adminDiagClear_(c));
         case 'admin_receipts': return json(adminReceipts_());
         case 'admin_receipt_test': return json(adminReceiptTest_(c));
         case 'admin_push': return json(adminPush_(c, body));
@@ -4346,7 +4515,8 @@ function doPost(e) {
       case 'email_send_code': return json(emailSendCode_(c));
       case 'email_verify': return json(emailVerify_(c, body));
       case 'check_dup': { if (c.actor !== 'admin' && !rateOk_(c.id, 'dup', 120, 600)) return json(TOO_FAST); const d = checkDup_(body.url); if (d.ok && d.duplicate && !body.sendId && !(d._hit['Finder ID'] === c.id && d._hit['Status'] !== 'Rejected')) logCheck_(c, d); return json(d.ok ? { ok: true, duplicate: d.duplicate, mine: !!(sendIdSeen_(c, body) || (d.duplicate && d._hit && d._hit['Finder ID'] === c.id && d._hit['Status'] !== 'Rejected')), site: d.site } : d); }
-      case 'submit': return json(submit_(c, body));
+      case 'submit': { const sr = submit_(c, body); saved = !!(sr && sr.ok); return json(sr); }
+      case 'diag': return json(diagIn_(c, body));
       case 'my_finds': return json(myFinds_(c));
       case 'set_username': return json(setUsername_(c, body));
       case 'change_password': return json(changePassword_(c, body));
@@ -4384,9 +4554,15 @@ function doPost(e) {
   } catch (err) {
     const why = String((err && err.message) || err);
     recordError_(actionName, why);
+    failed = why;
+    if (!(who_ && who_.role === 'admin')) diagServerError_(who_, actionName, err, body && body.rid);
     if (/lock/i.test(why) && /(obtain|time|wait)/i.test(why)) return json({ ok: false, error: 'busy', message: 'The sheet is busy with someone else right now. Wait a few seconds and press the button again.' });
     return json({ ok: false, error: 'server', message: 'Something went wrong. Nothing was lost; try again.' });
   } finally {
+    if (body && typeof body.rid === 'string' && actionName !== 'diag') {
+      const ms = Date.now() - started;
+      if (actionName === 'submit' || failed || ms > DIAG_SLOW_MS) diagRemember_(body.rid, { ms: ms, lockMs: lockMs, saved: saved, error: failed ? scrub_(failed, 120) : '' });
+    }
     try { flushLog_(); } catch (x) { try { log2_('HISTORY WRITE FAILED: ' + ((x && x.message) || x)); } catch (y) { } }
     LOGBUF_ = null;
     if (held && VER_) { try { bumpFor_(VER_.a, VER_.body, VER_.c); } catch (x) { } }

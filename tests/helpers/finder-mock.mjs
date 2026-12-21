@@ -32,12 +32,14 @@ export function makeEnv(opts = {}) {
       getMaxRows: () => maxRows,
       insertRowsAfter: (a, n) => { maxRows += n; },
       deleteRow: r => { calls.n++; written.add(name); grid.splice(r - 1, 1); },
+      deleteRows: (r, n) => { calls.n++; written.add(name); grid.splice(r - 1, n); },
       getRange(r, c, nr = 1, nc = 1) {
         touched.add(name); calls.n++;
         return {
           getValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => { const v = (grid[r - 1 + i] || [])[c - 1 + j]; return v === undefined ? '' : v; })),
           setValues: vals => { calls.n++; written.add(name); vals.forEach((row, i) => { while (grid.length < r + i) grid.push([]); row.forEach((v, j) => { grid[r - 1 + i][c - 1 + j] = v; }); }); },
           setValue: v => { calls.n++; written.add(name); while (grid.length < r) grid.push([]); grid[r - 1][c - 1] = v; },
+          clearContent: () => { calls.n++; written.add(name); for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) if (grid[r - 1 + i]) grid[r - 1 + i][c - 1 + j] = ''; },
           setNumberFormat: () => { calls.n++; if (name === 'Expenses') throw new Error("You can't set the number format of cells in a typed column."); },
           getValue: () => { const v = (grid[r - 1] || [])[c - 1]; return v === undefined ? '' : v; },
           getFormula: () => ''
