@@ -177,7 +177,7 @@ h2{font-size:22px;font-weight:600}h3{font-size:17px;font-weight:600}
 :host(:not(.fp-embed)) #app>.tabs .tab{border:0;background:transparent;flex:1 0 auto;min-width:76px;padding:8px 10px;font-size:13px;border-radius:14px;text-align:center}
 :host(:not(.fp-embed)) #app>.tabs .tab[aria-selected=true]{background:color-mix(in srgb,var(--p-acc) 22%,transparent);color:var(--p-text);font-weight:600}
 :host(:not(.fp-embed)) .wrap{padding-bottom:88px}
-:host(:not(.fp-embed)) #app>.tabs:not(.fbar) .tab{flex:1 1 auto;min-width:0;padding:8px 6px;white-space:nowrap}
+:host(:not(.fp-embed)) #app>.tabs:not(.fbar) .tab{flex:1 0 auto;min-width:64px;min-height:44px;padding:8px 10px;white-space:nowrap}
 :host(:not(.fp-embed)) #app>.tabs.fbar .tab.sec{display:none}
 :host(:not(.fp-embed)) #app>.tabs.fbar .tab{flex:1 1 0;min-width:0;min-height:56px;padding:6px 2px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;white-space:nowrap;font-size:12px;font-weight:500;color:var(--p-mute);background:none;border-radius:0}
 :host(:not(.fp-embed)) #app>.tabs.fbar .tab::before{content:'';display:block;width:24px;height:24px;margin:9px 0 6px;background:currentColor;-webkit-mask:var(--ic) center/contain no-repeat;mask:var(--ic) center/contain no-repeat}
@@ -356,9 +356,9 @@ function fmt(iso) { const d = new Date(iso); return isNaN(d) ? (iso || '') : d.t
 function money(v) { return v === '' || v == null ? '' : '$' + v; }
 
 // Speed: screens that only read data are remembered for 2 minutes and quietly refreshed in the background every minute, so tabs open instantly and stay current. A change clears only the screens it affects (a new lead clears the lead lists, not Profile).
-const READS = ['announcements', 'link_preview', 'admin_seller', 'admin_blocked', 'admin_insights', 'suggest_places', 'meet_places', 'price_guide', 'my_finds', 'my_payouts', 'profile', 'get_find', 'admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_alerts', 'admin_push', 'admin_rates', 'admin_matches', 'meet_slots', 'admin_avatars', 'admin_settings', 'admin_reviews', 'admin_receipts', 'admin_rewards'];
+const READS = ['announcements', 'link_preview', 'admin_seller', 'admin_blocked', 'admin_insights', 'suggest_places', 'meet_places', 'price_guide', 'my_finds', 'my_payouts', 'profile', 'get_find', 'admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_avail', 'admin_finders', 'admin_alerts', 'admin_push', 'admin_rates', 'admin_matches', 'meet_slots', 'admin_avatars', 'admin_settings', 'admin_reviews', 'admin_receipts', 'admin_rewards', 'admin_diag'];
 const FRESH_MS = 120000;
-const AFFECTS = { tour_seen: ['profile'], welcome_seen: ['profile', 'announcements'], news_seen: ['announcements'], send_failed: [], payout_request: ['my_payouts', 'admin_payouts'], pay_confirm: ['my_payouts', 'admin_payouts'], pay_dispute: ['my_payouts', 'admin_payouts'], pay_msg: ['my_payouts', 'admin_payouts'], pay_viewed: ['my_payouts', 'admin_payouts'], set_goal: ['my_payouts'], reward_claim: ['my_payouts', 'admin_rewards'], reward_collect: ['my_payouts'], admin_set_rewards: ['admin_rewards', 'my_payouts', 'admin_scoreboard'], admin_reward_decide: ['admin_rewards', 'my_payouts'], admin_reward_paid: ['admin_rewards', 'my_payouts'], admin_reward_bonus: ['admin_rewards', 'my_payouts'], game_seen: ['my_payouts'], report_read: [], change_password: [], set_username: [], set_avatar: [], set_prefs: [], email_send_code: [], email_verify: [], review_request: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_reviews'], review_msg: ['get_find', 'admin_get_find', 'admin_reviews'], admin_review_decide: ['admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_finders', 'my_finds', 'get_find', 'my_payouts', 'admin_alerts', 'admin_reviews'],
+const AFFECTS = { tour_seen: ['profile'], welcome_seen: ['profile', 'announcements'], news_seen: ['announcements'], send_failed: [], admin_diag_fix: ['admin_diag'], admin_diag_set: ['admin_diag'], admin_diag_clear: ['admin_diag'], payout_request: ['my_payouts', 'admin_payouts'], pay_confirm: ['my_payouts', 'admin_payouts'], pay_dispute: ['my_payouts', 'admin_payouts'], pay_msg: ['my_payouts', 'admin_payouts'], pay_viewed: ['my_payouts', 'admin_payouts'], set_goal: ['my_payouts'], reward_claim: ['my_payouts', 'admin_rewards'], reward_collect: ['my_payouts'], admin_set_rewards: ['admin_rewards', 'my_payouts', 'admin_scoreboard'], admin_reward_decide: ['admin_rewards', 'my_payouts'], admin_reward_paid: ['admin_rewards', 'my_payouts'], admin_reward_bonus: ['admin_rewards', 'my_payouts'], game_seen: ['my_payouts'], report_read: [], change_password: [], set_username: [], set_avatar: [], set_prefs: [], email_send_code: [], email_verify: [], review_request: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_reviews'], review_msg: ['get_find', 'admin_get_find', 'admin_reviews'], admin_review_decide: ['admin_finds', 'admin_get_find', 'admin_payouts', 'admin_scoreboard', 'admin_finders', 'my_finds', 'get_find', 'my_payouts', 'admin_alerts', 'admin_reviews'],
   // Settings changes touch only the settings screens. Before, any change not listed here marked every screen old and reloaded all twelve admin screens (about 8 seconds each time).
   admin_set_settings: ['admin_settings', 'admin_receipts', 'admin_alerts', 'admin_payouts', 'admin_scoreboard', 'admin_finds', 'my_payouts', 'my_finds', 'profile', 'announcements'], admin_set_alerts: ['admin_settings', 'admin_alerts'], admin_set_game: ['admin_settings', 'admin_scoreboard'], admin_set_rate: ['admin_rates', 'admin_payouts'], admin_receipt_test: [], admin_post_announcement: ['announcements'], admin_remove_announcement: ['announcements'], admin_remove_comment: ['announcements'], add_comment: ['announcements'], admin_feedback_done: ['announcements'], admin_opened: [], submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
 // Lead changes on your side clear only the lead screens. Before, an admin change wiped every saved screen (price guide, settings, pictures...), so the next tab or chip tap waited on the sheet.
@@ -551,12 +551,119 @@ function notePending(action, j) {
   if (q && q.ok && q.counts) { setPending(q.counts.Pending || 0); if (q.allCount !== undefined) LEADS_N = q.allCount; }
 }
 const MOVES_PENDING = ['admin_set_status', 'admin_bulk_status', 'admin_mark_purchased', 'admin_match_confirm', 'admin_unpurchase', 'admin_block_seller'];
+/* ---------- diagnosis collector (scout side only; you read it on your Diagnosis tab) ----------
+   Notes failed calls, crashes, slow loads and speed totals, and sends them in small batches when the page is quiet. It never records what was typed, links or contact details,
+   and it must never break the page: every entry point is wrapped. */
+const FP_BUILD = 237;                       // bump with every site update, so a report says which version a problem happened on
+const DG_KEY = 'fp.diag.q', DG_SLOW_MS = 3000;
+const DG = { crumbs: [], stats: {}, timer: 0, off: false, busy: false, seen: {}, opened: false, screen: '' };
+const dgScout = () => S.role !== 'admin';   // nothing is recorded while you are signed in, including "acting as a scout"
+function dgScrub(v, max) {
+  return String(v == null ? '' : v)
+    .replace(/\b(?:https?|blob|data|file):[^\s"')]*?\/((?:finder-app|start|sw)\.js)/g, '$1')
+    .replace(/\b(?:https?|blob|data|file):[^\s"')]+/gi, '[link]')
+    .replace(/\b(?:www\.|m\.)?(?:facebook|kijiji|craigslist|ebay|offerup)\.(?:com|ca)\/[^\s"')]*/gi, '[link]')
+    .replace(/[^\s@"']+@[^\s@"']+\.[a-z]{2,}/gi, '[email]')
+    .replace(/\+?\d[\d\s().-]{6,}\d/g, '[number]')
+    .slice(0, max || 300);
+}
+// The app's own lines from a stack, newest first: "apiRaw finder-app.js:583".
+function dgCode(stack) {
+  return String(stack || '').split('\n').map(l => { const m = /((?:finder-app|start)\.js)(?:\?[^:]*)?:(\d+)/.exec(l); if (!m) return ''; const f = /^\s*at (?:async )?([\w$.]+) \(|^\s*([\w$.]+)@/.exec(l); const n = f ? (f[1] || f[2]) : ''; return (n && n !== 'dgCode' ? n + ' ' : '') + m[1] + ':' + m[2]; }).filter(Boolean).slice(0, 4).join(' < ');
+}
+function dgDevice() {
+  const u = navigator.userAgent || '';
+  const os = /Android ([\d.]+)/.exec(u) ? 'Android ' + /Android ([\d.]+)/.exec(u)[1] : /(iPhone|iPad).*? OS (\d+)/.exec(u) ? /(iPhone|iPad)/.exec(u)[1] + ' iOS ' + /OS (\d+)/.exec(u)[1] : /Windows/.test(u) ? 'Windows' : /Mac OS X/.test(u) ? 'Mac' : /Linux/.test(u) ? 'Linux' : 'Other';
+  const br = /FBAN|FBAV/.test(u) ? 'Facebook in-app' : /Instagram/.test(u) ? 'Instagram in-app' : /SamsungBrowser/.test(u) ? 'Samsung Internet' : /Edg/.test(u) ? 'Edge' : /Firefox|FxiOS/.test(u) ? 'Firefox' : /CriOS|Chrome/.test(u) ? 'Chrome' : /Safari/.test(u) ? 'Safari' : 'Other';
+  return os + ' / ' + br + (typeof innerWidth === 'number' ? ' ' + innerWidth + 'px' : '');
+}
+function dgNet() { const c = navigator.connection || null; return (navigator.onLine === false ? 'offline' : 'online') + (c && c.effectiveType ? ' ' + c.effectiveType : ''); }
+function dgCrumb(text) { try { if (!dgScout()) return; const d = new Date(); DG.crumbs.push(d.toTimeString().slice(0, 8) + ' ' + dgScrub(text, 45)); if (DG.crumbs.length > 12) DG.crumbs.shift(); } catch (e) { } }
+function dgSoon(ms) { if (DG.timer && DG.due <= Date.now() + ms) return; clearTimeout(DG.timer); DG.due = Date.now() + ms; DG.timer = setTimeout(dgFlush, ms); }
+function dgNote(kind, o) {
+  try {
+    if (!dgScout() || DG.off) return;
+    // The same thing over and over (a loop, a dead connection) is kept once a minute.
+    const sig = kind + '|' + (o.action || '') + '|' + (o.message || '') + '|' + (o.code || '');
+    if (kind !== 'send' && Date.now() - (DG.seen[sig] || 0) < 60000) return;
+    DG.seen[sig] = Date.now();
+    const e = { kind: kind, at: Date.now(), screen: o.screen || DG.screen, action: o.action || '', message: dgScrub(o.message), ms: Math.round(o.ms || 0), code: dgScrub(o.code), rid: o.rid || '',
+      device: dgDevice(), build: FP_BUILD, net: dgNet(), hidden: o.hidden === undefined ? document.hidden : o.hidden, tries: o.tries || 0, crumbs: DG.crumbs.slice() };
+    lsSet(DG_KEY, lsGet(DG_KEY, []).concat(e).slice(-40));
+    dgSoon(kind === 'slow' ? 60000 : 15000);
+  } catch (x) { }
+}
+function dgSpeed(name, ms, ok) {
+  try {
+    if (!dgScout() || DG.off) return;
+    const x = DG.stats[name] || (DG.stats[name] = { n: 0, sum: 0, max: 0, slow: 0, bad: 0 });
+    x.n++; x.sum += Math.round(ms); x.max = Math.max(x.max, Math.round(ms)); if (ms > DG_SLOW_MS) x.slow++; if (!ok) x.bad++;
+    dgSoon(120000);
+  } catch (e) { }
+}
+function dgCrash(where, err) {
+  try { dgNote('crash', { action: where, message: (err && (err.name ? err.name + ': ' : '') + (err.message || err)) || 'unknown error', code: dgCode(err && err.stack) }); } catch (x) { }
+}
+// Every call to the sheet passes through here once it is over.
+function dgCall(action, j, ms, rid, hidden, stack) {
+  try {
+    if (!dgScout() || action === 'diag') return;
+    const err = j && !j.ok ? j.error : '', broken = !j || ['network', 'not-json', 'server', 'busy', 'slow-down'].indexOf(err) >= 0;
+    if (action !== 'version' && action !== 'ping') { dgCrumb(action + ' ' + (broken ? 'failed' : 'ok') + ' ' + (ms / 1000).toFixed(1) + 's'); dgSpeed(action, ms, !broken); }
+    const o = { action: action, ms: ms, rid: rid, hidden: hidden, code: dgCode(stack) };
+    if (broken) dgNote('error', Object.assign(o, { message: err + ': ' + ((j && j.message) || 'no answer') }));
+    else if (ms > DG_SLOW_MS && action !== 'version' && action !== 'ping') dgNote('slow', Object.assign(o, { message: action + ' took over ' + DG_SLOW_MS / 1000 + ' s' }));
+  } catch (e) { }
+}
+// Screens are timed from the tap to the moment they are drawn.
+function dgScreen(name, started, result) {
+  try {
+    if (!dgScout()) return;
+    const done = ok => { const ms = performance.now() - started; dgSpeed('screen: ' + name, ms, ok); if (ms > DG_SLOW_MS) dgNote('slow', { action: 'screen: ' + name, screen: name, ms: ms, message: name + ' screen took over ' + DG_SLOW_MS / 1000 + ' s to show' }); };
+    if (result && typeof result.then === 'function') result.then(() => done(true), () => done(false)); else done(true);
+  } catch (e) { }
+}
+function dgPageOpen() {
+  if (DG.opened) return; DG.opened = true;
+  try {
+    const nav = performance.getEntriesByType('navigation')[0], ms = nav ? nav.domContentLoadedEventEnd : 0;
+    if (!ms || !dgScout()) return;
+    dgSpeed('page open', ms, true);
+    if (ms > DG_SLOW_MS) dgNote('slow', { action: 'page open', message: 'the page took over ' + DG_SLOW_MS / 1000 + ' s to open', ms: ms });
+  } catch (e) { }
+}
+// Sends what is waiting. Only for a signed-in scout; anything noted before sign-in waits on the device.
+function dgFlush() { return dgSend().catch(() => { DG.busy = false; }); }
+async function dgSend() {
+  DG.timer = 0;
+  if (DG.busy || !S.token || S.role !== 'finder' || navigator.onLine === false) return;
+  const q = lsGet(DG_KEY, []), batch = q.slice(0, 20), stats = DG.stats;
+  if (Object.keys(stats).length) { batch.push({ kind: 'speed', at: Date.now(), build: FP_BUILD, device: dgDevice(), stats: stats }); DG.stats = {}; }
+  if (!batch.length) return;
+  DG.busy = true;
+  let r;
+  try { r = await apiRaw0('diag', { events: batch }); } catch (e) { r = null; }
+  DG.busy = false;
+  if (r && r.ok) {
+    if (r.on === false) { DG.off = true; DG.stats = {}; lsSet(DG_KEY, []); return; }
+    const sent = new Set(batch.map(e => e.at + e.kind + e.action));
+    lsSet(DG_KEY, lsGet(DG_KEY, []).filter(e => !sent.has(e.at + e.kind + e.action)));
+    if (lsGet(DG_KEY, []).length) dgSoon(20000);
+  } else if (r && (r.error === 'unknown' || r.error === 'setup')) { DG.off = true; }   // the script has not been updated yet: keep the few waiting entries and stop asking
+  else { Object.keys(stats).forEach(k => { if (!DG.stats[k]) DG.stats[k] = stats[k]; }); dgSoon(300000); }
+}
 // Speed check: every call to the sheet is timed (name and milliseconds only, never what was sent) and the last 50 are kept in memory for the admin Settings "Speed check" card.
 const SPEED = [], SPEED_HITS = { n: 0 }, SLOW_MS = 400;
 let SPEED_BOOT = null;   // how long each part of the last big load took inside the script (sent back by the script)
 function noteSpeed(action, ms, ok) { SPEED.push({ a: action, ms: ms, ok: !!ok, t: Date.now() }); if (SPEED.length > 50) SPEED.shift(); }
 async function apiRaw(action, data) {
-  const t0 = Date.now(), j = await apiRaw0(action, data);
+  // The request id lets the script's own timing be matched to this call if it goes wrong.
+  const rid = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), stack = new Error().stack;
+  const mine = dgScout() && !/^admin/.test(action);
+  let hid = document.hidden; const onHide = () => { if (document.hidden) hid = true; }; if (mine && document.addEventListener) document.addEventListener('visibilitychange', onHide);
+  const t0 = Date.now(), j = await apiRaw0(action, mine ? Object.assign({ rid: rid }, data) : data);
+  if (mine && document.removeEventListener) document.removeEventListener('visibilitychange', onHide);
+  if (mine) dgCall(action, j, Date.now() - t0, rid, hid, stack);
   noteSpeed(action === 'admin_boot' ? (data && data.rest ? 'admin_boot (rest)' : 'admin_boot (main)') : action, Date.now() - t0, j && j.ok);
   if (j && j.timing && typeof j.timing === 'object') SPEED_BOOT = Object.assign(action === 'admin_boot' && data && data.rest ? SPEED_BOOT || {} : {}, j.timing);
   return j;
@@ -3494,7 +3601,7 @@ const OCR_BASE = (function () { try { return (document.currentScript && document
 let OCR_LOAD = null;
 function loadOcr() {
   if (window.Tesseract) return Promise.resolve();
-  if (!OCR_LOAD) OCR_LOAD = new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = OCR_BASE + 'tesseract.min.js'; sc.onload = ok; sc.onerror = () => { OCR_LOAD = null; no(new Error('load')); }; document.head.append(sc); });
+  if (!OCR_LOAD) OCR_LOAD = new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = OCR_BASE + 'tesseract.min.js'; sc.onload = ok; sc.onerror = () => { OCR_LOAD = null; dgNote('load', { action: 'screenshot reader', message: 'the screenshot reader did not load' }); no(new Error('load')); }; document.head.append(sc); });
   return OCR_LOAD;
 }
 // Big screenshots are shrunk first (faster). The limit is on the width, so a tall phone screenshot keeps its small print readable.
@@ -3684,7 +3791,8 @@ async function pump() {
 }
 // Why a send failed is kept until it can be told to the script (often there is no connection at that moment).
 const failKey = () => 'fp.fails.' + who();
-function noteFailure(j, it) { lsSet(failKey(), lsGet(failKey(), []).concat({ reason: String((j && j.error) || 'unknown'), wasAway: document.hidden, tries: it.tries || 1 }).slice(-10)); setTimeout(reportFailures, 5000); }
+function noteFailure(j, it) { lsSet(failKey(), lsGet(failKey(), []).concat({ reason: String((j && j.error) || 'unknown'), wasAway: document.hidden, tries: it.tries || 1 }).slice(-10)); setTimeout(reportFailures, 5000);
+  const why = String((j && j.error) || 'unknown'); if (why !== 'duplicate') dgNote('send', { action: 'submit', message: 'lead not sent: ' + why + (j && j.message ? ' (' + j.message + ')' : ''), tries: it.tries || 1 }); }
 async function reportFailures() {
   if (!S.token || S.role !== 'finder' || document.hidden) return;
   const a = lsGet(failKey(), []); if (!a.length) return;
@@ -4797,6 +4905,7 @@ const SP_CSS = `.sendbtn{position:relative;display:flex;align-items:center;justi
 :host(.fp-embed) .sendbtn:active{transform:translateY(2px);box-shadow:none}:host(.fp-embed) .sendbtn .sbd{top:3px;right:5px;width:7px;height:7px}
 @media (max-width:700px){
 :host(:not(.fp-embed)) #app>.tabs{overflow:visible}
+:host(:not(.fp-embed)) #app>.tabs:not(.fbar){overflow-x:auto;overflow-y:hidden}
 :host(:not(.fp-embed)) #app>.tabs>*{order:6}
 :host(:not(.fp-embed)) #app>.tabs .tab[data-tab=home]{order:1}:host(:not(.fp-embed)) #app>.tabs .tab[data-tab=mine]{order:2}:host(:not(.fp-embed)) #app>.tabs .sendbtn{order:3}:host(:not(.fp-embed)) #app>.tabs .tab[data-tab=earn]{order:4}:host(:not(.fp-embed)) #app>.tabs .tab[data-tab=rewards]{order:5}
 :host(:not(.fp-embed)) #app>.tabs .sendbtn{flex:1 1 0;width:auto;min-width:0;min-height:0;flex-direction:column;justify-content:flex-end;gap:2px;padding:0 2px 6px;background:transparent;box-shadow:none;color:var(--p-acc);font-size:12px;border-radius:14px;filter:none}
@@ -4850,6 +4959,7 @@ function sendLauncher() {
 function openSend() {
   if (!S.role || (S.role === 'admin' && !S.asFinder)) return;
   S.sendOpen = true;
+  dgCrumb('opened Send a lead'); DG.screen = 'send';
   if (!SEND) {
     const body = h('div', { class: 'sp-body-host', style: 'display:flex;flex-direction:column;min-height:0;flex:1' });
     const box = h('div', { class: 'sp-box', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'sp-title' }, body);
@@ -5935,10 +6045,100 @@ function finderNotices() {
   return slot;
 }
 
+/* ---------- Diagnosis (your side): what is going wrong or slow for scouts, and a report to paste to Claude ---------- */
+const DG_CSS = '.dg-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.dg-tiles .card{margin:0}.dg-tiles b{display:block;font-size:28px}.dg-row{border-top:1px solid var(--p-line);padding:10px 0}.dg-head{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.dg-head b{flex:1 1 220px;overflow-wrap:anywhere}.dg-tag{border:1px solid var(--p-line);border-radius:6px;padding:1px 8px;font-size:13px}.dg-tag.bad{color:var(--p-bad);border-color:var(--p-bad)}.dg-tag.warn{color:var(--p-warn);border-color:var(--p-warn)}.dg-pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12.5px/1.6 ui-monospace,monospace;font-variant-numeric:slashed-zero;margin:10px 0;padding:12px;border:1px solid var(--p-line);border-radius:10px}.dg-table{width:100%;border-collapse:collapse;font-size:14px;text-align:left}.dg-table td,.dg-table th{padding:8px 6px 8px 0;border-top:1px solid var(--p-line)}.dg-scroll{overflow-x:auto}@media (max-width:640px){.dg-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}';
+const DG_KIND = { error: 'Error', crash: 'Crash', slow: 'Slow', send: 'Failed send', load: 'Did not load', server: 'Script error' };
+const DG_NAMES = { submit: 'Send lead', check_dup: 'Duplicate check', finder_boot: 'Load scout screens', login: 'Sign in', 'page open': 'Page opens', meet_slots: 'Meetup times', link_preview: 'Link preview', my_finds: 'My leads list', my_payouts: 'Earnings', activate: 'Sign up' };
+const dgName = a => DG_NAMES[a] || (/^screen: /.test(a) ? 'Screen: ' + a.slice(8) : a || 'Page');
+const dgSec = ms => (ms / 1000).toFixed(ms < 10000 ? 1 : 0) + ' s';
+function dgAdvice(g) {
+  const m = g.message || '';
+  if (g.kind === 'server') return 'The script itself failed. Copy the report to Claude.';
+  if (g.kind === 'crash') return 'A bug in the page. Copy the report to Claude.';
+  if (/^busy/.test(m) || /lead not sent: busy/.test(m)) return 'Several people were saving at once.';
+  if (/network/.test(m)) return 'Often weak phone signal. If many scouts hit it at the same time, check that the script deployment is up.';
+  if (/not-json/.test(m)) return 'Check Apps Script: Deploy > Manage deployments, access set to Anyone.';
+  if (g.kind === 'slow') return 'Compare the script time with the total in the report: the difference is the phone and its connection.';
+  return 'Copy the report to Claude.';
+}
+const dgTitle = g => g.kind === 'slow' || g.kind === 'load' ? g.message : dgName(g.action) + ': ' + g.message;
+const dgList = o => Object.keys(o).sort((a, b) => o[b] - o[a]).map(k => k + ' (' + o[k] + ')').join(', ');
+function dgBlock(g, i, n, j) {
+  const last = g.samples[g.samples.length - 1] || {}, sv = g.samples.map(x => x.server).filter(Boolean).pop(), sp = j.speed.find(x => x.name === g.action);
+  const L = ['PROBLEM ' + i + ' of ' + n + ': ' + dgTitle(g) + '   ID ' + g.id,
+    'Status: ' + (g.status === 'back' ? 'CAME BACK after being marked fixed' : g.status === 'fixed' ? 'marked fixed, not seen since' : 'open'),
+    'Type: ' + DG_KIND[g.kind] + '. Count: ' + g.count + ' in ' + j.days + ' day(s), ' + g.scouts + ' scout(s).' + (sp && sp.n ? ' This action: ' + sp.bad + ' of ' + sp.n + ' calls failed, average ' + dgSec(sp.sum / sp.n) + ', slowest ' + dgSec(sp.max) + '.' : ''),
+    'First seen: ' + g.first + '. Last seen: ' + g.last,
+    'Where: screen "' + (g.screen || '?') + '", action "' + (g.action || '?') + '"',
+    'Error: ' + g.message,
+    g.code ? 'Code: ' + g.code : '',
+    g.maxMs ? 'Time taken: average ' + dgSec(g.avgMs) + ', longest ' + dgSec(g.maxMs) : '',
+    'Versions: site build ' + (Object.keys(g.builds).join(', ') || '?') + ', script version ' + j.script,
+    'Devices: ' + (dgList(g.devices) || '?'),
+    'Conditions: ' + (dgList(g.nets) || '?') + '; app in background ' + g.hidden + ' of ' + g.count + '; tries up to ' + Math.max(0, ...g.samples.map(x => x.tries || 0)),
+    sv ? 'Script side: request arrived, took ' + dgSec(sv.ms) + ', waited for lock ' + dgSec(sv.lockMs) + (sv.saved === true ? ', lead WAS saved' : sv.saved === false ? ', lead was not saved' : '') + (sv.error ? ', script error: ' + sv.error : '') : (g.kind === 'error' || g.kind === 'slow' ? 'Script side: no record (it never arrived, or it was quick on the script)' : ''),
+    last.crumbs && last.crumbs.length ? 'Steps before the latest one:\n  ' + last.crumbs.join('\n  ') : '',
+    g.others ? 'Other scouts with problems within a minute of the latest: ' + g.others : '',
+    g.fixed ? 'Earlier fix: marked fixed ' + g.fixed.at + (g.fixed.note ? ', note "' + g.fixed.note + '"' : '') : ''];
+  return L.filter(Boolean).join('\n');
+}
+function dgReport(j) {
+  const list = j.problems.filter(g => g.status !== 'fixed');
+  return ['FINDER PORTAL DIAGNOSIS, last ' + j.days + ' day(s), made ' + new Date().toISOString() + ', site build ' + FP_BUILD + ', script version ' + j.script,
+    'Errors ' + j.totals.errors + ', slow ' + j.totals.slow + ', failed sends ' + j.totals.sends + ', scouts affected ' + j.totals.scouts + '. Files: finder-portal/finder-app.js, finder-portal/finder-apps-script.gs.', '']
+    .concat(list.map((g, i) => dgBlock(g, i + 1, list.length, j) + '\n'), ['SPEED (count, average, slowest, over 3 s, failed)'], j.speed.map(x => x.name + ': ' + x.n + ', ' + dgSec(x.sum / (x.n || 1)) + ', ' + dgSec(x.max) + ', ' + x.slow + ', ' + x.bad)).join('\n');
+}
+let DG_DAYS_SEL = 7;
+async function diagnosis(box) {
+  const view = h('div'); box.append(h('style', null, DG_CSS), h('h2', null, 'Diagnosis'), h('div', { class: 'mute' }, 'Scout side only. Scouts never see this.'), view);
+  const paint = async force => {
+    if (!view.firstChild) loading(view);
+    const j = await api('admin_diag', { days: DG_DAYS_SEL }, force === true);
+    if (!view.isConnected) return;
+    view.textContent = ''; view.removeAttribute('aria-busy');
+    if (!j || !j.ok) { view.append(msg('err', j && j.error === 'unknown' ? 'Update the finder script (paste the new one, run setupTabs, deploy a New version) to switch on Diagnosis.' : (j && j.message) || 'Could not load. Check your connection and try again.'), h('button', { type: 'button', class: 'btn', onclick: () => paint(true) }, 'Try again')); return; }
+    view.append(h('div', { class: 'row', role: 'group', 'aria-label': 'Time range', style: 'margin:10px 0' }, ...[[1, '24 hours'], [7, '7 days'], [30, '30 days']].map(([d, t]) => h('button', { type: 'button', class: 'btn' + (DG_DAYS_SEL === d ? ' pri' : ''), 'aria-pressed': String(DG_DAYS_SEL === d), onclick: () => { DG_DAYS_SEL = d; view.textContent = ''; paint(); } }, t)), h('button', { type: 'button', class: 'btn', onclick: () => paint(true) }, 'Refresh')));
+    view.append(h('div', { class: 'dg-tiles' }, ...[['Errors', j.totals.errors, 'including crashes'], ['Slow loads', j.totals.slow, 'over 3 seconds'], ['Failed sends', j.totals.sends, 'leads that did not go'], ['Scouts affected', j.totals.scouts, 'had any problem']].map(([t, v, n]) => h('div', { class: 'card' }, h('span', { class: 'mute' }, t), h('b', null, String(v)), h('span', { class: 'mute' }, n)))));
+    const probs = h('div', { class: 'card' }, h('h3', null, 'Problems, worst first'));
+    if (!j.problems.length) probs.append(h('p', { class: 'mute' }, j.on ? 'Nothing recorded in this period. Problems show up here within a few minutes of a scout hitting one.' : 'Collecting is off. Turn it on below to start recording.'));
+    j.problems.forEach(g => {
+      const note = h('input', { maxlength: '120', placeholder: 'What was changed', 'aria-label': 'Fix note (optional)' });
+      const det = h('details', { class: 'dg-row' }, h('summary', null, h('span', { class: 'dg-head' },
+        h('span', { class: 'dg-tag ' + (g.kind === 'slow' ? 'warn' : 'bad') }, DG_KIND[g.kind]), g.status === 'back' ? h('span', { class: 'dg-tag bad' }, 'Came back') : g.status === 'fixed' ? h('span', { class: 'dg-tag' }, 'Fixed') : null,
+        h('b', null, dgTitle(g)), h('span', { class: 'mute' }, g.count + (g.count === 1 ? ' time, ' : ' times, ') + g.scouts + (g.scouts === 1 ? ' scout, ' : ' scouts, ') + fmt(g.last)))));
+      det.append(h('p', null, h('b', null, 'Try this: '), dgAdvice(g)),
+        h('div', { class: 'dg-pre' }, dgBlock(g, 1, 1, j)),
+        h('div', { class: 'mute' }, 'Latest: ' + g.samples.slice().reverse().map(x => (x.finderId || 'script') + ' ' + fmt(x.at)).join(', ')));
+      if (g.status !== 'fixed') det.append(h('label', null, 'Fix note (optional)'), note);
+      det.append(h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { type: 'button', class: 'btn', onclick: async ev => { const b = ev.currentTarget; b.disabled = true; const r = await api('admin_diag_fix', { id: g.id, fixed: g.status !== 'fixed', note: note.value }); if (r && r.ok) paint(true); else { b.disabled = false; b.textContent = 'Could not save, try again'; } } }, g.status === 'fixed' ? 'Reopen' : 'Mark fixed'),
+        h('button', { type: 'button', class: 'btn', onclick: ev => dgCopy(ev.currentTarget, dgBlock(g, 1, 1, j)) }, 'Copy this one')));
+      probs.append(det);
+    });
+    view.append(probs);
+    const sp = h('div', { class: 'card' }, h('h3', null, 'Speed by screen and action'));
+    if (!j.speed.length) sp.append(h('p', { class: 'mute' }, 'No timings yet. They arrive a couple of minutes after a scout uses the site.'));
+    else sp.append(h('div', { class: 'dg-scroll' }, h('table', { class: 'dg-table' }, h('thead', null, h('tr', null, ...['What', 'Average', 'Slowest', 'Failed', 'Verdict'].map(t => h('th', null, t)))), h('tbody', null, ...j.speed.map(x => {
+      const avg = x.sum / (x.n || 1), v = x.bad && x.bad / x.n >= 0.1 ? ['Failing', 'var(--p-bad)'] : avg > 3000 ? ['Slow', 'var(--p-warn)'] : ['OK', 'inherit'];
+      return h('tr', null, h('td', null, dgName(x.name), h('span', { class: 'mute' }, ' x' + x.n)), h('td', null, dgSec(avg)), h('td', null, dgSec(x.max)), h('td', null, String(x.bad)), h('td', { style: 'color:' + v[1] }, v[0]));
+    })))));
+    view.append(sp);
+    const sw = h('input', { type: 'checkbox', class: 'tg', role: 'switch', id: 'dg_on', checked: j.on, onchange: async e => { const el = e.target, r = await api('admin_diag_set', { on: el.checked }); if (!r || !r.ok) el.checked = !el.checked; else paint(true); } });
+    view.append(h('div', { class: 'row', style: 'margin:12px 0;align-items:center' }, h('button', { type: 'button', class: 'btn pri', onclick: ev => dgCopy(ev.currentTarget, dgReport(j)) }, 'Copy report for Claude'), holdBtn('Clear log', 'bad', async () => { const r = await api('admin_diag_clear'); if (r && r.ok) paint(true); })),
+      h('label', { class: 'opt' }, sw, h('span', null, h('b', null, 'Collect diagnostics'), h('div', { class: 'mute' }, 'Records time, scout ID, device and browser, screen, timings, error text, code line, versions and the last few screens. Links and contact details are stripped; typed text is not recorded. Kept 30 days.'))));
+  };
+  await paint();
+}
+async function dgCopy(b, text) {
+  const was = b.textContent;
+  try { await navigator.clipboard.writeText(text); b.textContent = 'Copied'; } catch (e) { b.textContent = 'Could not copy'; }
+  setTimeout(() => { b.textContent = was; }, 1500);
+}
+
 /* ---------- shell ---------- */
 // If one screen breaks, show a calm message with a Reload button instead of a blank page. Drafts and queued leads live on the device and are not touched.
 function showCrash(where, e) {
   try { console.error('Finder portal problem in ' + where, e); } catch (x) { }
+  dgCrash(where, e);
   try {
     const el = ROOT && $('#crash'); if (!el) return;
     el.textContent = '';
@@ -5947,7 +6147,9 @@ function showCrash(where, e) {
   } catch (x) { }
 }
 function guard(where, fn) {
-  try { const r = fn(); if (r && typeof r.then === 'function') r.catch(e => showCrash(where, e)); } catch (e) { showCrash(where, e); }
+  if (where !== DG.screen) { dgCrumb('screen ' + where); DG.screen = where; }
+  const started = performance.now();
+  try { const r = fn(); if (r && typeof r.then === 'function') r.catch(e => showCrash(where, e)); dgScreen(where, started, r); } catch (e) { showCrash(where, e); }
 }
 // Redrawing the screen you are already on (after a save, a send or a background update) must not look like a reload:
 // a still copy of what you were looking at stays up until the new screen has its data, and you keep your place.
@@ -6008,7 +6210,7 @@ function draw(notice) {
   if (S.brief && S.role === 'finder') { closeSend(true); briefing(app); return; }
   if ((S.tour || S.help) && S.role === 'finder' && !acting) { if (S.help) loadTour().then(() => { if (S.help && !S.tour && app.isConnected) { app.textContent = ''; helpHub(app); } }); tourScreen(app); return; }
   const content = h('div');
-    const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['disputes', 'Disputes'], ['board', 'Scoreboard'], ['rewards', 'Rewards'], ['guide', 'Price guide'], ['news', 'Announcements'], ['finders', 'Finders'], ['settings', 'Settings'], ['look', 'Appearance']] : [['home', 'Home'], ['rewards', 'Rewards'], ['mine', 'My leads'], ['prices', 'Price targets'], ['earn', 'Earnings'], ['news', 'Announcements'], ['profile', 'Profile']];
+    const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['disputes', 'Disputes'], ['board', 'Scoreboard'], ['rewards', 'Rewards'], ['guide', 'Price guide'], ['news', 'Announcements'], ['finders', 'Finders'], ['diag', 'Diagnosis'], ['settings', 'Settings'], ['look', 'Appearance']] : [['home', 'Home'], ['rewards', 'Rewards'], ['mine', 'My leads'], ['prices', 'Price targets'], ['earn', 'Earnings'], ['news', 'Announcements'], ['profile', 'Profile']];
   const bar = h('div', { class: 'tabs', role: 'tablist', onkeydown: e => { if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; const t = $$('.tab', bar), i = t.indexOf(e.target); if (i < 0) return; e.preventDefault(); t[(i + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : t.length - 1)) % t.length].focus(); } }, tabsFor.map(([k, t]) => h('button', { class: 'tab', role: 'tab', 'data-tab': k, 'aria-selected': String(S.tab === k && !S.openFind), onclick: () => { S.tab = k; S.openFind = null; render(); } }, t)));
   // Phones show Home, My leads, Send, Earnings and Rewards in the bar. Announcements, Price targets and Profile sit in the header (bell and account menu); wider screens show every tab.
   if (S.role === 'finder' || acting) {
@@ -6022,6 +6224,8 @@ function draw(notice) {
   if (S.sendAuto) { S.sendAuto = false; setTimeout(openSend, 0); }
   if (HOST.classList.contains('fp-embed')) app.append(h('div', { class: 'fpbar' }, bar, h('div', { class: 'fpwho' }, ...$('#who').childNodes)), content);
   else app.append(bar, content);
+  // Your side has more tabs than a phone can show at once: the bar scrolls, so keep the open one in view.
+  if (S.role === 'admin' && !acting) { const on = $('.tab[aria-selected="true"]', bar); if (on && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = on.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2; }
   const adminView = S.role === 'admin' && !acting;
   if (adminView && !S.openFind && !HOST.classList.contains('fp-embed')) app.insertBefore(searchBar(), content);
   if (adminView) { checkPayRequests(); checkPayEvents(); matchPop(); api('admin_reviews').then(r => { const b = r && r.ok && r.stats && r.stats.open ? $('.tab[data-tab="disputes"]') : null; if (b && !b.querySelector('.revbadge')) b.append(h('span', { class: 'revbadge', style: 'margin-left:6px;padding:0 6px;border-radius:9px;background:var(--p-bad,#c0392b);color:#fff;font-size:12px' }, String(r.stats.open))); }).catch(() => { }); }
@@ -6038,6 +6242,7 @@ function draw(notice) {
     else if (S.tab === 'queue') return queue(content);
     else if (S.tab === 'finders') return finders(content);
     else if (S.tab === 'settings') return adminSettings(content);
+    else if (S.tab === 'diag' && adminView) return diagnosis(content);
     else if (S.tab === 'sched') return schedule(content);
     else if (S.tab === 'payouts') return payouts(content);
     else if (S.tab === 'disputes') return disputes(content);
@@ -6118,7 +6323,7 @@ function fsFix(w, vocab) {
 }
 function fsCommands() {
   const go = t => () => goTab(t);
-  return [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['disputes', 'Disputes'], ['board', 'Scoreboard'], ['guide', 'Price guide'], ['news', 'Announcements'], ['finders', 'Finders'], ['settings', 'Settings'], ['look', 'Appearance']].map(([k, t]) => fsDoc('Go to', t, '', '', go(k), []))
+  return [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['disputes', 'Disputes'], ['board', 'Scoreboard'], ['guide', 'Price guide'], ['news', 'Announcements'], ['finders', 'Finders'], ['diag', 'Diagnosis'], ['settings', 'Settings'], ['look', 'Appearance']].map(([k, t]) => fsDoc('Go to', t, '', '', go(k), []))
     .concat(['Pending', 'In negotiation', 'Accepted', 'Rejected', 'All'].map(st => fsDoc('Go to', st + ' leads', 'Queue', '', () => { S.filter = st; goTab('queue'); }, ['show'])))
     .concat(fsDoc('Go to', 'Sign out', '', '', () => signOut(false), ['log out']));
 }
@@ -6331,6 +6536,7 @@ function host(embed) {
   addEventListener('beforeunload', e => { if (S.token && (lsGet(outKey(), []).length || SAVE.ops.length)) { e.preventDefault(); e.returnValue = ''; } });
   addEventListener('error', ev => { if (ev && /finder-app\.js/.test(String(ev.filename || ''))) showCrash('page', ev.error || ev.message); });
   addEventListener('unhandledrejection', ev => { const r = ev && ev.reason; if (r && /finder-app\.js/.test(String(r.stack || ''))) showCrash('background', r); });
+  dgPageOpen(); setTimeout(dgFlush, 8000);
   addEventListener('pagehide', () => { if (FLUSH) FLUSH(); }); document.addEventListener('visibilitychange', () => { if (document.hidden && FLUSH) FLUSH(); else if (!document.hidden) warmScript(); });
   warmScript();
   // A sideways swipe from the screen edge is the browser's Back gesture and would leave the page. Block it here: pan only up/down, and swallow touches that start at the very edge.

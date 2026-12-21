@@ -357,3 +357,7 @@ People stay in flow when the site answers within about 0.4 seconds, so every tap
 - **New sheet bits, far right, blank = normal:** `Finders`: `Rewards` (JSON of that scout's claims, collected keys and bonuses). Settings tab key `rewards_json` holds everything you edit.
 - **Install:** paste the new script, run `setupTabs` (adds the Rewards column), run `selfCheck`, redeploy as a New version. Until `setupTabs` runs, scouts still see Rewards and claims answer "run setupTabs".
 - Tests: `node tests/finder-rewards.test.mjs` and `python3 tests/ui-finder-rewards.py`.
+
+## Diagnosis (admin)
+
+The Diagnosis tab shows errors, crashes, failed sends and slow loads from the scout side, grouped, with a report to copy. It is stored in the `Finder Diagnostics` tab (links and contact details stripped, kept 30 days). After updating the script: run `setupTabs`, then deploy a **New version**. When changing the site, bump `FP_BUILD` in `finder-app.js` and the cache name in `sw.js`.
