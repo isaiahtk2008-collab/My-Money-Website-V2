@@ -433,9 +433,12 @@ function parseListing_(u) { const r = parseListingX_(u); return r.ok ? r : null;
 function rateOk_(who, what, max, seconds) {
   try {
     const cache = CacheService.getScriptCache(), key = 'rl:' + what + ':' + sha256_(String(who)).slice(0, 16);
-    const n = parseInt(cache.get(key) || '0', 10) || 0;
+    // Stored as "count|window start". The window must not restart on every use, or steady work ends up blocked.
+    const now = Date.now(), was = String(cache.get(key) || '').split('|');
+    let n = parseInt(was[0], 10) || 0, start = parseInt(was[1], 10) || 0;
+    if (!start || now - start >= seconds * 1000) { n = 0; start = now; }
     if (n >= max) return false;
-    cache.put(key, String(n + 1), seconds);
+    cache.put(key, (n + 1) + '|' + start, Math.max(1, Math.ceil((start + seconds * 1000 - now) / 1000)));
     return true;
   } catch (e) { return true; }
 }
@@ -1411,6 +1414,12 @@ function adminPurchaseMatch_(c, body) {
 }
 // PREVENTION, second chance: leads still saved under a share link get their real listing key. Newest first, a few at a time.
 // Stops early once one of the wanted keys turns up. Only the Dup Key changes; the link the finder sent is kept as it is.
+function warmShareLinks_(limit) {
+  const since = Date.now() - 30 * 86400000;
+  readTab_(TAB.finds).rows.slice().reverse().filter(r => r['Purchased'] !== 'yes' && Date.parse(r['Submitted At']) >= since && unreadKey_(r['Dup Key']))
+    .map(r => parseListingX_(r['Listing URL'])).filter(s => s.ok && s.key.indexOf('fbs:') === 0).slice(0, limit)
+    .forEach(s => resolveShareCached_(s.url));
+}
 function repairShareLinks_(limit, want) {
   const rows = readTab_(TAB.finds).rows, since = Date.now() - 30 * 86400000;
   let tried = 0, fixed = 0;
@@ -3715,6 +3724,9 @@ function hourlyJob_() {
   return report;
 }
 function hourlyJob() {
+  // Facebook share links are looked up before taking the lock, so nobody's lead waits on Facebook.
+  try { warmShareLinks_(10); } catch (e) { }
+  memoReset_();
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try { const r = hourlyJob_(); if (r.expired || r.reminded || r.linked || r.payReminded) bumpVer_(['all', 'g']); log2_('HOURLY JOB: expired ' + r.expired + ', reminders sent ' + r.reminded); } finally { try { lock.releaseLock(); } catch (x) { } }
@@ -4209,6 +4221,18 @@ function needsLock_(a, body) {
   if (a === 'admin_push' && body && body.enable === undefined) return false;   // just reading the phone-alert status
   return true;
 }
+// The slow outside look-ups a lead needs (Facebook share link, drive time) are done BEFORE waiting in line, and kept in the cache, so the lock is held for less time.
+// Signed-in callers only. Any failure is ignored: submit_ does the same work again itself.
+function warmSubmit_(body) {
+  try {
+    if (!sessionLookup_(body.token)) return;
+    const u = clean_(body.url, 600);
+    if (/^https:\/\/(www\.|m\.)?facebook\.com\/share\//i.test(u)) resolveShareCached_(u);
+    const place = clean_(body[FIELD_KEY['Meetup Location / Address']], 200);
+    if (body.listingType !== 'sent' && place) travelBands_(cfg_('home_address'), place);
+  } catch (e) { }
+  finally { memoReset_(); }      // anything read before the lock may be out of date once we hold it
+}
 // Slow outside calls (phone push, email) are sent AFTER the lock is released, still before the answer goes back, so they never hold up other requests.
 let DEFER_ = null;
 // "Has anything changed?" counters. Every request that changes the sheet bumps them, so the site can ask one tiny question every 30 seconds instead of re-reading whole screens.
@@ -4396,7 +4420,14 @@ function doPost(e) {
     actionName = a.slice(0, 40);
     if (a === 'ping') return json({ ok: true });
     if (a === 'version') return json(versionFor_(body));
-    if (needsLock_(a, body)) { const w = Date.now(); lock.waitLock(20000); held = true; lockMs = Date.now() - w; }
+    if (needsLock_(a, body)) {
+      if (a === 'submit') warmSubmit_(body);
+      const w = Date.now();
+      // Diagnosis notes are never worth making a lead wait: give up quickly and let the page send them later.
+      if (a === 'diag') { if (!lock.tryLock(2000)) return json({ ok: false, error: 'busy' }); }
+      else { try { lock.waitLock(20000); } finally { lockMs = Date.now() - w; } }   // measured even when the wait fails
+      held = true;
+    }
     if (a === 'activate') { const r = activate_(body); if (r.ok) bumpVer_(['all']); return json(r); }
     if (a === 'login') return json(withBoot_(login_(body), body, 'finder'));
     if (a === 'check_invite') return json(checkInvite_(body));
