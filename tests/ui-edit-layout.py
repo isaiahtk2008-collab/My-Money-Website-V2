@@ -38,7 +38,12 @@ def box(page, sel):
 def vis(page, sel):
     page.locator(sel).first.scroll_into_view_if_needed(); page.wait_for_timeout(60); return box(page, sel)
 def center(r): return r['x'] + r['width'] / 2, r['y'] + r['height'] / 2
-def pencil(page): page.click('[data-act="layoutedit"]'); page.wait_for_timeout(120)
+def pencil(page):
+    # the pencil lives in the More menu until editing starts, then sits in the bar
+    if not page.is_visible('#tools [data-act="layoutedit"]'):
+        page.click('.mm-more'); page.click('.mm-menu >> text=Edit layout')
+    else: page.click('#tools [data-act="layoutedit"]')
+    page.wait_for_timeout(120)
 def editing(page): return page.evaluate("document.body.classList.contains('bx-edit')")
 def drag(page, x0, y0, x1, y1, steps=14):
     page.mouse.move(x0, y0); page.mouse.down()

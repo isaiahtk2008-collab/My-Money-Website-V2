@@ -98,8 +98,12 @@ with sync_playwright() as p:
 
     # toolbar button
     order = page.evaluate("[...document.querySelectorAll('#tools [data-act]')].map(b=>b.dataset.act)")
-    check('S5: Check matching sits right before Refresh', 'matchfix' in order and order.index('matchfix') + 1 == order.index('refresh'), str(order))
-    page.locator('button[data-act=matchfix]').click()
+    check('S5: Check matching sits right after Search', 'matchfix' in order and order.index('matchfix') == order.index('palette') + 1, str(order))
+    def open_match():
+        # in the bar as "N to check" when something needs it, otherwise a row in the More menu
+        if page.is_visible('button[data-act=matchfix]'): page.click('button[data-act=matchfix]')
+        else: page.click('.mm-more'); page.click('.mm-menu >> text=Check matching')
+    open_match()
     t = page.locator('#overlay').inner_text()
     check('S5: popup headline counts the PCs', '2 of 4 devices need attention' in t, t[:300])
     check('S5: popup explains the duplicate serial', 'Several purchase rows share a serial' in t)
@@ -113,7 +117,7 @@ with sync_playwright() as p:
 
     # Row ID filled in -> no more Fill button
     page.evaluate("""()=>{const raw=JSON.parse(JSON.stringify(store.base));raw.BoughtPCs.rows[2]['Row ID']='bp3';store.set(raw)}""")
-    page.locator('button[data-act=matchfix]').click()
+    open_match()
     check('S6: once every matched row has an ID, Fill missing IDs disappears', page.locator('button[data-act=idfill]').count() == 0)
     check('S6: headline now counts only the duplicate', '1 of 4 devices need attention' in page.locator('#overlay').inner_text())
     check('S7: no page errors', not errors, str(errors))
