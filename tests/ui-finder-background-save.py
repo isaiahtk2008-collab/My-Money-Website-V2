@@ -1,6 +1,8 @@
 # Run with: python3 tests/ui-finder-background-save.py   Local mock sheet only. Admin decisions show at once and save in the background.
 import json, os, subprocess, pathlib, time
 from playwright.sync_api import sync_playwright
+import sys; sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parent / 'helpers'))
+from finder_ui import status_filter
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
 def check(n, c, x=''):
@@ -46,7 +48,7 @@ for w, h in ((1400, 900), (390, 800)):
             check(f'{w}: sheet really changed', rows.count() == n - 2, rows.count())
             # undo after saving
             if n - 2 == 0: pass
-            pg.locator('.tab', has_text='Rejected').first.click(); time.sleep(1)
+            status_filter(pg, 'Rejected'); time.sleep(1)
             r0 = rows.count()
             rows.first.click(); time.sleep(0.3)
             pg.locator('[data-to="Pending"]').first.click(); time.sleep(0.15)

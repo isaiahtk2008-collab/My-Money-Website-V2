@@ -3,6 +3,8 @@
 # slow saves show "Saving...", and the admin Settings "Speed check" card lists the calls.
 import json, os, subprocess, pathlib, time
 from playwright.sync_api import sync_playwright
+import sys; sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parent / 'helpers'))
+from finder_ui import open_tab
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
 def check(n, c, x=''):
@@ -39,7 +41,7 @@ for w, h in ((1400, 900), (390, 800)):
             check(f'{w}: the sheet got exactly one Rejected save for that lead', sent == [[ids[0], 'Rejected']], sent)
             pg.get_by_role('button', name='Next pending lead').click(); time.sleep(0.6)
             check(f'{w}: Next pending lead opens the other lead', pg.get_by_role('heading', name='Decision').count() == 1)
-            pg.get_by_role('tab', name='Settings').click(); time.sleep(1)
+            open_tab(pg, 'Settings'); time.sleep(1)
             check(f'{w}: Speed check card is in Settings', pg.get_by_role('heading', name='Speed check').count() == 1)
             card = pg.locator('.card', has=pg.get_by_role('heading', name='Speed check')).inner_text()
             check(f'{w}: Speed check lists calls and flags the slow one', 'calls' in card and 'admin_set_status' in card and '(slow)' in card, card[:400])

@@ -162,9 +162,13 @@ h2{font-size:22px;font-weight:600}h3{font-size:17px;font-weight:600}
 .tiles.mine{grid-template-columns:repeat(3,minmax(0,1fr))}@media (max-width:500px){.tiles.mine{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .ranges{display:flex;gap:6px;margin:10px 0}.ranges .slot{flex:1}
 .sw{display:inline-block;width:32px;height:32px;border-radius:50%;border:2px solid var(--p-line);cursor:pointer;padding:0}.sw[aria-pressed=true]{box-shadow:0 0 0 3px var(--p-card),0 0 0 5px var(--p-text)}
+.tiles.qt{grid-template-columns:repeat(6,minmax(0,1fr))}.expl{font-size:12.5px;color:var(--p-mute);margin-top:2px}.expl.soon{color:var(--p-warn);font-weight:600}
+.dbk{display:block;position:relative;padding-left:14px;margin-top:4px}.dbk::before{content:'\\2022';position:absolute;left:2px}.rw-all{width:100%;margin-bottom:8px}.dbk+.mute{margin-top:6px}.pay-ask .gbar{margin-top:4px}
+.amore,.amenu,.amscrim{display:none}
 /* navigation: left rail on desktop, bottom bar on phones (not when embedded in the dashboard) */
 @media (min-width:900px){
 :host(:not(.fp-embed)) .wrap{max-width:1040px}
+:host(:not(.fp-embed)) #app.auth{display:block;max-width:440px;margin:0 auto}
 :host(:not(.fp-embed)) #app{display:grid;grid-template-columns:200px minmax(0,1fr);column-gap:24px;align-items:start}
 :host(:not(.fp-embed)) #app>*{grid-column:2}
 :host(:not(.fp-embed)) #app>.tabs{grid-column:1;grid-row:1 / span 30;position:sticky;top:72px;flex-direction:column;margin:0;gap:4px}
@@ -179,6 +183,13 @@ h2{font-size:22px;font-weight:600}h3{font-size:17px;font-weight:600}
 :host(:not(.fp-embed)) .wrap{padding-bottom:88px}
 :host(:not(.fp-embed)) #app>.tabs:not(.fbar) .tab{flex:1 0 auto;min-width:64px;min-height:44px;padding:8px 10px;white-space:nowrap}
 :host(:not(.fp-embed)) #app>.tabs.fbar .tab.sec{display:none}
+:host(:not(.fp-embed)) #app>.tabs.abar .tab.amor{display:none}
+:host(:not(.fp-embed)) .amore{display:block;flex:1 0 auto;min-width:64px;min-height:44px;border:0;border-radius:14px;background:transparent;color:var(--p-text);font:inherit;font-size:13px;cursor:pointer}
+:host(:not(.fp-embed)) .amore[data-on]{background:color-mix(in srgb,var(--p-acc) 22%,transparent);font-weight:600}
+:host(:not(.fp-embed)) .amscrim{display:block;position:fixed;inset:0;z-index:61;border:0;padding:0;background:rgba(0,0,0,.45)}
+:host(:not(.fp-embed)) .amenu{display:flex;flex-direction:column;position:fixed;right:8px;bottom:calc(68px + env(safe-area-inset-bottom));z-index:62;min-width:210px;max-height:70vh;overflow:auto;padding:6px;background:var(--p-card);border:1px solid var(--p-line);border-radius:16px;box-shadow:0 8px 28px rgba(0,0,0,.4)}
+:host(:not(.fp-embed)) .amenu button{min-height:44px;padding:0 14px;border:0;border-radius:10px;background:transparent;color:var(--p-text);font:inherit;text-align:left;cursor:pointer}
+:host(:not(.fp-embed)) .amenu button[aria-current=page]{background:color-mix(in srgb,var(--p-acc) 22%,transparent);font-weight:600}
 :host(:not(.fp-embed)) #app>.tabs.fbar .tab{flex:1 1 0;min-width:0;min-height:56px;padding:6px 2px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;white-space:nowrap;font-size:12px;font-weight:500;color:var(--p-mute);background:none;border-radius:0}
 :host(:not(.fp-embed)) #app>.tabs.fbar .tab::before{content:'';display:block;width:24px;height:24px;margin:9px 0 6px;background:currentColor;-webkit-mask:var(--ic) center/contain no-repeat;mask:var(--ic) center/contain no-repeat}
 :host(:not(.fp-embed)) #app>.tabs.fbar .tab[data-tab=home]{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z'/%3E%3C/svg%3E")}:host(:not(.fp-embed)) #app>.tabs.fbar .tab[data-tab=mine]{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01'/%3E%3C/svg%3E")}:host(:not(.fp-embed)) #app>.tabs.fbar .tab[data-tab=earn]{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='6' width='18' height='13' rx='2'/%3E%3Cpath d='M3 10h18M16 14.5h2'/%3E%3C/svg%3E")}:host(:not(.fp-embed)) #app>.tabs.fbar .tab[data-tab=rewards]{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z'/%3E%3C/svg%3E")}
@@ -338,7 +349,7 @@ const LISTING = [
   ['delivered', 'Negotiated, and the seller will deliver', 'You negotiated and the seller will bring it to the buyer.']
 ];
 const CONSENT_TEXT = 'I agree to the finder terms. If I am under 18, a parent or guardian has okayed this.';
-const DEALBREAKERS = 'This listing is NOT from a shop or store, NOT heavily damaged or partial, NOT repaired, the seller is NOT asking for money up front, it is NOT a Surface Laptop with 8GB RAM, and I checked the seller\'s account history.';
+const DEALBREAKERS = ['It is not from a shop or store', 'It is not heavily damaged or partial', 'It has not been repaired', 'The seller is not asking for money up front', 'It is not a Surface Laptop with 8GB RAM', 'I checked the seller\'s account history'];
 const S = { welcome: null, draft: null, role: null, token: '', name: '', finderId: '', asFinder: '', tab: 'home', homeLink: '', link: '', filter: 'Pending', mineRange: 'all', mineKind: 'all', openFind: null };
 
 function h(tag, props, ...kids) {
@@ -1226,7 +1237,7 @@ function homeScreen() {
       h('span', { class: 'st In-negotiation' }, x.oldLo === null ? 'New' : 'Updated'))).concat(list.length > 3 ? h('div', { class: 'mute' }, 'and ' + (list.length - 3) + ' more') : []);
   });
   return h('div', { class: 'home' }, h('h2', null, 'Welcome back, ' + (S.asFinder || S.name)), h('p', { class: 'mute' }, 'Here is where your leads stand.'),
-    h('div', { class: 'h-grid' }, h('div', { class: 'h-col' }, tourCard(), emailPrompt(), send, tallies, recent), h('div', { class: 'h-col' }, earned, progress, targets)));
+    h('div', { class: 'h-grid' }, h('div', { class: 'h-col' }, send, tourCard(), emailPrompt(), tallies, recent), h('div', { class: 'h-col' }, earned, progress, targets)));
 }
 
 /* ---------- price targets ---------- */
@@ -1358,6 +1369,8 @@ function payScheme() {
     rows.textContent = '';
     if (!j || !j.ok || !j.rates) { rows.append(h('div', { class: 'mute' }, 'Pay rates are not available right now.')); return; }
     rows.append(...[['sent', 'You send a listing'], ['negotiated', 'You also negotiate a lower price'], ['delivered', 'You negotiate and the seller delivers']].map(([k, t]) => h('div', { class: 'row between', style: 'margin-top:8px' }, h('span', { class: 'grow' }, t), h('b', null, cad(j.rates[k])))));
+    const nc = S.opts && S.opts.negPayCents;
+    if (nc > 0) rows.append(h('div', { class: 'row between', style: 'margin-top:8px' }, h('span', { class: 'grow' }, 'Your lead goes into negotiation (paid even if it is not bought)'), h('b', null, cad(nc / 100))));
   }).catch(() => { rows.textContent = ''; rows.append(h('div', { class: 'mute' }, 'Pay rates are not available right now.')); });
   return h('div', { class: 'card pay' }, h('h3', null, 'Pay scheme'), h('div', { class: 'mute' }, 'CAD per lead. You are paid when your lead is bought, or when it is accepted for pay.'), rows);
 }
@@ -1687,7 +1700,8 @@ function pictureEditor(j, saved, note) {
 /* ---------- shared pieces ---------- */
 // What YOU see for a finder: the real name you chose, plus the username they picked.
 function nm(name, username) { return name + (username ? ' (@' + username + ')' : ''); }
-function pill(s) { return h('span', { class: 'st ' + String(s).replace(/\s+/g, '-') }, (S.role === 'finder' || S.asFinder) && s === 'Rejected' ? 'Passed' : s); }
+const finderState = f => ((S.role === 'finder' || S.asFinder) && f['Purchased'] === 'yes' ? 'Bought' : f['Status']);
+function pill(s) { return h('span', { class: 'st ' + String(s === 'Bought' ? 'Accepted' : s).replace(/\s+/g, '-') }, (S.role === 'finder' || S.asFinder) && s === 'Rejected' ? 'Passed' : s); }
 // Negotiation pay indicator: solid green once earned, dashed while it could still be earned.
 function negPill(f) {
   if (f['Neg Pay']) return h('span', { class: 'neg on' }, '+' + cad(f['Neg Pay']) + (f['Neg Paid At'] ? ' paid' : ' earned'));
@@ -1701,7 +1715,7 @@ function kv(pairs) {
 }
 function title(f) { return f['Model'] || ('Link from ' + (f['Source Site'] || 'site')); }
 function findFields(f) {
-  const L = [['Status', pill(f['Status'])], ['Type', f['Listing Type']], ['Device', f['Device Type']], ['Model', f['Model']], ['Asking', money(f['Asking Price'])], ['Reduced to', money(f['Purchase Price'])],
+  const L = [['Status', pill(finderState(f))], ['Type', f['Listing Type']], ['Device', f['Device Type']], ['Model', f['Model']], ['Asking', money(f['Asking Price'])], ['Reduced to', money(f['Purchase Price'])],
     ['Listing', f['Listing URL'] ? h('a', { href: f['Listing URL'], target: '_blank', rel: 'noopener noreferrer' }, f['Source Site'] || 'Open link') : '']];
   ['Color', 'Condition', 'Storage (GB)', 'Original Box', 'Case', 'Charger', 'Screen Condition', 'RAM', 'CPU (and specs)', 'GPU 1 (and specs)', 'GPU 2 (and specs)', 'Storage (SSD, HDD or NVME)', 'Screen Size, Hertz',
     'Specs', 'Connection Type', 'Included Accessories'].forEach(k => L.push([k, f[k]]));
@@ -1885,6 +1899,22 @@ async function rwAct(box, action, body, okText, burstFrom) {
 function rwCollectBtn(box, key, pts, label) {
   return h('button', { type: 'button', class: 'btn pri rw-collect', 'aria-label': (label || 'Collect') + ' ' + pts + ' points', onclick: ev => { const b = ev.currentTarget, was = b.textContent; b.disabled = true; b.textContent = 'Collecting...'; rwAct(box, 'reward_collect', { key: key }, '+' + pts + ' points', b).then(ok => { if (!ok) { b.disabled = false; b.textContent = was; } }); } }, 'Collect +' + pts);
 }
+// One tap for everything ready: the same request per reward as tapping each, one after another, then a single redraw.
+function rwCollectAll(box, ready) {
+  const total = ready.reduce((a, x) => a + (+x.pts || 0), 0);
+  return h('button', { type: 'button', class: 'btn pri rw-collect rw-all', onclick: async ev => {
+    const b = ev.currentTarget; $$('.rw-collect', box).forEach(x => { x.disabled = true; });
+    let got = 0, bad = null;
+    for (let i = 0; i < ready.length; i++) {
+      b.textContent = 'Collecting ' + (i + 1) + ' of ' + ready.length + '...';
+      let r; try { r = await api('reward_collect', { key: ready[i].key }); } catch (e) { r = null; }
+      if (!r || !r.ok) { bad = (r && r.message) || 'Could not collect them all. Try again.'; break; }
+      got += +ready[i].pts || 0;
+    }
+    const y = window.scrollY; if (got) confettiFrom(b); toast(bad || '+' + got + ' points');
+    await rewards(box); try { window.scrollTo(0, y); } catch (e) { }
+  } }, 'Collect all +' + total);
+}
 function rwChallengeCard(box, c) {
   const state = c.got ? h('span', { class: 'rw-tag ok' }, 'Collected') : c.ready ? rwCollectBtn(box, 'c:' + c.id, c.pts, c.name) : h('span', { class: 'rw-tag' }, '+' + c.pts + ' pts');
   return h('div', { class: 'card rw-card' }, h('div', { class: 'row between' }, h('b', { class: 'grow' }, c.name), state),
@@ -1902,7 +1932,7 @@ function rwOverview(box, j, rw, level) {
       h('div', { class: 'mute' }, g.points + ' earned in total'), level),
     live.map(e => h('div', { class: 'card rw-event' }, h('b', null, e.name + ': ' + e.mult + 'x points' + (e.applies === 'nego' ? ' on negotiated links' : '')), h('div', { class: 'mute' }, 'Until ' + e.to + '. Extra points arrive when it ends.'))),
     rw.boosts.filter(b => b.live).map(b => h('div', { class: 'card rw-event' }, h('b', null, b.name + ' is on'), h('div', { class: 'mute' }, 'Until ' + String(b.until).slice(0, 16).replace('T', ' ') + ' UTC'))),
-    ready.length ? h('div', { class: 'card' }, h('h3', null, 'Ready to collect'), ready.map(x => h('div', { class: 'row between rw-line' }, h('span', { class: 'grow' }, x.name), rwCollectBtn(box, x.key, x.pts, x.name)))) : null,
+    ready.length ? h('div', { class: 'card' }, h('h3', null, 'Ready to collect'), ready.length > 1 ? rwCollectAll(box, ready) : null, ready.map(x => h('div', { class: 'row between rw-line' }, h('span', { class: 'grow' }, x.name), rwCollectBtn(box, x.key, x.pts, x.name)))) : null,
     today.length ? h('div', { class: 'card' }, h('h3', null, "Today's goals"), today.map(c => h('div', { class: 'rw-line' }, h('div', { class: 'row between' }, h('b', { class: 'grow' }, c.name), h('span', null, c.done + ' of ' + c.target)), h('div', { class: 'mute' }, c.task), meter(c.done, c.target, c.name + ' progress')))) : null,
     top.length ? h('div', { class: 'card' }, h('h3', null, 'Negotiating pays the most'), h('div', { class: 'mute' }, 'Points you earn for each step.'), top.map(w => h('div', { class: 'led-row' }, h('span', null, w.label), h('b', null, '+' + w.value)))) : null];
 }
@@ -2085,7 +2115,7 @@ function payoutAsk(j) {
   const min = +j.payout.min || 0, early = min > 0 && Math.round(owing * 100) < Math.round(min * 100);
   // At the payout amount the scout is asked to request; before it they can still request early.
   if (min > 0 && !early) wrap.append(h('div', { class: 'msg warn', role: 'status' }, 'You have reached ' + cad(min) + '. Please request your payout now.'));
-  if (early) wrap.append(h('div', { class: 'mute', style: 'margin-bottom:6px' }, 'Payouts are usually requested at ' + cad(min) + '. You are owed ' + cad(owing) + ', so ' + cad(Math.round((min - owing) * 100) / 100) + ' to go. You can also request it sooner.'));
+  if (early) wrap.append(meter(owing, min, 'Progress toward a payout'), h('div', { class: 'mute', style: 'margin:6px 0' }, 'Payouts are usually requested at ' + cad(min) + '. You are owed ' + cad(owing) + ', so ' + cad(Math.round((min - owing) * 100) / 100) + ' to go. You can also request it sooner.'));
   wrap.append(h('button', { type: 'button', class: early ? 'btn' : 'btn pri', onclick: () => {
     const email = h('input', { type: 'email', id: 'payem', maxlength: '120', autocomplete: 'email', value: j.payout.email || '' }), err = h('div', { 'aria-live': 'polite' });
     const go = h('button', { type: 'submit', class: 'btn pri' }, 'Yes, send it here'), no = h('button', { type: 'button', class: 'btn', onclick: () => p.close() }, 'Cancel');
@@ -2579,7 +2609,7 @@ function payHistory(j, openScout) {
     Object.keys(g).forEach(k => rows.push({ kind: 'none', day: g[k].day, name: f.name || f.finderId, fid: f.finderId, amount: g[k].amount, status: 'No receipt', ids: g[k].ids })); });
   // The build-up before a payout: every negotiation pay and every finder fee, one row each, on the day it was earned.
   j.finders.forEach(f => {
-    (f.neg && f.neg.items || []).forEach(x => { const d = String(x.date || '').slice(0, 10); if (d && x.amount > 0) rows.push({ kind: 'earn', day: d, name: f.name || f.finderId, fid: f.finderId, amount: x.amount, status: 'Earned', sub: 'Negotiation pay \u00B7 ' + x.title, paid: !!x.paidAt, paidAt: x.paidAt, lead: x.findId }); });
+    (f.neg && f.neg.items || []).forEach(x => { const d = String(x.date || '').slice(0, 10); if (d && x.amount > 0) rows.push({ kind: 'earn', day: d, name: f.name || f.finderId, fid: f.finderId, amount: x.amount, status: 'Earned', nego: true, sub: 'Negotiation pay \u00B7 ' + x.title, paid: !!x.paidAt, paidAt: x.paidAt, lead: x.findId }); });
     f.items.forEach(x => { const d = String(x.date || '').slice(0, 10); if (d && x.amount > 0) rows.push({ kind: 'earn', day: d, name: f.name || f.finderId, fid: f.finderId, amount: x.amount, status: 'Earned', sub: 'Finder fee \u00B7 ' + (x.bought === false ? 'accepted' : 'bought') + ' \u00B7 ' + x.title, paid: !!x.paidAt, paidAt: x.paidAt, lead: x.findId }); });
   });
   rows.sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0));
@@ -2588,7 +2618,7 @@ function payHistory(j, openScout) {
   j.finders.forEach(f => {
     const t = f.totals || { owing: 0 }, un = f.items.filter(x => !x.paidAt), nz = f.neg || { owing: 0, count: 0, owingIds: [] }, nn = (nz.owingIds || []).length || nz.count || 0;
     if (t.owing > 0 && un.length) pend.push({ kind: 'pend', day: '', name: f.name || f.finderId, fid: f.finderId, amount: t.owing, status: 'Pending', sub: un.length + ' lead' + (un.length === 1 ? '' : 's') + (un.some(x => x.bought !== false) ? ' \u00B7 you bought ' + un.filter(x => x.bought !== false).length : '') + ' \u00B7 finder fee', leads: un.map(x => [x.title, x.amount]) });
-    if (nz.owing > 0) pend.push({ kind: 'pend', day: '', name: f.name || f.finderId, fid: f.finderId, amount: nz.owing, status: 'Pending', sub: nn + ' lead' + (nn === 1 ? '' : 's') + ' In negotiation \u00B7 negotiation pay', leads: [] });
+    if (nz.owing > 0) pend.push({ kind: 'pend', day: '', name: f.name || f.finderId, fid: f.finderId, amount: nz.owing, status: 'Pending', nego: true, sub: nn + ' lead' + (nn === 1 ? '' : 's') + ' In negotiation \u00B7 negotiation pay', leads: (nz.items || []).filter(x => !x.paidAt && x.amount > 0).map(x => [x.title, x.amount]) });
   });
   pend.sort((a, b) => b.amount - a.amount);
   const all = pend.concat(rows);
@@ -2600,7 +2630,9 @@ function payHistory(j, openScout) {
   const nowD = new Date(), mo = nowD.toISOString().slice(0, 7), cut = new Date(nowD.getTime() - 30 * 864e5).toISOString().slice(0, 10), tdy = today(), yst = new Date(nowD.getTime() - 864e5).toISOString().slice(0, 10);
   const dayLabel = d => d === tdy ? 'Today' : d === yst ? 'Yesterday' : (d ? fmt(d) : 'Undated');
   const count = () => (F.q !== 'All' ? 1 : 0) + (F.who ? 1 : 0) + (F.span !== 'All time' ? 1 : 0);
-  const pass = r => (F.q === 'All' || r.status === F.q) && (!F.who || r.fid === F.who) && (F.span === 'All time' || (r.kind !== 'pend' && (F.span === 'This month' ? r.day.slice(0, 7) === mo : r.day >= cut)));
+  // In the plain view an unpaid amount is already in the grey "Pending payouts" rows, so its "Earned, owed" row is left out there.
+  const twice = r => F.q === 'All' && F.span === 'All time' && r.kind === 'earn' && !r.paid && pend.some(p => p.fid === r.fid && !p.nego === !r.nego);
+  const pass = r => !twice(r) && (F.q === 'All' || r.status === F.q) && (!F.who || r.fid === F.who) && (F.span === 'All time' || (r.kind !== 'pend' && (F.span === 'This month' ? r.day.slice(0, 7) === mo : r.day >= cut)));
   const fb = h('button', { type: 'button', class: 'btn ph-fbtn', 'aria-expanded': 'false', 'aria-haspopup': 'true', onclick: () => { const show = pop.style.display === 'none'; pop.style.display = show ? '' : 'none'; fb.setAttribute('aria-expanded', String(show)); } });
   function paint() {
     const n = count(), shown = all.filter(pass);
@@ -4533,7 +4565,7 @@ function sendForm(closeFn) {
   const sp1 = stepEl(1, 'Paste the link', url, dupBox, autoWrap);
   const sp2 = stepEl(2, 'What did you do?', typeBox, typeNote, extra);
   const sp3 = stepEl(3, 'Price and check', h('div', { id: 'quick' }, f('qn', 'What is it? (optional, one line)', { placeholder: 'e.g. iPhone 13, 128GB, good price', list: 'models' })),
-    askBox, h('label', { class: 'opt', style: 'margin-top:14px' }, db, h('span', null, DEALBREAKERS, h('div', { class: 'mute' }, 'Stays ticked for the rest of today on this device.'))));
+    askBox, h('label', { class: 'opt', style: 'margin-top:14px' }, db, h('span', null, h('b', null, 'All of these are true:'), DEALBREAKERS.map(t => h('span', { class: 'dbk' }, t)), h('div', { class: 'mute' }, 'Stays ticked for the rest of today on this device.'))));
   const STEPS = [sp1, sp2, sp3];
   function paint() {
     const link = url.value.trim(), gv = id => { const e = $('#' + id, form); return e ? String(e.value).trim() : ''; };
@@ -4730,7 +4762,7 @@ async function myLeads(box) {
     note.hidden = !note.textContent;
     // Passed (rejected) leads sit in a collapsed Closed section so the list a finder sees first is about what is still alive.
     const card = f => h('div', { class: 'card click', tabindex: '0', role: 'button', onclick: () => { S.openFind = f['Find ID']; render(); }, onkeydown: e => { if (e.key === 'Enter') { S.openFind = f['Find ID']; render(); } } },
-      h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, title(f)), pill(f['Status'])), h('div', { class: 'mute' }, [f['Asking Price'] ? money(f['Asking Price']) : '', f['Listing Type'], fmt(f['Submitted At'])].filter(Boolean).join(' - ')),
+      h('div', { class: 'row', style: 'justify-content:space-between' }, h('b', null, title(f)), pill(finderState(f))), h('div', { class: 'mute' }, [f['Asking Price'] ? money(f['Asking Price']) : '', f['Listing Type'], fmt(f['Submitted At'])].filter(Boolean).join(' - ')),
       negPill(f) ? h('div', { style: 'margin-top:6px' }, negPill(f)) : null,
       f['Status'] === 'Rejected' && f['Rejection Reason'] ? h('div', { style: 'margin-top:6px' }, h('span', { class: 'chipr' }, f['Rejection Reason']), tipFor(f['Rejection Reason']) ? h('div', { class: 'mute', style: 'margin-top:4px' }, tipFor(f['Rejection Reason'])) : null) : null);
     const recent = f => (Date.now() - new Date(f['Submitted At']).getTime()) < CLOSED_DAYS * 86400000;
@@ -5319,7 +5351,7 @@ function panelWidth(v) {
   return w;
 }
 // The page only makes room while the panel is actually on screen.
-function syncDock() { const on = !!(HOST && HOST.isConnected && ROOT.querySelector('.dock')); if (on) panelWidth(lsGet('fp.panelW', 360)); document.documentElement.classList.toggle('fp-panel', on); }
+function syncDock() { const on = !!(HOST && HOST.isConnected && ROOT.querySelector('.dock')); if (on) panelWidth(lsGet('fp.panelW', 360)); document.documentElement.classList.toggle('fp-panel', on); if (HOST) HOST.toggleAttribute('data-docked', on); }
 const priceOf = f => parseFloat(f['Purchase Price'] || f['Asking Price']) || 0;
 // Compares the price with your price guide line for the model typed on the lead (before any extras or deductions).
 function verdictFor(f) {
@@ -5632,13 +5664,13 @@ async function matchPurchase(e) {
 }
 async function queue(box) {
   const bar = h('div', { class: 'tabs' }, ['Pending', 'In negotiation', 'Accepted', 'Rejected', 'All'].map(s => h('button', { class: 'tab', 'aria-selected': String(S.filter === s), onclick: () => { S.filter = s; render(); } }, s)));
-  const list = h('div'), tiles = h('div', { class: 'tiles' }), tools = h('div', { class: 'qtools' });
+  const list = h('div'), tiles = h('div', { class: 'tiles qt' }), tools = h('div', { class: 'qtools' });
   // Phones and narrow windows get the compact list: counts sit on the status chips and a tapped lead opens in place.
   const compact = !wideMQ.matches;
   if (compact) bar.classList.add('qchips');
   loading(list);
   const mslot = h('div');
-  box.textContent = ''; box.append(mslot, ...(compact ? [bar, tools, list] : [tiles, bar, tools, list]));
+  box.textContent = ''; box.append(mslot, ...(compact ? [bar, tools, list] : [tiles, tools, list]));
   matchesCard(mslot);
   restoreOps();
   const filter = S.filter;
@@ -5666,11 +5698,20 @@ async function queue(box) {
   }
   }
   paintCounts();
+  if (!compact && !j.counts) tiles.after(bar);
   // What you ticked and typed survives a background refresh; changing the status filter starts clean.
   if (Q.filter !== S.filter) { Q.filter = S.filter; Q.sel.clear(); Q.cur = ''; Q.why = ''; Q.picking = false; Q.closed = false; }
   let byId = new Map(j.finds.map(f => [f['Find ID'], f]));
   Q.sel.forEach(id => { if (!byId.has(id)) Q.sel.delete(id); });
   const docked = wideMQ.matches && !lsGet('fp.panelOff', false);
+  let expDays = 0;
+  const expLine = f => {
+    if (!expDays || f['Status'] !== 'Pending') return null;
+    const ms = Date.parse(f['Submitted At']) + expDays * 86400000 - Date.now();
+    if (isNaN(ms)) return null;
+    const d = ms < 86400000 ? 0 : Math.round(ms / 86400000), hr = Math.floor(ms / 3600000);
+    return h('div', { class: 'expl' + (ms < 86400000 ? ' soon' : '') }, ms <= 0 ? 'Due to expire' : d ? d + (d === 1 ? ' day left' : ' days left') : hr ? hr + (hr === 1 ? ' hour left' : ' hours left') : 'Under 1 hour left');
+  };
   const shown = () => {
     const t = Q.q.trim().toLowerCase();
     const a = j.finds.filter(f => !t || [title(f), f['Finder Name'], f['Username'], f['Source Site'], f['Quick Note']].join(' ').toLowerCase().indexOf(t) >= 0);
@@ -5678,6 +5719,8 @@ async function queue(box) {
     // The script sends leads newest first. Sorting by finder keeps that order inside each finder.
     const who = f => nm(f['Finder Name'], f['Username']);
     if (Q.sort === 'old') a.reverse();
+    // Waiting leads first, oldest first, because they run out soonest.
+    if (Q.sort === 'exp') { a.reverse(); a.sort((x, y) => (y['Status'] === 'Pending') - (x['Status'] === 'Pending')); }
     if (Q.sort === 'finder') a.sort((x, y) => who(x).localeCompare(who(y), undefined, { sensitivity: 'base' }));
     if (Q.sort === 'low') a.sort((x, y) => (priceOf(x) || Infinity) - (priceOf(y) || Infinity));
     if (Q.sort === 'deal') a.sort((x, y) => gap(y) - gap(x) || 0);
@@ -5687,6 +5730,13 @@ async function queue(box) {
   const search = h('input', { class: 'qsearch', type: 'search', placeholder: 'Search leads', 'aria-label': 'Search leads', value: Q.q, oninput: e => { Q.q = e.target.value; draw(); } });
   const sort = h('select', { class: 'qsort', 'aria-label': 'Sort leads', onchange: e => { Q.sort = e.target.value; draw(); } }, [['new', 'Newest'], ['old', 'Oldest'], ['low', 'Lowest price'], ['deal', 'Best deal'], ['finder', 'Finder (A–Z)']].map(([v, t]) => h('option', { value: v }, t)));
   sort.value = Q.sort;
+  const useExpiry = al => {
+    expDays = al && al.ok ? parseFloat(al.settings.expire_days) || 0 : 0;
+    if (expDays && !sort.querySelector('[value=exp]')) sort.append(h('option', { value: 'exp' }, 'Expiring soon'));
+    sort.value = Q.sort; if (!sort.value) sort.value = 'new';
+  };
+  const known = peek('admin_alerts'); useExpiry(known);
+  if (!known) api('admin_alerts').then(al => { if (box.isConnected) { useExpiry(al); if (expDays) draw(); } }).catch(() => { });
   tools.append(search, sort);
   if (compact) tools.append(h('button', { type: 'button', class: 'btn qpick', 'aria-pressed': String(Q.picking), onclick: e => { Q.picking = !Q.picking; if (!Q.picking) { Q.sel.clear(); Q.why = ''; } e.target.setAttribute('aria-pressed', String(Q.picking)); e.target.textContent = Q.picking ? 'Done' : 'Select'; draw(); } }, Q.picking ? 'Done' : 'Select'));
   if (wideMQ.matches) tools.append(h('button', { type: 'button', class: 'btn qdetails', 'aria-pressed': String(docked), onclick: () => { lsSet('fp.panelOff', docked ? true : null); render(); } }, docked ? 'Hide details' : 'Show details'));
@@ -5789,7 +5839,7 @@ async function queue(box) {
     return h('div', { class: 'card click lead' + (docked && Q.cur === id ? ' cur' : ''), tabindex: '0', role: 'button', 'data-id': id, onclick: pick, ondblclick: () => open(id), onkeydown: e => { if (e.target === e.currentTarget && e.key === 'Enter') open(id); } },
       f['Status'] !== 'Accepted' ? h('input', { type: 'checkbox', class: 'selbox', checked: Q.sel.has(id), 'aria-label': 'Select ' + title(f), onclick: e => { e.stopPropagation(); Q.cur = id; toggle(id); }, ondblclick: e => e.stopPropagation() }) : h('span', { class: 'selgap' }),
       finderAvatar(f['Finder ID'], f['Finder Name']),
-      h('div', { class: 'leadtext' }, h('b', null, title(f)), h('div', { class: 'mute' }, [f['Listing Type'], nm(f['Finder Name'], f['Username']), fmt(f['Submitted At'])].join(' · '))),
+      h('div', { class: 'leadtext' }, h('b', null, title(f)), h('div', { class: 'mute' }, [f['Listing Type'], nm(f['Finder Name'], f['Username']), fmt(f['Submitted At'])].join(' · ')), expLine(f)),
       h('div', { class: 'leadprice' }, h('b', null, price), verdictLine(f, v)),
       pill(f['Status']));
   }
@@ -5801,7 +5851,7 @@ async function queue(box) {
       : h('i', { class: 'qdot ' + String(f['Status']).replace(/\s+/g, '-'), title: f['Status'] });
     const price = money(f['Asking Price']) + (f['Purchase Price'] ? ' > ' + money(f['Purchase Price']) : '');
     const head_ = h('div', { class: 'qhead lead', tabindex: '0', role: 'button', 'data-id': id, 'aria-expanded': Q.picking ? null : String(open_), onclick: tap, onkeydown: e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); tap(); } } },
-      mark, finderAvatar(f['Finder ID'], f['Finder Name']), h('div', { class: 'leadtext' }, h('b', null, title(f)), h('div', { class: 'mute' }, [nm(f['Finder Name'], f['Username']), fmt(f['Submitted At'])].filter(Boolean).join(' · '))),
+      mark, finderAvatar(f['Finder ID'], f['Finder Name']), h('div', { class: 'leadtext' }, h('b', null, title(f)), h('div', { class: 'mute' }, [nm(f['Finder Name'], f['Username']), fmt(f['Submitted At'])].filter(Boolean).join(' · ')), expLine(f)),
       h('div', { class: 'leadprice' }, h('b', null, price), verdictLine(f, v)));
     const item = h('div', { class: 'qitem' + (open_ ? ' open' : '') }, head_);
     if (!open_) return item;
@@ -6327,10 +6377,28 @@ function render(notice) {
   draw(notice);
   if (copy) showHeld(copy, y, ui);
 }
+// A phone cannot fit every admin tab: four stay in the bar and the rest open from More. Wider screens show them all.
+const ADMIN_MAIN = ['queue', 'sched', 'payouts', 'finders'];
+function adminMore(app, bar) {
+  const rest = $$('.tab', bar).filter(b => ADMIN_MAIN.indexOf(b.getAttribute('data-tab')) < 0);
+  bar.classList.add('abar'); rest.forEach(b => b.classList.add('amor'));
+  let open = [];
+  const close = () => { open.forEach(x => x.remove()); open = []; more.setAttribute('aria-expanded', 'false'); };
+  const more = h('button', { type: 'button', class: 'amore', 'aria-haspopup': 'menu', 'aria-expanded': 'false', onclick: () => {
+    if (open.length) { close(); return; }
+    const menu = h('div', { class: 'amenu', role: 'menu', onkeydown: e => { if (e.key === 'Escape') { close(); more.focus(); } } },
+      rest.map(b => h('button', { type: 'button', role: 'menuitem', 'aria-current': b.getAttribute('aria-selected') === 'true' ? 'page' : null, onclick: () => goTab(b.getAttribute('data-tab')) }, b.textContent)));
+    open = [h('button', { type: 'button', class: 'amscrim', 'aria-label': 'Close menu', onclick: close }), menu];
+    app.append(...open); more.setAttribute('aria-expanded', 'true'); menu.firstChild.focus();
+  } }, 'More');
+  if (rest.some(b => b.getAttribute('aria-selected') === 'true')) more.setAttribute('data-on', '');
+  bar.append(more);
+}
 function draw(notice) {
   if (S.tab === 'send') { S.tab = 'home'; S.sendAuto = true; }   // older paths (a shared link, a saved draft) ask for the form this way
-  selecting(false); DOCK_KEYS = null; document.documentElement.classList.remove('fp-panel');
+  selecting(false); DOCK_KEYS = null; document.documentElement.classList.remove('fp-panel'); if (HOST) HOST.removeAttribute('data-docked');
   try { const cr = ROOT && $('#crash'); if (cr) cr.textContent = ''; } catch (x) { }
+  $('#app').classList.toggle('auth', !S.role);
   if (!S.role) { closeSend(true); $('#who').textContent = ''; if (ND.root) ND.root.textContent = ''; renderAuth(notice); return; }
   const app = $('#app'); app.textContent = '';
   const acting = S.role === 'admin' && S.asFinder;
@@ -6344,7 +6412,7 @@ function draw(notice) {
   if (S.brief && S.role === 'finder') { closeSend(true); briefing(app); return; }
   if ((S.tour || S.help) && S.role === 'finder' && !acting) { if (S.help) loadTour().then(() => { if (S.help && !S.tour && app.isConnected) { app.textContent = ''; helpHub(app); } }); tourScreen(app); return; }
   const content = h('div');
-    const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['disputes', 'Disputes'], ['board', 'Scoreboard'], ['rewards', 'Rewards'], ['guide', 'Price guide'], ['news', 'Announcements'], ['finders', 'Finders'], ['diag', 'Diagnosis'], ['settings', 'Settings'], ['look', 'Appearance']] : [['home', 'Home'], ['rewards', 'Rewards'], ['mine', 'My leads'], ['prices', 'Price targets'], ['earn', 'Earnings'], ['news', 'Announcements'], ['profile', 'Profile']];
+    const tabsFor = (S.role === 'admin' && !acting) ? [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['disputes', 'Disputes'], ['board', 'Scoreboard'], ['rewards', 'Rewards'], ['guide', 'Price guide'], ['news', 'Announcements'], ['finders', 'Finders'], ['diag', 'Diagnosis'], ['settings', 'Settings']] : [['home', 'Home'], ['rewards', 'Rewards'], ['mine', 'My leads'], ['prices', 'Price targets'], ['earn', 'Earnings'], ['news', 'Announcements'], ['profile', 'Profile']];
   const bar = h('div', { class: 'tabs', role: 'tablist', onkeydown: e => { if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return; const t = $$('.tab', bar), i = t.indexOf(e.target); if (i < 0) return; e.preventDefault(); t[(i + (e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : t.length - 1)) % t.length].focus(); } }, tabsFor.map(([k, t]) => h('button', { class: 'tab', role: 'tab', 'data-tab': k, 'aria-selected': String(S.tab === k && !S.openFind), onclick: () => { S.tab = k; S.openFind = null; render(); } }, t)));
   // Phones show Home, My leads, Send, Earnings and Rewards in the bar. Announcements, Price targets and Profile sit in the header (bell and account menu); wider screens show every tab.
   if (S.role === 'finder' || acting) {
@@ -6352,6 +6420,7 @@ function draw(notice) {
     $$('.tab', bar).forEach((b, i) => { if (extra.indexOf(tabsFor[i][0]) >= 0) b.classList.add('sec'); });
     bar.classList.add('fbar');
   }
+  if (S.role === 'admin' && !acting && !HOST.classList.contains('fp-embed')) adminMore(app, bar);
   if (acting) app.append(msg('warn', 'You are acting as a finder. Everything you do is recorded as "admin acting as ' + S.asFinder + '".'), h('button', { class: 'btn', onclick: () => { S.asFinder = ''; S.tab = 'queue'; S.openFind = null; render(); } }, 'Back to admin'));
   if (S.role === 'finder' || acting) { bar.prepend(sendLauncher(), h('div', { class: 'sbnote', hidden: true }, 'Draft kept. Tap to continue.')); refreshSendDot(); gameTab(bar); app.append(finderNotices()); }
   if (S.role === 'finder' && !acting) checkPayConfirm();
@@ -6362,7 +6431,7 @@ function draw(notice) {
   if (S.role === 'admin' && !acting) { const on = $('.tab[aria-selected="true"]', bar); if (on && bar.scrollWidth > bar.clientWidth) bar.scrollLeft = on.offsetLeft - (bar.clientWidth - on.offsetWidth) / 2; }
   const adminView = S.role === 'admin' && !acting;
   if (adminView && !S.openFind && !HOST.classList.contains('fp-embed')) app.insertBefore(searchBar(), content);
-  if (adminView) { checkPayRequests(); checkPayEvents(); matchPop(); api('admin_reviews').then(r => { const b = r && r.ok && r.stats && r.stats.open ? $('.tab[data-tab="disputes"]') : null; if (b && !b.querySelector('.revbadge')) b.append(h('span', { class: 'revbadge', style: 'margin-left:6px;padding:0 6px;border-radius:9px;background:var(--p-bad,#c0392b);color:#fff;font-size:12px' }, String(r.stats.open))); }).catch(() => { }); }
+  if (adminView) { checkPayRequests(); checkPayEvents(); matchPop(); api('admin_reviews').then(r => { const b = r && r.ok && r.stats && r.stats.open ? $('.tab[data-tab="disputes"]') : null; const mk = () => h('span', { class: 'revbadge', style: 'margin-left:6px;padding:0 6px;border-radius:9px;background:var(--p-bad,#c0392b);color:#fff;font-size:12px' }, String(r.stats.open)); if (b && !b.querySelector('.revbadge')) { b.append(mk()); const m = $('.amore'); if (m && !m.querySelector('.revbadge')) m.append(mk()); } }).catch(() => { }); }
   noteDock();
   countNews();
   countPrices();
@@ -6387,7 +6456,7 @@ function draw(notice) {
     else if (S.tab === 'news') return news(content, adminView);
     else if (S.tab === 'prices') return priceTargets(content);
   });
-  if (!S.openFind && (S.tab === 'profile') && !HOST.classList.contains('fp-embed')) app.append(appearance());
+  if (!S.openFind && (S.tab === 'profile' || (S.tab === 'settings' && adminView)) && !HOST.classList.contains('fp-embed')) app.append(appearance());
 }
 
 /* ---------- admin link lookup (used by the search bar here and by Search Anything on the dashboard) ---------- */
@@ -6457,7 +6526,8 @@ function fsFix(w, vocab) {
 }
 function fsCommands() {
   const go = t => () => goTab(t);
-  return [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['disputes', 'Disputes'], ['board', 'Scoreboard'], ['guide', 'Price guide'], ['news', 'Announcements'], ['finders', 'Finders'], ['diag', 'Diagnosis'], ['settings', 'Settings'], ['look', 'Appearance']].map(([k, t]) => fsDoc('Go to', t, '', '', go(k), []))
+  return [['queue', 'Queue'], ['sched', 'Schedule'], ['payouts', 'Payouts'], ['disputes', 'Disputes'], ['board', 'Scoreboard'], ['guide', 'Price guide'], ['news', 'Announcements'], ['finders', 'Finders'], ['diag', 'Diagnosis'], ['settings', 'Settings']].map(([k, t]) => fsDoc('Go to', t, '', '', go(k), []))
+    .concat(fsDoc('Go to', 'Appearance', 'Settings', '', go('settings'), ['theme', 'colour', 'color', 'spacing']))
     .concat(['Pending', 'In negotiation', 'Accepted', 'Rejected', 'All'].map(st => fsDoc('Go to', st + ' leads', 'Queue', '', () => { S.filter = st; goTab('queue'); }, ['show'])))
     .concat(fsDoc('Go to', 'Sign out', '', '', () => signOut(false), ['log out']));
 }
@@ -6560,6 +6630,7 @@ const NOTE_KEY = 'fp.notify', NOTE_SEEN = 'fp.noteseen';
 const NOTE_CSS = `.nd{position:fixed;z-index:60;font-family:inherit}.nd[hidden]{display:none}
 .nd button{font:inherit;cursor:pointer}
 .nd-col{right:16px;bottom:16px;display:flex;flex-direction:column;align-items:center;gap:12px}
+:host([data-docked]) .nd-col{right:calc(var(--fp-w,360px) + 16px)}:host([data-docked]) .nd-panel{right:calc(var(--fp-w,360px) + 88px);max-width:calc(100vw - var(--fp-w,360px) - 110px)}
 .nd-b{position:relative;width:56px;height:56px;border-radius:50%;border:3px solid var(--p-card,#fff);padding:0;display:flex;align-items:center;justify-content:center;color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.35)}
 .nd-b svg{width:26px;height:26px;fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .nd-b[aria-pressed=true]{outline:3px solid var(--p-acc);outline-offset:2px}
