@@ -1357,7 +1357,7 @@ button.kpi:hover{border-color:var(--accent)}
 [data-tip]{position:relative}
 [data-tip]:hover::after,[data-tip]:focus-visible::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:50;width:max-content;max-width:260px;background:var(--ink);color:var(--bg);font-size:12px;font-weight:500;line-height:1.4;padding:7px 10px;border-radius:10px;pointer-events:none;white-space:normal}
 .amt{transition:filter .15s}
-.privacy .amt{filter:blur(7px);user-select:none}
+.privacy .amt{filter:blur(max(7px,.38em));user-select:none}
 .privacy canvas{filter:blur(8px)}
 .chartbox{position:relative;height:250px}
 .chartbox.tall{height:300px}
@@ -8821,7 +8821,7 @@ document.addEventListener('keydown',e=>{
   if(e.ctrlKey)return;
   if(window._g){const m={h:'home',s:'spending',r:'reselling',i:'inventory',v:'investing',d:'data'}[e.key];window._g=0;if(m){go(m);return}}
   if(e.key==='g'){window._g=1;setTimeout(()=>window._g=0,900);return}
-  if(e.key==='/'){e.preventDefault();openPalette()}else if(e.key==='p')togglePrivacy();else if(e.key==='t')cycleTheme();else if(e.key==='?')openHelp();else if(e.key==='r'){e.preventDefault();doRefresh()}
+  if(e.key==='/'){e.preventDefault();openPalette()}else if(e.key==='p'||e.key==='P')togglePrivacy();else if(e.key==='t')cycleTheme();else if(e.key==='?')openHelp();else if(e.key==='r'){e.preventDefault();doRefresh()}
 });
 document.addEventListener('input',e=>{const q=e.target.dataset&&e.target.dataset.q;if(q){TS[q].q=e.target.value;TS[q].shown=50;fillTable(q)}});
 document.addEventListener('change',e=>{if(e.target.id==='cs'||e.target.id==='ce'){S.cs=$('#cs').value;S.ce=$('#ce').value;render()}});
@@ -14703,4 +14703,50 @@ setInterval(()=>{adoptInflight();if(qn()&&!document.hidden)flush(true)},60000);
 }catch(e){console.error(e)}})();
 </script>
 
+<style id="mm-blurnum-css">
+/* Hide amounts: every number, not only money */
+::highlight(mm-num){color:transparent;text-shadow:0 0 .9em var(--ink,#888)}
+.privacy svg text{filter:blur(5px)}
+.privacy input[type="number"]:not(:focus),.privacy input[type="date"]:not(:focus),.privacy input[inputmode="decimal"]:not(:focus),.privacy input[inputmode="numeric"]:not(:focus){filter:blur(6px)}
+</style>
+<script id="mm-blurnum-js">
+/* Paints the blur with the CSS Custom Highlight API, so no page markup is changed. .amt and canvas keep their own blur. */
+(function(){
+  if(!window.Highlight||!window.CSS||!CSS.highlights)return;
+  var NUM=/(?<![A-Za-z\d])(?:[-+\u2212\u2013~]\s?)?(?:\$\s?)?\d+(?:[.,:]\d+)*(?:\s?%|[KkMmBbDdHh](?![A-Za-z]))?/g;
+  /* skipped: already blurred, not visible text, and names of controls (30D, 90D, 12M, shortcut keys) */
+  var SKIP='.amt,script,style,noscript,textarea,option,title,svg,kbd,[data-act="range"]';
+  var hl=new Highlight(), seen=new WeakSet(), shadows=[];
+  CSS.highlights.set('mm-num',hl);
+  var opts={subtree:true,childList:true,characterData:true};
+  var mo=new MutationObserver(paint);
+  function scan(root){
+    var w=document.createTreeWalker(root,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT),n;
+    while((n=w.nextNode())){
+      if(n.nodeType===1){ if(n.shadowRoot)watch(n.shadowRoot); continue; }
+      var el=n.parentElement;
+      if(!el||!/\d/.test(n.data)||el.closest(SKIP))continue;
+      NUM.lastIndex=0;var m;
+      while((m=NUM.exec(n.data))){var r=new Range();r.setStart(n,m.index);r.setEnd(n,m.index+m[0].length);hl.add(r);}
+    }
+  }
+  function watch(sr){
+    if(!seen.has(sr)){
+      seen.add(sr);shadows.push(sr);mo.observe(sr,opts);
+      var st=document.createElement('style');st.textContent=document.getElementById('mm-blurnum-css').textContent.split('.privacy')[0];sr.appendChild(st);
+    }
+    scan(sr);
+  }
+  function paint(){
+    hl.clear();
+    if(!document.body.classList.contains('privacy'))return;
+    shadows=shadows.filter(function(sr){var on=sr.host.isConnected;if(!on)seen.delete(sr);return on;});
+    shadows.slice().forEach(scan);
+    scan(document.body);
+  }
+  new MutationObserver(paint).observe(document.body,{attributes:true,attributeFilter:['class']});
+  mo.observe(document.body,opts);
+  paint();
+})();
+</script>
 </body></html>
