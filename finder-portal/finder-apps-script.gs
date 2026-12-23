@@ -918,9 +918,9 @@ function reportRead_(c, body) {
   } catch (e) { return { ok: false, error: 'server', message: 'Reports are not switched on yet. Run setupTabs once.' }; }
   return { ok: true };
 }
-// The first-time tour: which lessons a finder has finished (1 to 8, and p for the practice lead) is kept with their account, so Resume and the ticks follow them to any phone.
+// The first-time tour: which steps (b1 to b5) and site areas (a1 to a8) a finder has seen is kept with their account, so Resume and the ticks follow them to any phone. 1 to 8 and p are from the earlier tour.
 // No column yet (setupTabs not run): nothing is saved and the tour simply starts from lesson 1 each time.
-const TOUR_IDS = ['1', '2', '3', '4', '5', '6', '7', '8', 'p'];
+const TOUR_IDS = ['1', '2', '3', '4', '5', '6', '7', '8', 'p', 'b1', 'b2', 'b3', 'b4', 'b5', 'a1', 'a2', 'a3', 'a4', 'a5', 'a6', 'a7', 'a8'];
 function tourDone_(f) { return String((f && f['Tour Done']) || '').split(',').filter(x => TOUR_IDS.indexOf(x) >= 0); }
 function tourSeen_(c, body) {
   if (c.actor === 'admin') return { ok: true };                        // you looking as a finder never changes their progress
@@ -3534,7 +3534,7 @@ function adminSetSettings_(c, body) {
 // What a finder's screen needs to know. Never anything about other finders.
 function finderOpts_() {
   return { undoSeconds: opt_('undo_seconds'), usernameWaitDays: opt_('username_wait_days'), pictureWaitMinutes: opt_('picture_wait_minutes'), passwordWaitDays: opt_('password_wait_days'), allowUsername: opt_('allow_username'), allowPictures: opt_('allow_pictures'),
-    negPayCents: opt_('neg_pay_cents'), minPayout: opt_('min_payout'), reasons: reasons_(), leadsPaused: opt_('leads_paused'), pauseMessage: opt_('pause_message'), announcement: opt_('announcement') };
+    negPayCents: opt_('neg_pay_cents'), minPayout: opt_('min_payout'), reviewDays: reviewDays_(), disputeDays: payDisputeDays_(), reasons: reasons_(), leadsPaused: opt_('leads_paused'), pauseMessage: opt_('pause_message'), announcement: opt_('announcement') };
 }
 
 function setSetting_(c, key, val) {

@@ -317,6 +317,12 @@ button.h-row{cursor:pointer}.h-row>span:first-child{min-width:0;overflow-wrap:an
 .h-clip{white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 @media (max-width:500px){.h-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (min-width:900px){.h-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:0 14px;align-items:start}.h-col{display:block;min-width:0}}
+.tr{max-width:560px;margin:0 auto}.tr h2{margin:10px 0 4px}.tr ul,.tr ol{padding-left:20px}.tr li{margin:6px 0}.tr-steps{padding-left:34px!important}.tr .btn{min-height:var(--p-tap,44px)}.tr-wide{width:100%;margin-top:8px}
+.tr-bar{display:flex;gap:6px;margin-top:8px}.tr-bar i{flex:1;height:5px;border-radius:3px;background:var(--p-line)}.tr-bar i.on{background:var(--p-acc)}
+.tr-foot{position:sticky;bottom:0;z-index:3;padding:10px 0 calc(10px + env(safe-area-inset-bottom));background:var(--p-bg)}.tr-foot>.row>.btn{flex:1}.tr-why{font-size:13px;margin-bottom:6px}.tr-why:empty{display:none}
+.tr-part{padding:0}.tr-part>button{display:flex;gap:12px;align-items:center;width:100%;padding:10px 12px;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}.tr-part span b,.tr-part span .mute{display:block}
+.tr-part i{flex:none;width:28px;height:28px;border-radius:50%;background:var(--p-acc);color:var(--p-ink,#fff);display:flex;align-items:center;justify-content:center;font-style:normal;font-weight:700;font-size:14px}.tr-part i.seen{background:var(--p-ok);color:var(--p-bg)}.tr-info{margin:0 12px 12px;padding:10px 12px;border:1px solid var(--p-acc);border-radius:10px}
+.tr .tr-send{width:100%;margin-top:10px;background:linear-gradient(90deg,var(--p-line) var(--fill,0%),transparent var(--fill,0%))}.tr .tr-send.ready{background:var(--p-acc);color:var(--p-ink,#fff);border-color:var(--p-acc)}
 `;
 // Paste your finder script's /exec link here (finder-apps-script.gs > Deploy > Web app).
 const API_URL_SETTING = 'https://script.google.com/macros/s/AKfycbxRYMLUgZ41Cdhm7ZVJ_B2jZW_D7HZNg1yxa9KU1xMM44J1P7PbKRff0m6tUtdpu5M/exec';
@@ -887,7 +893,7 @@ function briefing(box) {
     emGo.disabled = true; let r; try { r = await saveProfile('set_prefs', { email: v }); } catch (e) { r = null; } emGo.disabled = false;
     emOut.append(r && r.ok ? msg('good', 'Saved. To get alerts, open Profile later and press Send code to verify it.') : msg('err', (r && r.message) || 'Could not save. Try again.'));
   } }, 'Save email');
-  const start = () => { S.brief = false; S.welcome = null; S.tour = { n: 1 }; render(); scrollTo(scrollX, 0); };
+  const start = () => { S.welcome = null; openTour('b1'); };
   box.append(h('h2', null, 'Welcome, ' + S.name), h('p', { class: 'mute' }, 'Your account is ready. Two optional extras, then a short tour of the site.'),
     h('div', { class: 'card' }, h('h3', null, 'Profile photo (optional)'), h('div', { class: 'mute' }, 'So Isaiah knows who sent the lead. You can change it later in Profile.'), picSlot, file),
     h('div', { class: 'card' }, h('h3', null, 'Email for alerts (optional)'), h('div', { class: 'mute' }, 'A short email when a lead is accepted, passed or paid.'), h('label', { for: 'bem' }, 'Email (optional)'), em, emGo, emOut),
@@ -900,81 +906,199 @@ function briefing(box) {
 }
 
 /* ---------- the tour, the help guide and the "?" button ---------- */
-// Progress is saved on the finder's account, so ticks and "Resume" follow them to any phone. Nothing in the tour sends or changes a real lead.
-const LESSON_IDS = ['1', '2', '3', '4', '5', '6', '7', '8'];
+// Two parts: five hands-on steps (b1 to b5), then eight short screens (a1 to a8) where a scout taps each part of the site.
+// Progress is saved on the finder's account and also on this device. Nothing in the tour sends or changes a real lead.
+const BASICS = [['b1', 'How you earn'], ['b2', 'What counts as a good lead'], ['b3', 'Copy the listing link'], ['b4', 'Practice lead'], ['b5', 'What happens next']];
+const PRACTICE_URL = 'https://www.kijiji.ca/v-cell-phone/practice-listing';
 function minPayoutNow() { return S.opts && S.opts.minPayout !== undefined ? +S.opts.minPayout : 125; }
-const LESSONS = [
-  ['What you do', 'Find a good phone, laptop or PC for sale, and send Isaiah the link.', () => [
-    h('p', null, 'You look for phones, laptops and PCs listed for less than they are worth, mostly on Facebook Marketplace and Kijiji.'),
-    h('p', null, 'When you find one, you send Isaiah the link here. If he buys it, you get paid. You never buy or pay for anything yourself.')]],
-  ['Copy the listing link', 'The link is how Isaiah finds the exact listing.', () => [
-    h('ol', null, h('li', null, 'Open the listing in the Facebook or Kijiji app or website.'), h('li', null, 'Tap Share, then Copy link.'), h('li', null, 'Come back here, tap the Send a lead button, and paste it into the link box.')),
-    h('p', { class: 'mute' }, 'Tip: if you added this site to your home screen on Android, you can also share a listing straight to it.')]],
-  ['Check the price target', 'Isaiah only wants listings at a good price.', () => [
-    h('p', null, 'Open Price targets to see the most Isaiah will pay for each model. When you type the asking price in the Send a lead window, the site checks it for you:'),
-    h('div', { class: 'msg good' }, 'Great price, at or under target.'), h('div', { class: 'msg warn' }, 'Likely too high. You can still send it.'),
-    h('p', { class: 'mute' }, 'A "too high" warning does not stop you. Isaiah makes the call.')]],
-  ['Let the site fill it in', 'Save typing: the site can read the listing for you.', () => [
-    h('p', null, 'In the Send a lead window, open "Fill it in for me (optional)" to find the Read my link button. Press it and the site reads the listing and fills in what it can.'),
-    h('p', null, 'Always look over what it filled in. If something is wrong or missing, fix it yourself.')]],
-  ['Say what happened', 'Tell Isaiah how far you got with the seller.', () => [
-    h('p', null, 'Pick one:'), h('ul', null, h('li', null, h('b', null, 'Sent'), ': you only found it.'), h('li', null, h('b', null, 'Sent, but you negotiated'), ': you talked the price down.'), h('li', null, h('b', null, 'Negotiated, and the seller will deliver'), ': you got a price and delivery.')),
-    h('p', null, 'The asking price is required. If the listing shows none, tick "No price listed". Then tick the box that says:'),
-    h('div', { class: 'mute' }, '"' + DEALBREAKERS + '"'), h('p', null, 'Only tick it if it is true. Then press Send.')]],
-  ['Follow your leads', 'My leads shows where every lead stands.', () => [
-    h('ul', null, h('li', null, h('b', null, 'Pending'), ': waiting for Isaiah to look.'), h('li', null, h('b', null, 'In negotiation'), ': he is talking to the seller.'), h('li', null, h('b', null, 'Accepted'), ': he is going ahead.'), h('li', null, h('b', null, 'Passed'), ': not this time.')),
-    h('p', null, 'A Passed lead is not a mistake. Its tip tells you what to look for next time.')]],
-  ['Getting paid', 'You are paid by e-Transfer when your lead is bought.', () => [
-    payScheme(),
-    h('p', null, 'Your balance is on Home and under Earnings. At ' + cad(minPayoutNow()) + ' you are asked to request your payout. You can also request it sooner.'),
-    h('p', null, 'After you request, expect your money in 1 to 7 days.')]],
-  ['Finding your way around', 'Every tab, and where to get help.', () => [
-    h('ul', null, h('li', null, h('b', null, 'Home'), ': your money, recent leads and news.'), h('li', null, h('b', null, 'Send a lead'), ' (the button at the top of the menu, or the round + in the middle of the bottom bar): opens the window where you send a link.'), h('li', null, h('b', null, 'My leads'), ': what you sent. Anything you saved for later shows on Home as "unsent drafts".'), h('li', null, h('b', null, 'Price targets'), ', ', h('b', null, 'Earnings'), ', ', h('b', null, 'Announcements'), ', ', h('b', null, 'Profile'), '.')),
-    h('p', null, 'On a phone, Announcements is the bell at the top, and Price targets, Profile and this tour are in the menu under your picture (top right). If you ever feel lost, open that menu and pick Help and tour. On a bigger screen the ? button at the top explains the screen you are on.')]]
-];
-function tourDoneNow() { return Array.isArray(S.tourDone) ? S.tourDone : []; }
-function nextLesson() { const d = tourDoneNow(); return LESSON_IDS.find(x => d.indexOf(x) < 0) || ''; }
+const optNum = (k, d) => (S.opts && S.opts[k] !== undefined && S.opts[k] !== '' ? +S.opts[k] : d);
+const many = (n, word) => n + ' ' + word + (n === 1 ? '' : 's');
+// Each area: name, one line, and its parts as [title, hint, what it does].
+function tourAreas(info) {
+  const r = info.rates, min = minPayoutNow(), nameDays = optNum('usernameWaitDays', 7), picMin = optNum('pictureWaitMinutes', 30), review = optNum('reviewDays', 14), disp = optNum('disputeDays', 14);
+  return [
+    ['a1', 'Home', 'Where you land each time.', [
+      ['Send it in', 'Paste a listing link', 'Paste a link here to start a lead without opening the menu.'],
+      ['Unsent drafts', 'Leads you have not sent', 'Leads you started but did not send. They are saved on this device only.'],
+      ['Your tallies', 'Today, 7 days, all time', 'Counts of accepted, in negotiation, bought and pending. Tap a number to see those leads.'],
+      ['Recent leads', 'Your newest ones', 'Tap one to see where it stands.'],
+      ['Earnings and Rewards', 'Balance and points', 'A quick look. Tap Details or Open for the full screen.'],
+      ['Price target changes', 'What moved lately', 'Models whose target changed. Check before you send.']]],
+    ['a2', 'Send a lead', 'Extras that save you time.', [
+      ['Fill it in for me', 'Link, text or screenshot', 'Reads the details for you. Facebook links cannot be read, so paste the listing text or add a screenshot. Always check what it filled in.'],
+      ['Report a bad read', 'If it got something wrong', 'Sends it to Isaiah so the reader can be improved. Cover anything private in a screenshot first.'],
+      ['Price guide', 'Add-ons and deductions', 'Shows the target for the model, plus extras that raise it and faults that lower it.'],
+      ['If you negotiated', 'Extra details and a meetup', 'Add the item, model, new price, seller and place. Then check meetup times and pick a day and time.'],
+      ['Saved automatically', 'Drafts and sending', 'Your typing is saved. Start the next lead while one sends. If one fails, it goes back to Drafts with the reason.'],
+      ['Shortcuts', 'Copy last lead, hold to clear', 'Reuse your last lead, or press and hold to empty the form. No price on the listing? Tick No price listed.']]],
+    ['a3', 'My leads', 'Every lead you have sent.', [
+      ['Filters', 'Time and status', 'Show today, 7 days or all time, and only the status you want.'],
+      ['A lead card', 'Status, price, date', 'Tap it to see its progress: Sent, Talking or Accepted, Bought, Paid.'],
+      ['Negotiation pay', 'Small extra', 'Some negotiated leads earn a little extra. A label shows whether it is earned yet.'],
+      ['Passed and Closed', 'Reason and tip', 'A passed lead may show why, with a tip for next time. Finished ones sit under Closed.'],
+      ['History and notes', 'What happened', 'See when Isaiah opened it, what changed, and notes about the lead.'],
+      ['Request a review', 'Something look off?', 'On a passed lead, ask for a second look within ' + many(review, 'day') + '. Pick a reason and add up to 3 screenshots.']]],
+    ['a4', 'Earnings and payouts', 'Your money.', [
+      ['Balance', 'Earned, paid, still owed', 'Finder fees and negotiation pay added together.'],
+      ['Request payout', 'e-Transfer', 'Confirm your email. Money arrives in 1 to 7 days.' + (min > 0 ? ' You are reminded at ' + cad(min) + ' and can ask sooner.' : '')],
+      ['Did it arrive?', 'A pop-up after a payment', 'Add a screenshot of the deposit to confirm. If nothing came, tap It didn\u2019t arrive.'],
+      ['Payments', 'Receipts and messages', 'Every payment with its receipt. You have ' + many(disp, 'day') + ' to say one did not arrive, and you can message about it.'],
+      ['Pay rates', r ? cad(r.sent) + ', ' + cad(r.negotiated) + ', ' + cad(r.delivered) : 'Per kind of lead', 'What each kind of lead pays right now.'],
+      ['Export and Statement', 'Your records', 'Download the leads that earned, or a payout statement.']]],
+    info.game === false ? null : ['a5', 'Rewards', 'Points, goals and badges.', [
+      ['Overview', 'Points and level', 'Points you can spend, your level, and anything ready to collect.'],
+      ['Goals', 'Daily, weekly, monthly', 'Finish a goal, then tap to collect its points.'],
+      ['Badges and leaderboard', 'Progress over time', 'Earn badges and see your rank. Other scouts stay anonymous.'],
+      ['Spend', 'Perks, cash, boosts', 'Hold to claim. Some need Isaiah to approve first.'],
+      ['Money goal', 'Save toward something', 'Set an amount and watch it fill as you earn.'],
+      ['Points', 'Ways to earn', 'What each action is worth. Some events multiply points.']]],
+    ['a6', 'Price targets', 'The most Isaiah will pay. On a phone it is in the menu under your picture.', [
+      ['Search and browse', 'By type and brand', 'Search a model, or open Phones, Laptops and the other tiles.'],
+      ['Changed recently', 'Old and new price', 'Targets that moved in the last 7 days.'],
+      ['Add-ons and deductions', 'What moves the price', 'Extras worth more and faults worth less.'],
+      ['Suggest a change', 'Think a target is off?', 'Send a new range and why. You see whether it was accepted.']]],
+    ['a7', 'Announcements', 'Messages from Isaiah. On a phone, the bell at the top.', [
+      ['New messages', 'Shown on Home', 'Read a new one on Home and tap Got it.'],
+      ['Past announcements', 'Always here', 'Read older ones again.'],
+      ['Comments', 'Ask or reply', 'Comment under an announcement.'],
+      ['Report a bug or idea', 'Tell Isaiah', 'Send a bug, suggestion or improvement from this screen.']]],
+    ['a8', 'Profile and help', 'On a phone, tap your picture, top right.', [
+      ['Photo and username', 'Optional', 'You can change your photo every ' + many(picMin, 'minute') + ' and your username every ' + many(nameDays, 'day') + '. You can sign in with the username.'],
+      ['Email alerts', 'Verify to receive', 'Add your email, then enter the 6-digit code. You get emails about your leads and payments.'],
+      ['Phone and password', 'Account', 'Phone is optional. Change your password here.'],
+      ['Appearance', 'Theme, colour, spacing', 'Light or dark, your accent colour, and compact spacing. Saved on this device.'],
+      ['Add to home screen', 'Opens like an app', 'iPhone: Share, then Add to Home Screen. Android: browser menu, then Add to Home screen. On Android you can also share a listing into the site.'],
+      ['Help and sign out', 'Always available', 'Help and tour reopens any part of this walkthrough.']]]
+  ].filter(Boolean);
+}
+const AREA_COUNT = () => tourAreas(TOUR_INFO).length;
+let TOUR_INFO = { rates: null, game: undefined };
+const tourKey = () => 'fp.tour.' + (S.finderId || 'me');
+function tourDoneNow() { return [...new Set([].concat(Array.isArray(S.tourDone) ? S.tourDone : [], lsGet(tourKey(), [])))]; }
+// Scouts who finished the earlier lesson-by-lesson tour are not asked to start again.
+function oldTourDone() { const d = tourDoneNow(); return d.indexOf('8') >= 0 && d.indexOf('p') >= 0; }
+function nextBasic() { const d = tourDoneNow(), x = BASICS.find(([id]) => d.indexOf(id) < 0); return x ? x[0] : ''; }
+function areasLeft() { const d = tourDoneNow(); return tourAreas(TOUR_INFO).filter(a => d.indexOf(a[0]) < 0); }
 async function loadTour() {
   try { const j = await api('profile'); if (j && j.ok) { S.tourDone = j.tourDone || []; S.tourHidden = !!j.tourCardHidden; if (j.opts) S.opts = j.opts; } } catch (e) { }
+  try { const p = await api('my_payouts'); if (p && p.ok) TOUR_INFO = { rates: p.rates || null, game: !!p.game }; } catch (e) { }
 }
 function markLesson(id) {
-  const d = tourDoneNow(); if (d.indexOf(id) < 0) S.tourDone = d.concat(id);
+  if (tourDoneNow().indexOf(id) >= 0) return;
+  S.tourDone = (S.tourDone || []).concat(id);
+  lsSet(tourKey(), tourDoneNow());
   if (S.role === 'finder' && !S.asFinder) api('tour_seen', { lesson: id }).catch(() => { });
 }
-function openTour(n) { S.help = false; S.brief = false; S.tour = { n: n || nextLesson() || '1' }; render(); scrollTo(scrollX, 0); }
+function goTour(n) { S.tour = { n: n }; render(); scrollTo(scrollX, 0); }
+function openTour(n) { S.help = false; S.brief = false; goTour(n || nextBasic() || 'rest'); }
 function openHelp() { S.tour = null; S.help = true; render(); scrollTo(scrollX, 0); }
 function closeTour() { S.tour = null; S.help = false; render(); scrollTo(scrollX, 0); }
+function leaveTour() { S.tour = null; S.help = false; S.tab = 'home'; render(); scrollTo(scrollX, 0); }
 function tourScreen(box) {
-  if (S.tour) return lessonScreen(box);
-  return helpHub(box);
+  if (!S.tour) return helpHub(box);
+  const n = S.tour.n, wrap = h('div', { class: 'tr' });
+  box.append(wrap);
+  const draw = () => {
+    wrap.textContent = '';
+    if (n === 'rest') return restScreen(wrap);
+    if (n === 'ready') return readyScreen(wrap);
+    if (n[0] === 'a') return areaScreen(wrap, n);
+    return basicScreen(wrap, n);
+  };
+  draw();
+  // Pay rates and settings come from the server; draw again once they arrive (not in the middle of the practice lead).
+  if (n !== 'b4') loadTour().then(() => { if (S.tour && S.tour.n === n && wrap.isConnected) { const at = scrollY, open = [...wrap.querySelectorAll('.tr-part > button[aria-expanded=true]')].map(x => x.dataset.k); draw(); open.forEach(k => { const x = wrap.querySelector('.tr-part > button[data-k="' + k + '"]'); if (x) x.click(); }); scrollTo(scrollX, at); } });
 }
-function lessonScreen(box) {
-  const n = S.tour.n, i = LESSON_IDS.indexOf(String(n)), practice = n === 'p';
-  const total = 8;
-  if (practice) return practiceScreen(box);
-  const [title, line, body] = LESSONS[i];
-  const last = i === total - 1;
-  box.append(h('div', { class: 'mute' }, 'Lesson ' + (i + 1) + ' of ' + total), h('div', { class: 'step', 'aria-hidden': 'true' }, LESSON_IDS.map((x, k) => h('div', { class: k <= i ? 'on' + (k === i ? ' now' : '') : '' }, ''))),
-    h('h2', null, title), h('p', { class: 'mute' }, line), h('div', { class: 'card' }, ...body()),
-    h('div', { class: 'row', style: 'margin-top:14px' },
-      i > 0 ? h('button', { type: 'button', class: 'btn', onclick: () => { S.tour = { n: LESSON_IDS[i - 1] }; render(); scrollTo(scrollX, 0); } }, 'Back') : null,
-      h('button', { type: 'button', class: 'btn pri', onclick: () => { markLesson(String(n)); if (last) { S.tour = { n: 'p' }; } else S.tour = { n: LESSON_IDS[i + 1] }; render(); scrollTo(scrollX, 0); } }, last ? 'Try a practice lead' : 'Next')),
-    h('button', { type: 'button', class: 'btn', style: 'margin-top:10px', onclick: openHelp }, 'Leave the tour'));
+const trBtn = (cls, label, fn) => h('button', { type: 'button', class: 'btn ' + cls, onclick: fn }, label);
+function basicScreen(wrap, n) {
+  const i = BASICS.findIndex(b => b[0] === n);
+  if (i < 0) return goTour('b1');
+  const why = h('div', { class: 'mute tr-why', 'aria-live': 'polite' });
+  const next = trBtn('pri', n === 'b1' ? 'Show me how' : 'Next', () => { markLesson(n); goTour(i === BASICS.length - 1 ? 'rest' : BASICS[i + 1][0]); });
+  const lock = reason => { next.disabled = !!reason; why.textContent = reason || ''; };
+  wrap.append(h('div', { class: 'row between' }, h('div', { class: 'mute grow' }, h('b', null, 'Step ' + (i + 1) + ' of ' + BASICS.length), ' \u00b7 ' + BASICS[i][1]), trBtn('', 'Skip for now', leaveTour)),
+    h('div', { class: 'tr-bar', 'aria-hidden': 'true' }, BASICS.map((x, k) => h('i', { class: k <= i ? 'on' : '' }))));
+  if (n === 'b1') {
+    wrap.append(h('h2', null, 'Find a deal. Send the link. Get paid.'), h('p', { class: 'mute' }, 'You look for phones, laptops and PCs listed for less than they are worth. You never buy anything or spend your own money.'), payScheme());
+  } else if (n === 'b2') {
+    wrap.append(h('h2', null, 'What counts as a good lead'),
+      h('div', { class: 'card' }, h('h3', null, '\u2713 Send it'), h('ul', null, h('li', null, 'A phone, laptop, PC or accessory'), h('li', null, 'Sold by a person, not a shop'), h('li', null, 'At or under the price target'))),
+      h('div', { class: 'card' }, h('h3', null, '\u2715 Do not send'), h('ul', null, ['A shop or store listing', 'Heavily damaged, partial or repaired', 'Seller asks for money up front', 'Surface Laptop with 8GB RAM', 'Seller history looks wrong (check it)'].map(t => h('li', null, t)))));
+  } else if (n === 'b3') {
+    const out = h('div', { 'aria-live': 'polite' }), sheet = h('div', { class: 'card', style: 'display:none' });
+    const share = trBtn('', 'Share', () => { sheet.style.display = ''; });
+    sheet.append(h('div', { class: 'mute' }, 'Share menu'), trBtn('pri', 'Copy link', () => { out.replaceChildren(msg('good', 'Link copied. That is all you need.')); sheet.style.display = 'none'; lock(''); }));
+    wrap.append(h('h2', null, 'Copy the listing link'), h('p', { class: 'mute' }, 'In Facebook or Kijiji, open the listing, tap Share, then Copy link. Try it here.'),
+      h('div', { class: 'card' }, h('h3', null, 'Practice listing'), h('p', null, 'Used phone, $200'), share), sheet, out);
+    lock('Tap Share, then Copy link, to go on.');
+  } else if (n === 'b4') { practiceForm(wrap, lock); } else {
+    const min = minPayoutNow();
+    wrap.append(h('h2', null, 'What happens next'), h('ol', { class: 'card tr-steps' },
+      h('li', null, h('b', null, 'Pending'), ': waiting for Isaiah to look.'),
+      h('li', null, h('b', null, 'Accepted or bought'), ': you have earned your fee. Passed means not this time.'),
+      h('li', null, h('b', null, 'Request your payout'), min > 0 ? ': you are reminded at ' + cad(min) + ', or ask sooner.' : ': from Home or Earnings.'),
+      h('li', null, h('b', null, 'e-Transfer'), ': arrives in 1 to 7 days.'),
+      h('li', null, h('b', null, 'Confirm it'), ': add a screenshot of the deposit when asked.')));
+  }
+  wrap.append(h('div', { class: 'tr-foot' }, why, h('div', { class: 'row' }, i > 0 ? trBtn('', 'Back', () => goTour(BASICS[i - 1][0])) : null, next)));
 }
-// Practice: a pretend lead with sample details. Nothing here reaches the server except that the lesson is ticked off.
-function practiceScreen(box) {
-  const out = h('div', { 'aria-live': 'polite' });
-  const send = h('button', { type: 'button', class: 'btn pri', onclick: () => {
-    send.disabled = true; out.replaceChildren(msg('good', 'Practice lead "sent". Nothing was really sent, and Isaiah never sees it.'),
-      h('p', null, 'A real lead looks just like this. It then shows up under My leads as Pending.'),
-      h('button', { type: 'button', class: 'btn pri', onclick: () => { markLesson('p'); S.tour = null; S.help = false; S.tab = 'home'; render(); scrollTo(scrollX, 0); toast('Tour finished. You can reopen it any time from the ? button.'); } }, 'Finish the tour'));
-  } }, 'Send practice lead');
-  box.append(h('div', { class: 'mute' }, 'Practice'), h('h2', null, 'Try a practice lead'), h('p', { class: 'mute' }, 'This is a pretend lead with sample details. Nothing is sent.'),
-    h('div', { class: 'card' },
-      h('label', null, 'Listing link'), h('input', { value: 'https://www.kijiji.ca/v-cell-phone/example-listing', readonly: 'readonly' }),
-      h('label', null, 'Asking price'), h('input', { value: '$200', readonly: 'readonly' }), h('div', { class: 'msg good' }, 'Great price, at or under target.'),
-      h('label', null, 'What happened'), h('input', { value: 'Sent', readonly: 'readonly' }), send),
-    out, h('button', { type: 'button', class: 'btn', style: 'margin-top:10px', onclick: openHelp }, 'Back to the guide'));
+// Practice: the same three steps as the real form, on a pretend listing. Nothing here reaches the server.
+function practiceForm(wrap, lock) {
+  let type = '', sent = false;
+  const url = h('input', { id: 'tr_url', readonly: 'readonly', placeholder: 'Your copied link goes here' });
+  const s2 = h('div', { class: 'card', style: 'display:none' }), s3 = h('div', { class: 'card', style: 'display:none' });
+  const price = h('input', { id: 'tr_price', inputmode: 'decimal', autocomplete: 'off' }), verdict = h('div', { 'aria-live': 'polite' }), tick = h('input', { type: 'checkbox' }), out = h('div', { 'aria-live': 'polite' });
+  const send = h('button', { type: 'button', class: 'btn tr-send', disabled: 'disabled' }, 'Send practice lead');
+  const check = () => {
+    const v = parseFloat(price.value.replace(/[^0-9.]/g, ''));
+    verdict.replaceChildren(...(v > 0 ? [v <= 220 ? msg('good', 'Great price, at or under target.') : msg('warn', 'Likely too high. You can still send it.')] : []));
+    const got = [!!url.value, !!type, v > 0, tick.checked].filter(Boolean).length;
+    send.style.setProperty('--fill', got * 25 + '%'); send.classList.toggle('ready', got === 4); send.disabled = got < 4 || sent;
+  };
+  const paste = trBtn('', 'Paste the link', () => { url.value = PRACTICE_URL; paste.disabled = true; s2.style.display = ''; check(); });
+  price.addEventListener('input', check); tick.addEventListener('change', check);
+  s2.append(h('h3', null, '2. What did you do?'), ...[['sent', 'I found it'], ['neg', 'I negotiated the price'], ['del', 'They deliver']].map(([v, t]) => h('label', { class: 'opt' }, h('input', { type: 'radio', name: 'tr_type', value: v, onchange: () => { type = v; s3.style.display = ''; check(); } }), h('span', null, t))));
+  s3.append(h('h3', null, '3. Price and check'), h('label', { for: 'tr_price' }, 'Asking price (practice target $220)'), price, verdict, h('label', { class: 'opt', style: 'margin-top:10px' }, tick, h('span', null, 'I checked the seller and it is not on the Do not send list.')), send, out);
+  send.onclick = () => { sent = true; send.disabled = true; out.replaceChildren(msg('good', 'Practice lead "sent". Nothing was really sent, and Isaiah never sees it.')); lock(''); };
+  wrap.append(h('h2', null, 'Try a practice lead'), h('p', { class: 'mute' }, 'A pretend listing at $200. The real form has these same three steps.'),
+    h('div', { class: 'card' }, h('h3', null, '1. Paste the link'), h('label', { for: 'tr_url' }, 'Listing link'), url, h('div', { style: 'margin-top:8px' }, paste)), s2, s3);
+  lock('Finish the practice lead to go on.');
+}
+function areaRows() {
+  const d = tourDoneNow();
+  return tourAreas(TOUR_INFO).map(([id, name]) => h('button', { type: 'button', class: 'h-row', onclick: () => goTour(id) }, h('span', null, h('b', null, name)), h('span', { class: 'st ' + (d.indexOf(id) >= 0 ? 'Accepted' : '') }, d.indexOf(id) >= 0 ? '\u2713 Seen' : 'Open')));
+}
+function restScreen(wrap) {
+  const total = AREA_COUNT(), left = areasLeft();
+  wrap.append(h('h2', null, 'Basics done. Now see the whole site.'), h('p', { class: 'mute' }, total + ' short screens. Tap any part of a screen to learn what it does. ' + (total - left.length) + ' of ' + total + ' finished.'),
+    left.length ? h('button', { type: 'button', class: 'btn pri tr-wide', onclick: () => goTour(left[0][0]) }, left.length === total ? 'Show me the rest' : 'Continue: ' + left[0][1]) : h('div', { class: 'msg good' }, 'You have seen the whole site.'),
+    h('div', { class: 'card' }, ...areaRows()),
+    h('button', { type: 'button', class: 'btn tr-wide', onclick: () => goTour('ready') }, left.length ? 'Finish later' : 'Done'));
+}
+function areaScreen(wrap, id) {
+  const all = tourAreas(TOUR_INFO), i = all.findIndex(a => a[0] === id);
+  if (i < 0) return goTour('rest');
+  const [, name, line, parts] = all[i], nx = all[i + 1], seen = new Set();
+  wrap.append(h('div', { class: 'row between' }, trBtn('', 'All areas', () => goTour('rest')), h('div', { class: 'mute' }, (i + 1) + ' of ' + all.length)), h('h2', null, name), h('p', { class: 'mute' }, line + ' Tap each part.'),
+    ...parts.map(([t, hint, text], k) => {
+      const info = h('div', { class: 'tr-info', role: 'status', hidden: true }, text), num = h('i', { 'aria-hidden': 'true' }, String(k + 1));
+      const btn = h('button', { type: 'button', 'aria-expanded': 'false', 'data-k': String(k), onclick: () => {
+        const open = info.hidden; info.hidden = !open; btn.setAttribute('aria-expanded', open ? 'true' : 'false'); seen.add(k);
+        num.classList.add('seen'); num.textContent = open ? String(k + 1) : '\u2713';
+        if (seen.size === parts.length) markLesson(id);
+      } }, num, h('span', null, h('b', null, t), h('span', { class: 'mute' }, hint)));
+      return h('div', { class: 'card tr-part' }, btn, info);
+    }),
+    h('div', { class: 'tr-foot' }, h('button', { type: 'button', class: 'btn pri tr-wide', onclick: () => { markLesson(id); goTour(nx ? nx[0] : 'ready'); } }, nx ? 'Next: ' + nx[1] : 'Finish')));
+}
+function readyScreen(wrap) {
+  // This is the one welcome: the Home welcome card and the email nudge do not repeat straight after it.
+  const done = () => { lsSet(welcomeKey(), new Date().toISOString()); lsSet('fp.emailprompt.' + (S.finderId || 'me'), Date.now() + 14 * 86400000); if (!S.asFinder) api('welcome_seen').catch(() => { }); };
+  done();
+  wrap.append(h('h2', null, 'You are ready, ' + S.name + '.'), h('p', { class: 'mute' }, 'Welcome to the team. Here is a good first day.'),
+    h('div', { class: 'card' }, h('ol', null, h('li', null, 'Open Price targets and pick one model to watch.'), h('li', null, 'Find a listing at or under its target.'), h('li', null, 'Tap Send a lead and send it in.'))),
+    h('p', { class: 'mute' }, 'Lost later? Open Help and tour (on a phone, under your picture) to reopen any step or area.'),
+    h('div', { class: 'tr-foot' }, h('button', { type: 'button', class: 'btn pri tr-wide', onclick: leaveTour }, 'Go to Home'), h('button', { type: 'button', class: 'btn tr-wide', onclick: () => goTour('rest') }, 'See all areas of the site')));
 }
 const QUICK = [
   ['How do I send a lead?', 'Copy the listing link, tap the Send a lead button, paste it, check the price, say what happened, tick the box, press Send.'],
@@ -984,12 +1108,14 @@ const QUICK = [
   ['Where is my saved draft?', 'On Home, tap "unsent drafts".']
 ];
 function helpHub(box) {
-  const d = tourDoneNow(), nx = nextLesson();
+  const d = tourDoneNow(), nx = nextBasic(), left = areasLeft(), started = BASICS.some(([id]) => d.indexOf(id) >= 0);
   box.append(h('div', { class: 'row between' }, h('h2', { class: 'grow' }, 'How it works'), h('button', { type: 'button', class: 'btn', onclick: closeTour }, 'Close')),
-    h('p', { class: 'mute' }, 'Lost? Start here. Open any lesson, in any order.'),
-    nx ? h('button', { type: 'button', class: 'btn pri', style: 'width:100%', onclick: () => openTour(nx) }, d.length ? 'Resume lesson ' + nx : 'Start the tour') : h('div', { class: 'msg good' }, 'You have finished all 8 lessons.'),
-    h('div', { class: 'card' }, ...LESSONS.map(([t], i) => { const id = LESSON_IDS[i], done = d.indexOf(id) >= 0; return h('button', { type: 'button', class: 'h-row', onclick: () => openTour(id) }, h('span', null, h('b', null, (i + 1) + '. ' + t)), h('span', { class: 'st ' + (done ? 'Accepted' : id === nx ? 'In-negotiation' : '') }, done ? 'Done' : id === nx ? 'Up next' : 'Open')); }),
-      h('button', { type: 'button', class: 'h-row', onclick: () => openTour('p') }, h('span', null, h('b', null, 'Practice lead')), h('span', { class: 'st ' + (d.indexOf('p') >= 0 ? 'Accepted' : '') }, d.indexOf('p') >= 0 ? 'Done' : 'Open'))),
+    h('p', { class: 'mute' }, 'Lost? Start here. Open any step or area, in any order.'),
+    nx ? h('button', { type: 'button', class: 'btn pri', style: 'width:100%', onclick: () => openTour(nx) }, started ? 'Resume: ' + BASICS.find(x => x[0] === nx)[1] : 'Start the tour')
+      : left.length ? h('button', { type: 'button', class: 'btn pri', style: 'width:100%', onclick: () => openTour(left[0][0]) }, 'Continue: ' + left[0][1]) : h('div', { class: 'msg good' }, 'You have finished the whole tour.'),
+    h('h3', null, 'The basics'),
+    h('div', { class: 'card' }, ...BASICS.map(([id, t], i) => { const done = d.indexOf(id) >= 0; return h('button', { type: 'button', class: 'h-row', onclick: () => openTour(id) }, h('span', null, h('b', null, (i + 1) + '. ' + t)), h('span', { class: 'st ' + (done ? 'Accepted' : '') }, done ? 'Done' : 'Open')); })),
+    h('h3', null, 'Every part of the site'), h('div', { class: 'card' }, ...areaRows()),
     h('h3', null, 'Quick answers'), h('div', { class: 'card' }, ...QUICK.map(([q, a]) => h('details', null, h('summary', null, q), h('p', { class: 'mute' }, a)))));
 }
 // The "?" in the header: what this screen is for, and the way into the full guide.
@@ -1012,17 +1138,17 @@ function helpPopup() {
 function helpButton() {
   return h('button', { type: 'button', class: 'btn helpbtn', 'aria-label': 'Help', onclick: helpPopup }, '?');
 }
-// A card on Home for the first weeks: Resume the tour, or hide it for good.
+// A card on Home until the tour is done: Resume it, or hide it for good.
 function tourCard() {
   if (S.asFinder) return null;
   const card = h('section', { class: 'card h-tour', style: 'display:none' });
   loadTour().then(() => {
-    const nx = nextLesson();
-    if (S.tourHidden || !nx) return;
-    const started = tourDoneNow().length > 0;
-    card.replaceChildren(h('h3', null, 'Feeling lost?'), h('div', { class: 'mute' }, started ? 'Pick up the tour where you left off. It takes a few minutes.' : 'A short tour shows how the site works, step by step.'),
-      h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { type: 'button', class: 'btn pri', onclick: () => openTour(nx) }, started ? 'Resume lesson ' + nx : 'Start the tour'), h('button', { type: 'button', class: 'btn', onclick: openHelp }, 'All lessons'),
-        h('button', { type: 'button', class: 'btn', onclick: () => { S.tourHidden = true; card.style.display = 'none'; api('tour_seen', { hideCard: true }).catch(() => { }); toast('Hidden. The ? button at the top always brings it back.'); } }, 'Hide this card')));
+    const nx = nextBasic(), left = areasLeft();
+    if (S.tourHidden || oldTourDone() || (!nx && !left.length)) return;
+    const started = BASICS.some(([id]) => tourDoneNow().indexOf(id) >= 0);
+    card.replaceChildren(h('h3', null, nx ? 'Feeling lost?' : 'See the rest of the site'), h('div', { class: 'mute' }, !nx ? (AREA_COUNT() - left.length) + ' of ' + AREA_COUNT() + ' areas seen.' : started ? 'Pick up the tour where you left off. It takes a few minutes.' : 'A short, hands-on tour shows how the site works.'),
+      h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { type: 'button', class: 'btn pri', onclick: () => openTour(nx || left[0][0]) }, !nx ? 'Continue' : started ? 'Resume the tour' : 'Start the tour'), h('button', { type: 'button', class: 'btn', onclick: openHelp }, 'All steps'),
+        h('button', { type: 'button', class: 'btn', onclick: () => { S.tourHidden = true; card.style.display = 'none'; api('tour_seen', { hideCard: true }).catch(() => { }); toast('Hidden. Help and tour always brings it back.'); } }, 'Hide this card')));
     card.style.display = '';
   });
   return card;

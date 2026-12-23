@@ -63,6 +63,8 @@ await t('tour progress is saved on the account, only valid lessons count, and it
   assert.deepEqual(s.env.post({ action: 'tour_seen', token: sam.token, lesson: 'p' }).tourDone, ['1', '2', 'p']);
   const again = s.env.post({ action: 'login', finderId: a.finderId, password: 'my-own-password-1' });
   assert.deepEqual(s.env.post({ action: 'profile', token: again.token }).tourDone, ['1', '2', 'p']);
+  assert.deepEqual(s.env.post({ action: 'tour_seen', token: sam.token, lesson: ['b1', 'a8', 'b9', 'a9'] }).tourDone, ['1', '2', 'p', 'b1', 'a8']);
+  const o = s.env.post({ action: 'profile', token: sam.token }).opts; assert.equal(o.reviewDays, 14); assert.equal(o.disputeDays, 14);
   assert.equal(s.env.post({ action: 'tour_seen', token: sam.token, hideCard: true }).tourCardHidden, true);
   assert.equal(s.env.post({ action: 'tour_seen', token: sam.token, hideCard: false }).tourCardHidden, false);
   assert.deepEqual(s.env.post({ action: 'tour_seen', token: sam.token, reset: true }).tourDone, []);
