@@ -48,9 +48,9 @@ try:
         pg2.evaluate("document.querySelector('#mount > div').shadowRoot.querySelector('form').requestSubmit()")
         check('sign in with @ and capitals works', poll(lambda: 'Send a lead' in text(pg2) or pg2.evaluate("document.querySelector('#mount > div').shadowRoot.innerHTML.includes('Send a lead')")))
         pg2.once('dialog', lambda d: d.accept()); pg2.evaluate("document.querySelector('#mount > div').shadowRoot.querySelector('.btn').click()")   # Sign out
-        poll(lambda: 'Last signed in on this device' in pg2.evaluate("document.querySelector('#mount > div').shadowRoot.innerHTML"))
+        poll(lambda: 'Welcome back' in pg2.evaluate("document.querySelector('#mount > div').shadowRoot.innerHTML"))
         html = pg2.evaluate("document.querySelector('#mount > div').shadowRoot.innerHTML")
-        check('sign-in box reminds who signed in last', 'Last signed in on this device' in html)
+        check('sign-in box reminds who signed in last', 'Welcome back' in html)
         check('no page errors signing in and out', not errs, errs)
         b.close()
 finally:

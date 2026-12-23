@@ -26,9 +26,10 @@ try:
         check('header updates at once after a change', who().startswith('nadia.y'), who())
         check('profile shows the new name, with a saved message', 'Username saved: nadia.y' in main() and 'NadiaY' not in main(), main()[:300])
         sign_out(pg); time.sleep(1)
-        check('sign-in reminder shows the new name', 'Last signed in on this device as nadia.y' in main(), main()[:300])
+        check('sign-in reminder shows the new name', 'Welcome back' in main() and 'nadia.y' in main(), main()[:300])
         for w in ['@nadia.y', 'NADIA.Y', ' nadia.y ', a['finderId']]:
-            pg.fill('#fid', w); pg.fill('#pw', 'my-own-password-1'); pg.get_by_role('button', name='Sign in').click(); time.sleep(1.2)
+            if pg.get_by_role('button', name='Not me').count(): pg.get_by_role('button', name='Not me').click()
+            pg.fill('#fid', w); pg.fill('#pw', 'my-own-password-1'); pg.get_by_role('button', name='Sign in', exact=True).click(); time.sleep(1.2)
             check('sign in as ' + repr(w), who().startswith('nadia.y'), who())
             sign_out(pg); time.sleep(0.8)
         check('no page errors', errs == [], errs); b.close()

@@ -10,8 +10,8 @@ try:
     with sync_playwright() as p:
         b = p.chromium.launch(); pg = b.new_page(viewport={'width': 390, 'height': 800})
         pg.goto(url); pg.wait_for_selector('#fid')
-        for tab in ['Sign in', 'Sign up', 'Admin']:
-            pg.get_by_role('tab', name=tab).click()
+        for tab in ['Sign in', 'Sign up', 'Admin sign in']:
+            pg.get_by_role('button' if tab == 'Admin sign in' else 'tab', name=tab).click()
             t = pg.evaluate("document.querySelector('#mount > div').shadowRoot.querySelector('main').innerText")
             if BAD.search(t): fails.append(tab + ': ' + t)
             else: print('ok - no stray null on', tab)

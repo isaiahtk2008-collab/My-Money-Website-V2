@@ -20,7 +20,7 @@ try:
             pg = b.new_page(viewport=vp); errs = []
             pg.on('pageerror', lambda e: errs.append(str(e)))
             main = lambda: pg.evaluate(SH + ".querySelector('#app').innerText")
-            pg.goto(url); pg.get_by_role('tab', name='Admin').click(); pg.fill('#pw', 'preview-admin-pass'); pg.get_by_role('button', name='Sign in').click(); time.sleep(1.5)
+            pg.goto(url); pg.get_by_role('button', name='Admin sign in').click(); pg.fill('#pw', 'preview-admin-pass'); pg.get_by_role('button', name='Sign in', exact=True).click(); time.sleep(1.5)
             open_tab(pg, 'Price guide'); time.sleep(1.2)
             before = pg.locator('.pgrow').count()
             pg.get_by_role('button', name='Add many').click(); time.sleep(0.3)

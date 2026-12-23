@@ -15,7 +15,7 @@ try:
     with sync_playwright() as p:
         b = p.chromium.launch(); errs = []
         ap = b.new_context(viewport={'width': 900, 'height': 1000}).new_page(); ap.on('pageerror', lambda e: errs.append(str(e)))
-        ap.goto(url); ap.get_by_role('tab', name='Admin').click(); ap.fill('#pw', 'preview-admin-pass'); ap.get_by_role('button', name='Sign in').click(); time.sleep(1.5)
+        ap.goto(url); ap.get_by_role('button', name='Admin sign in').click(); ap.fill('#pw', 'preview-admin-pass'); ap.get_by_role('button', name='Sign in', exact=True).click(); time.sleep(1.5)
         ap.get_by_role('tab', name='Finders').click(); time.sleep(1.2)
         names = lambda: ap.evaluate("Array.from(" + SH + ".querySelectorAll('#app .who b')).map(e=>e.textContent.split(' (')[0])")
         chip = lambda t: ap.evaluate(SH + ".querySelector('#app').innerText").count(t)
@@ -36,7 +36,7 @@ try:
         ap.evaluate("()=>{const s=" + SH + ".querySelector('select.qsort'); s.value='login'; s.dispatchEvent(new Event('change'))}"); time.sleep(0.3)
         check('Last login newest first (Ana today, Eli 3 days, Dev 10 days)', names()[:3] == ['Ana', 'Eli', 'Dev'], names())
         ap.reload(); time.sleep(2.5)
-        try: ap.get_by_role('tab', name='Admin').click(timeout=1500); ap.fill('#pw', 'preview-admin-pass'); ap.get_by_role('button', name='Sign in').click(); time.sleep(1.5)
+        try: ap.get_by_role('button', name='Admin sign in').click(timeout=1500); ap.fill('#pw', 'preview-admin-pass'); ap.get_by_role('button', name='Sign in', exact=True).click(); time.sleep(1.5)
         except Exception: pass
         try: ap.get_by_role('tab', name='Finders').click(timeout=3000); time.sleep(1.2)
         except Exception: pass
