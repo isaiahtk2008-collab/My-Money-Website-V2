@@ -5489,7 +5489,8 @@ function burnCard(){
     const pace=aTo>0?mtd/aTo:null,fill=Math.min(100,mtd/aFull*100),tick=Math.min(100,aTo/aFull*100),over=mtd>aTo;
     return card('Spending this month',`<div class="burn"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap"><span class="big">${M(mtd)}</span><span class="hint" style="color:var(--muted)">${pace==null?'':pct(pace)+' of your usual pace for '+mname+' '+dom}</span></div>
       <div class="track" role="img" aria-label="${esc(mname)} spending so far is ${mny(mtd)} against a typical ${mny(aFull)} for the whole month"><i class="${over?'over':''}" style="width:${fill.toFixed(1)}%"></i><b style="left:calc(${tick.toFixed(1)}% - 1px)" title="Typical spend by this day"></b></div>
-      <div class="meta"><span>Typical by today: ${M(aTo)}</span><span>On track for ${M(proj)}</span><span>Usual full month: ${M(aFull)}</span></div></div>`,`<span class="hint">vs your last ${plural(hist.length,'month')}</span>`);
+      <div class="meta"><div><span>Typical by today</span><b>${M(aTo)}</b></div><div><span>On track for</span><b>${M(proj)}</b></div><div><span>Usual full month</span><b>${M(aFull)}</b></div></div>
+      <p class="hint" style="color:var(--muted)">Compared with your last ${plural(hist.length,'month')}</p></div>`);
   }catch(e){return ''}
 }
 
@@ -5504,49 +5505,58 @@ function typeFilterRow(ss){
   const extra=[...new Set([...ss.tags.map(t=>t.k),S.F.tag].filter(Boolean))].filter(k=>!known.includes(k));
   const btn=(v,l)=>{const t=tally.get(v);return `<button data-act="tagf" data-v="${esc(v)}" aria-pressed="${(S.F.tag||'')===v}">${esc(l)}${t?`<span>${M(t.v)}</span>`:''}</button>`};
   const cs=(TS.tx&&TS.tx.sort)||{k:'date',dir:-1};
+  const who=S.F.tag?tagLabel(S.F.tag):'Everyone',how=(TX_SORTS.find(o=>cs.k===o[0]&&cs.dir===o[1])||[])[2]||'Custom';
+  const chip=(name,val)=>`<button type="button" class="spick-b" aria-expanded="false" aria-label="${name}: ${esc(val)}"><span>${esc(val)}</span><i aria-hidden="true"></i></button>`;
   return `<div class="typef">
-    <div class="tfg"><span class="hint" style="color:var(--muted)">Whose expense?</span>
-      <div class="seg" role="group" aria-label="Filter expenses by who they are for"><button data-act="tagf" data-v="" aria-pressed="${!S.F.tag}">All</button>${TAG_OPTS.map(o=>btn(o[0],o[1])).join('')}${extra.map(k=>btn(k,k)).join('')}</div></div>
-    <div class="tfg"><span class="hint" style="color:var(--muted)">Sort purchases</span>
-      <div class="seg" role="group" aria-label="Sort purchases">${TX_SORTS.map(([k,dir,l])=>`<button data-act="txsort" data-k="${k}" data-dir="${dir}" aria-pressed="${cs.k===k&&cs.dir===dir}">${l}</button>`).join('')}</div></div>
+    <div class="tfg who spick">${chip('Whose expense',who)}
+      <div class="spick-p"><div class="seg" role="group" aria-label="Filter expenses by who they are for"><button data-act="tagf" data-v="" aria-pressed="${!S.F.tag}">All</button>${TAG_OPTS.map(o=>btn(o[0],o[1])).join('')}${extra.map(k=>btn(k,k)).join('')}</div></div></div>
+    <div class="tfg srt spick">${chip('Sort purchases',how)}
+      <div class="spick-p"><div class="seg" role="group" aria-label="Sort purchases">${TX_SORTS.map(([k,dir,l])=>`<button data-act="txsort" data-k="${k}" data-dir="${dir}" aria-pressed="${cs.k===k&&cs.dir===dir}">${l}</button>`).join('')}</div></div></div>
   </div>`;
 }
 
 function vSpending(){
-  const D=store.D,R=RG(),gran=S.gran||autoGran(R);const ss=spendingStats(D,R,S.F,gran);
+  const D=store.D,R=RG(),gran=S.gran||'run';const ss=spendingStats(D,R,S.F,gran==='run'?autoGran(R):gran);
+  const GRANS=[['run','Running total'],['day','Daily'],['week','Weekly'],['month','Monthly']],gName=(GRANS.find(g=>g[0]===gran)||GRANS[0])[1];
+  const granPick=`<div class="spick"><button type="button" class="spick-b" aria-expanded="false" aria-label="Chart type: ${gName}"><span>${gName}</span><i aria-hidden="true"></i></button><div class="spick-p end">${seg('gran',GRANS,gran)}</div></div>`;
   const active=Object.entries(S.F).filter(e=>e[1]);
   const html=`${typeFilterRow(ss)}${active.length?`<div class="activef"><span class="hint" style="color:var(--muted)">Filtered by</span>${active.map(([k,v])=>`<button class="chip-b" data-act="filt" data-k="${k}" data-v="${esc(v)}" aria-pressed="true">${esc(k==='tag'?tagLabel(v):v)}${ICON.x.replace('<svg','<svg class="x"')}</button>`).join('')}<button class="chip-b" data-act="clearf">Clear all</button></div>`:''}
-  <div class="grid g4">
-    ${kpi({label:'Total spent',val:M(ss.total),delta:dlt(ss.total,ss.prevTotal),inverse:true,spark:ss.cur,sub:'vs previous',tip:'Sum of purchases in the range. Refunds are excluded.'})}
+  <div class="grid g4" data-sp="kpis">
+    ${kpi({label:'Total spent',val:M(ss.total),delta:dlt(ss.total,ss.prevTotal),inverse:true,spark:ss.cur,tip:'Sum of purchases in the range. Refunds are excluded.'})}
     ${kpi({label:'Daily average',val:M(ss.perDay),delta:dlt(ss.perDay,ss.prevTotal/R.len),inverse:true,sub:'per day',tip:'Total ÷ number of days in the range, including days with no spending.'})}
     ${kpi({label:'Purchases',val:String(ss.count),delta:dlt(ss.count,ss.prevCount),inverse:true,sub:'transactions',tip:'Number of expense rows in the range.'})}
     ${ss.biggest?kpi({label:'Biggest purchase',val:M(ss.biggest.amount),sub:esc(ss.biggest.item.length>26?ss.biggest.item.slice(0,25)+'…':ss.biggest.item),act:'open',v:ss.biggest.id,tip:'Click to see the details.'}):(ss.count===0?kpi({label:'Biggest purchase',val:M(0),sub:'no purchases yet',tip:'Shows your largest single purchase once there is one.'}):'')}
     ${ss.refunds.length?kpi({label:'Refunds',val:M(ss.refundTotal),sub:plural(ss.refunds.length,'return'),tip:'Negative amounts in your sheet. They are not subtracted from spending.'}):''}
   </div>
-  ${burnCard()}
-  <div class="grid g21">
-    ${card('Spending over time',chartBox('trend',true),seg('gran',[['day','Daily'],['week','Weekly'],['month','Monthly']],gran))}
-    ${card('By category',bars(ss.cats,{act:'filt',key:'cat',sel:S.F.cat,dot:true}),'<span class="hint">Click to filter</span>')}
+  <div class="grid g21" data-sp="over">
+    ${card('Spending over time',chartBox('trend',true),granPick)}
+    ${burnCard()}
   </div>
-  <div class="grid g3">
+  <div class="grid g2" data-sp="where">
+    ${card('By category',bars(ss.cats,{act:'filt',key:'cat',sel:S.F.cat,dot:true}))}
     ${card('Top places',bars(ss.places,{act:'filt',key:'place',sel:S.F.place}))}
     ${card('Paid with',bars(ss.pays,{act:'filt',key:'pay',sel:S.F.pay}))}
-    ${card('Personal or business',bars(ss.tags,{act:'filt',key:'tag',sel:S.F.tag}),'<span class="hint">Most rows are untagged</span>')}
+    ${card('Personal or business',bars(ss.tags,{act:'filt',key:'tag',sel:S.F.tag}))}
   </div>
-  <div class="grid g2">
+  <div class="grid g2" data-sp="habits">
     ${card('Day of the week',chartBox('dow'))}
     ${card('Things you keep buying',ss.freq.length?`<div class="list">${ss.freq.map(f=>`<div class="li"><span class="tx"><b>${esc(f.k)}</b><span>${f.n} times</span></span><span class="rt">${M(f.v)}</span></div>`).join('')}</div>`:'<div class="empty">Nothing repeated 3 or more times in this range.</div>')}
   </div>
-  ${card('All purchases',tableShell('tx',{
+  <div class="grid" data-sp="buy">${card('All purchases',tableShell('tx',{
     placeholder:'Search item, place, category, notes',sort:{k:'date',dir:-1},group:true,hidden:['notes'],sumKey:r=>r.amount,sumLabel:'spent',rows:()=>spendRows(store.D,RG(),S.F).sort((a,b)=>b.date-a.date),
     text:r=>[r.item,r.category,r.place,r.payment,r.tag,tagLabel(r.tag),r.notes].join(' '),
     cols:[{k:'date',h:'Date',val:r=>+r.date,cell:r=>`<span title="${fdy(r.date)}">${fd(r.date)}</span>`,csv:r=>dkey(r.date)},{k:'item',h:'Item'},
       {k:'category',h:'Category',cell:r=>`<span class="pill"><i class="dot" style="background:${catColor(r.category)}"></i>${esc(r.category)}</span>`},{k:'place',h:'Where'},{k:'payment',h:'Paid with'},
-      {k:'tag',h:'Type',val:r=>r.tag||'Untagged',cell:r=>esc(r.tag?tagLabel(r.tag):'—')},{k:'notes',h:'Notes'},{k:'amount',h:'Amount',num:true,cell:r=>M(r.amount)}]}))}`;
+      {k:'tag',h:'Type',val:r=>r.tag||'Untagged',cell:r=>esc(r.tag?tagLabel(r.tag):'—')},{k:'notes',h:'Notes'},{k:'amount',h:'Amount',num:true,cell:r=>M(r.amount)}]}))}</div>`;
   return {html,mount(){
     const o=baseOpts({legend:true});o.interaction={mode:'index',intersect:false};
-    mkChart('trend',{data:{labels:ss.buckets.map(b=>b.label),datasets:[{type:'bar',label:'This period',data:ss.cur,backgroundColor:cv('--c1'),borderRadius:4,order:2},{type:'line',label:'Previous period',data:ss.prev,borderColor:cv('--faint'),borderDash:[5,4],pointRadius:0,borderWidth:2,tension:.3,order:1}]},options:o},
-      `Spending by ${gran}. Total ${mny(ss.total)} compared with ${mny(ss.prevTotal)} in the previous period.`);
+    const head=$('#view [data-sp=buy] .card>header'),srt=$('#view .typef .srt');if(head&&srt)head.appendChild(srt);
+    const run=gran==='run',ts=run?spendingStats(D,R,S.F,R.len<=400?'day':'week'):ss;
+    const acc=a=>{let t=0;return a.map(v=>Math.round((t+=v)*100)/100)};
+    const c1=cv('--c1'),cur=run?{type:'line',label:'This period',data:acc(ts.cur),borderColor:c1,backgroundColor:c1,borderWidth:2.5,pointRadius:ts.cur.length<2?4:0,fill:{target:'origin',above:/^#[0-9a-f]{6}$/i.test(c1)?c1+'26':'transparent'},order:2}
+      :{type:'bar',label:'This period',data:ts.cur,backgroundColor:c1,borderRadius:4,order:2};
+    mkChart('trend',{data:{labels:ts.buckets.map(b=>b.label),datasets:[cur,{type:'line',label:'Previous period',data:run?acc(ts.prev):ts.prev,borderColor:cv('--faint'),borderDash:[5,4],pointRadius:0,borderWidth:2,tension:run?0:.3,order:1}]},options:o},
+      `${run?'Running total of spending':'Spending by '+gran}. Total ${mny(ss.total)} compared with ${mny(ss.prevTotal)} in the previous period.`);
     mkChart('dow',{type:'bar',data:{labels:ss.dow.map(d=>d.n),datasets:[{label:'Spent',data:ss.dow.map(d=>d.v),backgroundColor:cv('--c3'),borderRadius:6}]},options:baseOpts()},'Spending by day of the week.');
   }};
 }
@@ -8694,7 +8704,9 @@ function setupTop(){
     <button class="ibtn" data-act="help" aria-label="Keyboard shortcuts" title="Keyboard shortcuts">${ICON.kbd}</button>`;
   const rb=$('#rangebar');
   if(['home','spending','reselling'].includes(S.view)&&!(S.view==='reselling'&&S.rview==='stock')){const R=RG();
-    rb.hidden=false;rb.innerHTML=`<div class="chips" role="group" aria-label="Date range">${RANGES.map(([v,l])=>`<button class="chip-b" data-act="range" data-v="${v}" aria-pressed="${S.range===v}">${l}</button>`).join('')}</div>
+    let chips=`<div class="chips" role="group" aria-label="Date range">${RANGES.map(([v,l])=>`<button class="chip-b" data-act="range" data-v="${v}" aria-pressed="${S.range===v}">${l}</button>`).join('')}</div>`;
+    if(S.view==='spending'){const nm=(RANGES.find(r=>r[0]===S.range)||[,'Range'])[1];chips=`<div class="spick rng-pick"><button type="button" class="spick-b" aria-expanded="false" aria-label="Date range: ${nm}"><span>${nm}</span><i aria-hidden="true"></i></button><div class="spick-p">${chips}</div></div>`}
+    rb.hidden=false;rb.innerHTML=`${chips}
       ${S.range==='custom'?`<span class="custom"><input type="date" id="cs" value="${S.cs||dkey(R.start)}" aria-label="From"><span>to</span><input type="date" id="ce" value="${S.ce||dkey(R.end)}" aria-label="To"></span>`:''}
       <span class="rangetxt"><b>${fdy(R.start)} – ${fdy(R.end)}</b> · compared with ${fd(R.pStart)} – ${fd(R.pEnd)}</span>`;
   }else{rb.hidden=true;rb.innerHTML=''}
@@ -14809,6 +14821,72 @@ setInterval(()=>{adoptInflight();if(qn()&&!document.hidden)flush(true)},60000);
   new MutationObserver(paint).observe(document.body,{attributes:true,attributeFilter:['class']});
   mo.observe(document.body,opts);
   paint();
+})();
+</script>
+<style id="mm-spending-v2">
+/* Spending tab layout. Display only. */
+.spick{position:relative;display:inline-block}
+.spick-b{display:inline-flex;align-items:center;gap:8px;min-height:38px;padding:0 14px;border-radius:12px;border:var(--ap3-w,1px) solid var(--line);background:var(--surface2);color:var(--ink);font:inherit;font-size:13.5px;font-weight:700;white-space:nowrap;cursor:pointer;transition:transform .3s cubic-bezier(.34,1.56,.64,1),border-color .28s,background-color .28s}
+.spick-b i{width:6px;height:6px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg);opacity:.7}
+.spick-b:active{transform:scale(.96)}
+.spick.open>.spick-b{border-color:var(--accent);background:var(--accent-soft)}
+.spick-p{display:none;position:absolute;top:100%;left:0;z-index:40;padding-top:6px;width:max-content;max-width:min(340px,calc(100vw - 16px));text-align:left}
+.spick.open>.spick-p{display:block;animation:spgrow .28s cubic-bezier(.34,1.4,.64,1)}
+@keyframes spgrow{from{opacity:0;transform:scale(.85,.7)}}
+.spick-p>.seg,.spick-p>.chips{display:flex!important;flex-wrap:wrap!important;gap:3px;padding:5px!important;background:var(--surface2)!important;border:var(--ap3-w,1px) solid var(--line);border-radius:16px!important;box-shadow:0 14px 34px rgba(3,8,20,.35);overflow:visible!important;margin:0!important;-webkit-mask-image:none!important;mask-image:none!important}
+.spick-p>.seg>.glide,.spick-p>.seg>.mm-glide,.spick-p>.chips>.mm-glide{display:none!important}
+.rangebar .spick-p>.chips.gliding button[aria-pressed=true]{background:var(--accent)!important}
+#view .typef{margin:0;gap:8px}
+.card:has(.spick.open){position:relative;z-index:12}
+#rangebar:has(.spick.open){position:relative;z-index:45}
+#view .grid[data-sp]::before{grid-column:1/-1;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:4px 2px -4px}
+#view .grid[data-sp=over]::before{content:'Overview'}
+#view .grid[data-sp=where]::before{content:'Where it went \00b7  click a row to filter'}
+#view .grid[data-sp=habits]::before{content:'Habits'}
+#view .grid[data-sp=buy]::before{content:'Purchases'}
+#view .grid[data-sp=buy]{grid-template-columns:minmax(0,1fr)}
+#view .grid:is([data-sp=where],[data-sp=habits]){grid-template-columns:repeat(2,minmax(0,1fr))}
+#view [data-sp=kpis] .chip{white-space:nowrap}
+#view [data-sp=where] .bars{max-height:284px;overflow:auto;scrollbar-width:thin}
+#view [data-sp=where] .bar{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"nm nv" "tr tr";gap:4px 8px;align-items:center}
+#view [data-sp=where] .bar .nm{grid-area:nm;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#view [data-sp=where] .bar .nv{grid-area:nv;white-space:nowrap}
+#view [data-sp=where] .bar .tr{grid-area:tr;width:auto}
+#view [data-sp=over] .chartbox.tall{height:270px}
+#view [data-sp=over] .burn .meta{display:block;margin-top:14px}
+#view [data-sp=over] .burn .meta>div{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:var(--ap3-w,1px) solid var(--line)}
+#view [data-sp=over] .burn .meta b{color:var(--ink);white-space:nowrap}
+#view [data-sp=over] .burn>.hint{margin:10px 0 0}
+@media (min-width:1000px){
+  #view .grid[data-sp=kpis]{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+  #view .grid[data-sp=kpis] .spark{width:44px}
+}
+@media (min-width:1100px){#view .grid[data-sp=where]{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (min-width:701px){#view [data-sp=buy] td{white-space:nowrap}}
+@media (max-width:700px){#view .grid:is([data-sp=where],[data-sp=habits]){grid-template-columns:minmax(0,1fr)}.spick-b{min-height:44px}#view .typef{justify-content:center}}
+@media (prefers-reduced-motion:reduce){.spick-b{transition:none}.spick.open>.spick-p{animation:none}}
+</style>
+<script id="mm-spending-pick">
+/* Chips that open on hover (mouse) or tap (touch / keyboard). The buttons inside keep their own actions. */
+(function(){
+  var set=function(box,on){
+    box.classList.toggle('open',on);if(!on)delete box.dataset.h;
+    var b=box.querySelector(':scope>.spick-b'),p=box.querySelector(':scope>.spick-p');if(b)b.setAttribute('aria-expanded',on?'true':'false');
+    if(!on||!p)return;
+    p.style.left='0px';var r=p.getBoundingClientRect(),w=p.offsetWidth,l=box.getBoundingClientRect().left,dx=Math.min(0,document.documentElement.clientWidth-8-(l+w));if(l+dx<8)dx=8-l;p.style.left=dx+'px';
+  };
+  var closeOthers=function(keep){document.querySelectorAll('.spick.open').forEach(function(x){if(x!==keep)set(x,false)})};
+  var boxOf=function(t){return t&&t.closest?t.closest('.spick'):null};
+  document.addEventListener('pointerover',function(e){if(e.pointerType!=='mouse'||document.body.classList.contains('bx-edit'))return;var x=boxOf(e.target);if(x&&!x.classList.contains('open')){closeOthers(x);set(x,true);x.dataset.h='1'}});
+  document.addEventListener('pointerout',function(e){if(e.pointerType!=='mouse')return;var x=boxOf(e.target);if(x&&!x.contains(e.relatedTarget))set(x,false)});
+  document.addEventListener('click',function(e){
+    var x=boxOf(e.target);closeOthers(x);
+    if(!x||!e.target.closest('.spick-b'))return;
+    if(x.dataset.h){delete x.dataset.h;return}
+    set(x,!x.classList.contains('open'));
+  },true);
+  document.addEventListener('keydown',function(e){if(e.key!=='Escape')return;var x=document.querySelector('.spick.open');if(x){set(x,false);var b=x.querySelector('.spick-b');if(b)b.focus();e.stopPropagation()}},true);
+  document.addEventListener('focusout',function(e){var x=boxOf(e.target);if(x&&e.relatedTarget&&!x.contains(e.relatedTarget))set(x,false)});
 })();
 </script>
 </body></html>
