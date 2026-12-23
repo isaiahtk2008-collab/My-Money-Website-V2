@@ -1359,6 +1359,8 @@ button.kpi:hover{border-color:var(--accent)}
 .amt{transition:filter .15s}
 .privacy .amt{filter:blur(7px);user-select:none}
 .privacy canvas{filter:blur(8px)}
+.privacy text.amt{filter:blur(6px)}
+mm-a.amt,mm-w{display:inline}
 .chartbox{position:relative;height:250px}
 .chartbox.tall{height:300px}
 /* Money in/out chart: legend badges + Net Profit switch (additive, hc- prefix) */
@@ -14700,6 +14702,36 @@ setInterval(()=>{adoptInflight();if(qn()&&!document.hidden)flush(true)},60000);
   window.addEventListener('resize',anchor);
   /* closed by pressing outside: put the button back to rest instead of leaving it opened by focus */
   document.addEventListener('click',function(e){if(e.target.classList&&e.target.classList.contains('mm-anch'))setTimeout(function(){var f=document.activeElement;if(f&&f.dataset&&f.dataset.act==='palette')f.blur()},0)},true);
+}catch(e){console.error(e)}})();
+</script>
+
+<script>
+/* Hide amounts, part two: figures written inside ordinary sentences (loan lines, journal titles, folded-card summaries, tips)
+   are not wrapped in .amt where they are built, so while the mode is on they are wrapped here. Nothing runs when it is off. */
+(function(){try{
+  var TEST=/\$\s?\d/,SPLIT=/([-+\u2212]?(?:CA)?\$\s?\d(?:[\d,]*\d)?(?:\.\d+)?(?:\s?[kKM]\b)?)/,SKIP='script,style,textarea,select,option,.amt,[contenteditable="true"]',mo=null;
+  function wrap(t){
+    var p=t.parentElement;if(!p||!TEST.test(t.nodeValue)||p.closest(SKIP))return;
+    if(p.namespaceURI==='http://www.w3.org/2000/svg'){var x=p.closest('text');if(x)x.classList.add('amt');return}
+    var parts=t.nodeValue.split(SPLIT),box=document.createDocumentFragment(),i,e;
+    for(i=0;i<parts.length;i++){if(!parts[i])continue;if(i%2){e=document.createElement('mm-a');e.className='amt';e.textContent=parts[i];box.appendChild(e)}else box.appendChild(document.createTextNode(parts[i]))}
+    /* in a flex or grid row the pieces must stay one item */
+    if(/flex|grid/.test(getComputedStyle(p).display)){e=document.createElement('mm-w');e.appendChild(box);box=e}
+    p.replaceChild(box,t);
+  }
+  function sweep(n){
+    if(n.nodeType===3){wrap(n);return}
+    if(n.nodeType!==1||!TEST.test(n.textContent))return;
+    var w=document.createTreeWalker(n,NodeFilter.SHOW_TEXT),a=[],c;while((c=w.nextNode()))a.push(c);a.forEach(wrap);
+  }
+  function sync(){
+    var on=document.body.classList.contains('privacy');
+    if(on&&!mo){
+      mo=new MutationObserver(function(list){list.forEach(function(m){if(m.type==='characterData'){if(m.target.isConnected)wrap(m.target)}else m.addedNodes.forEach(function(n){if(n.isConnected)sweep(n)})})});
+      mo.observe(document.body,{childList:true,subtree:true,characterData:true});sweep(document.body);
+    }else if(!on&&mo){mo.disconnect();mo=null}
+  }
+  new MutationObserver(sync).observe(document.body,{attributes:true,attributeFilter:['class']});sync();
 }catch(e){console.error(e)}})();
 </script>
 
