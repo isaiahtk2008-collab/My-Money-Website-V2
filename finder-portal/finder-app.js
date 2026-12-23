@@ -386,8 +386,11 @@ function clearCache(actions, soft) {
 // One request reloads every admin screen; the open screen redraws once if anything changed. Several changes in a row share one reload.
 let RA_T = null;
 // Speed: after one change only the five main admin screens are reloaded (not all twelve), and never while saves are still going out, so the reload does not slow the next tap. Other screens are marked old and refresh quietly the moment they are opened.
-let RA_TRIES = 0;
-function refreshAll(full) { clearTimeout(RA_T); RA_T = setTimeout(async () => { if ((SAVE.run || SAVE.ops.length) && RA_TRIES++ < 8) { refreshAll(full); return; } RA_TRIES = 0; const before = snapKey(); await prefetch(true, full !== true); noteDock(); if (snapKey() !== before) staleChanged(); }, 600); }
+let RA_TRIES = 0, RA_WAIT = null;   // RA_WAIT: a reload held back while the app was in the background
+function refreshAll(full) { clearTimeout(RA_T); RA_T = setTimeout(async () => {
+  // Scouts: wait until the leads in the queue have gone, so one reload covers them all and never competes with a send. While the app is in the background the phone cuts requests off, so the reload waits until it is back.
+  if (S.role === 'finder') { if (document.hidden) { RA_WAIT = full === true; return; } if (OUT.run) { refreshAll(full); return; } }
+  if ((SAVE.run || SAVE.ops.length) && RA_TRIES++ < 8) { refreshAll(full); return; } RA_TRIES = 0; const before = snapKey(); await prefetch(true, full !== true); noteDock(); if (snapKey() !== before) staleChanged(); }, 600); }
 const snapKey = () => { let x = ''; CACHE.forEach((v, k) => { x += k.length + ':' + v.j.length + ';'; }); return x + CGEN; };
 // Stale-while-revalidate: a screen whose copy is older than 2 minutes (but under 10) opens at once from that copy and is refreshed quietly behind it, instead of making you wait for the server.
 // Only plain lists are allowed to do this. Anything that must be exact right now (free meetup times, one lead's notes, link previews) always asks the server.
@@ -532,7 +535,7 @@ async function checkChanged() {
 function startWarm() {
   if (WARM) return;
   scheduleCheck();
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && S.token) { WARM_MS = 30000; QUIET = 0; checkChanged(); pump(); recheckDrafts(); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && S.token) { WARM_MS = 30000; QUIET = 0; pump(); if (RA_WAIT !== null) { const full = RA_WAIT; RA_WAIT = null; refreshAll(full); } else checkChanged(); recheckDrafts(); } });
   addEventListener('online', () => { if (S.token) { pump(); recheckDrafts(); reportFailures(); } });
 }
 // Tells the page around the portal how many leads are waiting for review (admin only). Only the number is kept, never lead details.
@@ -554,7 +557,7 @@ const MOVES_PENDING = ['admin_set_status', 'admin_bulk_status', 'admin_mark_purc
 /* ---------- diagnosis collector (scout side only; you read it on your Diagnosis tab) ----------
    Notes failed calls, crashes, slow loads and speed totals, and sends them in small batches when the page is quiet. It never records what was typed, links or contact details,
    and it must never break the page: every entry point is wrapped. */
-const FP_BUILD = 238;                       // bump with every site update, so a report says which version a problem happened on
+const FP_BUILD = 239;                       // bump with every site update, so a report says which version a problem happened on
 const DG_KEY = 'fp.diag.q', DG_SLOW_MS = 3000;
 const DG = { crumbs: [], stats: {}, timer: 0, off: false, busy: false, seen: {}, opened: false, screen: '' };
 const dgScout = () => S.role !== 'admin';   // nothing is recorded while you are signed in, including "acting as a scout"
@@ -3997,6 +4000,7 @@ function parseBulkModels(text, existing) {
   return rows;
 }
 function cadR(lo, hi) { return lo === hi ? '$' + lo : '$' + lo + ' to $' + hi; }
+const PLACES_KEY = 'fp.places';
 function sendForm(closeFn) {
   const box = h('div', { class: 'sp-wrap' }), top = h('div', { class: 'sp-top' });   // top holds notices (daily limit, "brought back", "not sent")
   const st = { type: '', dev: '' };   // nothing is picked until the scout says what they did (step 2)
@@ -4217,7 +4221,10 @@ function sendForm(closeFn) {
     if (e && places.length && !e.value.trim() && !other) { selPlace = places[0].name; e.value = places[0].address; autosave(); drawChips(); checkTimes(); return; }
     drawChips();
   }
-  api('meet_places').then(j => { places = (j && j.ok && j.places) || []; initPlace(); }).catch(() => drawChips());
+  // The safe meetup places only change with a script update, so this device keeps them for a day instead of asking every time the form opens.
+  const savedPlaces = lsGet(PLACES_KEY, null);
+  if (savedPlaces && Date.now() - savedPlaces.t < 864e5 && Array.isArray(savedPlaces.places) && savedPlaces.places.length) { places = savedPlaces.places; setTimeout(initPlace, 0); }
+  else api('meet_places').then(j => { places = (j && j.ok && j.places) || []; if (places.length) lsSet(PLACES_KEY, { t: Date.now(), places: places }); initPlace(); }).catch(() => drawChips());
   async function checkTimes() {
     const my = ++seq;
     slotBox.textContent = ''; slotData = null; pick = { d: '', t: '' };
@@ -6077,7 +6084,7 @@ function dgBlock(g, i, n, j) {
     'Versions: site build ' + (Object.keys(g.builds).join(', ') || '?') + ', script version ' + j.script,
     'Devices: ' + (dgList(g.devices) || '?'),
     'Conditions: ' + (dgList(g.nets) || '?') + '; app in background ' + g.hidden + ' of ' + g.count + '; tries up to ' + Math.max(0, ...g.samples.map(x => x.tries || 0)),
-    sv ? 'Script side: request arrived, took ' + dgSec(sv.ms) + ', waited for lock ' + dgSec(sv.lockMs) + (sv.saved === true ? ', lead WAS saved' : sv.saved === false ? ', lead was not saved' : '') + (sv.error ? ', script error: ' + sv.error : '') : (g.kind === 'error' || g.kind === 'slow' ? 'Script side: no record (it never arrived, or it was quick on the script)' : ''),
+    sv ? 'Script side: request arrived, took ' + dgSec(sv.ms) + ', waited for lock ' + dgSec(sv.lockMs) + (sv.saved === true ? ', lead WAS saved' : sv.saved === false ? ', lead was not saved' : '') + (sv.error ? ', script error: ' + sv.error : '') + (sv.parts ? ', parts: ' + Object.keys(sv.parts).map(k => k + ' ' + dgSec(sv.parts[k])).join(', ') : '') : (g.kind === 'error' || g.kind === 'slow' ? 'Script side: no record (it never arrived, or it was quick on the script)' : ''),
     last.crumbs && last.crumbs.length ? 'Steps before the latest one:\n  ' + last.crumbs.join('\n  ') : '',
     g.others ? 'Other scouts with problems within a minute of the latest: ' + g.others : '',
     g.fixed ? 'Earlier fix: marked fixed ' + g.fixed.at + (g.fixed.note ? ', note "' + g.fixed.note + '"' : '') : ''];
