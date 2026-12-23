@@ -33,8 +33,10 @@ with sync_playwright() as p:
     page.mouse.move(600, 500); page.wait_for_timeout(200)
     check('Hint hides and the native title returns', tip(page) is None and page.get_attribute('[data-act="privacy"]', 'title') == 'Hide amounts')
     page.hover('[data-act="refresh"]'); check('Refresh shows R', 'R' in (tip(page) or ''))
-    page.hover('[data-act="theme"]'); check('Theme shows T', (tip(page) or '').endswith('T'))
-    page.hover('[data-act="help"]'); check('Help shows ?', '?' in (tip(page) or ''))
+    page.click('.mm-more')   # on desktop, theme and shortcuts live in the More menu
+    check('More menu offers the three themes', page.locator('.mm-menu .mm-seg button').count() == 3)
+    check('Shortcuts row shows ?', '?' in page.inner_text('.mm-menu'))
+    page.keyboard.press('Escape'); check('Escape closes the More menu', page.locator('.mm-menu').count() == 0)
     page.hover('.lg-fab'); check('Log button shows N', (tip(page) or '').endswith('N'))
     page.hover('#rail [data-act="go"][data-v="spending"]'); check('Nav shows G then S', 'G' in (tip(page) or '') and 'then' in (tip(page) or ''))
     page.hover('#rail [data-act="go"][data-v="home"]'); check('Nav home shows H', (tip(page) or '').endswith('H'))

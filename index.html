@@ -14632,34 +14632,51 @@ setInterval(()=>{adoptInflight();if(qn()&&!document.hidden)flush(true)},60000);
 </script>
 
 <style id="mm-hdr-css">
-/* Header (desktop): one pill of icon buttons that open on hover, search first, sheet status as a blinking dot in the corner. Phones keep their own layout. */
+/* Header (desktop): a pill of fixed-size buttons, so nothing moves under the pointer. Search first, "N to check" only when needed,
+   theme / edit layout / shortcuts in the More menu, sheet status as a blinking dot in the corner. Phones keep their own layout. */
+.mm-more{display:none}
 @media (min-width:701px){
   html body .top .row1{flex-wrap:nowrap}
   html body .top .row1 .ttl{min-width:0;flex:1 1 0}
   html body .top .row1 .ttl h1#ttl,html body .top .row1 .ttl p.sub{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   html body .top .tools#tools{margin-left:auto;gap:2px;padding:3px;overflow:visible;flex:none;background:var(--surface);border:var(--ap3-w,1px) solid var(--ap3-lc,var(--line));border-radius:14px}
-  html body .top .tools#tools button.ibtn{position:relative;height:40px;min-width:40px;width:auto;padding:0 11px;gap:0;border-radius:11px;border-color:transparent;transform:none;transition:background-color .3s ease}
+  html body .top .tools#tools button.ibtn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:8px;height:44px;min-width:44px;width:auto;padding:0 12px;border-radius:11px;border-color:transparent;transform:none;transition:background-color .28s ease,transform .35s cubic-bezier(.34,1.56,.64,1)}
   html body .top .tools#tools button.ibtn:not(.mf):not([aria-pressed="true"]){background:transparent;box-shadow:none}
-  html body .top .tools#tools button.ibtn:not(.mf):focus-visible,html body .top .tools#tools button.ibtn:not(.mf):active{background:var(--surface2)}
-  html body .top .tools#tools button.ibtn>:is(.hl,span,kbd):not(.ss-b){display:inline-block;max-width:0;margin:0;padding-inline:0;border-width:0;opacity:0;overflow:hidden;white-space:nowrap;font-size:13px;font-weight:600;transition:max-width .5s cubic-bezier(.22,.8,.3,1),opacity .3s ease,margin .5s cubic-bezier(.22,.8,.3,1)}
-  html body .top .tools#tools button.ibtn:focus-visible>:is(.hl,span,kbd):not(.ss-b){max-width:170px;margin-left:8px;opacity:1}
-  html body .top .tools#tools button.ibtn:focus-visible>kbd{padding-inline:5px;border-width:1px}
-  html body .top #syncpill.chip-b{order:2;margin:0;flex:none;height:40px;min-width:36px;padding:0 12px;gap:0;justify-content:flex-end;background:transparent;border:0;box-shadow:none;animation:none;transform:none;color:var(--ink)}
-  html body .top #syncpill .sp-t{max-width:0;opacity:0;overflow:hidden;white-space:nowrap;transition:max-width .5s cubic-bezier(.22,.8,.3,1),opacity .3s ease,margin .5s cubic-bezier(.22,.8,.3,1)}
-  html body .top #syncpill .dot{order:2;flex:none;width:12px;height:12px;border-radius:50%;animation:mmDot 1.6s ease-in-out infinite}
-  html body .top #syncpill:focus-visible .sp-t{max-width:280px;opacity:1;margin-right:10px}
+  html body .top .tools#tools button.ibtn:active{transform:scale(.94)}
+  html body .top .tools#tools button.ibtn:not(.mf):focus-visible,html body .top .tools#tools button.ibtn.mm-more[aria-expanded="true"]{background:var(--surface2)}
+  html body .top .tools#tools button.ibtn.search{width:190px;justify-content:flex-start;background:var(--surface2)}
+  html body .top .tools#tools button.ibtn.search>span{display:inline;font-size:14px;font-weight:600}
+  html body .top .tools#tools button.ibtn.search>kbd{display:inline-block;margin-left:auto;font-size:11px}
+  html body .top .tools#tools button.ibtn:is([data-act="theme"],[data-act="layoutedit"],[data-act="help"]),
+  html body .top .tools#tools button.ibtn[data-act="matchfix"]:not(.mf){display:none}
+  /* editing the layout: the pencil comes back so there is an obvious way out */
+  html body .top .tools#tools button.ibtn[data-act="layoutedit"][aria-pressed="true"]{display:inline-flex}
+  html body .top .tools#tools button.ibtn.mf>:is(svg,.ss-b){display:none}
+  html body .top .tools#tools button.ibtn.mf>.mm-chk{font-size:13px;font-weight:700;white-space:nowrap}
+  html body .top #syncpill.chip-b{position:relative;order:2;margin:0;flex:none;height:44px;width:44px;min-width:44px;padding:0;justify-content:center;background:transparent;border:0;box-shadow:none;animation:none;transform:none;color:var(--ink)}
+  html body .top #syncpill .sp-t{position:absolute;top:calc(100% + 4px);right:0;padding:6px 10px;border-radius:10px;background:var(--ink);color:var(--bg);font:600 12px/1.2 var(--font);white-space:nowrap;opacity:0;pointer-events:none;z-index:50;transition:opacity .2s ease}
+  html body .top #syncpill .dot{flex:none;width:12px;height:12px;border-radius:50%;animation:mmDot 1.6s ease-in-out infinite}
+  html body .top #syncpill:focus-visible .sp-t{opacity:1}
 }
 @media (min-width:701px) and (hover:hover){
-  html body .top .tools#tools button.ibtn:not(.mf):hover{background:var(--surface2)}
-  html body .top .tools#tools button.ibtn:hover>:is(.hl,span,kbd):not(.ss-b){max-width:170px;margin-left:8px;opacity:1}
-  html body .top .tools#tools button.ibtn:hover>kbd{padding-inline:5px;border-width:1px}
-  html body .top #syncpill:hover .sp-t{max-width:280px;opacity:1;margin-right:10px}
+  html body .top .tools#tools button.ibtn:not(.mf):not([aria-pressed="true"]):hover{background:var(--surface2)}
+  html body .top #syncpill:hover .sp-t{opacity:1}
 }
 /* narrower windows: the buttons get their own line so the greeting is never squeezed */
 @media (min-width:701px) and (max-width:999px){
   html body .top .row1{flex-wrap:wrap}
   html body .top .row1 .ttl{flex:1 0 100%}
 }
+@media (min-width:701px){html body .top .tools#tools button.ibtn.mm-more{display:inline-flex}}
+@media (max-width:700px){html body .top .tools#tools button.mm-more{display:none}.top .tools#tools button>.mm-chk{display:none}}
+.mm-menu{position:fixed;z-index:9000;width:240px;box-sizing:border-box;padding:8px;display:flex;flex-direction:column;gap:4px;background:var(--surface);border:var(--ap3-w,1px) solid var(--ap3-lc,var(--line));border-radius:14px;box-shadow:0 14px 34px rgba(0,0,0,.35);transform-origin:top right;animation:mmMenu .3s cubic-bezier(.34,1.56,.64,1)}
+.mm-menu button{min-height:40px;border:0;border-radius:10px;background:transparent;color:var(--ink);font:600 14px var(--font);cursor:pointer;display:flex;align-items:center;gap:8px;padding:0 10px}
+.mm-menu button:hover{background:var(--surface2)}
+.mm-menu button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent)}
+.mm-menu kbd{margin-left:auto;font-size:11px}
+.mm-menu .mm-seg{display:flex;gap:4px}
+.mm-menu .mm-seg button{flex:1;justify-content:center;padding:0}
+@keyframes mmMenu{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:none}}
 @keyframes mmDot{0%,100%{opacity:1;box-shadow:0 0 10px 2px var(--sp-dot,var(--good))}50%{opacity:.3;box-shadow:0 0 0 0 var(--sp-dot,var(--good))}}
 @media (max-width:700px){.top .tools#tools button>.hl{display:none}}
 /* search grows leftward out of its own button */
@@ -14668,22 +14685,67 @@ setInterval(()=>{adoptInflight();if(qn()&&!document.hidden)flush(true)},60000);
 .overlay.pal.mm-anch .palbox input{height:48px}
 .overlay.pal.mm-anch .palres{max-height:min(60vh,calc(100vh - var(--pal-t) - 70px))}
 @keyframes mmPalGrow{from{width:42px;opacity:.4}to{width:var(--pal-w);opacity:1}}
-@media (prefers-reduced-motion:reduce){.overlay.pal.mm-anch .palbox,.top #syncpill .dot{animation:none!important}}
+@media (prefers-reduced-motion:reduce){.overlay.pal.mm-anch .palbox,.top #syncpill .dot,.mm-menu{animation:none!important}html body .top .tools#tools button.ibtn{transition:none}}
 </style>
 <script id="mm-hdr-js">
 (function(){try{
   var tools=document.getElementById('tools');if(!tools)return;
-  var names={layoutedit:'Edit layout',theme:'Theme',matchfix:'To check',refresh:'Refresh',help:'Shortcuts'};
+  var mac=/Mac|iPhone|iPad/.test(navigator.platform||navigator.userAgent||''),menu=null;
+  function wide(){return window.matchMedia('(min-width:701px)').matches}
   function dress(){
-    tools.querySelectorAll('button').forEach(function(b){
-      var a=b.dataset.act;
-      if(a==='palette'||b.querySelector(':scope>.hl'))return;
-      var l=document.createElement('span');l.className='hl';
-      l.textContent=a==='privacy'?(b.getAttribute('aria-pressed')==='true'?'Show amounts':'Hide amounts'):(names[a]||b.getAttribute('aria-label')||'');
-      if(l.textContent)b.appendChild(l);
-    });
+    var q=function(a){return tools.querySelector('[data-act="'+a+'"]')};
+    var search=q('palette'),check=q('matchfix'),key=search&&search.querySelector('kbd');
+    if(key&&!mac&&key.textContent!=='Ctrl K')key.textContent='Ctrl K';
+    if(check&&check.classList.contains('mf')&&!check.querySelector('.mm-chk')){
+      var n=((check.querySelector('.ss-b')||{}).textContent||'').replace('!','');
+      var t=document.createElement('span');t.className='mm-chk';t.textContent=n+' to check';check.appendChild(t);
+    }
+    /* desktop order: search, then what needs checking */
+    if(wide()&&search&&check&&search.nextElementSibling!==check)search.after(check);
+    if(wide()&&search&&!tools.querySelector('.mm-more')){
+      var m=document.createElement('button');m.type='button';m.className='ibtn mm-more';m.title='More';
+      m.setAttribute('aria-label','More');m.setAttribute('aria-haspopup','true');m.setAttribute('aria-expanded','false');
+      m.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
+      tools.appendChild(m);
+    }
     var p=document.getElementById('syncpill');if(p&&tools.nextElementSibling!==p)tools.after(p);
   }
+  function shut(back){
+    if(!menu)return;menu.remove();menu=null;
+    var m=tools.querySelector('.mm-more');if(m){m.setAttribute('aria-expanded','false');if(back)m.focus()}
+  }
+  function item(box,text,keyText,run){
+    var b=document.createElement('button');b.type='button';b.textContent=text;
+    if(keyText){var k=document.createElement('kbd');k.textContent=keyText;b.appendChild(k)}
+    b.addEventListener('click',function(){shut(false);run()});box.appendChild(b);return b;
+  }
+  /* the real buttons stay in the bar (hidden), so each menu row just presses its button */
+  function press(a){return function(){var b=tools.querySelector('[data-act="'+a+'"]');if(b)b.click()}}
+  function open(more){
+    menu=document.createElement('div');menu.className='mm-menu';menu.setAttribute('role','group');menu.setAttribute('aria-label','More');
+    var seg=document.createElement('div');seg.className='mm-seg';seg.setAttribute('role','group');seg.setAttribute('aria-label','Theme');
+    [['dark','Dark'],['light','Light'],['auto','Auto']].forEach(function(v){
+      item(seg,v[1],'',function(){S.theme=v[0];LS.set('theme',v[0]);applyTheme();render();toast('Theme: '+v[0])}).setAttribute('aria-pressed',String(S.theme===v[0]));
+    });
+    menu.appendChild(seg);
+    if(tools.querySelector('[data-act="layoutedit"]'))item(menu,'Edit layout','',press('layoutedit'));
+    if(!document.documentElement.classList.contains('mm-guest'))item(menu,'Check matching','',press('matchfix'));
+    item(menu,'Keyboard shortcuts','?',press('help'));
+    document.body.appendChild(menu);
+    var r=more.getBoundingClientRect();
+    menu.style.top=(r.bottom+8)+'px';menu.style.left=Math.max(8,r.right-menu.offsetWidth)+'px';
+    more.setAttribute('aria-expanded','true');
+    (menu.querySelector('[aria-pressed="true"]')||menu.querySelector('button')).focus({preventScroll:true});
+  }
+  tools.addEventListener('click',function(e){var m=e.target.closest('.mm-more');if(!m)return;if(menu)shut(false);else open(m)});
+  document.addEventListener('pointerdown',function(e){if(menu&&!menu.contains(e.target)&&!(e.target.closest&&e.target.closest('.mm-more')))shut(false)},true);
+  document.addEventListener('keydown',function(e){
+    if(!menu)return;
+    if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();shut(true)}
+    else if(e.key==='Tab')shut(false);
+  },true);
+  window.addEventListener('resize',function(){shut(false);dress()});
+  window.addEventListener('scroll',function(){shut(false)},{passive:true});
   new MutationObserver(dress).observe(tools,{childList:true,subtree:true});dress();
   function anchor(){
     var o=document.querySelector('#overlay .overlay.pal'),b=tools.querySelector('[data-act="palette"]');
@@ -14715,7 +14777,7 @@ setInterval(()=>{adoptInflight();if(qn()&&!document.hidden)flush(true)},60000);
   if(!window.Highlight||!window.CSS||!CSS.highlights)return;
   var NUM=/(?<![A-Za-z\d])(?:[-+\u2212\u2013~]\s?)?(?:\$\s?)?\d+(?:[.,:]\d+)*(?:\s?%|[KkMmBbDdHh](?![A-Za-z]))?/g;
   /* skipped: already blurred, not visible text, and names of controls (30D, 90D, 12M, shortcut keys) */
-  var SKIP='.amt,script,style,noscript,textarea,option,title,svg,kbd,[data-act="range"]';
+  var SKIP='#tools,.amt,script,style,noscript,textarea,option,title,svg,kbd,[data-act="range"]';
   var hl=new Highlight(), seen=new WeakSet(), shadows=[];
   CSS.highlights.set('mm-num',hl);
   var opts={subtree:true,childList:true,characterData:true};
