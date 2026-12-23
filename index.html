@@ -1357,7 +1357,7 @@ button.kpi:hover{border-color:var(--accent)}
 [data-tip]{position:relative}
 [data-tip]:hover::after,[data-tip]:focus-visible::after{content:attr(data-tip);position:absolute;left:0;top:calc(100% + 6px);z-index:50;width:max-content;max-width:260px;background:var(--ink);color:var(--bg);font-size:12px;font-weight:500;line-height:1.4;padding:7px 10px;border-radius:10px;pointer-events:none;white-space:normal}
 .amt{transition:filter .15s}
-.privacy .amt{filter:blur(7px);user-select:none}
+.privacy .amt{filter:blur(max(7px,.38em));user-select:none}
 .privacy canvas{filter:blur(8px)}
 .chartbox{position:relative;height:250px}
 .chartbox.tall{height:300px}
