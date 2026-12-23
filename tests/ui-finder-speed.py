@@ -23,8 +23,8 @@ for w, h in ((1400, 900), (390, 800)):
             b = p.chromium.launch(); pg = b.new_page(viewport={'width': w, 'height': h}); errs = []
             pg.on('pageerror', lambda e: errs.append(str(e)))
             pg.add_init_script(SLOW)
-            pg.goto(url); pg.get_by_role('tab', name='Admin').click(); pg.fill('#pw', 'preview-admin-pass')
-            pg.get_by_role('button', name='Sign in').click(); time.sleep(0.15)
+            pg.goto(url); pg.get_by_role('button', name='Admin sign in').click(); pg.fill('#pw', 'preview-admin-pass')
+            pg.get_by_role('button', name='Sign in', exact=True).click(); time.sleep(0.15)
             check(f'{w}: Sign in button answers within a moment', pg.get_by_role('button', name='Signing in...').count() == 1 and pg.get_by_role('button', name='Signing in...').is_disabled())
             pg.locator('.lead').first.wait_for(timeout=15000); time.sleep(1.5)
             ids = pg.evaluate("[...document.querySelector('#mount > div').shadowRoot.querySelectorAll('.lead')].map(x => x.getAttribute('data-id'))")

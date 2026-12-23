@@ -13,7 +13,7 @@ try:
         b = p.chromium.launch(); errs = []
         for w, h in ((1280, 800), (390, 844)):
             pg = b.new_page(viewport={'width': w, 'height': h}); pg.on('pageerror', lambda e: errs.append(str(e)))
-            pg.goto(url); pg.get_by_role('tab', name='Admin').click(); pg.fill('#pw', 'preview-admin-pass'); pg.get_by_role('button', name='Sign in').click(); time.sleep(1.5)
+            pg.goto(url); pg.get_by_role('button', name='Admin sign in').click(); pg.fill('#pw', 'preview-admin-pass'); pg.get_by_role('button', name='Sign in', exact=True).click(); time.sleep(1.5)
             check(f'{w}: no separate Appearance tab', pg.get_by_role('tab', name='Appearance').count() == 0)
             open_tab(pg, 'Settings'); time.sleep(1.5)
             check(f'{w}: Appearance is in Settings', pg.get_by_role('heading', name='Appearance').count() == 1)

@@ -17,7 +17,7 @@ try:
         pg.on('pageerror', lambda e: errs.append(str(e)))
         main = lambda q: pg.evaluate(SH + ".querySelector('#app').innerText")
         vis = lambda q: pg.evaluate(SH + f".querySelector('{q}') && getComputedStyle({SH}.querySelector('{q}')).display !== 'none'")
-        pg.goto(url); pg.wait_for_selector('#fid'); pg.fill('#fid', info['fid']); pg.fill('#pw', 'my-own-password-1'); pg.get_by_role('button', name='Sign in').click(); time.sleep(1.8)
+        pg.goto(url); pg.wait_for_selector('#fid'); pg.fill('#fid', info['fid']); pg.fill('#pw', 'my-own-password-1'); pg.get_by_role('button', name='Sign in', exact=True).click(); time.sleep(1.8)
         try: pg.get_by_role('button', name='Got it').click(timeout=1500)
         except Exception: pass
         time.sleep(1); pg.get_by_role('tab', name='Home').click(); time.sleep(1.2)
@@ -37,7 +37,7 @@ try:
         check('home no longer asks once an email is saved', not vis('.h-email'))
         # Not now on a second finder-less check: clear email via API then dismiss
         adm = b.new_context(viewport={'width': 1100, 'height': 900}); ap = adm.new_page(); ap.on('pageerror', lambda e: errs.append(str(e)))
-        ap.goto(url); ap.get_by_role('tab', name='Admin').click(); ap.fill('#pw', 'preview-admin-pass'); ap.get_by_role('button', name='Sign in').click(); time.sleep(1.5)
+        ap.goto(url); ap.get_by_role('button', name='Admin sign in').click(); ap.fill('#pw', 'preview-admin-pass'); ap.get_by_role('button', name='Sign in', exact=True).click(); time.sleep(1.5)
         ap.get_by_role('tab', name='Finders').click(); time.sleep(1.2)
         adm_main = lambda: ap.evaluate(SH + ".querySelector('#app').innerText")
         check('details start closed', 'sam@example.com' not in adm_main())

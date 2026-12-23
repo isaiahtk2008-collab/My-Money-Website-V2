@@ -14,9 +14,11 @@ try:
         def open_page():
             pg = ctx.new_page(); pg.on('pageerror', lambda e: errs.append(str(e))); pg.goto(url); return pg
         def sign_in(pg, keep):
-            pg.wait_for_selector('#fid'); pg.fill('#fid', info['fid']); pg.fill('#pw', 'my-own-password-1')
+            pg.wait_for_selector('#fid', state='attached')
+            if pg.get_by_role('button', name='Not me').count(): pg.get_by_role('button', name='Not me').click()
+            pg.fill('#fid', info['fid']); pg.fill('#pw', 'my-own-password-1')
             if keep: pg.check('#keep')
-            pg.get_by_role('button', name='Sign in').click(); pg.wait_for_selector('.sendbtn')
+            pg.get_by_role('button', name='Sign in', exact=True).click(); pg.wait_for_selector('.sendbtn')
         pg = open_page(); sign_in(pg, False); pg.close()
         pg = open_page(); time.sleep(1.5); check('without the box, a new tab asks to sign in', pg.locator('#fid').count() == 1)
         sign_in(pg, True)
@@ -40,7 +42,7 @@ try:
         check('Profile opens from the menu and the account button looks selected', 'on' in (acct.get_attribute('class') or '').split())
         bell.click(); check('the bell opens Announcements', pg.get_by_role('heading', name='Announcements').count() >= 1 or 'on' in (bell.get_attribute('class') or '').split())
         pg.screenshot(path='/tmp/phone.png')
-        pg.once('dialog', lambda d: d.accept()); acct.click(); pg.get_by_role('menuitem', name='Sign out').click(); pg.wait_for_selector('#fid'); pg.close()
+        pg.once('dialog', lambda d: d.accept()); acct.click(); pg.get_by_role('menuitem', name='Sign out').click(); pg.wait_for_selector('#fid', state='attached'); pg.close()
         pg = open_page(); time.sleep(1.5); check('signing out forgets the device', pg.locator('#fid').count() == 1)
         check('no page errors', errs == [], errs); b.close()
 finally: srv.terminate()

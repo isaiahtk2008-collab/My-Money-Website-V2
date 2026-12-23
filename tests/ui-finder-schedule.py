@@ -20,7 +20,7 @@ def poll(fn, secs=8):
         time.sleep(0.1)
     return False
 def sign_in(pg):
-    pg.goto(url); pg.get_by_role('tab', name='Admin').click(); pg.fill('#pw', 'preview-admin-pass'); pg.get_by_role('button', name='Sign in').click()
+    pg.goto(url); pg.get_by_role('button', name='Admin sign in').click(); pg.fill('#pw', 'preview-admin-pass'); pg.get_by_role('button', name='Sign in', exact=True).click()
     pg.get_by_role('tab', name='Schedule').click(); pg.wait_for_selector('.sc-tiles')
 try:
     with sync_playwright() as p:
@@ -44,7 +44,7 @@ try:
         time.sleep(1.2)
         pg.reload(); time.sleep(2.5)
         try:
-            pg.get_by_role('tab', name='Admin').click(timeout=1500); pg.fill('#pw', 'preview-admin-pass'); pg.get_by_role('button', name='Sign in').click(); time.sleep(1.5)
+            pg.get_by_role('button', name='Admin sign in').click(timeout=1500); pg.fill('#pw', 'preview-admin-pass'); pg.get_by_role('button', name='Sign in', exact=True).click(); time.sleep(1.5)
         except Exception: pass
         pg.get_by_role('tab', name='Schedule').click(); pg.wait_for_selector('.sc-tiles')
         check('both changes were kept after reload', pg.locator('#sc-night').is_checked() and '20 min' in txt())

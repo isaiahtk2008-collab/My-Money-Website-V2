@@ -818,7 +818,7 @@ function signUp() {
   const pw = h('input', { id: 'pw', type: 'password', autocomplete: 'new-password', value: SIGN.pw }), rule = note();
   const eye = h('button', { type: 'button', class: 'btn', 'aria-pressed': 'false', onclick: () => { const on = pw.type === 'password'; pw.type = on ? 'text' : 'password'; eye.textContent = on ? 'Hide' : 'Show'; eye.setAttribute('aria-pressed', String(on)); } }, 'Show');
   const cons = h('input', { type: 'checkbox', id: 'cons', checked: SIGN.cons });
-  const go = h('button', { class: 'btn pri', type: 'submit' }, 'Create account');
+  const go = h('button', { class: 'btn pri au-go', type: 'submit' }, 'Create account');
   const unWrap = h('div');
   let okInv = false, seqI = 0, seqU = 0, tI = 0, tU = 0;
   const setNote = (el, kind, text) => { el.className = 'fp-note ' + (kind === 'good' ? 'good' : kind === 'bad' ? 'bad' : 'mute'); el.textContent = text; };
@@ -853,20 +853,20 @@ function signUp() {
     h('h3', null, 'Join the finder team'),
     h('p', { class: 'mute' }, 'One screen, about a minute. Photo and email come after, and both are optional.'),
     h('label', { for: 'inv' }, 'Invite code'), inv, invNote, unWrap,
-    h('label', { for: 'pw' }, 'Password'), h('div', { class: 'row' }, h('div', { class: 'grow' }, pw), eye), rule,
+    h('label', { for: 'pw' }, 'Password'), HOST.classList.contains('fp-embed') ? h('div', { class: 'row' }, h('div', { class: 'grow' }, pw), eye) : pwBox(pw), rule,
     h('label', { class: 'opt' }, cons, h('span', null, CONSENT_TEXT)),
-    h('div', { class: 'row', style: 'margin-top:14px' }, go));
+    h('div', { class: 'au-end', style: 'margin-top:14px' }, go));
   drawUn(); drawRule();
   f.addEventListener('submit', async e => {
     e.preventDefault(); out.textContent = '';
     const u = SIGN.un.trim().replace(/^@/, '');
     const bad = !SIGN.inv.trim() ? ['inv', 'Enter your invite code.'] : !SIGN.unOff && !UN_OK.test(u) ? ['un', 'Pick a username of 3 to 20 letters, numbers, dots, dashes or underscores.'] : SIGN.pw.length < 6 ? ['pw', 'Your password needs at least 6 characters.'] : !SIGN.cons ? ['cons', 'Tick the box to agree to the finder terms.'] : null;
     if (bad) { out.append(msg('err', bad[1])); const el = f.querySelector('#' + bad[0]); if (el) el.focus(); return; }
-    go.disabled = true;
+    go.disabled = true; go.setAttribute('aria-busy', 'true');
     let j;
     try { j = await api('activate', { inviteCode: SIGN.inv.trim(), password: SIGN.pw, email: '', username: SIGN.unOff ? '' : u, consent: SIGN.cons, consentText: CONSENT_TEXT }); }
     catch (x) { j = { ok: false, message: 'Could not sign up. Check your connection and try again.' }; }
-    go.disabled = false;
+    go.disabled = false; go.removeAttribute('aria-busy');
     if (!j || !j.ok) {
       const m = (j && j.message) || 'Could not sign up.';
       if (j && j.error === 'off' && /username/i.test(m)) { SIGN.unOff = true; drawUn(); }
@@ -1496,51 +1496,149 @@ async function news(box, admin) {
 }
 
 /* ---------- signed-out screens ---------- */
+// The standalone site gets the full sign-in page. The Finders tab inside the dashboard keeps its compact tabs (Sign in, Sign up, Admin).
+const AUTH_CSS = `:host(:not(.fp-embed)[data-out]) header.top{display:none}
+:host(:not(.fp-embed)[data-out]) main.wrap{max-width:none;padding:0}
+:host(:not(.fp-embed)) #app.auth{display:block;max-width:none;margin:0}
+:host(:not(.fp-embed)) .au{display:flex;flex-wrap:wrap;min-height:100vh;min-height:100dvh}
+.au-brand{flex:1 1 440px;display:flex;flex-direction:column;justify-content:space-between;gap:32px;box-sizing:border-box;padding:56px clamp(24px,5vw,72px);background:var(--p-card);border-right:1px solid var(--p-line)}
+.au-logo{display:flex;align-items:center;gap:12px;font-weight:700;font-size:18px}.au-logo img{width:40px;height:40px}
+.au-hero h1{margin:0 0 14px;font-size:clamp(30px,4.2vw,52px);line-height:1.08;letter-spacing:-.02em}.au-hero p{margin:0;color:var(--p-mute);max-width:40ch}
+.au-steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:22px}.au-steps li{display:flex;gap:16px}.au-steps b{display:block}.au-steps small{display:block;font-size:14px;color:var(--p-mute)}
+.au-n{flex:none;width:36px;height:36px;border-radius:18px;border:1px solid var(--p-line);display:flex;align-items:center;justify-content:center;font-weight:700;color:var(--p-acc)}
+.au-foot{font-size:13px;color:var(--p-mute)}
+.au-main{flex:1 1 440px;display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:40px 24px}
+.au-card{width:100%;max-width:430px;box-sizing:border-box;display:flex;flex-direction:column;gap:16px;background:var(--p-card);border:1px solid var(--p-line);border-radius:24px;padding:32px}
+.au-seg{position:relative;display:grid;grid-template-columns:1fr 1fr;background:var(--p-bg);border-radius:14px;padding:4px}
+.au-thumb{position:absolute;top:4px;bottom:4px;left:4px;width:calc(50% - 4px);border-radius:11px;background:var(--p-acc);transition:transform .38s cubic-bezier(.34,1.56,.64,1)}
+.au-seg[data-m=invite] .au-thumb{transform:translateX(100%)}
+.au .au-seg button{position:relative;min-height:44px;border:0;background:none;color:var(--p-mute);font:inherit;font-weight:700;cursor:pointer}
+.au .au-seg button[aria-selected=true]{color:var(--p-ink)}
+.au form{display:flex;flex-direction:column;gap:12px}.au form label{margin:0;color:var(--p-text);font-size:14px;font-weight:600}.au form label.opt{font-weight:400}.au form .fp-note:empty{display:none}.au form>div:not([class]){display:flex;flex-direction:column;gap:6px}.au form h3{margin:0}.au form p{margin:0}
+.au .au-field{display:flex;flex-direction:column;gap:6px}
+.au input:not([type=checkbox]){box-sizing:border-box;width:100%;min-height:50px;border-radius:12px}
+.au input.au-bad{border-color:var(--p-bad)}
+.au-pw{position:relative}.au .au-pw input{padding-right:74px}
+.au .au-eye{position:absolute;right:4px;top:3px;height:44px;padding:0 12px;border:0;background:none;color:var(--p-acc);font:inherit;font-weight:600;cursor:pointer}
+.au .au-who{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--p-line);border-radius:14px}
+.au-who>span.au-txt{flex:1;min-width:0;line-height:1.3;overflow-wrap:anywhere}.au-who small{display:block;font-size:14px;color:var(--p-mute)}
+.au-ava{flex:none;width:40px;height:40px;border-radius:20px;display:flex;align-items:center;justify-content:center;font-weight:700;background:color-mix(in srgb,var(--p-acc) 30%,transparent)}
+.au .au-link{min-height:44px;padding:0 10px;border:0;background:none;color:var(--p-acc);font:inherit;font-weight:600;cursor:pointer}
+.au .au-keep{display:flex;align-items:center;gap:14px;min-height:44px;cursor:pointer}.au-keep b{display:block;font-weight:600}.au-keep small{display:block;font-weight:400;font-size:13px;color:var(--p-mute);line-height:1.3}
+.au input.au-switch{-webkit-appearance:none;appearance:none;flex:none;position:relative;width:52px;height:30px;min-height:0;margin:0;padding:0;border:0;border-radius:15px;background:color-mix(in srgb,var(--p-mute) 45%,transparent);cursor:pointer}
+.au input.au-switch::after{content:'';position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:12px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);transition:transform .38s cubic-bezier(.34,1.56,.64,1),width .2s}
+.au input.au-switch:active::after{width:28px}
+.au input.au-switch:checked{background:var(--p-acc)}.au input.au-switch:checked::after{transform:translateX(22px)}.au input.au-switch:checked:active::after{transform:translateX(18px)}
+.au .au-go{position:relative;overflow:hidden;width:100%;min-height:54px;border-radius:14px;font-weight:700;transition:transform .3s cubic-bezier(.34,1.56,.64,1)}
+.au .au-go:active{transform:scale(.97)}
+.au .au-go[aria-busy=true]::after{content:'';position:absolute;top:0;bottom:0;left:0;width:40%;background:rgba(255,255,255,.35);animation:au-run 1.1s linear infinite}
+@keyframes au-run{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+.au-shake{animation:au-shake .4s}@keyframes au-shake{20%,60%{transform:translateX(-7px)}40%,80%{transform:translateX(7px)}}
+.au .au-admin{align-self:center;min-height:44px;border:0;background:none;color:var(--p-mute);font:inherit;font-size:14px;text-decoration:underline;cursor:pointer}
+.au :focus-visible{outline:3px solid var(--p-acc);outline-offset:2px}
+@media (max-width:899px){:host(:not(.fp-embed)) .au{flex-direction:column;flex-wrap:nowrap}.au-brand{flex:none;gap:18px;padding:24px 24px 8px;background:none;border:0}.au-steps,.au-foot{display:none}.au-hero h1{margin-bottom:8px}
+.au-main{flex:1;align-items:stretch;padding:12px 24px calc(20px + env(safe-area-inset-bottom))}.au-card{background:none;border:0;border-radius:0;padding:0}
+.au-box{flex:1;display:flex;flex-direction:column}.au-box>form{flex:1}.au-end{margin-top:auto}}
+@media (prefers-reduced-motion:reduce){.au *,.au *::before,.au *::after{animation:none!important;transition:none!important}}`;
+// Show/Hide sits inside the password box.
+function pwBox(pw) {
+  const eye = h('button', { type: 'button', class: 'au-eye', 'aria-pressed': 'false', onclick: () => { const on = pw.type === 'password'; pw.type = on ? 'text' : 'password'; eye.textContent = on ? 'Hide' : 'Show'; eye.setAttribute('aria-pressed', String(on)); } }, 'Show');
+  return h('div', { class: 'au-pw' }, pw, eye);
+}
+function authBrand() {
+  const step = (n, t, d) => h('li', null, h('span', { class: 'au-n', 'aria-hidden': 'true' }, n), h('span', null, h('b', null, t), h('small', null, d)));
+  return h('section', { class: 'au-brand' },
+    h('div', { class: 'au-logo' }, h('img', { src: 'icon.svg', alt: '' }), 'Finder Portal'),
+    h('div', { class: 'au-hero' }, h('h1', null, 'Find it. Send it.', h('br'), 'Get paid.'), h('p', null, 'Send resale leads and see where each one stands.')),
+    h('ol', { class: 'au-steps' }, step('1', 'Send a listing link', 'Paste it in and the form fills what it can.'), step('2', 'Follow its status', 'See each lead move from Pending to a decision.'), step('3', 'Get paid', 'Track what you have earned and request a payout.')),
+    h('div', { class: 'au-foot' }, 'Invite only. Ask for a code to join.'));
+}
 function renderAuth(notice) {
   const app = $('#app'); app.textContent = '';
+  const site = !HOST.classList.contains('fp-embed');
   let mode = INVITE_PARAM ? 'invite' : 'login';
-  const box = h('div');
+  const box = h('div', { class: 'au-box' });
+  // Built once so the highlight can slide between Sign in and Sign up.
+  const pick = k => h('button', { type: 'button', role: 'tab', 'data-k': k, onclick: () => { mode = k; draw(); } }, k === 'login' ? 'Sign in' : 'Sign up');
+  const seg = h('div', { class: 'au-seg', role: 'tablist', 'aria-label': 'Sign in or sign up' }, h('span', { class: 'au-thumb', 'aria-hidden': 'true' }), pick('login'), pick('invite'));
   function draw() {
     box.textContent = '';
-    const out = h('div');
-    const tabs = h('div', { class: 'tabs', role: 'tablist' },
-      [['login', 'Sign in'], ['invite', 'Sign up'], ['admin', 'Admin']].map(([k, t]) => h('button', { class: 'tab', role: 'tab', 'aria-selected': String(mode === k), onclick: () => { mode = k; draw(); } }, t)));
-    const f = h('form', { onsubmit: e => e.preventDefault() });
-    if (mode === 'login') {
-      const hint = signInHint();
-      f.append(...[hint ? h('div', { class: 'msg good' }, 'Last signed in on this device as ', h('b', null, hint.un || hint.id), hint.un ? ' (Finder ID ' + hint.id + ')' : '', '. ', h('button', { class: 'btn', type: 'button', onclick: () => { lsSet(HINT_KEY, null); draw(); } }, 'Not me')) : null,
-        h('label', { for: 'fid' }, 'Finder ID or username'), h('input', { id: 'fid', autocomplete: 'username', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', required: true, value: hint ? (hint.un || hint.id) : '' }),
-        h('label', { for: 'pw' }, 'Password'), h('input', { id: 'pw', type: 'password', autocomplete: 'current-password', required: true }),
-        h('label', { class: 'opt' }, h('input', { type: 'checkbox', id: 'keep' }), h('span', null, 'Keep me signed in on this device (only on your own, locked phone or computer)'))].filter(Boolean));
-    } else if (mode === 'invite') {
-      box.append(tabs, signUp());
-      return;
-    } else {
-      f.append(h('label', { for: 'pw' }, 'Admin password'), h('input', { id: 'pw', type: 'password', autocomplete: 'current-password', required: true }),
-        h('label', { class: 'opt' }, h('input', { type: 'checkbox', id: 'keep' }), h('span', null, 'Keep me signed in on this device (only on your own, locked phone or computer)')));
+    const out = h('div', { 'aria-live': 'polite' });
+    if (site) {
+      seg.hidden = mode === 'admin'; seg.style.display = mode === 'admin' ? 'none' : '';
+      seg.setAttribute('data-m', mode);
+      $$('button', seg).forEach(t => t.setAttribute('aria-selected', String(t.getAttribute('data-k') === mode)));
     }
-    const btn = h('button', { class: 'btn pri', type: 'submit' }, 'Sign in');
-    f.append(h('div', { style: 'margin-top:14px' }, btn));
-    f.addEventListener('submit', async () => {
+    const tabs = site ? null : h('div', { class: 'tabs', role: 'tablist' },
+      [['login', 'Sign in'], ['invite', 'Sign up'], ['admin', 'Admin']].map(([k, t]) => h('button', { class: 'tab', role: 'tab', 'aria-selected': String(mode === k), onclick: () => { mode = k; draw(); } }, t)));
+    const adminLink = () => h('button', { type: 'button', class: 'au-admin', onclick: () => { mode = mode === 'admin' ? 'login' : 'admin'; draw(); } }, mode === 'admin' ? 'Back to scout sign in' : 'Admin sign in');
+    if (mode === 'invite') {
+      box.append(...[tabs, signUp(), site ? adminLink() : null].filter(Boolean));
+      return;
+    }
+    const f = h('form', { novalidate: true });
+    const keepRow = () => site
+      ? h('label', { class: 'au-keep' }, h('input', { type: 'checkbox', id: 'keep', class: 'au-switch', role: 'switch' }), h('span', null, h('b', null, 'Keep me signed in'), h('small', null, 'Only on your own, locked phone or computer')))
+      : h('label', { class: 'opt' }, h('input', { type: 'checkbox', id: 'keep' }), h('span', null, 'Keep me signed in on this device (only on your own, locked phone or computer)'));
+    const pw = h('input', { id: 'pw', type: 'password', autocomplete: 'current-password', required: true });
+    const pwField = label => h('div', { class: 'au-field' }, h('label', { for: 'pw' }, label), site ? pwBox(pw) : pw);
+    let fid = null;
+    if (mode === 'login') {
+      const hint = signInHint(), who = hint ? (hint.un || hint.id) : '';
+      fid = h('input', { id: 'fid', autocomplete: 'username', autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', required: true, value: who });
+      const fidField = h('div', { class: 'au-field' }, h('label', { for: 'fid' }, 'Finder ID or username'), fid);
+      const forget = () => { lsSet(HINT_KEY, null); draw(); const x = $('#fid', box); if (x) x.focus(); };
+      if (hint && site) {
+        // The box stays in the form (password managers need it) but is out of sight while the remembered name is shown.
+        const card = h('div', { class: 'au-who' }, h('span', { class: 'au-ava', 'aria-hidden': 'true' }, who.charAt(0).toUpperCase()),
+          h('span', { class: 'au-txt' }, h('b', null, 'Welcome back'), h('small', null, who, hint.un ? ' · Finder ID ' + hint.id : '')),
+          h('button', { type: 'button', class: 'au-link', onclick: forget }, 'Not me'));
+        fidField.style.display = 'none';
+        // If a password manager fills in a different account, show the box so it is clear who is signing in.
+        const check = () => { if (fid.value !== who) { card.remove(); fidField.style.display = ''; } };
+        fid.addEventListener('input', check); fid.addEventListener('change', check);
+        f.append(card, fidField);
+      } else {
+        if (hint) f.append(h('div', { class: 'msg good' }, 'Last signed in on this device as ', h('b', null, who), hint.un ? ' (Finder ID ' + hint.id + ')' : '', '. ', h('button', { class: 'btn', type: 'button', onclick: forget }, 'Not me')));
+        f.append(fidField);
+      }
+    } else if (site) f.append(h('h3', null, 'Admin sign in'));
+    f.append(pwField(mode === 'admin' && !site ? 'Admin password' : 'Password'), keepRow());
+    const btn = h('button', { class: 'btn pri' + (site ? ' au-go' : ''), type: 'submit' }, 'Sign in');
+    const end = h('div', { class: 'au-field au-end' }, ...[site ? out : null, btn, site ? adminLink() : null].filter(Boolean));
+    if (!site) end.style.marginTop = '14px';
+    f.append(end);
+    f.addEventListener('submit', async e => {
+      e.preventDefault();
+      if (btn.disabled) return;
+      out.textContent = '';
+      const keep = $('#keep', f).checked;
+      [fid, pw].forEach(x => x && x.classList.remove('au-bad'));
+      const miss = fid && !fid.value.trim() ? [fid, 'Enter your Finder ID or username.'] : !pw.value ? [pw, 'Enter your password.'] : null;
+      if (miss) {
+        out.append(msg('err', miss[1])); miss[0].classList.add('au-bad'); miss[0].focus();
+        btn.classList.remove('au-shake'); void btn.offsetWidth; btn.classList.add('au-shake');
+        return;
+      }
       // Feedback inside 100 ms: the button changes the moment it is pressed, so a slow first answer never looks like nothing happened.
-      btn.disabled = true; out.textContent = ''; const btnText = btn.textContent; btn.textContent = 'Signing in...'; btn.setAttribute('aria-busy', 'true');
+      btn.disabled = true; const btnText = btn.textContent; btn.textContent = 'Signing in...'; btn.setAttribute('aria-busy', 'true');
       let j;
       try {
-        const v = id => ($('#' + id, f) || { value: '' }).value;
-        if (mode === 'login') { const keep = $('#keep', f).checked; j = await api('login', { finderId: v('fid').trim(), password: v('pw'), wantBoot: true }); if (j && j.ok) j.keep = keep; }
-        else { const keep = $('#keep', f).checked; j = await api('admin_login', { password: v('pw'), keep: keep, wantBoot: true }); if (j && j.ok) j.keep = keep; }
-      } catch (e) { j = { ok: false, message: 'Could not sign in. Check your connection and try again.' }; }
+        if (mode === 'login') { j = await api('login', { finderId: fid.value.trim(), password: pw.value, wantBoot: true }); if (j && j.ok) j.keep = keep; }
+        else { j = await api('admin_login', { password: pw.value, keep: keep, wantBoot: true }); if (j && j.ok) j.keep = keep; }
+      } catch (x) { j = { ok: false, message: 'Could not sign in. Check your connection and try again.' }; }
       btn.disabled = false; btn.textContent = btnText; btn.removeAttribute('aria-busy');
       if (j && j.ok) return signedIn(mode === 'admin' ? 'admin' : 'finder', j);
+      btn.classList.remove('au-shake'); void btn.offsetWidth; btn.classList.add('au-shake');
       out.append(msg('err', (j && j.message) || 'Could not sign in.'));
       if (mode === 'login' && j && j.error === 'invalid') out.append(h('div', { class: 'mute' }, 'Tip: use your Finder ID or your username. Capital letters and a leading @ do not matter.'));
     });
-    box.append(tabs, f, out);
+    box.append(...[tabs, f, site ? null : out].filter(Boolean));
   }
   draw();
-  app.append(h('h2', null, 'Welcome'), h('p', { class: 'mute' }, 'Send resale leads and see where each one stands.'));
-  if (notice) app.append(msg('warn', notice));
-  app.append(box);
+  const warn = notice ? msg('warn', notice) : null;
+  if (site) app.append(h('div', { class: 'au' }, authBrand(), h('div', { class: 'au-main' }, h('div', { class: 'au-card' }, ...[warn, seg, box].filter(Boolean)))));
+  else app.append(...[h('h2', null, 'Welcome'), h('p', { class: 'mute' }, 'Send resale leads and see where each one stands.'), warn, box].filter(Boolean));
 }
 
 /* ---------- profile pictures ---------- */
@@ -6399,6 +6497,7 @@ function draw(notice) {
   selecting(false); DOCK_KEYS = null; document.documentElement.classList.remove('fp-panel'); if (HOST) HOST.removeAttribute('data-docked');
   try { const cr = ROOT && $('#crash'); if (cr) cr.textContent = ''; } catch (x) { }
   $('#app').classList.toggle('auth', !S.role);
+  HOST.toggleAttribute('data-out', !S.role);
   if (!S.role) { closeSend(true); $('#who').textContent = ''; if (ND.root) ND.root.textContent = ''; renderAuth(notice); return; }
   const app = $('#app'); app.textContent = '';
   const acting = S.role === 'admin' && S.asFinder;
@@ -6759,7 +6858,7 @@ function host(embed) {
   wideMQ.addEventListener('change', () => { if (S.role === 'admin' && !S.asFinder && S.tab === 'queue' && !S.openFind) render(); });
   addEventListener('resize', syncDock);
   addEventListener('popstate', () => { if (SEND && !(history.state && history.state.fpSend)) closeSend(true); });
-  ROOT.append(h('style', null, CSS + PAY_CSS + FS_CSS + SP_CSS), h('header', { class: 'top' }, h('b', null, 'Finder Portal'), h('span', { id: 'who', class: 'mute' })), h('div', { id: 'outbox', class: 'wrap', style: 'padding-bottom:0' }), h('div', { id: 'crash', class: 'wrap', style: 'padding-bottom:0' }), h('main', { class: 'wrap', id: 'app' }));
+  ROOT.append(h('style', null, CSS + PAY_CSS + FS_CSS + SP_CSS + AUTH_CSS), h('header', { class: 'top' }, h('b', null, 'Finder Portal'), h('span', { id: 'who', class: 'mute' })), h('div', { id: 'outbox', class: 'wrap', style: 'padding-bottom:0' }), h('div', { id: 'crash', class: 'wrap', style: 'padding-bottom:0' }), h('main', { class: 'wrap', id: 'app' }));
   if (!HOST.classList.contains('fp-embed')) { applyLook(); }
   const kept = store('fp.token') ? null : keptAdmin();
   if (kept) { store('fp.role', 'admin'); store('fp.token', kept.token); store('fp.name', kept.name); store('fp.fid', ''); }
