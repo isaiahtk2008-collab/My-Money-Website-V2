@@ -101,4 +101,25 @@ t('a failed lock wait is timed, and diagnosis never waits long for the lock', ()
     assert.equal(env.ctx.diagTiming_('rlockwait01').lockMs, 20000);
   } finally { env.ctx.LockService = real; delete env.ctx.Date; }
 });
+t('a new lead moves only the sender\'s change marker, not every scout\'s', () => {
+  const { env, adm, sam } = setup();
+  const b = env.post({ action: 'admin_add_finder', token: adm, name: 'Kim' });
+  const kim = env.post({ action: 'activate', finderId: b.finderId, inviteCode: b.inviteCode, password: 'my-own-password-2', consent: true }).token;
+  const v = token => env.post({ action: 'version', token }).v;
+  const samWas = v(sam), kimWas = v(kim), admWas = v(adm);
+  const until = Date.now() + 5; while (Date.now() < until);
+  assert.equal(env.post({ action: 'submit', token: sam, listingType: 'sent', dealbreakersConfirmed: true, askingPrice: '300', url: 'https://www.facebook.com/marketplace/item/11223344' }).ok, true);
+  assert.notEqual(v(sam), samWas); assert.notEqual(v(adm), admWas); assert.equal(v(kim), kimWas);
+});
+t('a slow screen load report says which part took the time', () => {
+  const { env, adm, sam } = setup();
+  const real = env.ctx.announcements_;
+  env.ctx.announcements_ = c => { const until = Date.now() + 3100; while (Date.now() < until); return real(c); };   // a slow part, so the script keeps its timing
+  env.post({ action: 'finder_boot', token: sam, rid: 'rboot12345' });
+  env.ctx.announcements_ = real;
+  env.post({ action: 'diag', token: sam, events: [ev({ action: 'finder_boot', rid: 'rboot12345' })] });
+  const parts = env.post({ action: 'admin_diag', token: adm }).problems[0].samples[0].server.parts;
+  assert.deepEqual(Object.keys(parts), ['news', 'leads', 'earnings', 'profile', 'prices']);
+  assert.ok(parts.news >= 3000);
+});
 console.log('\n' + passed + ' tests passed');

@@ -4236,8 +4236,10 @@ function warmSubmit_(body) {
 // Slow outside calls (phone push, email) are sent AFTER the lock is released, still before the answer goes back, so they never hold up other requests.
 let DEFER_ = null;
 // "Has anything changed?" counters. Every request that changes the sheet bumps them, so the site can ask one tiny question every 30 seconds instead of re-reading whole screens.
-// fp.v.all moves on every change (for you); fp.v.g moves on changes everyone depends on (rates, price guide, schedule, new leads); fp.v.f.<id> moves when one finder's own data changes.
-const GLOBAL_WRITES = ['add_feedback', 'admin_feedback_done', 'add_comment', 'admin_remove_comment', 'admin_post_announcement', 'admin_remove_announcement', 'admin_set_settings', 'admin_set_reasons', 'admin_set_game', 'admin_set_game_finder', 'admin_set_rewards', 'admin_reward_decide', 'admin_reward_paid', 'admin_reward_bonus', 'reward_claim', 'reward_collect', 'submit', 'admin_bulk_status', 'admin_block_seller', 'admin_unblock_seller', 'admin_set_rate', 'admin_set_price_guide', 'admin_price_decide', 'admin_set_avail', 'admin_add_rule', 'admin_remove_rule', 'admin_set_status', 'admin_neg_pay', 'admin_neg_paid', 'admin_mark_paid', 'admin_pay_part', 'admin_record_payment', 'admin_pay_attach', 'admin_pay_log', 'admin_scout_extra', 'admin_unpaid', 'admin_mark_purchased', 'admin_unpurchase', 'admin_delete_finder'];
+// fp.v.all moves on every change (for you); fp.v.g moves on changes everyone depends on (rates, price guide, schedule); fp.v.f.<id> moves when one finder's own data changes.
+// A new lead is NOT one of the shared changes: it only moves the sender's own counter, so one scout sending does not make every other scout's page reload all its screens.
+// (Free meetup times are always asked for fresh, so they do not need it.)
+const GLOBAL_WRITES = ['add_feedback', 'admin_feedback_done', 'add_comment', 'admin_remove_comment', 'admin_post_announcement', 'admin_remove_announcement', 'admin_set_settings', 'admin_set_reasons', 'admin_set_game', 'admin_set_game_finder', 'admin_set_rewards', 'admin_reward_decide', 'admin_reward_paid', 'admin_reward_bonus', 'reward_claim', 'reward_collect', 'admin_bulk_status', 'admin_block_seller', 'admin_unblock_seller', 'admin_set_rate', 'admin_set_price_guide', 'admin_price_decide', 'admin_set_avail', 'admin_add_rule', 'admin_remove_rule', 'admin_set_status', 'admin_neg_pay', 'admin_neg_paid', 'admin_mark_paid', 'admin_pay_part', 'admin_record_payment', 'admin_pay_attach', 'admin_pay_log', 'admin_scout_extra', 'admin_unpaid', 'admin_mark_purchased', 'admin_unpurchase', 'admin_delete_finder'];
 // news_seen, tour_seen and welcome_seen only change what that one scout sees of their own screens (their own page already refreshes itself), so they must not make every open page reload everything.
 const NO_BUMP = ['login', 'admin_login', 'logout', 'ping', 'version', 'news_seen', 'tour_seen', 'welcome_seen', 'diag', 'admin_diag_fix', 'admin_diag_set', 'admin_diag_clear'];
 let VER_ = null;
@@ -4373,7 +4375,14 @@ function adminRemoveNews_(c, body) {
   log_(c, '', '', 'announcement_removed', r['Title'], '', r['Announcement ID']);
   return announcements_(c);
 }
-function finderBoot_(c) { return { ok: true, announcements: announcements_(c), my_finds: myFinds_(c), my_payouts: myPayouts_(c), profile: profile_(c), price_guide: priceGuideFor_(c) }; }
+// Each part is timed for the Diagnosis report (milliseconds, names only), so a slow "Load scout screens" says which part was slow.
+let PARTS_ = null;
+function finderBoot_(c) {
+  const parts = {}, T = (k, fn) => { const t0 = Date.now(); const v = fn(); parts[k] = Date.now() - t0; return v; };
+  const out = { ok: true, announcements: T('news', () => announcements_(c)), my_finds: T('leads', () => myFinds_(c)), my_payouts: T('earnings', () => myPayouts_(c)), profile: T('profile', () => profile_(c)), price_guide: T('prices', () => priceGuideFor_(c)) };
+  PARTS_ = parts;
+  return out;
+}
 function adminBoot_(c, body) {
   // Each part is timed (milliseconds, sent back as "timing") so the Speed check card can show which part of a big load is slow.
   const tm = {}, T = (k, fn) => { const t0 = Date.now(); const v = fn(); tm[k] = Date.now() - t0; return v; };
@@ -4408,6 +4417,7 @@ function doPost(e) {
   DEFER_ = [];
   LOGBUF_ = [];
   NOTIFIED_ = null;
+  PARTS_ = null;
   const lock = LockService.getScriptLock();
   let held = false;
   let actionName = '';
@@ -4592,7 +4602,7 @@ function doPost(e) {
   } finally {
     if (body && typeof body.rid === 'string' && actionName !== 'diag') {
       const ms = Date.now() - started;
-      if (actionName === 'submit' || failed || ms > DIAG_SLOW_MS) diagRemember_(body.rid, { ms: ms, lockMs: lockMs, saved: saved, error: failed ? scrub_(failed, 120) : '' });
+      if (actionName === 'submit' || failed || ms > DIAG_SLOW_MS) diagRemember_(body.rid, Object.assign({ ms: ms, lockMs: lockMs, saved: saved, error: failed ? scrub_(failed, 120) : '' }, PARTS_ ? { parts: PARTS_ } : null));
     }
     try { flushLog_(); } catch (x) { try { log2_('HISTORY WRITE FAILED: ' + ((x && x.message) || x)); } catch (y) { } }
     LOGBUF_ = null;
