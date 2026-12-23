@@ -2,7 +2,7 @@
 import json, os, subprocess, pathlib, time
 from playwright.sync_api import sync_playwright
 import sys; sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parent / 'helpers'))
-from finder_ui import hold
+from finder_ui import hold, status_filter
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 fails = []
 def check(n, c, x=''):
@@ -21,7 +21,7 @@ for w, h in ((1400, 900), (390, 800)):
             pg.locator('.lead').first.click()
             check(f'{w}: no pay card before accepting', pg.locator('#payamt').count() == 0)
             pg.locator('button[data-to="Accepted"]').click(); time.sleep(1.5)
-            pg.locator('.tabs .tab', has_text='Accepted').first.click(); time.sleep(1)
+            status_filter(pg, 'Accepted'); time.sleep(1)
             if not pg.locator('#payamt').count(): pg.locator('.lead').first.click()
             pg.locator('#payamt').fill('20')
             pg.screenshot(path=f'/tmp/pay-{w}.png')

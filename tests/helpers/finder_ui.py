@@ -13,10 +13,16 @@ def open_tab(pg, name):
     tab = pg.get_by_role('tab', name=name)
     pg.locator('[role=tab]').first.wait_for()
     plain = getattr(name, 'pattern', name)
+    if not tab.first.is_visible() and pg.locator('.amore').first.is_visible():   # admin side on a phone
+        pg.locator('.amore').click(); pg.get_by_role('menuitem', name=name).click(); return
     if not tab.first.is_visible() and pg.locator('.hbell').first.is_visible():
         if plain.startswith('Announcements'): pg.locator('.hbell').click(); return
         pg.locator('.hacct').click(); pg.get_by_role('menuitem', name=name).click(); return
     tab.first.click()
+
+def status_filter(pg, name):
+    """Admin Queue status filter: the count tiles on wide screens, the chips on phones."""
+    pg.locator('.tile', has_text=name).or_(pg.locator('.tabs .tab', has_text=name)).first.click()
 
 def open_scout(pg, owed=True):
     """Payouts screen: open the (closed by default) Scouts card if needed, then open a scout tile. owed=True opens the first scout who is owed money."""

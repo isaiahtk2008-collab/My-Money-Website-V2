@@ -62,7 +62,7 @@ try:
         check('desktop: tabs are a rail on the left', t and t['x'] < 260 and t['w'] < 260 and t['h'] > 150, t)
         check('desktop: queue shows overview tiles', m is not None and m['x'] > t['x'] + t['w'] - 1, (t, m))
         pg2.evaluate("[...%s.querySelectorAll('.tile')].find(x => x.textContent.includes('Accepted')).click()" % SH); time.sleep(0.5)
-        check('tile drills into that status', pg2.evaluate("%s.querySelectorAll('.tabs')[1].querySelector('.tab[aria-selected=true]').textContent" % SH) == 'Accepted')
+        check('tile drills into that status', 'Accepted' in pg2.evaluate("%s.querySelector('.tile[aria-pressed=true]').textContent" % SH))
         pg2.screenshot(path='/tmp/design-desktop.png')
         pg2.evaluate("[...%s.querySelectorAll('.tile')].find(x => x.textContent.includes('Bought')).click()" % SH)
         check('admin: Bought tile lists bought leads only', poll(lambda: pg2.evaluate("%s.querySelectorAll('.card.click').length" % SH) == 1))

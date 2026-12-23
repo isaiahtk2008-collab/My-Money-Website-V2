@@ -1,6 +1,8 @@
 # Run with: python3 tests/ui-finder-guide-bulk-add.py   (needs playwright + chromium). Local mock sheet only.
 import json, subprocess, pathlib, time
 from playwright.sync_api import sync_playwright
+import sys; sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parent / 'helpers'))
+from finder_ui import open_tab
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SH = "document.querySelector('#mount > div').shadowRoot"; fails = []
 def check(n, c, x=''):
@@ -19,9 +21,7 @@ try:
             pg.on('pageerror', lambda e: errs.append(str(e)))
             main = lambda: pg.evaluate(SH + ".querySelector('#app').innerText")
             pg.goto(url); pg.get_by_role('tab', name='Admin').click(); pg.fill('#pw', 'preview-admin-pass'); pg.get_by_role('button', name='Sign in').click(); time.sleep(1.5)
-            more = pg.locator('.tab.more')
-            if not pg.get_by_role('tab', name='Price guide').first.is_visible() and more.first.is_visible(): more.first.click()
-            pg.get_by_role('tab', name='Price guide').first.click(); time.sleep(1.2)
+            open_tab(pg, 'Price guide'); time.sleep(1.2)
             before = pg.locator('.pgrow').count()
             pg.get_by_role('button', name='Add many').click(); time.sleep(0.3)
             check(label + ': panel opens', pg.locator('#pgbulktext').is_visible())
@@ -42,7 +42,7 @@ try:
             check(label + ': panel closed', not pg.locator('#pgbulktext').is_visible())
             pg.get_by_role('button', name='Save price guide').click(); time.sleep(1.5)
             check(label + ': Save price guide saves them', 'Saved.' in main(), main()[-400:])
-            pg.get_by_role('tab', name='Queue').first.click(); time.sleep(0.8); pg.get_by_role('tab', name='Price guide').first.click(); time.sleep(1.2)
+            pg.get_by_role('tab', name='Queue').first.click(); time.sleep(0.8); open_tab(pg, 'Price guide'); time.sleep(1.2)
             pg.locator('input.qsearch').fill('S26'); time.sleep(0.3)
             check(label + ': saved models survive a reload of the tab', pg.locator('.pgrow:not([hidden])').count() == 3, pg.locator('.pgrow:not([hidden])').count())
             check(label + ': no page errors', errs == [], errs); pg.close()
