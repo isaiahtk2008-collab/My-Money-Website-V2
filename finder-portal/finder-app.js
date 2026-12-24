@@ -380,7 +380,7 @@ const AFFECTS = { tour_seen: ['profile'], welcome_seen: ['profile', 'announcemen
   admin_set_settings: ['admin_settings', 'admin_receipts', 'admin_alerts', 'admin_payouts', 'admin_scoreboard', 'admin_finds', 'my_payouts', 'my_finds', 'profile', 'announcements'], admin_set_alerts: ['admin_settings', 'admin_alerts'], admin_set_game: ['admin_settings', 'admin_scoreboard'], admin_set_rate: ['admin_rates', 'admin_payouts'], admin_receipt_test: [], admin_post_announcement: ['announcements'], admin_remove_announcement: ['announcements'], admin_remove_comment: ['announcements'], add_comment: ['announcements'], admin_feedback_done: ['announcements'], admin_opened: [], submit: ['my_finds', 'get_find', 'admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'meet_slots'] };
 // Lead changes on your side clear only the lead screens. Before, an admin change wiped every saved screen (price guide, settings, pictures...), so the next tab or chip tap waited on the sheet.
 const LEAD_SCREENS = ['admin_finds', 'admin_get_find', 'admin_avail', 'admin_scoreboard', 'admin_finders', 'admin_insights', 'admin_payouts', 'admin_matches', 'admin_alerts', 'my_finds', 'get_find', 'my_payouts', 'meet_slots'];
-['admin_set_status', 'admin_mark_purchased', 'admin_unpurchase', 'admin_match_confirm', 'admin_match_dismiss', 'admin_pay_accepted', 'admin_pay_remove', 'admin_neg_paid', 'admin_mark_paid', 'admin_pay_part', 'admin_record_payment', 'admin_pay_attach', 'admin_pay_log', 'admin_pay_resolve', 'admin_pay_reopen', 'admin_pay_remind', 'admin_unpaid', 'admin_purchase_match', 'admin_scout_extra'].forEach(a => { AFFECTS[a] = LEAD_SCREENS; });
+['admin_set_status', 'admin_mark_purchased', 'admin_unpurchase', 'admin_match_confirm', 'admin_match_dismiss', 'admin_pay_accepted', 'admin_pay_remove', 'admin_neg_paid', 'admin_mark_paid', 'admin_pay_part', 'admin_record_payment', 'admin_accept_pay', 'admin_pay_attach', 'admin_pay_log', 'admin_pay_resolve', 'admin_pay_reopen', 'admin_pay_remind', 'admin_unpaid', 'admin_purchase_match', 'admin_scout_extra'].forEach(a => { AFFECTS[a] = LEAD_SCREENS; });
 const CACHE = new Map();
 const INFLIGHT = new Map();
 // Speed: "old" now means old enough to refresh behind the scenes, but still shown at once. Before, a screen was marked 0 (too old to show), so the next tap waited on the sheet (5 to 7 seconds for Payouts and Matches) until the reload finished.
@@ -6561,7 +6561,15 @@ function draw(notice) {
 /* ---------- admin link lookup (used by the search bar here and by Search Anything on the dashboard) ---------- */
 const LINK_RE = /^\s*((https?:\/\/)\S+|((www|m)\.)?(facebook|kijiji|craigslist|ebay|offerup)\.(com|ca)\/\S+)|facebook\.com\/share\//i;
 const isLink = q => LINK_RE.test(String(q || ''));
-const LK_CSS = '.lk{display:flex;flex-direction:column;gap:10px;margin:10px 0;text-align:left;font-size:14px;overflow-wrap:anywhere}.lk-c{border:1px solid var(--p-line,var(--line,#2a303b));border-radius:14px;padding:12px 14px}.lk-m{color:var(--p-mute,var(--muted,#8fa0b3));font-size:12.5px}.lk-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}.lk-g b{display:block;font-size:20px}.lk-r{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--p-line,var(--line,#2a303b))}.lk-r:first-of-type{border-top:0}.lk-a{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.lk-a>*{min-height:40px;padding:8px 14px;border-radius:10px;border:1px solid var(--p-line,var(--line,#2a303b));background:transparent;color:inherit;font:inherit;font-weight:600;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}';
+const LK_CSS = '.lk{display:flex;flex-direction:column;gap:10px;margin:10px 0;padding:0 8px;text-align:left;font-size:14px;overflow-wrap:anywhere}.lk-c{border:1px solid var(--p-line,var(--line,#2a303b));border-radius:14px;padding:12px 14px}.lk-m{color:var(--p-mute,var(--muted,#8fa0b3));font-size:12.5px}.lk-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}.lk-g b{display:block;font-size:20px}.lk-r{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--p-line,var(--line,#2a303b))}.lk-r:first-of-type{border-top:0}.lk-a{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.lk-a>*{min-height:40px;padding:8px 14px;border-radius:10px;border:1px solid var(--p-line,var(--line,#2a303b));background:transparent;color:inherit;font:inherit;font-weight:600;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}'
+  // Accept and pay. Kept self-contained: the dashboard's search shows this too, without the portal's own styles.
+  + '.lk .btn{min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid var(--p-line,var(--line,#2a303b));background:transparent;color:inherit;font:inherit;font-weight:600;cursor:pointer}.lk .btn:disabled{opacity:.55;cursor:default}'
+  + '.lk-foot{position:sticky;bottom:-6px;z-index:2;display:flex;flex-direction:column;gap:8px;padding:10px 0;background:var(--p-card,var(--card,#18202a));border-top:1px solid var(--p-line,var(--line,#2a303b))}'
+  + '.lk .btn.lk-go{width:100%;min-height:54px;border:0;border-radius:14px;background:var(--p-ok,#3ecf8e);color:var(--p-ink,#06131f);font-size:17px;font-weight:700}'
+  + '.lk .btn.hold{position:relative;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation;transition:transform .2s cubic-bezier(.34,1.56,.64,1)}.lk .btn.hold.holding{transform:scale(.97)}.lk .hold-fill{position:absolute;inset:0;background:rgba(255,255,255,.4);transform-origin:left;transform:scaleX(0);transition:transform .35s ease;pointer-events:none}.lk .btn.hold.holding .hold-fill{transition:none}.lk .hold-txt{position:relative}'
+  + '@media(prefers-reduced-motion:reduce){.lk .btn.hold,.lk .btn.hold.holding{transform:none;transition:none}.lk .hold-fill{transition:none}}'
+  + '.lk .copy-bar{display:grid;grid-template-columns:1fr 1fr;gap:8px}.lk input:not([type=file]){box-sizing:border-box;width:100%;min-height:44px;padding:0 12px;margin:4px 0 0;border-radius:10px;border:1px solid var(--p-line,var(--line,#2a303b));background:transparent;color:inherit;font:inherit}.lk .pay-thumb{max-width:120px;max-height:160px;display:block;margin-top:8px;border-radius:8px}'
+  + '.lk-top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.lk-top b{font-size:18px}.lk-top .lk-sum{font-size:30px;color:var(--p-ok,#3ecf8e)}';
 const LK_KIND = { saved: 'Lead saved', blocked: 'Blocked on Send', resend: 'Own resend', checked: 'Stopped at link check' };
 function lookupView(q, onOpen) {
   let url = String(q || '').trim();
@@ -6569,6 +6577,7 @@ function lookupView(q, onOpen) {
   const body = h('div', { class: 'lk', 'aria-live': 'polite' }, h('div', { class: 'lk-m' }, 'Looking the link up...'));
   const root = h('div', null, h('style', null, LK_CSS), body);
   const say = t => { body.textContent = ''; body.append(h('div', { class: 'lk-c' }, t)); };
+  const load = () => {
   if (!(S.role === 'admin' && S.token && !S.asFinder)) { say('Sign in to Finders as admin to look up lead links.'); return root; }
   api('admin_lookup', { url: url }, true).then(j => {
     if (!j.ok) { say(j.error === 'unknown' ? 'Update the finder script (paste the new one and deploy a New version) to use link lookup.' : j.message || 'Could not look that link up. Check your connection and try again.'); return; }
@@ -6576,9 +6585,8 @@ function lookupView(q, onOpen) {
     if (!j.events.length) { say('No scout has sent this ' + j.site + ' link.'); return; }
     const n = k => j.events.filter(e => e.kind === k).length, sends = n('saved') + n('blocked') + n('resend');
     const people = new Set(j.events.map(e => e.finderId)).size, one = j.events[0];
-    const stat = (v, t) => h('div', { class: 'lk-c' }, h('b', null, String(v)), h('span', { class: 'lk-m' }, t));
-    body.append(h('div', null, h('b', null, 'First: ' + one.name), h('div', { class: 'lk-m' }, fmt(one.at))),
-      h('div', { class: 'lk-g' }, stat(sends, 'Times sent'), stat(people, people === 1 ? 'Person' : 'People'), stat(n('saved'), 'Saved'), stat(n('blocked'), 'Blocked'), stat(n('resend'), 'Resends'), stat(n('checked'), 'Stopped at check')),
+    const many = (v, w) => v + ' ' + w + (v === 1 ? '' : 's');
+    body.append(h('div', null, h('b', null, 'First: ' + one.name), h('div', { class: 'lk-m' }, [fmt(one.at), 'sent ' + many(sends, 'time') + ' by ' + people + (people === 1 ? ' person' : ' people'), n('saved') + ' saved, ' + many(n('resend'), 'resend') + ', ' + n('blocked') + ' blocked' + (n('checked') ? ', ' + n('checked') + ' stopped at check' : '')].join(' \u00B7 '))),
       h('div', { class: 'lk-c' }, h('b', null, 'Every time it came in'), ...j.events.map(e => h('div', { class: 'lk-r' }, h('span', null, e.name, h('div', { class: 'lk-m' }, fmt(e.at))), h('span', null, LK_KIND[e.kind])))));
     j.finds.forEach(f => {
       const v = verdictFor(f);
@@ -6590,7 +6598,54 @@ function lookupView(q, onOpen) {
           /^https:\/\//i.test(f['Listing URL']) ? h('a', { href: f['Listing URL'], target: '_blank', rel: 'noopener noreferrer' }, 'Open listing') : null,
           h('button', { type: 'button', onclick: e => { const b = e.currentTarget; navigator.clipboard.writeText(text()).then(() => { b.textContent = 'Copied'; }, () => { b.textContent = 'Could not copy'; }); } }, 'Copy proof summary'))));
     });
+    payFoot(j);
   }).catch(() => say('Could not look that link up. Check your connection and try again.'));
+  };
+  // The pinned button under the results. Nothing changes until the next screen is confirmed.
+  const payFoot = j => {
+    if (j.finds.some(f => !f.quote)) { body.append(h('div', { class: 'lk-m' }, 'To accept and pay from here, paste the new finder script and deploy a New version.')); return; }
+    const due = j.finds.filter(f => f.quote.total > 0);
+    if (!due.length) return;
+    body.append(h('div', { class: 'lk-foot' }, ...due.map(f => h('button', { type: 'button', class: 'btn lk-go', onclick: () => payStep(f) },
+      (f['Status'] === 'Accepted' ? 'Pay ' : 'Accept and pay ') + cad(f.quote.total) + (due.length > 1 ? ' to ' + f.quote.name : ''))),
+      h('div', { class: 'lk-m', style: 'text-align:center' }, 'Nothing changes until you confirm on the next screen.')));
+  };
+  const payStep = f => {
+    const id = f['Find ID'], q = f.quote, total = q.total.toFixed(2);
+    const payId = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);       // the same payment sent twice is recorded once
+    let force = false, busy = false;
+    const ref = h('input', { maxlength: '60', placeholder: 'Optional' }), out = h('div', { 'aria-live': 'polite' });
+    const pk = proofPicker('Screenshot of your sent screen (optional)', () => { });
+    const done = (head, sub) => { body.textContent = ''; body.append(h('div', { class: 'lk-c', role: 'status', style: 'text-align:center' }, h('b', null, head), h('div', { class: 'lk-m' }, sub)), h('button', { type: 'button', class: 'btn', onclick: load }, 'Done')); };
+    const run = async later => {
+      if (busy) return;
+      out.textContent = '';
+      if (pk.state.busy) { out.append(h('div', { class: 'lk-c', role: 'alert' }, 'Still reading your screenshot. Try again in a moment.')); return; }
+      if (SAVE.ops.some(o => o.id === id)) { out.append(h('div', { class: 'lk-c', role: 'alert' }, 'A change to this lead is still saving. Try again in a moment.')); return; }
+      busy = true;
+      let x;
+      try { x = await api('admin_accept_pay', Object.assign({ findId: id, later: later, total: total, ref: ref.value, payId: payId, force: force }, later ? {} : proofBody(pk.state))); } catch (e) { x = null; }
+      busy = false;
+      if (x && x.ok) {
+        if (x.later) done('Lead accepted', cad(q.total) + ' is on ' + q.name + "'s balance. Pay it any time from Payouts.");
+        else done(x.already ? 'Already recorded' : (f['Status'] === 'Accepted' ? 'Paid ' : 'Accepted and paid ') + cad(q.total), x.receiptError || 'Recorded in Payouts. ' + q.name + ' is asked to confirm it arrived with a screenshot.');
+        return;
+      }
+      // A meeting clash is a warning you can overrule, exactly as in the Queue.
+      if (x && x.error === 'clash') { force = true; out.append(h('div', { class: 'lk-c', role: 'alert' }, x.message + ' Press again to accept anyway.')); return; }
+      out.append(h('div', { class: 'lk-c', role: 'alert' }, x && x.error === 'unknown' ? 'Update the finder script (paste the new one and deploy a New version) first.' : (x && x.message) || 'Could not save. Check your connection and try again. If you already sent the money, do not send it again.'));
+    };
+    const row = (k, v) => h('div', { class: 'lk-r' }, h('span', { class: 'lk-m' }, k), h('span', null, cad(v)));
+    body.textContent = '';
+    body.append(h('div', { class: 'lk-top' }, h('div', null, h('b', null, 'Pay ' + q.name), h('div', { class: 'lk-m' }, title(f))), h('b', { class: 'lk-sum' }, cad(q.total))),
+      h('div', { class: 'lk-c' }, q.fee > 0 ? row('Finder fee (' + f['Listing Type'] + ')', q.fee) : null, q.neg > 0 ? row('Negotiation pay, still owed', q.neg) : null),
+      h('b', null, '1. Send the e-Transfer from your bank'), h('div', { class: 'lk-m' }, q.email ? 'To ' + q.email : 'No email on file for this scout. Ask them for it.'),
+      copyBar({ name: q.name, email: q.email }, () => q.total),
+      h('b', null, '2. Record it'), h('label', { class: 'lk-m' }, 'e-Transfer reference (optional)', ref), h('div', null, h('div', { class: 'lk-m' }, 'Your sent screenshot (optional)'), pk.el), out,
+      h('div', { class: 'lk-foot' }, holdBtn('Hold: I sent ' + cad(q.total), 'lk-go', () => run(false)),
+        h('div', { class: 'lk-a', style: 'margin:0' }, h('button', { type: 'button', onclick: load }, 'Back'), f['Status'] === 'Accepted' ? null : h('button', { type: 'button', style: 'flex:1;justify-content:center', onclick: () => run(true) }, 'Accept, pay later'))));
+  };
+  load();
   return root;
 }
 function openLead(id) { S.tab = 'queue'; S.openFind = id; if (HOST) render(); }

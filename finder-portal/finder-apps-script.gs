@@ -705,6 +705,7 @@ function adminLookup_(body) {
   if (at.length) readRowsAt_(TAB.history, at).forEach(h => events.push({ at: h['Timestamp'], finderId: h['Finder ID'], name: who(h['Finder ID']), kind: DUP_EVENTS[h['Action']], findId: h['Find ID'] }));
   events.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
   const finds = rows.map(r => { const o = publicFind_(r); o['Finder ID'] = r['Finder ID']; o['Finder Name'] = r['Finder Name']; ADMIN_ONLY_FIELDS.forEach(k => { o[k] = r[k] || ''; }); return o; });
+  finds.forEach((o, i) => { o.quote = payQuote_(rows[i]); });
   return { ok: true, site: d.site, finds: finds, events: events };
 }
 // A scout who is told "already submitted" by the live link check cannot press Send, so the attempt is written down here (once per scout and link each 10 minutes).
@@ -1386,6 +1387,38 @@ function adminPayRemove_(c, body) {
   log_(c, r['Find ID'], r['Finder ID'], 'pay_removed', '$' + r['Pay Amount'], '', '');
   return { ok: true };
 }
+/* ---------- accept and pay one lead, from the link lookup ---------- */
+// What is still owed on this one lead once it is accepted: its finder fee (today's rate if none is recorded yet) plus any negotiation pay.
+function payQuote_(r) {
+  const fee = r['Status'] === 'Rejected' ? 0 : (hasPay_(r) ? cents_(r['Pay Amount']) - feePaidCents_(r) : cents_(rateFor_(tierKey_(r['Listing Type']), nowIso_())));
+  const neg = r['Status'] !== 'Rejected' && r['Neg Pay'] ? cents_(r['Neg Pay']) - negPaidCents_(r) : 0;
+  const f = findFinder_(r['Finder ID']);
+  return { fee: fee / 100, neg: neg / 100, total: (fee + neg) / 100, name: f ? f['Name'] : r['Finder Name'], email: f ? f['Payout Req Email'] || f['Email'] || '' : '' };
+}
+// One step: accept the lead, then either record the e-Transfer you just sent for THIS lead (with the usual receipt the scout confirms) or leave it on their balance.
+// Everything that can be refused is checked before anything is changed. Nothing here sends money.
+function adminAcceptPay_(c, body) {
+  const r = findRow_(body.findId);
+  if (!r) return { ok: false, error: 'not-found' };
+  const fid = r['Finder ID'], id = r['Find ID'], later = body.later === true;
+  if (!findFinder_(fid)) return { ok: false, error: 'not-found', message: 'That scout no longer has an account.' };
+  if (!later) {
+    if (!paysReady_()) return PAYS_SETUP;
+    const key = clean_(body.payId, 40).replace(/[^A-Za-z0-9]/g, '');
+    if (key) { const had = payLight_().find(x => x['Key'] === key && x['Finder ID'] === fid); if (had) return { ok: true, already: true, paymentId: had['Payment ID'] }; }
+  }
+  if (r['Status'] === 'Rejected') return { ok: false, error: 'invalid', message: 'This lead was rejected. Open it and reopen it first.' };
+  const q = payQuote_(r);
+  if (!(q.total > 0)) return { ok: false, error: 'invalid', message: 'Nothing is owed on this lead.' };
+  if (!later) {
+    if (cents_(body.total) !== cents_(q.total)) return { ok: false, error: 'changed', message: 'What is owed on this lead changed. Close this and search the link again.' };
+    if (body.proof) { const p = proofCheck_(body.proof, body.hash, body.fileTime, '', '', readClean_(body.read)); if (!p.ok) return p; }
+  }
+  if (r['Status'] !== 'Accepted') { const s = adminSetStatus_(c, { findId: id, status: 'Accepted', force: body.force === true }); if (!s.ok) return s; }
+  if (!hasPay_(findRow_(id))) { const a = adminPayAccepted_(c, { findId: id, paid: false }); if (!a.ok) return a; }
+  if (later) return { ok: true, later: true, total: q.total };
+  return adminRecordPayment_(c, Object.assign({}, body, { finderId: fid, findId: id, amount: q.total.toFixed(2), owing: q.total.toFixed(2), replaces: '' }));
+}
 /* ---------- purchase matching: a Bought form with a listing link finds the finder lead for that same listing ---------- */
 // Nothing is paid here. A match only flags the lead "awaiting"; you confirm it (and pick the pay category) on the Finders screen.
 const MATCH_COLS = ['Match State', 'Match Info'];
@@ -1607,13 +1640,15 @@ function adminPayPart_(c, body) {
   const fid = f['Finder ID'], payId = clean_(body.payId, 40).replace(/[^A-Za-z0-9]/g, ''), ref = clean_(body.ref, 60);
   // The same payment sent twice (a double tap, or a resend after a dropped connection) is recorded once.
   if (payId && readTab_(TAB.history).rows.some(h => h['Action'] === 'paid_part_total' && h['Finder ID'] === fid && String(h['Reason']).indexOf('id ' + payId) === 0)) return { ok: true, already: true };
-  const mine = readTab_(TAB.finds).rows.filter(r => r['Finder ID'] === fid), queue = payQueue_(mine), owed = queue.reduce((a, p) => a + p.due, 0);
+  const mine = readTab_(TAB.finds).rows.filter(r => r['Finder ID'] === fid), every = payQueue_(mine), allOwed = every.reduce((a, p) => a + p.due, 0);
+  // Normally the money goes to the oldest owed pieces first. With a findId it goes only to that lead.
+  const only = clean_(body.findId, 40), queue = only ? every.filter(p => p.r['Find ID'] === only) : every, owed = queue.reduce((a, p) => a + p.due, 0);
   // The screen you are looking at can be a little old: if what they owe has changed since, nothing is paid.
   if (body.owing !== undefined && cents_(body.owing) !== owed) return { ok: false, error: 'changed', message: 'What they are owed changed since this screen loaded. Close this and open it again.' };
   if (!(owed > 0)) return { ok: false, error: 'invalid', message: 'They are not owed anything right now.' };
   if (take > owed) return { ok: false, error: 'invalid', message: 'They are owed $' + (owed / 100).toFixed(2) + ', so you cannot send more than that.' };
   // A request made before part payments existed does not remember its amount: remember it now, so a part payment can leave it open.
-  if (f['Payout Req At'] && !(cents_(f['Payout Req Amount']) > 0)) setCells_(TAB.finders, f._row, { 'Payout Req Amount': (owed / 100).toFixed(2), 'Payout Req Base': (paidTotalCents_(mine) / 100).toFixed(2) });
+  if (f['Payout Req At'] && !(cents_(f['Payout Req Amount']) > 0)) setCells_(TAB.finders, f._row, { 'Payout Req Amount': (allOwed / 100).toFixed(2), 'Payout Req Base': (paidTotalCents_(mine) / 100).toFixed(2) });
   const feeBook = expenseBook_('pay', body.sentOn), negBook = expenseBook_('neg', body.sentOn), covered = [], recs = [];
   let left = take, note = '';
   queue.forEach(p => {
@@ -1638,7 +1673,7 @@ function adminPayPart_(c, body) {
     recs.push({ f: r['Find ID'], k: p.kind, g: give, pb: p.part, d: done, at: done ? set[paidAt] : '', x: exAdded, xn: exNew, t: r['Model'] || ('Link from ' + r['Source Site']) });
   });
   const a = feeBook.write(c), b = negBook.write(c);
-  log_(c, '', fid, 'paid_part_total', '', '$' + (take / 100).toFixed(2), 'id ' + (payId || '-') + (ref ? ', ref ' + ref : '') + ', still owed $' + ((owed - take) / 100).toFixed(2));
+  log_(c, '', fid, 'paid_part_total', '', '$' + (take / 100).toFixed(2), 'id ' + (payId || '-') + (ref ? ', ref ' + ref : '') + ', still owed $' + ((allOwed - take) / 100).toFixed(2));
   // The scout is told once. A request that is now fully sent closes with its usual "sent" email; one still open gets a "part sent" email; with no request they get the usual alert.
   const fresh = findFinder_(fid), hadRequest = !!(fresh && fresh['Payout Req At']);
   let request = null;
@@ -1647,7 +1682,7 @@ function adminPayPart_(c, body) {
     request = openRequest_(findFinder_(fid), readTab_(TAB.finds).rows.filter(r => r['Finder ID'] === fid));
     if (request) payMail_(request.email, 'Part of your payout has been sent', 'Hi ' + f['Name'] + ',\n\nWe sent $' + (take / 100).toFixed(2) + ' of your payout request by e-Transfer to this email address. The other $' + request.amount.toFixed(2) + ' is still coming.\n\nPlease open the portal, check your bank, and confirm this part arrived with a screenshot of the deposit.' + portalLine_() + '\n\nThank you for scouting.');
   }
-  return { ok: true, paid: take / 100, covered: covered, owing: (owed - take) / 100, expensed: a.added + b.added, expenseNote: a.note || b.note || note, request: request, _recs: recs, _hadRequest: hadRequest };
+  return { ok: true, paid: take / 100, covered: covered, owing: (allOwed - take) / 100, expensed: a.added + b.added, expenseNote: a.note || b.note || note, request: request, _recs: recs, _hadRequest: hadRequest };
 }
 /* ---------- payment receipts: proof that a payment was sent, and that the scout got it ----------
    Every payment you record (Pay balance or Pay part) also gets a receipt here: amount, e-Transfer reference, the leads it covered and, if you add it, your bank screenshot.
@@ -1788,7 +1823,7 @@ function adminRecordPayment_(c, body) {
   if (body.proof) { proof = proofCheck_(body.proof, body.hash, body.fileTime, '', '', read); if (!proof.ok) return proof; }
   let replaces = clean_(body.replaces, 40), old = null;
   if (replaces) { old = payRowById_(replaces); if (!old || old['Finder ID'] !== fid || old['Status'] !== 'Disputed') return { ok: false, error: 'invalid', message: 'That disputed payment is not open any more.' }; }
-  const r = adminPayPart_(c, { finderId: fid, amount: body.amount, owing: body.owing, ref: body.ref, sentOn: body.sentOn, payId: key });
+  const r = adminPayPart_(c, { finderId: fid, findId: body.findId, amount: body.amount, owing: body.owing, ref: body.ref, sentOn: body.sentOn, payId: key });
   if (!r.ok || r.already) return r.already ? { ok: true, already: true } : r;
   const recs = r._recs || [], cents = Math.round(r.paid * 100);
   let covers = JSON.stringify(recs);
@@ -4239,7 +4274,7 @@ let DEFER_ = null;
 // fp.v.all moves on every change (for you); fp.v.g moves on changes everyone depends on (rates, price guide, schedule); fp.v.f.<id> moves when one finder's own data changes.
 // A new lead is NOT one of the shared changes: it only moves the sender's own counter, so one scout sending does not make every other scout's page reload all its screens.
 // (Free meetup times are always asked for fresh, so they do not need it.)
-const GLOBAL_WRITES = ['add_feedback', 'admin_feedback_done', 'add_comment', 'admin_remove_comment', 'admin_post_announcement', 'admin_remove_announcement', 'admin_set_settings', 'admin_set_reasons', 'admin_set_game', 'admin_set_game_finder', 'admin_set_rewards', 'admin_reward_decide', 'admin_reward_paid', 'admin_reward_bonus', 'reward_claim', 'reward_collect', 'admin_bulk_status', 'admin_block_seller', 'admin_unblock_seller', 'admin_set_rate', 'admin_set_price_guide', 'admin_price_decide', 'admin_set_avail', 'admin_add_rule', 'admin_remove_rule', 'admin_set_status', 'admin_neg_pay', 'admin_neg_paid', 'admin_mark_paid', 'admin_pay_part', 'admin_record_payment', 'admin_pay_attach', 'admin_pay_log', 'admin_scout_extra', 'admin_unpaid', 'admin_mark_purchased', 'admin_unpurchase', 'admin_delete_finder'];
+const GLOBAL_WRITES = ['add_feedback', 'admin_feedback_done', 'add_comment', 'admin_remove_comment', 'admin_post_announcement', 'admin_remove_announcement', 'admin_set_settings', 'admin_set_reasons', 'admin_set_game', 'admin_set_game_finder', 'admin_set_rewards', 'admin_reward_decide', 'admin_reward_paid', 'admin_reward_bonus', 'reward_claim', 'reward_collect', 'admin_bulk_status', 'admin_block_seller', 'admin_unblock_seller', 'admin_set_rate', 'admin_set_price_guide', 'admin_price_decide', 'admin_set_avail', 'admin_add_rule', 'admin_remove_rule', 'admin_set_status', 'admin_neg_pay', 'admin_neg_paid', 'admin_mark_paid', 'admin_pay_part', 'admin_record_payment', 'admin_accept_pay', 'admin_pay_attach', 'admin_pay_log', 'admin_scout_extra', 'admin_unpaid', 'admin_mark_purchased', 'admin_unpurchase', 'admin_delete_finder'];
 // news_seen, tour_seen and welcome_seen only change what that one scout sees of their own screens (their own page already refreshes itself), so they must not make every open page reload everything.
 const NO_BUMP = ['login', 'admin_login', 'logout', 'ping', 'version', 'news_seen', 'tour_seen', 'welcome_seen', 'diag', 'admin_diag_fix', 'admin_diag_set', 'admin_diag_clear'];
 let VER_ = null;
@@ -4485,6 +4520,7 @@ function doPost(e) {
         case 'admin_match_dismiss': return json(adminMatchDismiss_(c, body));
         case 'admin_unpurchase': return json(adminUnpurchase_(c, body));
         case 'admin_mark_paid': return json(adminMarkPaid_(c, body));
+        case 'admin_accept_pay': return json(adminAcceptPay_(c, body));
         case 'admin_pay_part': { const r = adminPayPart_(c, body); delete r._recs; delete r._hadRequest; return json(r); }
         case 'admin_record_payment': return json(adminRecordPayment_(c, body));
         case 'pay_get': return json(payGet_(c, body));
