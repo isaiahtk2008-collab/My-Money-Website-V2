@@ -15,6 +15,7 @@ header.top b{font-size:17px}
 .btn{border-radius:10px}.btn.pri{background:var(--p-acc);color:var(--p-ink,#fff);border-color:var(--p-acc)}.btn.bad{color:var(--p-bad)}.btn.ok{color:var(--p-ok)}
 .btn:disabled{opacity:.5;cursor:not-allowed}
 .card{background:var(--p-card);border:1px solid var(--p-line);border-radius:var(--p-r);padding:14px;margin:10px 0}
+.paycard>.btn,.paybuy>.btn{width:100%;margin-top:8px}.payline{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:6px}.payline>.grow{flex:1;min-width:0}.payline label{margin:0}.paysub{display:block;font-size:12px}.payline input.payamt{width:92px;flex:none;text-align:right}.paytot{border-top:1px solid var(--p-line);padding-top:8px}.paytot b{font-size:22px}.paybuy summary,.payundo summary{cursor:pointer;font-weight:700;min-height:32px;line-height:32px}.paybuy .row>*{flex:1 1 140px}
 .card.click{cursor:pointer}.card.click:hover{border-color:var(--p-acc)}
 label{display:block;font-size:13px;color:var(--p-mute);margin:12px 0 4px}
 input,select,textarea{width:100%;background:var(--p-bg);color:var(--p-text);border:1px solid var(--p-line);border-radius:10px;padding:11px 12px;font:inherit}
@@ -2370,7 +2371,7 @@ function scoutPop(f, j, ex) {
       ex && ex.ready ? h('button', { type: 'button', class: 'btn', onclick: () => { pop.close(); extraPopUp(f); } }, 'Add bonus or extra') : null,
       f.items.length ? h('button', { class: 'btn', onclick: () => exportPay(f.name.replace(/[^\w-]+/g, '_') + '-payouts.csv', f.items, true) }, 'Export CSV') : null),
     msgBox, ledgerRows(b, f.stats.bought, false), b.owing > 0 ? copyBar(f, () => b.owing) : null, splitLine, b.owing > 0 ? refIn : null,
-    sentIn ? h('label', null, 'Date sent (optional)', sentIn) : null, f.items.length ? payList(f.items, x => { pop.close(); S.openFind = x.findId; render(); }) : null,
+    sentIn ? h('label', null, 'Date sent (optional)', sentIn) : null, undoList(f, () => { pop.close(); render(); }), f.items.length ? payList(f.items, x => { pop.close(); S.openFind = x.findId; render(); }) : null,
     h('button', { type: 'button', class: 'btn', onclick: () => pop.close() }, 'Close'));
 }
 /* ----- the four tiles, their sparklines and the big chart ----- */
@@ -3653,53 +3654,74 @@ function checklistPanel(j, reload, items, outcomes) {
     ...items.map(t => h('label', { class: 'opt' }, h('input', { type: 'checkbox', value: t, checked: done.indexOf(t) >= 0, onchange: save }), h('span', null, t))), h('h3', null, 'How did it go?'), outs, err);
   drawOuts(); return box;
 }
-// Negotiation pay on one lead (you only): the amount, whether it is paid, and a way to change either. Every change is logged.
-function negPanel(j, reload) {
-  const f = j.find, err = h('div');
-  if (!f['Neg Pay']) return f['Status'] === 'In negotiation' ? h('div', { class: 'card' }, h('h3', null, 'Negotiation pay'), h('div', { class: 'mute' }, 'None set. The rate is 0 or the finder script has not been updated yet.')) : null;
-  const paid = !!f['Neg Paid At'], amt = h('input', { id: 'negamt', inputmode: 'decimal', value: String(f['Neg Pay']), 'aria-label': 'Negotiation pay in dollars' });
-  const run = async (action, data) => { const x = await api(action, Object.assign({ findId: f['Find ID'] }, data)); if (x.ok) reload(); else { err.textContent = ''; err.append(msg('err', x.message || 'Failed.')); } };
-  return h('div', { class: 'card' }, h('h3', null, 'Negotiation pay'),
-    h('div', null, cad(f['Neg Pay']) + ' - ' + (paid ? 'paid ' + fmt(f['Neg Paid At']) : partOf(f['Neg Paid Amount']) ? partText(f['Neg Paid Amount'], f['Neg Pay']) : 'not paid yet')),
-    f['Neg Expense ID'] ? h('div', { class: 'mute' }, 'Already in your Expenses.') : null,
-    paid || partOf(f['Neg Paid Amount']) ? null : h('div', { class: 'row', style: 'margin-top:8px' }, amt, h('button', { class: 'btn', onclick: () => run('admin_neg_pay', { amount: amt.value }) }, 'Change amount')),
-    h('div', { class: 'row', style: 'margin-top:8px' }, paid ? sureBtn('Undo paid', 'Tap again to undo the payment', '', () => run('admin_neg_paid', { paid: false })) : partOf(f['Neg Paid Amount']) ? [h('button', { class: 'btn ok', onclick: () => run('admin_neg_paid', { paid: true }) }, 'Pay the rest'), sureBtn('Undo part payment', 'Tap again to undo the part payment', '', () => run('admin_neg_paid', { paid: false }))] : h('button', { class: 'btn ok', onclick: () => run('admin_neg_paid', { paid: true }) }, 'Mark paid')), err);
-}
-function boughtPanel(j, reload) {
-  const f = j.find, err = h('div');
-  if (f['Status'] !== 'Accepted') return null;
-  const paidOnAccept = f['Purchased'] !== 'yes' && String(f['Pay Amount'] || '') !== '';
-  const act = async (action, data) => { const x = await api(action, Object.assign({ findId: f['Find ID'] }, data)); if (x.ok) reload(); else { err.textContent = ''; err.append(msg('err', x.message || 'Failed.')); } };
-  if (f['Purchased'] === 'yes') {
-    return h('div', { class: 'card' }, h('h3', null, 'Bought and pay'), h('div', null, 'Pay earned: ' + cad(f['Pay Amount']) + ' - ' + (f['Paid At'] ? 'paid ' + fmt(f['Paid At']) + (f['Pay Ref'] ? ' (ref ' + f['Pay Ref'] + ')' : '') : partText(f['Paid Amount'], f['Pay Amount']))),
-      h('div', { class: 'row', style: 'margin-top:8px' },
-        !f['Paid At'] ? h('input', { id: 'payref', maxlength: '60', placeholder: 'e-Transfer ref (optional)', 'aria-label': 'e-Transfer reference' }) : null,
-        f['Paid At'] ? sureBtn('Undo paid', 'Tap again to undo the payment', '', async () => { const x = await api('admin_unpaid', { findId: f['Find ID'], reason: '' }); if (x.ok) reload(); else { err.textContent = ''; err.append(msg('err', x.message || 'Failed.')); } })
-          : h('button', { class: 'btn ok', onclick: async () => { const x = await api('admin_mark_paid', { findId: f['Find ID'], ref: ($('#payref') || {}).value || '' }); if (x.ok) reload(); else { err.textContent = ''; err.append(msg('err', x.message || 'Failed.')); } } }, partOf(f['Paid Amount']) ? 'Pay the rest' : 'Mark paid'),
-        !f['Paid At'] && partOf(f['Paid Amount']) ? sureBtn('Undo part payment', 'Tap again to undo the part payment', '', async () => { const x = await api('admin_unpaid', { findId: f['Find ID'], reason: '' }); if (x.ok) reload(); else { err.textContent = ''; err.append(msg('err', x.message || 'Failed.')); } }) : null,
-        !f['Paid At'] && !partOf(f['Paid Amount']) ? sureBtn('Undo bought', 'Tap again to undo the purchase', 'bad', async () => { const x = await api('admin_unpurchase', { findId: f['Find ID'], reason: '' }); if (x.ok) reload(); else { err.textContent = ''; err.append(msg('err', x.message || 'Failed.')); } }) : null), err);
+// Pay on one lead (you only). Nothing here pays or marks paid: that happens in Payouts. This shows what is owed, sets the amounts, and records a purchase.
+function payPanel(j, reload) {
+  const f = j.find, accepted = f['Status'] === 'Accepted', bought = f['Purchased'] === 'yes', hasNeg = !!f['Neg Pay'];
+  if (!accepted && !hasNeg && f['Status'] !== 'In negotiation') return null;
+  const err = h('div'), buyErr = h('div');
+  const act = async (action, data, out) => { const x = await api(action, Object.assign({ findId: f['Find ID'] }, data)); if (x.ok) reload(); else { const o = out || err; o.textContent = ''; o.append(msg('err', x.message || 'Failed.')); } };
+  const added = bought || String(f['Pay Amount'] || '') !== '';
+  const left = (full, part, paidAt) => paidAt ? 0 : Math.max(0, Math.round((+full || 0) * 100) - Math.round(partOf(part) * 100)) / 100;
+  const state = (full, part, paidAt, ref) => paidAt ? 'Paid ' + fmt(paidAt) + (ref ? ' (ref ' + ref + ')' : '') : partOf(part) ? 'Part ' + partText(part, full).slice(5) : 'Already owed';
+  const line = (label, sub, ...right) => h('div', { class: 'payline' }, h('span', { class: 'grow' }, label, h('span', { class: 'mute paysub' }, sub)), ...right);
+  const rows = [];
+  if (hasNeg) {
+    if (!f['Neg Paid At'] && !partOf(f['Neg Paid Amount'])) {
+      const amt = h('input', { id: 'negamt', class: 'payamt', inputmode: 'decimal', value: String(f['Neg Pay']) });
+      const save = h('button', { type: 'button', class: 'btn', hidden: true, onclick: () => act('admin_neg_pay', { amount: amt.value }) }, 'Save negotiation pay');
+      amt.addEventListener('input', () => { save.hidden = amt.value.trim() === String(f['Neg Pay']); });
+      rows.push(line(h('label', { for: 'negamt' }, 'Negotiation pay ($)'), 'Already owed', amt), save);
+    } else rows.push(line('Negotiation pay', state(f['Neg Pay'], f['Neg Paid Amount'], f['Neg Paid At']), h('b', null, cad(f['Neg Pay']))));
+    if (f['Neg Expense ID']) rows.push(h('div', { class: 'mute' }, 'Negotiation pay is already in your Expenses.'));
+  } else if (f['Status'] === 'In negotiation') rows.push(h('div', { class: 'mute' }, 'No negotiation pay set. The rate is 0 or the finder script has not been updated yet.'));
+  // The finder fee box: empty means the standard pay for this kind of link. "Bought" below uses the same box, so there is only one fee to type.
+  let fee = null, standard = null;
+  if (accepted && !added) {
+    fee = h('input', { id: 'payamt', class: 'payamt', inputmode: 'decimal', placeholder: 'Std' });
+    const hint = h('span', null, 'Leave empty for the standard pay');
+    api('admin_rates').then(r => {
+      const key = r && r.ok && Object.keys(r.labels).find(k => r.labels[k] === f['Listing Type']);
+      if (key) { standard = +r.current[key]; fee.placeholder = String(standard); hint.textContent = 'Empty means the standard ' + cad(standard); }
+    }).catch(() => { });
+    rows.push(line(h('label', { for: 'payamt' }, 'Finder fee ($)'), hint, fee),
+      h('button', { type: 'button', class: 'btn', onclick: () => act('admin_pay_accepted', { amount: fee.value, paid: false }) }, 'Add fee to what I owe'));
+  } else if (added) {
+    const removable = !bought && !f['Paid At'] && !partOf(f['Paid Amount']);
+    rows.push(line('Finder fee', state(f['Pay Amount'], f['Paid Amount'], f['Paid At'], f['Pay Ref']), removable ? sureBtn('Remove', 'Tap again to remove the pay', 'bad', () => act('admin_pay_remove', {})) : null, h('b', null, cad(f['Pay Amount']))));
   }
-  const fp = h('input', { id: 'fp', inputmode: 'decimal', placeholder: 'Optional' }), dt = h('input', { id: 'bd', type: 'date', value: today() }), ov = h('input', { id: 'ov', inputmode: 'decimal', placeholder: 'Leave empty for the standard pay' }), rs = h('input', { id: 'rs', maxlength: '300', placeholder: 'Optional' });
-  // Pay the scout for the accepted link itself. Buying later never pays a second time.
-  const amt = h('input', { id: 'payamt', inputmode: 'decimal', placeholder: 'Leave empty for the standard pay' }), ref = h('input', { id: 'payref', maxlength: '60', placeholder: 'Optional' });
-  const payCard = paidOnAccept
-    ? h('div', { class: 'card' }, h('h3', null, 'Scout pay'), h('div', null, cad(f['Pay Amount']) + ' - ' + (f['Paid At'] ? 'paid ' + fmt(f['Paid At']) + (f['Pay Ref'] ? ' (ref ' + f['Pay Ref'] + ')' : '') : partOf(f['Paid Amount']) ? partText(f['Paid Amount'], f['Pay Amount']) : 'on the balance, not paid yet')),
-      f['Paid At'] ? null : h('div', null, h('label', { for: 'payref' }, 'e-Transfer ref'), ref),
-      h('div', { class: 'row', style: 'margin-top:8px' }, ...(f['Paid At']
-        ? [sureBtn('Undo paid', 'Tap again to undo the payment', '', () => act('admin_unpaid', { reason: '' }))]
-        : partOf(f['Paid Amount'])
-          ? [h('button', { class: 'btn ok', onclick: () => act('admin_mark_paid', { ref: ref.value }) }, 'Pay the rest'), sureBtn('Undo part payment', 'Tap again to undo the part payment', '', () => act('admin_unpaid', { reason: '' }))]
-          : [h('button', { class: 'btn ok', onclick: () => act('admin_mark_paid', { ref: ref.value }) }, 'Mark paid'), sureBtn('Remove pay', 'Tap again to remove the pay', 'bad', () => act('admin_pay_remove', {}))])), err)
-    : h('div', { class: 'card' }, h('h3', null, 'Pay the scout'), h('div', { class: 'mute' }, 'You can pay for this accepted link now, whether or not you buy the device. Send the money yourself; this records it.'),
-      h('label', { for: 'payamt' }, 'Amount ($)'), amt, h('label', { for: 'payref' }, 'e-Transfer ref'), ref,
-      h('div', { class: 'row', style: 'margin-top:10px' }, sureBtn('I paid them', 'Tap again to record as paid', 'ok', () => act('admin_pay_accepted', { amount: amt.value, ref: ref.value, paid: true })),
-        h('button', { class: 'btn', onclick: () => act('admin_pay_accepted', { amount: amt.value, paid: false }) }, 'Add to what I owe')), err);
-  const buyCard = h('div', { class: 'card' }, h('h3', null, 'Bought this one?'), h('div', { class: 'mute' }, paidOnAccept ? 'Pay is already recorded, so buying it adds nothing more.' : 'Pay is set from the listing type and kept even if rates change later.'),
-    h('label', { for: 'fp' }, 'Price you paid ($)'), fp, h('label', { for: 'bd' }, 'Date bought'), dt, ...(paidOnAccept ? [] : [h('label', { for: 'ov' }, 'Pay override ($)'), ov, h('label', { for: 'rs' }, 'Override reason'), rs]),
-    h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn pri', onclick: async e => {
-      const btn = e.currentTarget; btn.disabled = true; try { await act('admin_mark_purchased', { finalPrice: fp.value, date: dt.value, overrideAmount: ov.value, reason: rs.value }); } finally { btn.disabled = false; }
-    } }, 'Mark as bought')));
+  const owed = Math.round((left(f['Neg Pay'], f['Neg Paid Amount'], f['Neg Paid At']) + (added ? left(f['Pay Amount'], f['Paid Amount'], f['Paid At']) : 0)) * 100) / 100;
+  const paidSome = f['Neg Paid At'] || partOf(f['Neg Paid Amount']) || f['Paid At'] || partOf(f['Paid Amount']);
+  const payCard = h('div', { class: 'card paycard' }, h('h3', null, 'Scout pay'), ...rows,
+    h('div', { class: 'payline paytot' }, h('span', { class: 'grow' }, 'Owed for this lead'), h('b', null, cad(owed))),
+    owed > 0 || paidSome ? h('button', { type: 'button', class: 'btn', onclick: () => { S.tab = 'payouts'; S.openFind = null; render(); } }, owed > 0 ? 'Pay in Payouts ›' : 'Undo a payment in Payouts ›') : null, err);
+  if (!accepted) return payCard;
+  if (bought) {
+    const undoable = !f['Paid At'] && !partOf(f['Paid Amount']);
+    return h('div', null, payCard, h('div', { class: 'card' }, h('h3', null, 'Bought'),
+      undoable ? sureBtn('Undo bought', 'Tap again to undo the purchase', 'bad', () => act('admin_unpurchase', { reason: '' }, buyErr)) : h('div', { class: 'mute' }, 'To undo the purchase, first undo the payment in Payouts.'), buyErr));
+  }
+  const fp = h('input', { id: 'fp', inputmode: 'decimal', placeholder: '$' }), dt = h('input', { id: 'bd', type: 'date', value: today() }), rs = h('input', { id: 'rs', maxlength: '300' });
+  const why = h('div', { hidden: true }, h('label', { for: 'rs' }, 'Why a different fee? (optional)'), rs);
+  if (fee) fee.addEventListener('input', () => { why.hidden = !fee.value.trim() || +fee.value === standard; });
+  const buyCard = h('details', { class: 'card paybuy' }, h('summary', null, 'Bought this device?'),
+    h('div', { class: 'row' }, h('div', null, h('label', { for: 'fp' }, 'Price you paid (optional)'), fp), h('div', null, h('label', { for: 'bd' }, 'Date bought'), dt)),
+    added ? null : why,
+    h('button', { type: 'button', class: 'btn pri', onclick: async e => {
+      const btn = e.currentTarget; btn.disabled = true; try { await act('admin_mark_purchased', { finalPrice: fp.value, date: dt.value, overrideAmount: fee ? fee.value : '', reason: why.hidden ? '' : rs.value }, buyErr); } finally { btn.disabled = false; }
+    } }, 'Mark as bought'),
+    h('div', { class: 'mute' }, added ? 'The fee is already recorded, so buying adds nothing more.' : 'Also adds the finder fee to what you owe.'), buyErr);
   return h('div', null, payCard, buyCard);
+}
+// In a scout's Payouts pop-up: the only place to take back a payment marked by mistake (finder fees and negotiation pay, whole or part).
+function undoList(f, done) {
+  const sent = x => x.paidAt || x.part > 0;
+  const list = f.items.filter(sent).map(x => ({ x: x, kind: 'Finder fee', run: () => api('admin_unpaid', { findId: x.findId, reason: '' }) }))
+    .concat(((f.neg && f.neg.items) || []).filter(sent).map(x => ({ x: x, kind: 'Negotiation pay', run: () => api('admin_neg_paid', { findIds: [x.findId], paid: false }) })));
+  if (!list.length) return null;
+  const err = h('div');
+  return h('details', { class: 'card payundo' }, h('summary', null, 'Undo a payment (' + list.length + ')'), ...list.map(o => h('div', { class: 'payline' },
+    h('span', { class: 'grow' }, o.x.title, h('span', { class: 'mute paysub' }, o.kind + ' · ' + (o.x.paidAt ? cad(o.x.amount) + ' paid ' + fmt(o.x.paidAt) : cad(o.x.part) + ' part paid'))),
+    sureBtn('Undo', 'Tap again to undo', '', async () => { const r = await o.run(); if (r.ok) { if (r.expenseNote || r.note) toastNote(r.expenseNote || r.note); done(); } else { err.textContent = ''; err.append(msg('err', r.message || 'Failed.')); } }))), err);
 }
 
 /* ---------- finder screens ---------- */
@@ -4941,8 +4963,7 @@ async function findDetail(box, admin) {
     if (admin) box.append(h('div', { class: 'row', style: 'margin:8px 0' }, h('button', { class: 'btn', onclick: () => proofPack(j) }, 'Download proof pack')));
     sellerCard(box, S.openFind, reload);
     if (admin) { const cp = al.ok ? checklistPanel(j, reload, al.items, al.outcomes) : null; if (cp) box.append(cp); }
-    const np = negPanel(j, reload); if (np) box.append(np);
-    const bp = boughtPanel(j, reload); if (bp) box.append(bp);
+    const pp = payPanel(j, reload); if (pp) box.append(pp);
     const far = j.history.filter(x => x.action === 'flag_far');
     if (far.length) box.append(msg('warn', 'Far away: ' + far[0].to + '. Higher chance of rejection; the finder was warned.'));
     const flags = j.history.filter(x => x.action === 'flag_price_gap');
@@ -5894,8 +5915,8 @@ async function queue(box) {
   const payCards = new Map();
   function payBox(f) {
     if (f['Status'] !== 'Accepted') return null;
-    const k = [f['Find ID'], f['Purchased'], f['Pay Amount'], f['Paid At']].join('|');
-    if (!payCards.has(k)) payCards.set(k, h('div', { class: 'quickpay' }, boughtPanel({ find: f }, () => render())));
+    const k = [f['Find ID'], f['Purchased'], f['Pay Amount'], f['Paid At'], f['Paid Amount'], f['Neg Pay'], f['Neg Paid At'], f['Neg Paid Amount']].join('|');
+    if (!payCards.has(k)) payCards.set(k, h('div', { class: 'quickpay' }, payPanel({ find: f }, () => render())));
     return payCards.get(k);
   }
   function drawPanel() {
