@@ -755,7 +755,7 @@ function signedIn(role, j) {
   // The sign-in answer can carry the first screens, so the home screen draws from real data at once.
   if (j.boot && j.boot.ok) { try { const mainOnly = !!(j.boot.admin_finds && !j.boot.price_guide); if (mainOnly) LAST_MAIN = j.boot; seedCache(j.boot, mainOnly); BOOT_IN_LOGIN = true; setTimeout(warmAllLeads, 300); } catch (e) { BOOT_IN_LOGIN = false; } }
   render();
-  seedFromSaved(); setTimeout(() => { prefetch(); pump(); startWarm(); reportFailures(); idleOcr(); }, BOOT_IN_LOGIN ? 100 : 400);
+  seedFromSaved(); setTimeout(() => { prefetch(); pump(); startWarm(); reportFailures(); }, BOOT_IN_LOGIN ? 100 : 400);
 }
 function loading(box) { box.textContent = ''; for (let i = 0; i < 3; i++) box.append(h('div', { class: 'skel', 'aria-hidden': 'true' })); box.setAttribute('aria-busy', 'true'); setTimeout(() => box.removeAttribute('aria-busy'), 4000); }
 const ACCENTS = [['blue', '#1a73e8', 'Blue'], ['green', '#188a5b', 'Green'], ['purple', '#7c4dff', 'Purple'], ['orange', '#c25e00', 'Orange'], ['pink', '#d81b60', 'Pink']];
@@ -5223,6 +5223,7 @@ function sendLauncher() {
 function openSend() {
   if (!S.role || (S.role === 'admin' && !S.asFinder)) return;
   S.sendOpen = true;
+  idleOcr();   // the screenshot reader (about 7 MB) is fetched ahead only once a scout starts a lead, not at sign-in
   dgCrumb('opened Send a lead'); DG.screen = 'send';
   if (!SEND) {
     const body = h('div', { class: 'sp-body-host', style: 'display:flex;flex-direction:column;min-height:0;flex:1' });
