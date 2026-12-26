@@ -102,7 +102,7 @@ with sync_playwright() as p:
     def open_match():
         # in the bar as "N to check" when something needs it, otherwise a row in the More menu
         if page.is_visible('button[data-act=matchfix]'): page.click('button[data-act=matchfix]')
-        else: page.click('.mm-more'); page.click('.mm-menu >> text=Check matching')
+        else: page.click('.mm-more'); page.click('.mm-menu >> text=Check devices')
     open_match()
     t = page.locator('#overlay').inner_text()
     check('S5: popup headline counts the PCs', '2 of 4 devices need attention' in t, t[:300])
