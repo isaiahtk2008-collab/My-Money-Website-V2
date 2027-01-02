@@ -71,13 +71,14 @@ with sync_playwright() as p:
                     check(f'{tag}: $ is the brand logo (gradient rounded square), not a round button', f['logoGrad'] and f['logoR'] >= 12 and f['logoText'] == '$' and f['logoW'] >= 40, str(f))
                     check(f'{tag}: greeting is not cut off', not f['ttlTrunc'], str(f))
                     order = page.evaluate("""[...document.querySelector('#view').children].filter(e=>getComputedStyle(e).display!=='none').map(e=>e.className.split(' ').find(c=>c.startsWith('mm3-'))||e.className).slice(0,3)""")
-                    check(f'{tag}: Home starts with the graph card then quick actions', order[0] == 'mm3-hero' and order[1] == 'mm3-qa', str(order))
+                    check(f'{tag}: Home order is numbers, charts with Insights, then quick actions row', order == ['mm3-kpis', 'grid mm-join', 'grid mm-low'], str(order))
             check(f'{tag}: no page errors', not errors, str(errors))
             b.close()
 
     # ---------------- Home behaviour (390) ----------------
     b, page, errors = boot(p, 390)
-    page.evaluate("go('home')"); page.wait_for_selector('#mm3Hero')
+    page.evaluate("go('home')"); page.wait_for_selector('[data-mm-tabs=chart]')
+    page.click('[data-mm-tabs=chart] button[data-t="1"]')
     page.wait_for_timeout(900)
     big0 = page.inner_text('#mm3Big')
     check('hero starts on Profit with a signed total', page.inner_text('#mm3Lab') == 'Reselling profit' and big0.strip().startswith('+'), big0)
@@ -130,11 +131,11 @@ with sync_playwright() as p:
     # ---------------- desktop is unchanged ----------------
     b, page, errors = boot(p, 1280, 900)
     page.evaluate("go('home')"); page.wait_for_timeout(300)
-    r = page.evaluate("""({hero:getComputedStyle(document.querySelector('.mm3-hero')).display,qa:getComputedStyle(document.querySelector('.mm3-qa')).display,
-      chart:getComputedStyle(document.querySelector('.mm3-chartcard')).display,railPos:getComputedStyle(document.querySelector('#rail')).position,
+    r = page.evaluate("""({hero:getComputedStyle(document.querySelector('.mm3-hero')).visibility,qa:getComputedStyle(document.querySelector('.mm3-qa')).display,
+      panels:document.querySelectorAll('.mm-panel').length,railPos:getComputedStyle(document.querySelector('#rail')).position,
       logo:getComputedStyle(document.querySelector('#rail .logo')).display,navLabelVisible:document.querySelector('#rail button.nav span').getBoundingClientRect().width>5})""")
-    check('desktop: hero and quick actions stay hidden', r['hero'] == 'none' and r['qa'] == 'none', str(r))
-    check('desktop: chart card wrapper is layout-neutral (display: contents)', r['chart'] == 'contents', str(r))
+    check('desktop: two chart panels, Money in and out showing first', r['panels'] == 2 and r['hero'] == 'hidden', str(r))
+    check('desktop: quick actions are shown', r['qa'] == 'grid', str(r))
     check('desktop: side rail keeps its logo and visible labels', r['logo'] != 'none' and r['navLabelVisible'], str(r))
     page.evaluate("go('reselling')"); page.wait_for_timeout(300)
     r = page.evaluate("({t:getComputedStyle(document.querySelector('[data-tbl=items] table')).display,rows:document.querySelectorAll('[data-tbl=items] tbody tr').length,tr:getComputedStyle(document.querySelector('[data-tbl=items] tbody tr')).display})")

@@ -66,50 +66,52 @@ with sync_playwright() as p:
     page.mouse.click(*center(box(page, '.mm3-kpis .card.kpi'))); page.wait_for_timeout(150)
     check('clicking a box while editing does not open it', page.evaluate('S.view') == 'home' and page.locator('#overlay *').count() == 0)
     page.screenshot(path=str(SHOTS / 'layout-editing.png'))
-    # ---- drag a box to a new place ----
-    ins0, rec0 = box(page, 'section.mm3-ins'), box(page, 'section.mm3-recent')
-    check('Insights starts above Recent activity', ins0['y'] < rec0['y'])
-    gx, gy = center(vis(page, 'section.mm3-ins>.bx-grip'))
-    rx, ry = center(rec0)
-    drag(page, gx, gy, rx, ry + rec0['height'] / 2 - 4)
-    ins1, rec1 = box(page, 'section.mm3-ins'), box(page, 'section.mm3-recent')
-    check('dragging moves Insights below Recent activity', ins1['y'] > rec1['y'], (ins1['y'], rec1['y']))
+    # ---- drag a box to a new place (Recent activity, to the front of its row) ----
+    age0, rec0 = box(page, 'section.mm-age'), box(page, 'section.mm3-recent')
+    check('Recent activity starts to the right of stock age', rec0['x'] > age0['x'])
+    gx, gy = center(vis(page, 'section.mm3-recent>.bx-grip'))
+    a = vis(page, 'section.mm-age')
+    drag(page, gx, gy, a['x'] + 20, a['y'] + 40)
+    age1, rec1 = box(page, 'section.mm-age'), box(page, 'section.mm3-recent')
+    check('dragging moves Recent activity ahead of stock age', rec1['x'] < age1['x'], (rec1['x'], age1['x']))
     s = json.loads(saved(page) or '{}')
-    check('the new order is saved on this device', 'home' in s and 'root' in s['home'] and s['home']['root']['o'].index('c-insights') > s['home']['root']['o'].index('c-recent-activity'), s)
+    o = s.get('home', {}).get('g:mm-low:1', {}).get('o', [])
+    check('the new order is saved on this device', 'c-recent-activity' in o and o.index('c-recent-activity') < o.index('c-how-old-is-your-stock'), s)
     check('a drag does not open anything or change the page', page.evaluate('S.view') == 'home')
-    # ---- resize ----
-    cw = page.evaluate("document.getElementById('view').clientWidth")
-    ix, iy = center(vis(page, 'section.mm3-ins>.bx-size'))
-    r0 = box(page, 'section.mm3-ins')
-    drag(page, ix, iy, ix - r0['width'] / 2, iy + 320)
-    r1 = box(page, 'section.mm3-ins')
-    check('dragging the corner makes the box about half as wide', 0.42 < r1['width'] / cw < 0.58, r1['width'] / cw)
+    # ---- resize (stock age: its corner is clear of the floating + button) ----
+    ix, iy = center(vis(page, 'section.mm-age>.bx-size'))
+    r0 = box(page, 'section.mm-age')
+    drag(page, ix, iy, ix + r0['width'] * 0.5, iy + 320)
+    r1 = box(page, 'section.mm-age')
+    check('dragging the corner makes the box wider', r1['width'] > r0['width'] * 1.3, (r0['width'], r1['width']))
     check('dragging the corner down makes it taller', r1['height'] > r0['height'] + 30, (r0['height'], r1['height']))
-    s = json.loads(saved(page))
-    check('width and height are saved', s['home']['root']['w'].get('c-insights') in (6, 5, 7) and s['home']['root']['h'].get('c-insights', 0) > 40, s['home']['root'])
-    check('other boxes keep their size', abs(box(page, 'section.mm3-recent')['width'] - cw) < 3)
-    # keyboard: arrows on the grip move a box, arrows on the corner resize it
-    page.focus('section.mm3-ins>.bx-size'); page.evaluate('window.scrollTo(0,0)'); w_before = box(page, 'section.mm3-ins')['width']
+    s = json.loads(saved(page))['home']['g:mm-low:1']
+    check('width and height are saved', s['w'].get('c-how-old-is-your-stock', 0) >= 5 and s['h'].get('c-how-old-is-your-stock', 0) > 40, s)
+    # keyboard: arrows on the corner resize a box
+    page.focus('section.mm-age>.bx-size'); page.evaluate('window.scrollTo(0,0)'); w_before = box(page, 'section.mm-age')['width']
     page.keyboard.press('ArrowRight'); page.wait_for_timeout(80)
-    check('arrow key on the corner makes the box one column wider', box(page, 'section.mm3-ins')['width'] > w_before + 20)
+    check('arrow key on the corner makes the box one column wider', box(page, 'section.mm-age')['width'] > w_before + 20)
     page.screenshot(path=str(SHOTS / 'layout-after-edit.png'))
     # ---- done locks it, layout stays ----
+    wide = box(page, 'section.mm-age')['width']
     page.click('[data-bx-do="done"]'); page.wait_for_timeout(120)
     check('Done locks it again: no handles, no edit mode', not editing(page) and page.locator('.bx-ui').count() == 0 and not page.locator('#bxBar').count())
-    check('the layout stays after Done', box(page, 'section.mm3-ins')['y'] > box(page, 'section.mm3-recent')['y'] and box(page, 'section.mm3-ins')['width'] / cw < 0.7)
+    check('the layout stays after Done', abs(box(page, 'section.mm-age')['width'] - wide) < 3)
     s_locked = saved(page)
-    drag(page, *center(box(page, 'section.mm3-ins')), center(box(page, 'section.mm3-ins'))[0] + 250, center(box(page, 'section.mm3-ins'))[1] + 120)
+    r = box(page, 'section.mm-age')
+    drag(page, *center(r), center(r)[0] - 250, center(r)[1] + 120)
     check('nothing moves or saves while locked', saved(page) == s_locked)
+    page.keyboard.press('Escape'); page.evaluate("go('home')"); page.wait_for_timeout(200)
     # ---- survives a reload ----
     keep = saved(page); b.close()
     b, ctx, page, errors = open_page(p, 1300, 1700, init=f"try{{if(!localStorage.getItem('{KEY}'))localStorage.setItem('{KEY}',{json.dumps(keep)})}}catch(e){{}}")
-    check('the layout survives a reload', box(page, 'section.mm3-ins')['y'] > box(page, 'section.mm3-recent')['y'])
+    check('the layout survives a reload', box(page, 'section.mm-age')['width'] > box(page, 'section.mm3-recent')['width'] * 1.3)
     # ---- reset ----
     pencil(page)
     page.click('[data-bx-do="reset"]'); page.wait_for_timeout(100)
     check('Reset asks to be tapped twice', saved(page) is not None and 'Tap again' in page.inner_text('[data-bx-do="reset"]'))
     page.click('[data-bx-do="reset"]'); page.wait_for_timeout(200)
-    check('second tap puts the page back to the original layout', box(page, 'section.mm3-ins')['y'] < box(page, 'section.mm3-recent')['y'] and page.locator('[data-bx-ord],[data-bx-grid]').count() == 0)
+    check('second tap puts the page back to the original layout', box(page, 'section.mm-age')['x'] < box(page, 'section.mm3-recent')['x'] and page.locator('[data-bx-ord],[data-bx-grid]').count() == 0)
     check('and clears the saved layout for this page', 'home' not in json.loads(saved(page) or '{}'))
     page.click('[data-bx-do="done"]')
     # ---- a column box: resize one KPI tile inside its row ----
@@ -140,7 +142,7 @@ with sync_playwright() as p:
     for bad in ['{not json', '[]', '"x"', json.dumps({'home': {'root': {'o': [1, None, {'a': 1}], 'w': {'c-insights': 'wide', 'c-recent-activity': 99}, 'h': {'c-insights': -5}}}}), json.dumps({'home': 'x'})]:
         b, ctx, page, errors = open_page(p, 1300, 1700, init=f"try{{localStorage.setItem('{KEY}',{json.dumps(bad)})}}catch(e){{}}")
         ins, rec = box(page, 'section.mm3-ins'), box(page, 'section.mm3-recent')
-        check(f'corrupt data {bad[:24]!r} does not break Home', ins['y'] < rec['y'] and ins['width'] > 900 and not errors, errors)
+        check(f'corrupt data {bad[:24]!r} does not break Home', ins['y'] < rec['y'] and ins['width'] > 300 and not errors, errors)
         pencil(page); check('and edit mode still works', editing(page) and page.locator('.bx-grip').count() >= 6); b.close()
 
     # ---- phone: the pencil is hidden and a saved layout is ignored ----
