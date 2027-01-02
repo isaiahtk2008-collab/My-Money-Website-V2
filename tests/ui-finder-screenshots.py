@@ -32,7 +32,7 @@ d.text((300, 20), '11:31  5G', font=SM, fill='gray'); d.rectangle((40, 80, 860, 
 d.text((40, 340), 'Samsung Galaxy S22 Ultra 128GB', font=BIG, fill='black'); d.text((40, 400), '$350', font=BIG, fill='black'); d.text((40, 470), 'Nearby - 8 km', font=SM, fill='gray'); im.save(a)
 # Screenshot 2: the details and the seller box.
 b = os.path.join(tmp, 'shot-details.png'); im = Image.new('RGB', (900, 700), 'white'); d = ImageDraw.Draw(im)
-for i, line in enumerate(['Description', 'Used phone, it has been refurbished.', 'Everything works. Pickup in Vaughn.', 'Seller', 'Chris Sample', 'Joined Facebook in 2026']): d.text((40, 40 + i * 70), line, font=SM, fill='black')
+for i, line in enumerate(['Description', 'Used phone, it has been refurbished.', 'Everything works. Pickup in Vaughn.', 'Seller', 'Chris Sample', f'Joined Facebook in {time.localtime().tm_year}']): d.text((40, 40 + i * 70), line, font=SM, fill='black')
 im.save(b)
 try:
     with sync_playwright() as p:
